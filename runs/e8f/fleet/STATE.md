@@ -1174,3 +1174,8 @@ adding them comes before running it long again.
 ### Wake 187, 2026-12-02 05:30 UTC
 - Breakpoints: chlorobenzene, pentane, butanol, diethyl ether 1 of 19 fields each; hexane (1272 functions) still on its first. Ethyl acetate pairs running on 188.
 - Next wake trig_01VN7WSf7bj8vSH98GvUcC4D at 06:32.
+
+### Wake 188, 2026-12-02 06:33 UTC
+- Breakpoints: chlorobenzene, pentane, butanol, diethyl ether 2/19 fields each; hexane 0/19 (first field still running at 3 h; 183 RUNNING).
+- Ethyl acetate pairs killed on memory: held.tsv, not split. 188's queue spent: STOP, archived. Fleet: 183-187 (5).
+- Next wake trig_01HVfNZNVcbHhUbQumyomSbY at 07:35.
