@@ -1183,3 +1183,7 @@ adding them comes before running it long again.
 ### Wake 189, 2026-12-02 07:36 UTC
 - Breakpoints: pentane, butanol, diethyl ether 3/19; chlorobenzene 2/19; hexane 0/19 at 4 h (its first field is the slowest, 1272 functions). At ~4 h a field hexane needs ~76 h, past its 72 h limit: that is now harmless, since a new hexane job (same queue line, new id) resumes from polar-hexane.fields. Queue it if hexane-mono-w183 ends "no polarisability" with fields saved.
 - Next wake trig_01KLkTUWxneCgo9zK5PsjBs6 at 08:38.
+
+### Wake 190, 2026-12-02 08:39 UTC
+- Breakpoints: butanol 4/19; chlorobenzene, pentane, diethyl ether 3/19; hexane 0/19 (5 h on its first field).
+- Next wake trig_01M18XfhmCLqsPXBzNTs3Hru at 09:42.
