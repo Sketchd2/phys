@@ -1179,3 +1179,7 @@ adding them comes before running it long again.
 - Breakpoints: chlorobenzene, pentane, butanol, diethyl ether 2/19 fields each; hexane 0/19 (first field still running at 3 h; 183 RUNNING).
 - Ethyl acetate pairs killed on memory: held.tsv, not split. 188's queue spent: STOP, archived. Fleet: 183-187 (5).
 - Next wake trig_01HVfNZNVcbHhUbQumyomSbY at 07:35.
+
+### Wake 189, 2026-12-02 07:36 UTC
+- Breakpoints: pentane, butanol, diethyl ether 3/19; chlorobenzene 2/19; hexane 0/19 at 4 h (its first field is the slowest, 1272 functions). At ~4 h a field hexane needs ~76 h, past its 72 h limit: that is now harmless, since a new hexane job (same queue line, new id) resumes from polar-hexane.fields. Queue it if hexane-mono-w183 ends "no polarisability" with fields saved.
+- Next wake trig_01KLkTUWxneCgo9zK5PsjBs6 at 08:38.
