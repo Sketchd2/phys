@@ -1215,3 +1215,7 @@ adding them comes before running it long again.
 ### Wake 197, 2026-12-02 16:03 UTC
 - Breakpoints: butanol 8/19; diethyl ether 7/19; chlorobenzene 6/19; pentane 5/19; hexane 2/19 (second field in ~3.3 h).
 - Next wake trig_01J6zZZC6jay9d4PQPybz2ws at 17:05.
+
+### Wake 198, 2026-12-02 17:07 UTC
+- Breakpoints: butanol 9/19; diethyl ether 8/19; chlorobenzene 6/19; pentane 5/19; hexane 2/19.
+- Next wake trig_01VqzNHrKBYgmYTr33VbcSWV at 18:09.
