@@ -1,0 +1,2 @@
+aniline-pairs-w188 species/aniline ../../fleet/stage.sh pairs aniline
+ethyl_acetate-pairs-w188 species/ethyl_acetate ../../fleet/stage.sh pairs ethyl_acetate

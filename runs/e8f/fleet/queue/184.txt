@@ -1,0 +1,2 @@
+chlorobenzene-mono-w184 species/chlorobenzene rm -rf /tmp/spill/*; grep -q "MP2: mean" polar.log 2>/dev/null || PHYS_SPILL_MAX_GB=0 timeout 172800 $(git rev-parse --show-toplevel)/target/release/phys-polar chlorobenzene >> polar.log 2>&1; ../../fleet/stage.sh mono chlorobenzene
+chlorobenzene-pairs-w184 species/chlorobenzene ../../fleet/stage.sh pairs chlorobenzene

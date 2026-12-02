@@ -561,12 +561,24 @@ pub fn frozen_core_charged(z: &[u32], charge: &[i32], real: &[usize]) -> usize {
 /// molecule not held in its principal axes gets the full tensor back. Bohr
 /// cubed.
 pub fn polarisabilities(problem: &Problem, frozen: usize, step: f64) -> ([[f64; 3]; 3], [[f64; 3]; 3]) {
-    let energy = |f: [f64; 3]| -> (f64, f64) {
-        let hf = hartree_fock_in_field(problem, f, 300, 1e-11);
-        assert!(hf.converged, "Hartree-Fock in the field {f:?} did not converge");
-        (hf.energy, hf.energy + mp2(problem, &hf, frozen).correlation)
-    };
-    let at = |a: f64, b: f64, c: f64| energy([a * step, b * step, c * step]);
+    polarisabilities_from(step, |f| energy_in_field(problem, frozen, f))
+}
+
+/// The Hartree-Fock and MP2 energies of the molecule in one uniform field: the
+/// whole cost of `polarisabilities`, one call per field.
+pub fn energy_in_field(problem: &Problem, frozen: usize, f: [f64; 3]) -> (f64, f64) {
+    let hf = hartree_fock_in_field(problem, f, 300, 1e-11);
+    assert!(hf.converged, "Hartree-Fock in the field {f:?} did not converge");
+    (hf.energy, hf.energy + mp2(problem, &hf, frozen).correlation)
+}
+
+/// The finite differences of `polarisabilities`, with the energy in a field supplied
+/// by the caller. A long run passes an `energy` that records each field as it is
+/// solved and reads back those already solved, so a run cut off part-way resumes
+/// from its last field rather than from nothing; the arithmetic here is the same
+/// either way, so a resumed tensor is the uninterrupted one bit for bit.
+pub fn polarisabilities_from(step: f64, mut energy: impl FnMut([f64; 3]) -> (f64, f64)) -> ([[f64; 3]; 3], [[f64; 3]; 3]) {
+    let mut at = |a: f64, b: f64, c: f64| energy([a * step, b * step, c * step]);
     let e0 = at(0.0, 0.0, 0.0);
     let mut hf = [[0.0f64; 3]; 3];
     let mut mp = [[0.0f64; 3]; 3];
@@ -581,7 +593,7 @@ pub fn polarisabilities(problem: &Problem, frozen: usize, step: f64) -> ([[f64; 
     }
     for d in 0..3 {
         for e in d + 1..3 {
-            let corner = |sd: f64, se: f64| {
+            let mut corner = |sd: f64, se: f64| {
                 let mut f = [0.0; 3];
                 f[d] = sd;
                 f[e] = se;

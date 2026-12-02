@@ -37,7 +37,7 @@ mono)
   [ -s c6.log ] && grep -q "molecule-molecule" c6.log || $B/phys-c6 $NAME > c6.log 2>&1 || exit 1
   # the polarisability tensor is printed before the split among atoms, which has hung (ammonia):
   # forty minutes, then the tensor alone is kept
-  if ! grep -q "MP2: mean" polar.log 2>/dev/null; then timeout 2400 $B/phys-polar $NAME > polar.log 2>&1; fi
+  if ! grep -q "MP2: mean" polar.log 2>/dev/null; then timeout 2400 $B/phys-polar $NAME >> polar.log 2>&1; fi
   grep -q "MP2: mean" polar.log || { echo "no polarisability"; exit 1; }
   { echo "orbital energies: $(grep '^orbital' density-$NAME.txt | awk '{printf "%s ", $3}')"; grep "molecule-molecule" c6.log; grep "MP2: mean" polar.log; } > mono.ok ;;
 pairs)
