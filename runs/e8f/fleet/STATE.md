@@ -1236,3 +1236,6 @@ Merged 183-187; all five sessions running. Fields: butanol 11/19, diethyl ether 
 
 ### Wake 203 (2026-12-02 22:25 UTC)
 Merged 183-187. Fields: butanol 12/19, diethyl ether 11, chlorobenzene 8, pentane 8, hexane 3 (its fourth field running since 18:16, within its 8.7 h first field). Nothing done or failed.
+
+### Wake 204 (2026-12-02 23:28 UTC)
+Merged 183-187; all five looping (183's transcript checked: RUNNING at 23:24). Fields: butanol 12/19, diethyl ether 11, chlorobenzene 9, pentane 8, hexane 3 (fourth field 5.2 h in). Nothing done or failed.
