@@ -21,3 +21,4 @@ cyclopentane	pairs	Pair tables (138.5 GB) are killed on memory; the fleet cannot
 phenol	pairs	Pair tables are killed on memory (7 heavy atoms); the fleet cannot spill. Waits for the owner: local PC or rented machine.
 glycerol	pairs	Pair tables are killed on memory (6 heavy atoms); the fleet cannot spill. Waits for the owner: local PC or rented machine.
 aniline	pairs	Pair tables are killed on memory (7 heavy atoms); the fleet cannot spill. Waits for the owner: local PC or rented machine.
+ethyl_acetate	pairs	Pair tables are killed on memory (6 heavy atoms); the fleet cannot spill. Waits for the owner: local PC or rented machine.
