@@ -1,7 +1,7 @@
 {
  "children": 37,
  "window": "allowed; resets 14:20 UTC",
- "note": "Fleet paused 2026-11-28 (owner) ahead of the weekly limit; resumes when the owner asks.",
+ "note": "",
  "wakes": [
   {
    "t": "2026-11-15T15:20Z",
@@ -569,6 +569,24 @@
   },
   "171": {
    "session": "session_016vyme1Pm6rk681Sj1sNa7a"
+  },
+  "183": {
+   "session": "session_016vymdzGci8B4Dedmkh1Jea"
+  },
+  "184": {
+   "session": "session_016vymdyxivYvo4sDsFmh2aa"
+  },
+  "185": {
+   "session": "session_016vymdzctc6uzQdpzcg4ZB3"
+  },
+  "186": {
+   "session": "session_016vymdwqYHWpA9xXBjSik4j"
+  },
+  "187": {
+   "session": "session_016vymdwpbikgzhFLGAPPhBH"
+  },
+  "188": {
+   "session": "session_016vymdyruvuL3kHgpTpVWri"
   }
  },
  "ceiling": "31-35 workers + orchestrator for 4.5 h exhausted a five-hour window (limit hit 07:39 UTC)",
@@ -706,5 +724,5 @@
   "148",
   "173"
  ],
- "merge_workers": ""
+ "merge_workers": "183 184 185 186 187 188"
 }
