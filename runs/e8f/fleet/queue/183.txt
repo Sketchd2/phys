@@ -1,0 +1,2 @@
+hexane-mono-w183 species/hexane rm -rf /tmp/spill/*; grep -q "MP2: mean" polar.log 2>/dev/null || PHYS_SPILL_MAX_GB=0 timeout 259200 $(git rev-parse --show-toplevel)/target/release/phys-polar hexane >> polar.log 2>&1; ../../fleet/stage.sh mono hexane
+hexane-pairs-w183 species/hexane ../../fleet/stage.sh pairs hexane

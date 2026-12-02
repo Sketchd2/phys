@@ -17,7 +17,7 @@
 
 use phys::electrons::functional::Functional;
 use phys::electrons::grow::{equivalent_atoms, Resume};
-use phys::electrons::hf::{frozen_core, polarisabilities};
+use phys::electrons::hf::{energy_in_field, frozen_core, polarisabilities_from};
 use phys::electrons::molecule::Molecule;
 use phys::induction::{molecular_polarisability, PolSite};
 use phys::math::Vec3;
@@ -44,7 +44,55 @@ fn main() {
             let m = [[v[0], v[3], 0.0], [v[3], v[1], 0.0], [0.0, 0.0, v[2]]];
             (m, m)
         }
-        _ => polarisabilities(&p, frozen, step),
+        _ => {
+            // Breakpoints: each field's two energies go to `polar-<name>.fields` the moment
+            // they are solved, as exact bit patterns, and a field already there is read back
+            // rather than solved again. A run cut off by a usage limit, an idle session or a
+            // timeout therefore loses at most the field it was in (a large molecule's whole run
+            // was 24 to 48 hours and was lost outright, more than once). The record is kept
+            // only for the same basis, step, frozen cores and geometry, and the arithmetic of
+            // `polarisabilities_from` is the same either way, so a resumed tensor is bit for bit
+            // the uninterrupted one.
+            let path = format!("polar-{name}.fields");
+            let key = format!(
+                "key {} {:016x} {} {}",
+                p.basis.size,
+                step.to_bits(),
+                frozen,
+                state.positions.iter().flat_map(|r| r.iter()).map(|x| format!("{:016x}", x.to_bits())).collect::<Vec<_>>().join("")
+            );
+            let mut done: std::collections::HashMap<[u64; 3], (f64, f64)> = std::collections::HashMap::new();
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                let mut lines = text.lines();
+                if lines.next() == Some(key.as_str()) {
+                    for l in lines {
+                        let w: Vec<u64> = l.split_whitespace().filter_map(|s| u64::from_str_radix(s, 16).ok()).collect();
+                        if w.len() == 5 {
+                            done.insert([w[0], w[1], w[2]], (f64::from_bits(w[3]), f64::from_bits(w[4])));
+                        }
+                    }
+                }
+            }
+            if done.is_empty() {
+                std::fs::write(&path, format!("{key}\n")).expect("the breakpoint file can be written");
+            } else {
+                println!("  resuming: {} of 19 fields already solved ({path})", done.len());
+            }
+            polarisabilities_from(step, |f| {
+                let k = [f[0].to_bits(), f[1].to_bits(), f[2].to_bits()];
+                if let Some(e) = done.get(&k) {
+                    return *e;
+                }
+                let e = energy_in_field(&p, frozen, f);
+                use std::io::Write;
+                let mut file = std::fs::OpenOptions::new().append(true).open(&path).expect("the breakpoint file");
+                writeln!(file, "{:016x} {:016x} {:016x} {:016x} {:016x}", k[0], k[1], k[2], e.0.to_bits(), e.1.to_bits()).expect("a breakpoint written");
+                file.sync_all().ok();
+                println!("  field {:+.4} {:+.4} {:+.4} solved, {:.0} s", f[0], f[1], f[2], t.elapsed().as_secs_f64());
+                done.insert(k, e);
+                e
+            })
+        }
     };
     println!("  19 fields in {:.0} s (dipole width scale {})", t.elapsed().as_secs_f64(), phys::induction::dipole_width_scale());
     let mean = |a: &[[f64; 3]; 3]| (a[0][0] + a[1][1] + a[2][2]) / 3.0;
