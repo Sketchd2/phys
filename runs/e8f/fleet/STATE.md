@@ -1165,3 +1165,8 @@ adding them comes before running it long again.
 - Suite with the breakpoint change: 598 passed, 3 failed, 1 ignored. The three failures are the ones HANDOFF.md records on the base commit (boiling_points_are_right_to_about_a_quarter, a_branch_lands_on_the_next_tree, rain_on_a_basin_stands_as_a_lake; the owner said to ignore them for this work); s22_subset still running at the 40-minute cap, as HANDOFF records (did not finish in 70 min). tests/budget failed once on the first run and identically on the pre-change commit (planned 98.7 ms against actual 64.9): a wall-clock flake, and it passed in the full run. The wasm check could not run: the wasm32 target is not installed in this container (E0463).
 - PAUSE deleted. Workers 183 hexane (72 h), 184 chlorobenzene, 185 pentane, 186 butanol, 187 diethyl ether (48 h polar with breakpoints, then mono, then pairs), 188 aniline and ethyl acetate pairs. Backstop trig_01XwAwZMNGoJAgYidmcXY5CP re-enabled; 62-minute wakes restarted.
 - Watch: each polar job should push polar-NAME.fields as its fields solve (one line a field); a restarted run must log "resuming: k of 19 fields".
+
+### Wake 186, 2026-12-02 04:27 UTC
+- Breakpoints working in the fleet: every polar job pushed its polar-NAME.fields (key line written); butanol has its first field solved (~50 min a field at 990 functions). Each field now survives a restart.
+- Aniline pairs killed on memory (as expected): held.tsv, not split. Ethyl acetate pairs started on 188.
+- Next wake trig_01DDLEya2GSsZBwuheuuZdvh at 05:29.
