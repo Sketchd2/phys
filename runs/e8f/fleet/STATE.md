@@ -1195,3 +1195,7 @@ adding them comes before running it long again.
 ### Wake 192, 2026-12-02 10:46 UTC
 - Breakpoints: butanol 5/19; pentane, diethyl ether 4/19; chlorobenzene 3/19 (no new field for 3 h; its earlier ones took ~1 h: inspect if still 3/19 at the next wake); hexane 0/19 at 7 h.
 - Next wake trig_01D1xvSAGNQPFybxijkj9TzR at 11:49.
+
+### Wake 193, 2026-12-02 11:50 UTC
+- Breakpoints: butanol 6/19; chlorobenzene, pentane, diethyl ether 4/19; hexane 0/19 at 8 h. Chlorobenzene was not stuck: its log shows fields of 1.4 h and 3.7 h (field time varies; no restart).
+- Next wake trig_01ESduj8NXL7zVUtrsMquqg4 at 12:52.
