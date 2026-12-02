@@ -1230,3 +1230,6 @@ adding them comes before running it long again.
 
 ### Wake 201 (2026-12-02 20:18 UTC)
 Merged 183-187. All five workers running their polar retries with breakpoints. Fields solved: butanol 11/19, diethyl ether 10, chlorobenzene 7, pentane 7, hexane 3. No job done or failed; nothing to advance.
+
+### Wake 202 (2026-12-02 21:22 UTC)
+Merged 183-187; all five sessions running. Fields: butanol 11/19, diethyl ether 10, pentane 8, chlorobenzene 7, hexane 3. Nothing done or failed.
