@@ -2,3 +2,4 @@ diethyl_ether: 990 functions, field step 0.002, 5 frozen cores
 diethyl_ether: 990 functions, field step 0.002, 5 frozen cores
   field +0.0000 +0.0000 +0.0000 solved, 6350 s
   field +0.0020 +0.0000 +0.0000 solved, 9800 s
+  field -0.0020 +0.0000 +0.0000 solved, 13604 s
