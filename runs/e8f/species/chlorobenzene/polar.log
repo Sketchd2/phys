@@ -4,3 +4,4 @@ chlorobenzene: 892 functions, field step 0.002, 11 frozen cores
   field +0.0020 +0.0000 +0.0000 solved, 10569 s
   field -0.0020 +0.0000 +0.0000 solved, 15607 s
   field +0.0000 +0.0020 +0.0000 solved, 28890 s
+  field +0.0000 -0.0020 +0.0000 solved, 34951 s
