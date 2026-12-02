@@ -1,6 +1,6 @@
 # Fleet state (the orchestrator's own notes; newest first)
 
-## FIRST JOB WHEN THE FLEET RESUMES (owner, 2026-11-28): breakpoints for the polarisability runs
+## DONE 2026-12-02 (see the resume entry at the end): FIRST JOB WHEN THE FLEET RESUMES (owner, 2026-11-28): breakpoints for the polarisability runs
 Before any long job is restarted, make `phys-polar` (src/bin/polar.rs and what it calls) save its progress at
 breakpoints and resume from the last one, so a run cut off by a usage limit, an idle session or a timeout loses at most
 one breakpoint's work instead of the whole run (the 24 h runs of Nov 25-26 and every run cut off on Nov 20 were lost
@@ -1160,3 +1160,8 @@ adding them comes before running it long again.
 ### 2026-12-02 02:30 UTC: RESUME, step 1 (breakpoints)
 - phys-polar now has breakpoints: each of the 19 fields' HF and MP2 energies goes to polar-NAME.fields the moment it is solved (exact bit patterns, keyed on basis size, step, frozen cores and geometry) and is read back on a restart. hf::polarisabilities split into energy_in_field + polarisabilities_from (same arithmetic). PROVED on water: uninterrupted MP2 mean 9.9080 (= the old code's recorded 9.9080, diagonal 10.0869 10.0102 9.6269); a run killed after 7 of 19 fields and resumed gave all 19 energies bit-identical and the same polar-water.txt, in 44 s instead of 69. Full suite and wasm check running.
 - Fleet: stage.sh appends to polar.log; queues 183-187 (hexane 72 h, chlorobenzene, pentane, butanol, diethyl ether 48 h; mono then pairs) and 188 (aniline and ethyl acetate pairs) written; old queues 87 89 146 153 156 172 181 STOPped.
+
+### 2026-12-02 03:25 UTC: RESUMED
+- Suite with the breakpoint change: 598 passed, 3 failed, 1 ignored. The three failures are the ones HANDOFF.md records on the base commit (boiling_points_are_right_to_about_a_quarter, a_branch_lands_on_the_next_tree, rain_on_a_basin_stands_as_a_lake; the owner said to ignore them for this work); s22_subset still running at the 40-minute cap, as HANDOFF records (did not finish in 70 min). tests/budget failed once on the first run and identically on the pre-change commit (planned 98.7 ms against actual 64.9): a wall-clock flake, and it passed in the full run. The wasm check could not run: the wasm32 target is not installed in this container (E0463).
+- PAUSE deleted. Workers 183 hexane (72 h), 184 chlorobenzene, 185 pentane, 186 butanol, 187 diethyl ether (48 h polar with breakpoints, then mono, then pairs), 188 aniline and ethyl acetate pairs. Backstop trig_01XwAwZMNGoJAgYidmcXY5CP re-enabled; 62-minute wakes restarted.
+- Watch: each polar job should push polar-NAME.fields as its fields solve (one line a field); a restarted run must log "resuming: k of 19 fields".
