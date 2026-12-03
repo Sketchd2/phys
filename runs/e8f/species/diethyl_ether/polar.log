@@ -14,3 +14,4 @@ diethyl_ether: 990 functions, field step 0.002, 5 frozen cores
   field +0.0020 +0.0000 +0.0020 solved, 73702 s
 diethyl_ether: 990 functions, field step 0.002, 5 frozen cores
   resuming: 12 of 19 fields already solved (polar-diethyl_ether.fields)
+  field +0.0020 +0.0000 -0.0020 solved, 3806 s
