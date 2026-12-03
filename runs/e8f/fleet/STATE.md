@@ -1248,3 +1248,6 @@ Merged 183-187. Chlorobenzene (00:42) and pentane (01:00) were also restarted af
 
 ### Wake 207 (2026-12-03 02:37 UTC)
 Merged 183-187; all five sessions looping (184 checked, RUNNING at 02:33). No new field since wake 206: every job is in the field it restarted into. Fields: diethyl ether 13/19, butanol 12, chlorobenzene 10, pentane 9, hexane 3. Nothing done or failed.
+
+### Wake 208 (2026-12-03 03:41 UTC)
+Merged 183-187. Four jobs each solved a field after their restarts. Fields: diethyl ether 14/19, butanol 13, chlorobenzene 11, pentane 10, hexane 3 (its fourth field running again since 23:49, 3.9 h). Nothing done or failed.
