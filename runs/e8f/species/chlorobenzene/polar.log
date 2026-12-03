@@ -14,3 +14,4 @@ chlorobenzene: 892 functions, field step 0.002, 11 frozen cores
   resuming: 10 of 19 fields already solved (polar-chlorobenzene.fields)
   field -0.0020 -0.0020 +0.0000 solved, 8425 s
   field +0.0020 +0.0000 +0.0020 solved, 11577 s
+  field +0.0020 +0.0000 -0.0020 solved, 15416 s
