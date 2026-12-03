@@ -1294,3 +1294,6 @@ Chlorobenzene's pairs had started on 184; held for memory with phenol and anilin
 
 ### Wake 221 (2026-12-03 17:27 UTC)
 Merged 183 185. Pentane restarted at 16:56 and resumed with 13 kept. Fields: pentane 13/19, hexane 5. Nothing done or failed.
+
+### Wake 222 (2026-12-03 18:30 UTC)
+Merged 183 185; no change. Pentane 13/19 (field running 1.5 h since restart), hexane 5 (sixth field 2.8 h). Nothing done or failed.
