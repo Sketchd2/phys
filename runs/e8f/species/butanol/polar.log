@@ -20,3 +20,7 @@ butanol: 990 functions, field step 0.002, 5 frozen cores
   field +0.0000 +0.0020 +0.0020 solved, 26214 s
   field +0.0000 +0.0020 -0.0020 solved, 31673 s
   field +0.0000 -0.0020 +0.0020 solved, 40675 s
+  field +0.0000 -0.0020 -0.0020 solved, 44945 s
+  19 fields in 44945 s (dipole width scale 1)
+  Hartree-Fock: mean 55.1287 bohr^3, diagonal 48.7814 56.3265 60.2781, off-diagonal -1.7e-4 6.4e-5 -5.6e0
+  MP2: mean 58.3563 bohr^3, diagonal 51.1051 59.8059 64.1580, off-diagonal -1.9e-4 -4.4e-5 -6.3e0
