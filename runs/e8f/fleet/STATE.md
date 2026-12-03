@@ -1257,3 +1257,6 @@ Merged 183-187. Diethyl ether restarted again at 04:21 and resumed with 14 of 19
 
 ### Wake 210 (2026-12-03 05:47 UTC)
 Merged 183-187. Fields: butanol 14/19, diethyl ether 14, chlorobenzene 13, pentane 10, hexane 3 (fourth field 6 h since restart). Nothing done or failed.
+
+### Wake 211 (2026-12-03 06:50 UTC)
+Merged 183-187. Backstop at 06:38 found the chain intact. Fields: butanol 15/19, diethyl ether 15, chlorobenzene 14, pentane 10, hexane 3 (fourth field 7 h since restart). Nothing done or failed.
