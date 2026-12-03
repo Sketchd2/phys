@@ -24,3 +24,9 @@ chlorobenzene: 892 functions, field step 0.002, 11 frozen cores
   resuming: 16 of 19 fields already solved (polar-chlorobenzene.fields)
   field +0.0000 +0.0020 -0.0020 solved, 3771 s
   field +0.0000 -0.0020 +0.0020 solved, 8396 s
+  field +0.0000 -0.0020 -0.0020 solved, 19326 s
+  19 fields in 19326 s (dipole width scale 1)
+  Hartree-Fock: mean 83.1497 bohr^3, diagonal 59.5592 96.4293 93.4606, off-diagonal -7.1e0 -1.2e1 -1.4e1
+  MP2: mean 85.4107 bohr^3, diagonal 60.4189 99.4793 96.3340, off-diagonal -7.5e0 -1.3e1 -1.5e1
+  atomic polarisabilities by class [15.371814577063247, 11.525856308291116, 10.50714468386141, 12.917209591136839, 15.549858557173556, 3.572934702024313, 3.3469739539241843, 13.705757952144351] bohr^3 (classes [0, 1, 2, 3, 2, 1, 4, 5, 6, 7, 6, 5]); the model's tensor: mean 86.6591, diagonal 66.9450 97.7576 95.2747; residual rms 3.06e0
+  written to polar-chlorobenzene.txt
