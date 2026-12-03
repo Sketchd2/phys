@@ -1283,3 +1283,6 @@ Merged 183-187. **Butanol's polarisability is complete** (MP2 mean 58.36 bohr^3;
 
 ### Wake 218 (2026-12-03 14:17 UTC)
 Merged 183 184 185 189. Worker 189 built and started butanol's mono: density done, clouds running. Fields: chlorobenzene 18/19, pentane 12, hexane 4. Nothing done or failed.
+
+### Wake 219 (2026-12-03 15:20 UTC)
+Merged 183 184 185 189. Butanol mono: clouds done, C6 running. Fields: chlorobenzene 18/19, pentane 13, hexane 4 (fifth field 6 h since restart). Nothing done or failed.
