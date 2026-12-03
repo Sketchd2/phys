@@ -1266,3 +1266,6 @@ Merged 183-187. Hexane solved its fourth field (7.4 h). Fields: butanol 16/19, c
 
 ### Wake 213 (2026-12-03 08:58 UTC)
 Merged 183-187. Chlorobenzene restarted at 07:59 and resumed with 15 kept. Fields: butanol 17/19, diethyl ether 16, chlorobenzene 15, pentane 11, hexane 4. Nothing done or failed.
+
+### Wake 214 (2026-12-03 10:01 UTC)
+Merged 183-187. Hexane restarted again at 09:23 (4 kept, about 2.3 h of its fifth field lost). Hexane fields take 3-8.7 h and its machine has been recycled twice in ten hours, so it may take more than one try per field; the breakpoints still hold every finished one. Fields: butanol 17/19, diethyl ether 17, chlorobenzene 15, pentane 11, hexane 4. Nothing done or failed.
