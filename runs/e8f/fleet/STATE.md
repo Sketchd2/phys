@@ -1300,3 +1300,6 @@ Merged 183 185; no change. Pentane 13/19 (field running 1.5 h since restart), he
 
 ### Wake 223 (2026-12-03 19:33 UTC)
 Merged 183 185; both sessions looping (185 polled 19:31). Pentane 13/19 (field 2.6 h since restart), hexane 5 (sixth field 3.9 h). Backstop at 18:38 found the chain intact. Nothing done or failed.
+
+### Wake 224 (2026-12-03 20:36 UTC)
+Merged 183 185. Pentane 14/19, hexane 5 (sixth field 4.9 h). Nothing done or failed.
