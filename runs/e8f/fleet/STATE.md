@@ -1245,3 +1245,6 @@ Merged 183-187. Three jobs were restarted by worker.sh after their machines lost
 
 ### Wake 206 (2026-12-03 01:34 UTC)
 Merged 183-187. Chlorobenzene (00:42) and pentane (01:00) were also restarted after losing their processes, so all five machines were recycled in the last two hours; every one resumed from its breakpoints (10 and 9 fields kept). Diethyl ether solved its 13th field 3806 s after resuming. Fields: diethyl ether 13/19, butanol 12, chlorobenzene 10, pentane 9, hexane 3. Nothing done or failed.
+
+### Wake 207 (2026-12-03 02:37 UTC)
+Merged 183-187; all five sessions looping (184 checked, RUNNING at 02:33). No new field since wake 206: every job is in the field it restarted into. Fields: diethyl ether 13/19, butanol 12, chlorobenzene 10, pentane 9, hexane 3. Nothing done or failed.
