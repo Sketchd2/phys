@@ -1286,3 +1286,8 @@ Merged 183 184 185 189. Worker 189 built and started butanol's mono: density don
 
 ### Wake 219 (2026-12-03 15:20 UTC)
 Merged 183 184 185 189. Butanol mono: clouds done, C6 running. Fields: chlorobenzene 18/19, pentane 13, hexane 4 (fifth field 6 h since restart). Nothing done or failed.
+
+### Wake 220 (2026-12-03 16:24 UTC)
+Merged 183 184 185 189. **Chlorobenzene mono done**: MP2 mean 85.41 bohr^3, C6 1900.9, and its atomic split finished normally (polar-chlorobenzene.txt, 8 classes). **Butanol mono done** on 189: C6 1400.5, MP2 mean 58.36. Hexane 5/19 (fifth field after 6.3 h), pentane 13.
+**Correction to wake 217:** the atomic split hang was measured only on diethyl ether (no progress in 300 s locally); butanol's was inferred from 1.5 h without the line, and chlorobenzene's split completed. So the hang is per molecule, not universal. The standing rule stays, but act on it only after a probe of the split (`phys-polar NAME 0.002 --target xx,yy,zz,xy`, 300 s) confirms it.
+Chlorobenzene's pairs had started on 184; held for memory with phenol and aniline (7 heavy atoms), 184 STOPped and archived. 189's queue is spent (STOP), archived. merge_workers is now 183 185.
