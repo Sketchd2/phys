@@ -22,3 +22,5 @@ phenol	pairs	Pair tables are killed on memory (7 heavy atoms); the fleet cannot 
 glycerol	pairs	Pair tables are killed on memory (6 heavy atoms); the fleet cannot spill. Waits for the owner: local PC or rented machine.
 aniline	pairs	Pair tables are killed on memory (7 heavy atoms); the fleet cannot spill. Waits for the owner: local PC or rented machine.
 ethyl_acetate	pairs	Pair tables are killed on memory (6 heavy atoms); the fleet cannot spill. Waits for the owner: local PC or rented machine.
+diethyl_ether	pairs	Pair tables are killed on memory (5 heavy atoms, like butane); the fleet cannot spill. Waits for the owner: local PC or rented machine.
+butanol	pairs	Pair tables are killed on memory (5 heavy atoms, like butane); the fleet cannot spill. Waits for the owner: local PC or rented machine.
