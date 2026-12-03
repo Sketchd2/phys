@@ -1303,3 +1303,6 @@ Merged 183 185; both sessions looping (185 polled 19:31). Pentane 13/19 (field 2
 
 ### Wake 224 (2026-12-03 20:36 UTC)
 Merged 183 185. Pentane 14/19, hexane 5 (sixth field 4.9 h). Nothing done or failed.
+
+### Wake 225 (2026-12-03 21:39 UTC)
+Merged 183 185; no change. Pentane 14/19, hexane 5 (sixth field 6 h). Nothing done or failed.
