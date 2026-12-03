@@ -1263,3 +1263,6 @@ Merged 183-187. Backstop at 06:38 found the chain intact. Fields: butanol 15/19,
 
 ### Wake 212 (2026-12-03 07:54 UTC)
 Merged 183-187. Hexane solved its fourth field (7.4 h). Fields: butanol 16/19, chlorobenzene 15, diethyl ether 15, pentane 11, hexane 4. Nothing done or failed.
+
+### Wake 213 (2026-12-03 08:58 UTC)
+Merged 183-187. Chlorobenzene restarted at 07:59 and resumed with 15 kept. Fields: butanol 17/19, diethyl ether 16, chlorobenzene 15, pentane 11, hexane 4. Nothing done or failed.
