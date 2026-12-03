@@ -1309,3 +1309,6 @@ Merged 183 185; no change. Pentane 14/19, hexane 5 (sixth field 6 h). Nothing do
 
 ### Wake 226 (2026-12-03 22:42 UTC)
 Merged 183 185. Pentane 15/19, hexane 5 (sixth field 7 h; 183 connected and looping). Nothing done or failed.
+
+### Wake 227 (2026-12-03 23:45 UTC)
+Merged 183 185; no change. Pentane 15/19, hexane 5 (sixth field 8.1 h, near its 8.7 h longest). Nothing done or failed.
