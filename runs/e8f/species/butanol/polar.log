@@ -19,3 +19,4 @@ butanol: 990 functions, field step 0.002, 5 frozen cores
   field -0.0020 +0.0000 -0.0020 solved, 21225 s
   field +0.0000 +0.0020 +0.0020 solved, 26214 s
   field +0.0000 +0.0020 -0.0020 solved, 31673 s
+  field +0.0000 -0.0020 +0.0020 solved, 40675 s

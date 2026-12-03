@@ -1272,3 +1272,6 @@ Merged 183-187. Hexane restarted again at 09:23 (4 kept, about 2.3 h of its fift
 
 ### Wake 215 (2026-12-03 11:05 UTC)
 Merged 183-187. Diethyl ether 18/19. Chlorobenzene restarted at 10:40 resuming from 16 fields, but its branch holds only 15: the 16th was appended on the same disk just before the restart, and worker.sh commits only files newer than the job's start stamp, so it reaches the branch with the next field's append. If that machine were reclaimed first, the field would be solved again, nothing worse. Fields: diethyl ether 18/19, butanol 17, chlorobenzene 16 (15 pushed), pentane 11, hexane 4. Nothing done or failed.
+
+### Wake 216 (2026-12-03 12:10 UTC)
+Merged 183-187. **Diethyl ether's polarisability is complete**: all 19 fields, the last run taking 26339 s after its final resume; Hartree-Fock mean 55.79 bohr^3, MP2 mean 59.23 (diagonal 51.88 59.97 65.85). Its job is now fitting atomic polarisabilities and then runs stage.sh mono; pairs follow in 187's queue (expected to be held for memory, like every 5-heavy-atom species so far). Fields: butanol 18/19, chlorobenzene 17, pentane 11, hexane 4.
