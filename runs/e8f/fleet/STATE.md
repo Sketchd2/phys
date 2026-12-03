@@ -1254,3 +1254,6 @@ Merged 183-187. Four jobs each solved a field after their restarts. Fields: diet
 
 ### Wake 209 (2026-12-03 04:44 UTC)
 Merged 183-187. Diethyl ether restarted again at 04:21 and resumed with 14 of 19 kept. Fields: butanol 14/19, diethyl ether 14, chlorobenzene 12, pentane 10, hexane 3 (fourth field, 4.9 h since its restart). Nothing done or failed.
+
+### Wake 210 (2026-12-03 05:47 UTC)
+Merged 183-187. Fields: butanol 14/19, diethyl ether 14, chlorobenzene 13, pentane 10, hexane 3 (fourth field 6 h since restart). Nothing done or failed.
