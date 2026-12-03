@@ -1269,3 +1269,6 @@ Merged 183-187. Chlorobenzene restarted at 07:59 and resumed with 15 kept. Field
 
 ### Wake 214 (2026-12-03 10:01 UTC)
 Merged 183-187. Hexane restarted again at 09:23 (4 kept, about 2.3 h of its fifth field lost). Hexane fields take 3-8.7 h and its machine has been recycled twice in ten hours, so it may take more than one try per field; the breakpoints still hold every finished one. Fields: butanol 17/19, diethyl ether 17, chlorobenzene 15, pentane 11, hexane 4. Nothing done or failed.
+
+### Wake 215 (2026-12-03 11:05 UTC)
+Merged 183-187. Diethyl ether 18/19. Chlorobenzene restarted at 10:40 resuming from 16 fields, but its branch holds only 15: the 16th was appended on the same disk just before the restart, and worker.sh commits only files newer than the job's start stamp, so it reaches the branch with the next field's append. If that machine were reclaimed first, the field would be solved again, nothing worse. Fields: diethyl ether 18/19, butanol 17, chlorobenzene 16 (15 pushed), pentane 11, hexane 4. Nothing done or failed.
