@@ -22,3 +22,7 @@ diethyl_ether: 990 functions, field step 0.002, 5 frozen cores
   field +0.0000 +0.0020 +0.0020 solved, 14378 s
   field +0.0000 +0.0020 -0.0020 solved, 17734 s
   field +0.0000 -0.0020 +0.0020 solved, 20964 s
+  field +0.0000 -0.0020 -0.0020 solved, 26339 s
+  19 fields in 26339 s (dipole width scale 1)
+  Hartree-Fock: mean 55.7861 bohr^3, diagonal 49.5136 56.2542 61.5905, off-diagonal -2.3e-7 -6.3e-7 -5.8e0
+  MP2: mean 59.2333 bohr^3, diagonal 51.8816 59.9710 65.8472, off-diagonal 3.4e-6 1.7e-4 -6.4e0
