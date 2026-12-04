@@ -24,3 +24,9 @@ pentane: 1078 functions, field step 0.002, 5 frozen cores
   resuming: 16 of 19 fields already solved (polar-pentane.fields)
   field +0.0000 +0.0020 -0.0020 solved, 6925 s
   field +0.0000 -0.0020 +0.0020 solved, 13360 s
+  field +0.0000 -0.0020 -0.0020 solved, 18527 s
+  19 fields in 18527 s (dipole width scale 1)
+  Hartree-Fock: mean 63.4347 bohr^3, diagonal 56.8006 64.6859 68.8176, off-diagonal -3.3e-5 -1.4e-5 -6.3e0
+  MP2: mean 66.3930 bohr^3, diagonal 58.5235 67.9997 72.6559, off-diagonal 4.2e-5 -4.0e-5 -7.2e0
+  atomic polarisabilities by class [6.225505913451266, 8.931580724439634, 13.031489402086732, 10.228261914883637, 6.233261405575097, 1.7166486196022732, 0.939638635670745, 5.471638263163641, 7.487769598101676, 5.476165728534167, 1.3990225731364907, 1.0031483434788817] bohr^3 (classes [0, 1, 2, 3, 4, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 11, 11]); the model's tensor: mean 66.3930, diagonal 58.5235 67.9997 72.6559; residual rms 3.23e-5
+  written to polar-pentane.txt
