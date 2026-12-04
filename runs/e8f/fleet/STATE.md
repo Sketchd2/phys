@@ -1312,3 +1312,6 @@ Merged 183 185. Pentane 15/19, hexane 5 (sixth field 7 h; 183 connected and loop
 
 ### Wake 227 (2026-12-03 23:45 UTC)
 Merged 183 185; no change. Pentane 15/19, hexane 5 (sixth field 8.1 h, near its 8.7 h longest). Nothing done or failed.
+
+### Wake 228 (2026-12-04 00:48 UTC)
+Merged 183 185. Hexane's sixth field solved (8.3 h). Pentane solved its 16th and restarted at 00:03, resuming from 16. Fields: pentane 16/19, hexane 6. Backstop at 00:37 found the chain intact. Nothing done or failed.
