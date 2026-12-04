@@ -70,3 +70,35 @@ benchmark figures are the papers', on their hardware, and are indicative only.
 - Reduced precision with the Ozaki scheme: https://arxiv.org/html/2407.13299v2
 - Rust sparse kernels evaluated (2026): https://arxiv.org/pdf/2606.19213
 - sprs product performance issue: https://github.com/vbarrielle/sprs/issues/184
+
+## Built and measured (owner: "do 1, 2 and 3", 2026-12-04)
+
+All three are options in `electrons::linear` beside what was there (`Settings::inverse`,
+`Settings::bound`, `Settings::purifier`); every combination reproduces `scf::solve`
+(`tests/linear.rs`, 10 passed).
+
+Eight waters on a 2x2x2 lattice (test basis, 336 functions; `examples/linear_options.rs`,
+`options-8-waters.txt`), dense solve 21.9 s:
+
+| purifier, inverse factor, products | from dense (hartree) | solve | purification + factor | inverse factor products | last purification products |
+|---|---|---|---|---|---|
+| SP2, Newton-Schulz, filter | 1.8e-11 | 21.0 s | 5.8 s | 67 | 57 |
+| SP2, Newton-Schulz, bound 1e-9 | 7.7e-11 | 21.9 s | 6.3 s | 67 | 57 |
+| TRS4, Newton-Schulz, filter | 5.6e-11 | 22.2 s | 8.2 s | 67 | 99 |
+| SP2, recursive, filter | 2.5e-12 | 21.9 s | 6.0 s | 610 (mostly small, lower levels) | 54 |
+| TRS4, recursive, bound 1e-9 | 6.9e-11 | 26.6 s | 10.0 s | 682 | 96 |
+
+- **SP2 is cheaper than TRS4** here as on one molecule: 57 products against 99, so SP2 stays the
+  default.
+- **The recursive factor takes the same time as Newton-Schulz** (6.0 s against 5.8 s); its 610
+  products are mostly on small sub-matrices. Its gain, locality and halves that need no
+  communication, cannot show here: **every block is still stored (fill 1.00)**. At 5.6 bohr
+  spacing with this basis's diffuse functions, eight waters are all within each other's reach.
+- **The bound** keeps its guarantee (whitening 6.6e-9 against 1.3e-10 filtered, energy within
+  8e-11) and costs nothing measurable yet.
+- So the defaults stay SP2, Newton-Schulz and the block filter until a system large enough to be
+  sparse is measured; per the literature (ELSI) that is hundreds to thousands of atoms.
+
+On the engine's own water basis (214 functions, nearly dependent): the recursive factor reaches
+the same round-off floor as Newton-Schulz (5.1e-8 against 2.7e-8 in Z^T S Z) after its stopping
+rule was fixed to stop at the floor rather than wait for a tolerance it cannot reach.
