@@ -1367,3 +1367,6 @@ Merged 183. Hexane 7/19. Nothing done or failed. The owner is discussing a new a
 
 ### Wake 239 (2026-12-04 12:33 UTC)
 Merged 183. Hexane 7/19. Nothing done or failed. Hogg 1: the timing child (session_016vymdy1HSw9Pdi9Cvg6iwy, branch claude/hogg-timing) has 1 and 2 waters: 14.3 s and 79.8 s (the 2-water solve is 5.6x the 1-water one; exchange-correlation is 60% of it). electrons::linear stage 1 built and committed; full suite re-running.
+
+### Wake 240 (2026-12-04 13:36 UTC)
+Merged 183. Hexane 7/19. Nothing done or failed. Hogg 1 timing (child, branch claude/hogg-timing, runs/e8f/hogg/timing.md): liquid water clusters 1, 2, 4 molecules = 14 s, 80 s, 1,095 s; at 4 the fitted-Coulomb table no longer fits the ~8 GB budget and is partly rebuilt each iteration, so Coulomb jumps to 606 s (local exponent 6.9); 8 not run (predicted 4.2 h). Projected 64-water solve with the table stored: ~22 days and ~8 TB; on 16 GB the rebuilt Coulomb is the wall. electrons::linear options committed; full suite re-running.
