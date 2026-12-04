@@ -1342,3 +1342,6 @@ Merged 183. Hexane 6/19 (resumed 01:03, no new field yet). Nothing done or faile
 
 ### Wake 234 (2026-12-04 07:11 UTC)
 Merged 183. Hexane 6/19, no new field since resuming at 01:03. Nothing done or failed. Ethanol candidates: partition done, probes begun at about 160 s each (about 5 h for the set; the local run is limited to 2 h a launch and resumes from split-ethanol.cache, so relaunch it when it stops).
+
+### 2026-12-04 ~07:40 UTC: ethanol's probe charges split across ten workers (owner's request)
+The local candidate run stops at the 2 h background limit, and ethanol's probes are about 5 h of it. `examples/split_candidates.rs` gained `--shard i/k`: shard i solves probe positions j with j % k == i (62 positions, 124 solves, 16 already cached) into `split-ethanol.shard<i>.cache` and stops without fitting. Workers 190-199, one job each (`ethanol-probes-<i>-w<N>`), then STOP. When all ten are done: append every shard file to `split-ethanol.cache`, run `target/release/examples/split_candidates runs/e8f/species/ethanol ethanol 8` here (it only fits now), keep its output as `split-ethanol.out`, archive the ten, set merge_workers back to "183", and write the review of the candidates for the owner.

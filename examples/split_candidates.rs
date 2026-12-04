@@ -24,6 +24,12 @@
 //! Scored on probe charges on shells at 4.0 and 6.5 bohr, which no candidate saw. Every
 //! Hartree-Fock energy goes to `split-<name>.cache` as it is solved and is read back on a
 //! restart (a breakpoint, by the standing rule).
+//!
+//! `--shard i/k` (after the other arguments) solves only probe positions `j` with
+//! `j % k == i`, appending to `split-<name>.shard<i>.cache` rather than the shared cache, and
+//! stops without fitting: ten machines each take a share, their files never overwrite one
+//! another in a merge, and concatenating them onto `split-<name>.cache` gives a run that
+//! only fits. A shard reads the shared cache too, so nothing already solved is solved again.
 
 use phys::electrons::functional::Functional;
 use phys::electrons::grow::{equivalent_atoms, Resume};
@@ -307,6 +313,28 @@ fn main() {
     let p = mol.problem(Functional::Pbe);
     let nb = p.basis.size;
     let mut cache = Cache::load(&format!("split-{name}.cache"));
+    let shard: Option<(usize, usize)> = args.iter().position(|a| a == "--shard").and_then(|i| args.get(i + 1)).and_then(|v| v.split_once('/')).and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)));
+    if let Some((i, k)) = shard {
+        let own = Cache::load(&format!("split-{name}.shard{i}.cache"));
+        cache.map.extend(own.map);
+        cache.path = format!("split-{name}.shard{i}.cache");
+        let mut all = shell(&pos, 5.0, per, 0.0);
+        all.extend(shell(&pos, 4.0, per, 0.37));
+        all.extend(shell(&pos, 6.5, per, 0.71));
+        let mine: Vec<[f64; 3]> = all.iter().enumerate().filter(|(j, _)| j % k == i).map(|(_, t)| *t).collect();
+        println!("{name}: shard {i} of {k}, {} of {} probe positions", mine.len(), all.len());
+        for pt in &mine {
+            for q in [Q, -Q] {
+                cache.get_or(format!("probe {q} {:.6} {:.6} {:.6}", pt[0], pt[1], pt[2]), || {
+                    let mut pp: Problem = p.clone();
+                    pp.nuclei.push((q, *pt));
+                    converged(hartree_fock(&pp, 300, 1e-11), "with a probe").energy
+                });
+            }
+        }
+        println!("  shard {i} done");
+        return;
+    }
     println!("{name}: {} atoms, {nb} functions, symmetry classes {sym:?}", z.len());
 
     // The Hartree-Fock tensor, from the fields phys-polar saved where it has them.
