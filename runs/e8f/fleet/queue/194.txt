@@ -1,0 +1,2 @@
+ethanol-probes-4-w194 species/ethanol cd ../../../.. && cargo build --release --example split_candidates > /dev/null 2>&1 && target/release/examples/split_candidates runs/e8f/species/ethanol ethanol 8 --shard 4/10
+STOP
