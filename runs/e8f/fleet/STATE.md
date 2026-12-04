@@ -1373,3 +1373,6 @@ Merged 183. Hexane 7/19. Nothing done or failed. Hogg 1 timing (child, branch cl
 
 ### Wake 241 (2026-12-04 14:39 UTC)
 Merged 183. Hexane 7/19 (8th field due about 17:50 at the last field's 8.4 h). Nothing done or failed. Hogg 1: the three solver options measured on eight waters (runs/e8f/hogg/matrix-solvers.md); full suite 385 passed, 3 failed (the three HANDOFF records as pre-existing), stopped at the 2 h limit in zz_mp2 (s22_subset, also recorded as not finishing).
+
+### Wake 242 (2026-12-04 15:42 UTC)
+Merged 183. Hexane 7/19 (8th due about 17:50). Nothing done or failed. Hogg 1: TRS4 rewritten at two products a step; now level with SP2 (48 against 57 on engine water, 55 against 57 at eight waters).
