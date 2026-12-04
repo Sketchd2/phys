@@ -1391,3 +1391,6 @@ Merged 183. Hexane 7/19, last push 09:20 (10.6 h). Nothing done or failed.
 
 ### Wake 247 (2026-12-04 20:58 UTC)
 Merged 183. Hexane 8/19 (the 8th field took about 11.2 h, pushed 20:37). Nothing done or failed.
+
+### 2026-12-04 ~21:15 UTC: hexane's remaining fields split across five workers (owner's request)
+phys-polar gained `--fields i,j --part t`: solve only those fields (call order of polarisabilities_from: 0 zero, 1-6 axes, 7-18 corners) into polar-hexane.part-t.fields and stop; a run without --fields reads every part file with the same key, so it solves nothing once all are in. Checked on water: parts a (field 0) and b (1, 2), then a full run, give a polar-water.txt identical to a clean run. Hexane had fields 0-7; 183 (partway through field 8, since 20:37) set to STOP and archived. Workers 200-204: a 8,9,10 / b 11,12 / c 13,14 / d 15,16 / e 17,18. merge-skip keeps each worker to its own part file (and never polar-hexane.fields or polar.log). When all five are done: merge, run `target/release/phys-polar hexane` here in species/hexane (fit only), then `stage.sh mono hexane`, hold the pairs (memory), archive 200-204, merge_workers back to "".

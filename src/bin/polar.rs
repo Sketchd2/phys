@@ -73,25 +73,67 @@ fn main() {
                     }
                 }
             }
-            if done.is_empty() {
-                std::fs::write(&path, format!("{key}\n")).expect("the breakpoint file can be written");
-            } else {
-                println!("  resuming: {} of 19 fields already solved ({path})", done.len());
+            // `--fields 8,9,10 --part a`: solve only those fields (by the order
+            // `polarisabilities_from` asks for them: 0 the zero field, 1-6 the
+            // axes, 7-18 the corners) into `polar-<name>.part-<a>.fields`, and
+            // stop. Several machines can then share one molecule's fields, each
+            // writing its own file so that no merge overwrites another's; a run
+            // without `--fields` reads every part file with the same key as well
+            // as its own, so once all are in it solves nothing and goes straight
+            // to the tensor and the split.
+            let only: Option<Vec<usize>> = args.iter().position(|a| a == "--fields").and_then(|i| args.get(i + 1)).map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect());
+            let part = args.iter().position(|a| a == "--part").and_then(|i| args.get(i + 1)).cloned();
+            let prefix = format!("polar-{name}.part-");
+            if let Ok(dir) = std::fs::read_dir(".") {
+                let mut parts: Vec<String> = dir.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|f| f.starts_with(&prefix) && f.ends_with(".fields")).collect();
+                parts.sort();
+                for f in parts {
+                    if let Ok(text) = std::fs::read_to_string(&f) {
+                        let mut lines = text.lines();
+                        if lines.next() == Some(key.as_str()) {
+                            for l in lines {
+                                let w: Vec<u64> = l.split_whitespace().filter_map(|s| u64::from_str_radix(s, 16).ok()).collect();
+                                if w.len() == 5 {
+                                    done.insert([w[0], w[1], w[2]], (f64::from_bits(w[3]), f64::from_bits(w[4])));
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            polarisabilities_from(step, |f| {
+            let path = match &part {
+                Some(tag) if only.is_some() => format!("{prefix}{tag}.fields"),
+                _ => path,
+            };
+            if !std::path::Path::new(&path).exists() || std::fs::read_to_string(&path).map(|t| t.lines().next() != Some(key.as_str())).unwrap_or(true) {
+                std::fs::write(&path, format!("{key}\n")).expect("the breakpoint file can be written");
+            }
+            println!("  {} of 19 fields already solved; writing to {path}{}", done.len(), only.as_ref().map(|o| format!(", this run solves fields {o:?}")).unwrap_or_default());
+            let mut index = 0usize;
+            let tensors = polarisabilities_from(step, |f| {
                 let k = [f[0].to_bits(), f[1].to_bits(), f[2].to_bits()];
+                let this = index;
+                index += 1;
                 if let Some(e) = done.get(&k) {
                     return *e;
+                }
+                if only.as_ref().is_some_and(|o| !o.contains(&this)) {
+                    return (0.0, 0.0);
                 }
                 let e = energy_in_field(&p, frozen, f);
                 use std::io::Write;
                 let mut file = std::fs::OpenOptions::new().append(true).open(&path).expect("the breakpoint file");
                 writeln!(file, "{:016x} {:016x} {:016x} {:016x} {:016x}", k[0], k[1], k[2], e.0.to_bits(), e.1.to_bits()).expect("a breakpoint written");
                 file.sync_all().ok();
-                println!("  field {:+.4} {:+.4} {:+.4} solved, {:.0} s", f[0], f[1], f[2], t.elapsed().as_secs_f64());
+                println!("  field {this} ({:+.4} {:+.4} {:+.4}) solved, {:.0} s", f[0], f[1], f[2], t.elapsed().as_secs_f64());
                 done.insert(k, e);
                 e
-            })
+            });
+            if only.is_some() {
+                println!("  part done: fields {:?} solved", only.unwrap());
+                return;
+            }
+            tensors
         }
     };
     println!("  19 fields in {:.0} s (dipole width scale {})", t.elapsed().as_secs_f64(), phys::induction::dipole_width_scale());
