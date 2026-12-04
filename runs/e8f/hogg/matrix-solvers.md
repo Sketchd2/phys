@@ -1,0 +1,72 @@
+# Matrix solvers for Hogg 1's linear-scaling inner loop: what exists
+
+Owner's direction, 2026-12-04: **stay dependency-free for now, and research the matrix solvers.**
+This records what the field uses, what `electrons::linear` already has, and what would be worth
+building next, each as a candidate for the owner, not a decision. Sources are listed at the end;
+benchmark figures are the papers', on their hardware, and are indicative only.
+
+## Where the cost is, and what replaces the eigensolver
+
+| Job | `electrons::linear` now | Established alternatives |
+|---|---|---|
+| Density matrix | SP2 purification (Niklasson 2002) | TRS4 (trace-resetting, Niklasson); accelerated / non-monotonic recursive expansions (Rubensson); density-matrix minimisation (LNV, OMM); for gapless or hot systems, Chebyshev Fermi-operator expansion (CheSS) and pole expansion (PEXSI) |
+| Overlap's inverse factor | Newton-Schulz for S^-1/2 | Recursive inverse factorisation (Rubensson et al. 2008) and its localised form (2020), which needs only local operations and is embarrassingly parallel at its lower levels; AINV-type inverse Cholesky |
+| Sparse product | Block-sparse rows, Frobenius-norm screening, vectorised block kernel (DBCSR's techniques) | SpAMM (recursive, error-controlled approximate multiply); 3D / Cannon distributed SpGEMM (NTPoly, DB-SpGEMM, DBCSR) |
+| Hardware | 4 CPU cores, AVX | GPU, including mixed-precision tensor cores |
+
+## What the measurements in the literature say
+
+- **For water specifically, purification beats diagonalisation by a lot.** In the ELSI paper
+  (2020), NTPoly's purification outperformed ELPA, a leading parallel eigensolver, by an
+  order of magnitude in every water calculation; for silicon (a smaller gap) the crossover was
+  above 16,000 atoms. Water's large gap is what makes the density matrix sparse.
+- **Purification needs fewer products than a Fermi-operator expansion** (low-order polynomials
+  applied recursively; SP2 takes O(log condition-number) products), but its cost can grow
+  unexpectedly where the gap closes, while a Chebyshev expansion's cost is known in advance
+  (CheSS). Liquid water at 300 K has a gap, so purification is the right family; an expansion
+  would only matter for a system that loses its gap.
+- **The overlap step has better methods than ours.** Localised inverse factorisation and
+  iterative refinement outperformed earlier parallel implementations in weak-scaling tests
+  (Artemov, Rudberg, Rubensson). Ours converges as log(1/smallest eigenvalue), which is why
+  the engine's nearly dependent water basis took all 200 steps.
+- **Distribution across machines** is where DBCSR and NTPoly do most of their work (3D
+  sparse products, non-blocking communication). That would matter for the 256- and 512-water
+  boxes split over the fleet.
+- **GPUs:** SP2 on tensor cores in mixed precision has reached over 130 TFLOP/s on one A100,
+  with the open problem being accuracy at reduced precision; the Ozaki scheme (error-free
+  splitting of a double-precision product into low-precision ones) is one answer. The
+  engine's `program/` crate already finds a wgpu adapter.
+- **Rust libraries, for when dependencies are reconsidered:** faer has strong dense kernels and
+  newer sparse ones (a 2026 study puts its sparse kernels near the top of Rust options, on a
+  par with Eigen); an old sprs report found its products much slower than SciPy's. None is
+  block-sparse in the DBCSR sense.
+
+## Candidates to build next, without dependencies (owner's call which and when)
+
+1. **Localised recursive inverse factorisation** in place of Newton-Schulz: local, parallel,
+   and less sensitive to near-dependence.
+2. **SpAMM-style error control** in the product: a guaranteed bound on the whole product's
+   error rather than the per-block bound we have now.
+3. **TRS4 alongside SP2**, measured on the same water problems for products used.
+4. **A sharper SP2 stopping rule** (the full Kruchinina-Rudberg-Rubensson criterion; ours is its
+   simplest form).
+5. **Later:** a distributed product across fleet machines, and a GPU product through the
+   `program/` crate's wgpu.
+
+## Sources
+
+- ELSI, an open infrastructure for electronic structure solvers (2020): https://arxiv.org/pdf/1912.13403
+- ELSI, a unified interface (2017): https://arxiv.org/html/1705.11191v1
+- NTPoly, massively parallel sparse matrix functions: https://www.researchgate.net/publication/321956251_Massively_parallel_sparse_matrix_function_calculations_with_NTPoly
+- DB-SpGEMM, distributed block-sparse products for linear-scaling DFT: https://dl.acm.org/doi/fullHtml/10.1145/3673038.3673159
+- DBCSR on GPUs (CP2K): https://www.cp2k.org/_media/gpu_book_chapter_submitted.pdf
+- SpAMM for purification with error control: https://arxiv.org/pdf/2005.10680
+- Approximate multiplication in a task-based framework: https://arxiv.org/pdf/1906.08148
+- CheSS, sparse matrix functions: https://arxiv.org/pdf/1704.00512
+- Non-monotonic recursive expansions: https://arxiv.org/pdf/1101.0265
+- Localised inverse factorisation, parallel comparison: https://arxiv.org/pdf/1901.07993
+- Localised inverse factorisation: https://ar5iv.labs.arxiv.org/html/1812.04919
+- SP2 on tensor cores: https://arxiv.org/pdf/2101.06385 and https://arxiv.org/pdf/2107.02737
+- Reduced precision with the Ozaki scheme: https://arxiv.org/html/2407.13299v2
+- Rust sparse kernels evaluated (2026): https://arxiv.org/pdf/2606.19213
+- sprs product performance issue: https://github.com/vbarrielle/sprs/issues/184
