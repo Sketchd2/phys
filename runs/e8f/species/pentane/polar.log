@@ -22,3 +22,4 @@ pentane: 1078 functions, field step 0.002, 5 frozen cores
   field +0.0000 +0.0020 +0.0020 solved, 24751 s
 pentane: 1078 functions, field step 0.002, 5 frozen cores
   resuming: 16 of 19 fields already solved (polar-pentane.fields)
+  field +0.0000 +0.0020 -0.0020 solved, 6925 s
