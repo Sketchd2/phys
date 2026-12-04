@@ -1401,3 +1401,6 @@ Workers 200-204 started 21:58, not pushed yet (building). Hexane 8/19 in the mai
 - The owner confirmed (22:05 UTC) they chose to time both the liquid and the vapour in the Hogg timing. Asked the child (session_016vymdy1HSw9Pdi9Cvg6iwy) whether size 8 was partly run, as its summary says, or not at all, as timing.txt says.
 - Child confirmed (22:03): no solve at size 8 for either set; only the --table 8 probe (stored fraction 0.093 liquid, 0.122 vapour, ~8.3 GB). The "8 only partly" wording was in the platform's auto-generated session summary, not the child's reply.
 - 22:05 UTC: child session_016vyme19LBxJp4e1aMJ4BRx (branch claude/hogg-spill) measures the 4-water liquid solve with the table rebuilt against spilled to disk (PHYS_SPILL_DIR), on one machine; it messages this session when done.
+
+### Wake 249 (2026-12-04 23:04 UTC)
+Workers 200-204 running hexane parts a-e (part files and logs merged, no fields yet). Hexane main file 8/19. Hogg: spill child done (runs/e8f/hogg/spill.md, merged; archived): at 4 waters spill cut Coulomb 346 -> 74 s (4.7x), total 1.75x, energies identical; at 8 waters the spill would be ~77 GB. Stage 2a local Coulomb: one water at a 3-bohr domain equals the full fit exactly; two waters at 3 bohr ran away (4.3e6 hartree, the unfitted intermolecular density feels no repulsion); 5 and 7 bohr running.
