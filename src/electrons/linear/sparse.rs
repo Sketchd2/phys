@@ -188,33 +188,68 @@ impl Sparse {
     }
 
     /// `self * other`, each result block dropped if below `filter`.
+    ///
+    /// The two techniques every block-sparse library for linear-scaling
+    /// electronic structure is built on (DBCSR, the library under CP2K, is the
+    /// reference), rather than a home-grown scheme:
+    ///
+    /// - **Norm screening.** The Frobenius norm of each block is taken once, and
+    ///   the block product `A_ik B_kj` is skipped when `|A_ik| |B_kj|`, which
+    ///   bounds its norm, is at most `filter / m`, `m` being the number of
+    ///   terms that could reach `C_ij` along that row. What is skipped from
+    ///   any result block is therefore at most `filter` in norm, the same
+    ///   bound the result filter applies, and in a nearsighted system most
+    ///   distant pairs are never multiplied at all.
+    /// - **Dense kernels on the blocks.** Each surviving block product runs
+    ///   through `linalg::product_nt`, the engine's packed, vectorised
+    ///   product (about peak per core, AVX where the processor has it). It
+    ///   takes `A B^T`, so each block of `other` is transposed once up front.
     pub fn mul(&self, other: &Sparse, filter: f64) -> Sparse {
         assert_eq!(self.layout, other.layout);
         let layout = &self.layout;
         let nb = layout.blocks();
+        let frob = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let a_norms: Vec<Vec<f64>> = self.rows.iter().map(|r| r.iter().map(|(_, v)| frob(v)).collect()).collect();
+        let b_norms: Vec<Vec<f64>> = other.rows.iter().map(|r| r.iter().map(|(_, v)| frob(v)).collect()).collect();
+        // other's blocks transposed: bt[k][e] is block (k, j_e) as w x kw.
+        let bt: Vec<Vec<Vec<f64>>> = other
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(bk, r)| {
+                let kw = layout.width(bk);
+                r.iter()
+                    .map(|(bj, v)| {
+                        let w = layout.width(*bj);
+                        let mut t = vec![0.0; w * kw];
+                        super::super::linalg::transpose(v, kw, w, &mut t);
+                        t
+                    })
+                    .collect()
+            })
+            .collect();
         let parts = super::super::scf::parallel_interleaved(nb, &|it: &mut dyn Iterator<Item = usize>| {
             let mut done: Vec<(usize, Vec<(usize, Vec<f64>)>)> = Vec::new();
+            let mut scratch: Vec<f64> = Vec::new();
             for bi in it {
                 let h = layout.width(bi);
+                let terms = self.rows[bi].iter().map(|(bk, _)| other.rows[*bk].len()).max().unwrap_or(0).max(1) as f64;
+                let screen = filter / terms;
                 // Accumulate into a dense row of blocks, then keep what survives.
                 let mut acc: Vec<Option<Vec<f64>>> = vec![None; nb];
-                for (bk, a) in &self.rows[bi] {
+                for (ea, (bk, a)) in self.rows[bi].iter().enumerate() {
                     let kw = layout.width(*bk);
-                    for (bj, b) in &other.rows[*bk] {
+                    let na = a_norms[bi][ea];
+                    for (eb, (bj, _)) in other.rows[*bk].iter().enumerate() {
+                        if na * b_norms[*bk][eb] <= screen {
+                            continue;
+                        }
                         let w = layout.width(*bj);
+                        scratch.resize(h * w, 0.0);
+                        super::super::linalg::product_nt(a, &bt[*bk][eb], h, w, kw, &mut scratch);
                         let c = acc[*bj].get_or_insert_with(|| vec![0.0; h * w]);
-                        for i in 0..h {
-                            let crow = &mut c[i * w..(i + 1) * w];
-                            for k in 0..kw {
-                                let aik = a[i * kw + k];
-                                if aik == 0.0 {
-                                    continue;
-                                }
-                                let brow = &b[k * w..(k + 1) * w];
-                                for (cv, bv) in crow.iter_mut().zip(brow) {
-                                    *cv += aik * bv;
-                                }
-                            }
+                        for (cv, s) in c.iter_mut().zip(&scratch) {
+                            *cv += s;
                         }
                     }
                 }

@@ -179,3 +179,29 @@ fn a_resumed_solve_is_the_uninterrupted_solve() {
     assert!(checkpoint::load(&path, &checkpoint::key(&other, 0.0)).is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Norm screening skips block products too small to matter and keeps the error
+/// within the filter: on a matrix that decays away from its diagonal, most
+/// blocks of the product are never formed, and what is left out of any block
+/// is bounded by the filter (skipped products at most `filter` in norm, dropped
+/// result blocks at most `filter` in their largest element).
+#[test]
+fn screening_drops_work_and_keeps_the_error_within_the_filter() {
+    let n = 600;
+    let layout = Layout::uniform(n, 20);
+    let mut m = banded(n, 9, 2.0);
+    for i in 0..n {
+        for j in 0..n {
+            let d = (i as f64 - j as f64).abs();
+            m.a[i * n + j] *= (-d / 6.0).exp();
+        }
+    }
+    let filter = 1e-8;
+    let s = Sparse::from_dense(&m, &layout, filter);
+    let p = s.mul(&s, filter);
+    let exact = m.mul(&m);
+    let err = worst(&p.to_dense(), &exact);
+    println!("  600x600 in 20-blocks, filter {filter:e}: stored {:.3} of the product's blocks, largest error {err:.1e}", p.fill());
+    assert!(p.fill() < 0.5, "screening dropped too little to be tested: {}", p.fill());
+    assert!(err <= 2.0 * filter, "{err}");
+}
