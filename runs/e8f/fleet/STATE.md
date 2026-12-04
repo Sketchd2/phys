@@ -1339,3 +1339,6 @@ Merged 183 185. **Pentane mono done** (w185): MP2 mean 66.393 bohr^3, diagonal 5
 
 ### Wake 233 (2026-12-04 06:08 UTC)
 Merged 183. Hexane 6/19 (resumed 01:03, no new field yet). Nothing done or failed. Candidates: methanol's comparison complete (probe fit best on held-out probes, 3.3%/4.0% against the tensor fit's 11.5%/10.0%); ethanol's probes running locally.
+
+### Wake 234 (2026-12-04 07:11 UTC)
+Merged 183. Hexane 6/19, no new field since resuming at 01:03. Nothing done or failed. Ethanol candidates: partition done, probes begun at about 160 s each (about 5 h for the set; the local run is limited to 2 h a launch and resumes from split-ethanol.cache, so relaunch it when it stops).
