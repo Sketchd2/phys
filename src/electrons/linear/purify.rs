@@ -16,9 +16,13 @@
 //!   electron count. One product a step.
 //! - `trs4`: trace-resetting fourth-order purification (Niklasson, Tymczak
 //!   and Challacombe, 2003): `x^2 (4x - 3x^2) + gamma x^2 (1 - x)^2`, with
-//!   `gamma` chosen each step so the trace is the electron count. Three
-//!   products a step, but fourth-order convergence. Which costs fewer
-//!   products in all is measured, not assumed (`tests/linear.rs`).
+//!   `gamma` chosen each step so the trace is the electron count. Two
+//!   products a step (`X^2`, then `X^2` times a polynomial of degree two; the
+//!   traces that choose `gamma` need no product), against SP2's one, for
+//!   fourth-order rather than second-order convergence. An earlier version
+//!   formed `X^3` and `X^4` too, three products a step, which made it look
+//!   1.7x dearer than SP2 when it is not. Which costs fewer products in all
+//!   is measured, not assumed (`tests/linear.rs`).
 //!
 //! What this cannot do, said where it applies: occupy a degenerate shell
 //! fractionally (the count must be an integer), or treat a system with no gap
@@ -182,11 +186,13 @@ pub fn trs4(f: &Sparse, count: f64, product: Product, max_steps: usize) -> (Spar
     let (mut steps, mut products) = (0, 0);
     for k in 0..max_steps {
         steps = k + 1;
+        // One product, X^2. The traces of X^3 and X^4 that choose gamma come
+        // from X and X^2 without forming either: trace(A B) is a sum over
+        // matching blocks, about the cost of reading the two matrices once.
         let x2 = product.mul(&x, &x);
-        let x3 = product.mul(&x2, &x);
-        let x4 = product.mul(&x2, &x2);
-        products += 3;
-        let (t1, t2, t3, t4) = (x.trace(), x2.trace(), x3.trace(), x4.trace());
+        products += 1;
+        let (t1, t2) = (x.trace(), x2.trace());
+        let (t3, t4) = (x2.trace_of_product(&x), x2.trace_of_product(&x2));
         errors.push((t1 - t2).abs());
         // F(X) = 4X^3 - 3X^4 and G(X) = X^2 - 2X^3 + X^4, so that
         // trace(F + gamma G) = count fixes gamma.
@@ -198,8 +204,11 @@ pub fn trs4(f: &Sparse, count: f64, product: Product, max_steps: usize) -> (Spar
         } else if gamma < 0.0 {
             x2
         } else {
-            // (4 - 2 gamma) X^3 + (gamma - 3) X^4 + gamma X^2
-            x3.combine(4.0 - 2.0 * gamma, &x4, gamma - 3.0, filter).combine(1.0, &x2, gamma, filter)
+            // F + gamma G = X^2 [(4 - 2 gamma) X + (gamma - 3) X^2 + gamma I]:
+            // the second and last product of the step.
+            let m = x.combine(4.0 - 2.0 * gamma, &x2, gamma - 3.0, filter).combine(1.0, &Sparse::scaled_identity(&x.layout, gamma), 1.0, filter);
+            products += 1;
+            product.mul(&x2, &m)
         };
         if settled(&errors, n) {
             break;

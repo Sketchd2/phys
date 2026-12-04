@@ -1,10 +1,10 @@
 8 waters, 336 functions
-  dense -606.488463814 in 15 iterations, 21.9 s (diagonalisation 4.9 s)
-  Sp2 NewtonSchulz bound None: -606.488463814 (1.8e-11 from dense) in 15 iterations, 21.0 s (purification and factor 5.8 s); inverse factor 67 products, Z^T S Z off I 1.3e-10; last purification 57 products; blocks stored 1.00 / 1.00
-  Sp2 NewtonSchulz bound Some(1e-9): -606.488463813 (7.7e-11 from dense) in 15 iterations, 21.9 s (purification and factor 6.3 s); inverse factor 67 products, Z^T S Z off I 6.6e-9; last purification 57 products; blocks stored 1.00 / 1.00
-  Trs4 NewtonSchulz bound None: -606.488463814 (5.6e-11 from dense) in 15 iterations, 22.2 s (purification and factor 8.2 s); inverse factor 67 products, Z^T S Z off I 1.3e-10; last purification 99 products; blocks stored 1.00 / 1.00
-  Trs4 NewtonSchulz bound Some(1e-9): -606.488463814 (2.3e-11 from dense) in 15 iterations, 24.8 s (purification and factor 9.6 s); inverse factor 67 products, Z^T S Z off I 6.6e-9; last purification 99 products; blocks stored 1.00 / 1.00
-  Sp2 Recursive bound None: -606.488463814 (2.5e-12 from dense) in 15 iterations, 21.9 s (purification and factor 6.0 s); inverse factor 610 products, Z^T S Z off I 4.6e-11; last purification 54 products; blocks stored 1.00 / 1.00
-  Sp2 Recursive bound Some(1e-9): -606.488463814 (7.8e-11 from dense) in 15 iterations, 22.1 s (purification and factor 6.4 s); inverse factor 682 products, Z^T S Z off I 2.3e-11; last purification 54 products; blocks stored 1.00 / 1.00
-  Trs4 Recursive bound None: -606.488463814 (6.1e-12 from dense) in 15 iterations, 25.3 s (purification and factor 9.1 s); inverse factor 610 products, Z^T S Z off I 4.6e-11; last purification 96 products; blocks stored 1.00 / 1.00
-  Trs4 Recursive bound Some(1e-9): -606.488463814 (6.9e-11 from dense) in 15 iterations, 26.6 s (purification and factor 10.0 s); inverse factor 682 products, Z^T S Z off I 2.3e-11; last purification 96 products; blocks stored 1.00 / 1.00
+  dense -606.488463814 in 15 iterations, 20.4 s (diagonalisation 5.1 s)
+  Sp2 NewtonSchulz bound None: -606.488463814 (1.8e-11 from dense) in 15 iterations, 18.5 s (purification and factor 4.9 s); inverse factor 67 products, Z^T S Z off I 1.3e-10; last purification 57 products; blocks stored 1.00 / 1.00
+  Sp2 NewtonSchulz bound Some(1e-9): -606.488463813 (7.7e-11 from dense) in 15 iterations, 20.6 s (purification and factor 6.1 s); inverse factor 67 products, Z^T S Z off I 6.6e-9; last purification 57 products; blocks stored 1.00 / 1.00
+  Trs4 NewtonSchulz bound None: -606.488463814 (6.8e-11 from dense) in 15 iterations, 20.9 s (purification and factor 5.9 s); inverse factor 67 products, Z^T S Z off I 1.3e-10; last purification 55 products; blocks stored 1.00 / 1.00
+  Trs4 NewtonSchulz bound Some(1e-9): -606.488463814 (1.2e-11 from dense) in 15 iterations, 19.0 s (purification and factor 5.4 s); inverse factor 67 products, Z^T S Z off I 6.6e-9; last purification 55 products; blocks stored 1.00 / 1.00
+  Sp2 Recursive bound None: -606.488463814 (2.5e-12 from dense) in 15 iterations, 18.3 s (purification and factor 4.6 s); inverse factor 610 products, Z^T S Z off I 4.6e-11; last purification 54 products; blocks stored 1.00 / 1.00
+  Sp2 Recursive bound Some(1e-9): -606.488463814 (7.8e-11 from dense) in 15 iterations, 19.0 s (purification and factor 5.4 s); inverse factor 682 products, Z^T S Z off I 2.3e-11; last purification 54 products; blocks stored 1.00 / 1.00
+  Trs4 Recursive bound None: -606.488463814 (5.5e-11 from dense) in 15 iterations, 20.8 s (purification and factor 5.5 s); inverse factor 610 products, Z^T S Z off I 4.6e-11; last purification 53 products; blocks stored 1.00 / 1.00
+  Trs4 Recursive bound Some(1e-9): -606.488463814 (6.4e-11 from dense) in 15 iterations, 19.3 s (purification and factor 5.5 s); inverse factor 682 products, Z^T S Z off I 2.3e-11; last purification 53 products; blocks stored 1.00 / 1.00
