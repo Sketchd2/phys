@@ -276,3 +276,53 @@ fn water_by_every_option_is_water_by_diagonalisation() {
         assert!((lin.energy - dense.energy).abs() < 1e-8);
     }
 }
+
+/// The local Coulomb's multipoles: two molecules far apart, the Coulomb matrix
+/// with every atom pair exact against the same with the distant pairs by
+/// multipoles. They differ only by the quadrupole truncation, which falls as
+/// the molecules separate; a sign or factor wrong anywhere in the fourth-order
+/// tensors would not.
+#[test]
+fn distant_atoms_interact_through_their_multipoles() {
+    use phys::electrons::linear::coulomb::LocalCoulomb;
+    let mk = |sep: f64| {
+        let mut sh = Vec::new();
+        let mut aux = Vec::new();
+        let mut atoms = Vec::new();
+        for (k, x) in [0.0, sep].iter().enumerate() {
+            let o = [*x, 0.3 * k as f64, -0.2 * k as f64];
+            let h = [*x + 1.4, 1.1, 0.0];
+            sh.extend(even_tempered(o, 0, 0.2, 3.0, 5));
+            sh.extend(even_tempered(o, 1, 0.3, 3.0, 3));
+            sh.extend(even_tempered(h, 0, 0.2, 3.0, 3));
+            aux.extend(even_tempered(o, 0, 0.4, 2.5, 6));
+            aux.extend(even_tempered(o, 1, 0.5, 2.5, 3));
+            aux.extend(even_tempered(o, 2, 0.6, 2.5, 2));
+            aux.extend(even_tempered(h, 0, 0.4, 2.5, 4));
+            aux.extend(even_tempered(h, 1, 0.6, 2.5, 1));
+            atoms.extend([o, h]);
+        }
+        (Basis::new(sh), Basis::new(aux), atoms)
+    };
+    let mut last = f64::INFINITY;
+    for sep in [12.0, 18.0, 27.0] {
+        let (basis, aux, atoms) = mk(sep);
+        let n = basis.size;
+        // A density: a fixed symmetric matrix, positive on the diagonal.
+        let mut d = banded(n, 21, 0.3);
+        for i in 0..n {
+            d.a[i * n + i] = d.a[i * n + i].abs();
+        }
+        let exact = LocalCoulomb::new(&basis, &aux, &atoms, 0.0, 3.0);
+        let multi = LocalCoulomb::new(&basis, &aux, &atoms, 1e-8, 3.0);
+        let (je, ee) = exact.build(&d);
+        let (jm, em) = multi.build(&d);
+        let far = multi.extent().far_pairs;
+        let err = worst(&je, &jm);
+        println!("  {sep} bohr: {far} atom pairs by multipoles; energy {ee:.10} against {em:.10} ({:.1e}); largest J difference {err:.1e}", (ee - em).abs());
+        assert!(far > 0, "nothing was treated by multipoles at {sep} bohr");
+        assert!(err < last, "the multipole error did not fall with distance");
+        last = err;
+    }
+    assert!(last < 1e-6, "{last}");
+}

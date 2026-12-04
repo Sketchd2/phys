@@ -1,0 +1,51 @@
+//! Stage 2a's local Coulomb (`electrons::linear::coulomb`) against the full fit,
+//! on water clusters cut from a snapshot, in the linear solver both times so the
+//! only difference is the Coulomb build. One solve per process, so peak memory
+//! is that solve's own.
+//!
+//! ```sh
+//! cargo run --release --example local_coulomb -- SNAPSHOT SIZE MODE
+//! #   MODE: full | near (every atom pair exact) | local (multipoles beyond 1e-8 overlap); then DOMAIN bohr (3)
+//! ```
+use phys::electrons::functional::Functional;
+use phys::electrons::linear::{solve as linear_solve, Settings};
+use phys::electrons::molecule::Molecule;
+use phys::pairs::Snapshot;
+use std::time::Instant;
+
+fn peak_gb() -> f64 {
+    std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with("VmHWM:")).and_then(|l| l.split_whitespace().nth(1).and_then(|v| v.parse::<f64>().ok()))).map(|kb| kb / 1024.0 / 1024.0).unwrap_or(f64::NAN)
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (snapshot, size, mode) = (&args[0], args[1].parse::<usize>().unwrap(), args[2].as_str());
+    let domain: f64 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(3.0);
+    let snap = Snapshot::load(snapshot, 3);
+    let mols = snap.cluster(0, size);
+    let z: Vec<u32> = (0..size).flat_map(|_| [8u32, 1, 1]).collect();
+    let positions: Vec<[f64; 3]> = mols.iter().flat_map(|(_, m)| m.iter().map(|v| [v.x, v.y, v.z])).collect();
+    let problem = Molecule { z, positions, charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+    let local_coulomb = match mode {
+        "full" => None,
+        "near" => Some((0.0, domain)),
+        "local" => Some((1e-8, domain)),
+        m => panic!("mode {m}"),
+    };
+    let t = Instant::now();
+    let (s, _) = linear_solve(&problem, 200, 1e-10, &Settings { local_coulomb, ..Settings::default() });
+    println!(
+        "{size} {mode} domain {domain} functions {} aux {} converged {} iterations {} energy {:.10} total_s {:.1} setup_s {:.1} coulomb_s {:.1} xc_s {:.1} purify_s {:.1} peak_gb {:.3}",
+        problem.basis.size,
+        problem.auxiliary.as_ref().map(|a| a.size).unwrap_or(0),
+        s.converged,
+        s.iterations,
+        s.energy,
+        t.elapsed().as_secs_f64(),
+        s.timing[0],
+        s.timing[2],
+        s.timing[3],
+        s.timing[4],
+        peak_gb()
+    );
+}
