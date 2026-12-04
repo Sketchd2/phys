@@ -1358,3 +1358,6 @@ Ethanol's shard 8 rerun done; all ten shards appended to split-ethanol.cache (13
 
 ### Wake 237 (2026-12-04 10:20 UTC)
 Merged 183. Hexane 7/19 (a field took 30141 s, 8.4 h, after the 01:03 resume; 12 left at that rate is about 4 days). Nothing done or failed. Split review delivered (runs/e8f/split-review.md).
+
+### 2026-12-04 ~10:45 UTC: probes and tensor fitted together (owner's request)
+`split_candidates` gained joint fits (probe residuals plus the tensor weighted w = 1, 3, 10) and the probe split scaled to the tensor mean; all from cached energies. Joint w=1 beats the probe fit on held-out probes (ethanol 3.9/1.5% against 4.1/3.0%) with the mean 1.3-8% high; w=3 holds the mean to 0.8-3%; no class collapses. Recorded in `runs/e8f/split-review.md`; outputs in each species' split-<name>.out.
