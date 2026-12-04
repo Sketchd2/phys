@@ -110,6 +110,31 @@ fn main() {
         println!("{}", one(&snapshot, centre, n));
         return;
     }
+    // `--table N`: how much of size N's three-centre table the memory budget lets
+    // `scf::solve` store (the rest is rebuilt on every Coulomb build), and nothing else.
+    if let Some(n) = flag("--table").and_then(|s| s.parse::<usize>().ok()) {
+        use phys::electrons::scf::{free_physical_memory, table_budget, Fitted};
+        let snap = Snapshot::load(&snapshot, 3);
+        let mols = snap.cluster(centre, n);
+        let z: Vec<u32> = (0..n).flat_map(|_| [8u32, 1, 1]).collect();
+        let positions: Vec<[f64; 3]> = mols.iter().flat_map(|(_, m)| m.iter().map(|v| [v.x, v.y, v.z])).collect();
+        let p = Molecule { z, positions, charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+        let free = free_physical_memory();
+        let budget = table_budget(free, std::env::var("PHYS_TABLE_RAM_FRACTION").ok().as_deref());
+        let (s, _, _) = phys::electrons::integrals::one_electron(&p.basis, &p.nuclei);
+        let t = Instant::now();
+        let fit = Fitted::new(&p.basis, p.auxiliary.as_ref().expect("an auxiliary basis"), &s);
+        println!(
+            "size {n}: {} functions; free {:.2} GB, budget {:.2} GB; stored fraction {:.4}; built in {:.1} s; peak {:.2} GB",
+            p.basis.size,
+            free.unwrap_or(0) as f64 / 1e9,
+            budget as f64 / 1e9,
+            fit.stored_fraction(),
+            t.elapsed().as_secs_f64(),
+            status_kb("VmHWM:") / 1024.0 / 1024.0
+        );
+        return;
+    }
     let tag = args.get(1).cloned().expect("a tag naming the snapshot");
     let sizes: Vec<usize> = flag("--sizes").unwrap_or_else(|| "1,2,4,8,16,32".into()).split(',').map(|s| s.parse().expect("a size")).collect();
     let out = flag("--out").unwrap_or_else(|| "runs/e8f/hogg/timing.txt".into());
