@@ -19,6 +19,7 @@ pub mod grow;
 pub mod hf;
 pub mod grid;
 pub mod integrals;
+pub mod linear;
 pub mod linalg;
 pub mod localise;
 pub mod molecule;

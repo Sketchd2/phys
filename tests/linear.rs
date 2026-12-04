@@ -1,0 +1,181 @@
+//! The linear-scaling solver (`electrons::linear`), stage 1: its sparse kernels
+//! against dense linear algebra, its answer against the dense solver and an
+//! independent implementation, and its breakpoints against an uninterrupted run.
+
+use phys::electrons::basis::{Basis, Shell};
+use phys::electrons::functional::Functional;
+use phys::electrons::linalg::{eigh, Matrix};
+use phys::electrons::linear::sparse::{Layout, Sparse};
+use phys::electrons::linear::{checkpoint, purify, solve as linear_solve, Settings};
+use phys::electrons::scf::{solve, Problem};
+
+/// A symmetric matrix from a fixed generator, decaying away from the diagonal.
+fn banded(n: usize, seed: u64, diag: f64) -> Matrix {
+    let mut s = seed;
+    let mut next = || {
+        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((s >> 11) as f64 / (1u64 << 53) as f64) - 0.5
+    };
+    let mut m = Matrix::zeros(n);
+    for i in 0..n {
+        for j in 0..=i {
+            let v = if i == j { diag + next() } else { next() * (-((i - j) as f64) / 3.0).exp() };
+            m.a[i * n + j] = v;
+            m.a[j * n + i] = v;
+        }
+    }
+    m
+}
+
+fn worst(a: &Matrix, b: &Matrix) -> f64 {
+    a.a.iter().zip(&b.a).fold(0.0f64, |w, (x, y)| w.max((x - y).abs()))
+}
+
+#[test]
+fn a_sparse_product_is_the_dense_product() {
+    let n = 37;
+    let layout = Layout::uniform(n, 5);
+    let (a, b) = (banded(n, 1, 2.0), banded(n, 2, -1.0));
+    let ps = Sparse::from_dense(&a, &layout, 0.0).mul(&Sparse::from_dense(&b, &layout, 0.0), 0.0).to_dense();
+    let pd = a.mul(&b);
+    println!("  37x37 in 5-blocks: largest difference {:.1e}", worst(&ps, &pd));
+    assert!(worst(&ps, &pd) < 1e-13);
+    let t = Sparse::from_dense(&a, &layout, 0.0).trace_of_product(&Sparse::from_dense(&b, &layout, 0.0));
+    let td: f64 = (0..n).map(|i| pd.a[i * n + i]).sum();
+    assert!((t - td).abs() < 1e-12);
+}
+
+#[test]
+fn the_inverse_square_root_whitens_the_overlap() {
+    let n = 30;
+    let layout = Layout::uniform(n, 4);
+    let s = banded(n, 3, 1.5);
+    let ss = Sparse::from_dense(&s, &layout, 0.0);
+    let (z, it) = purify::inverse_sqrt(&ss, 0.0, 100);
+    let zsz = z.mul(&ss, 0.0).mul(&z, 0.0).to_dense();
+    println!("  Z S Z against I: {:.1e} after {} steps", worst(&zsz, &Matrix::identity(n)), it.steps);
+    assert!(worst(&zsz, &Matrix::identity(n)) < 1e-11);
+}
+
+#[test]
+fn purification_is_the_projector_onto_the_lowest_states() {
+    let n = 40;
+    let layout = Layout::uniform(n, 6);
+    let f = banded(n, 4, 0.0);
+    let (vals, vecs) = eigh(&f);
+    let count = 13;
+    let gap = vals[count] - vals[count - 1];
+    let mut want = Matrix::zeros(n);
+    for k in 0..count {
+        for i in 0..n {
+            for j in 0..n {
+                want.a[i * n + j] += vecs.get(i, k) * vecs.get(j, k);
+            }
+        }
+    }
+    let (p, it) = purify::sp2(&Sparse::from_dense(&f, &layout, 0.0), count as f64, 0.0, 200);
+    let got = p.to_dense();
+    println!("  13 of 40 states, gap {gap:.3}: {} steps, projector off by {:.1e}, idempotency {:.1e}", it.steps, worst(&got, &want), it.residual);
+    assert!(worst(&got, &want) < 1e-9);
+    assert!((p.trace() - count as f64).abs() < 1e-9);
+}
+
+fn even_tempered(centre: [f64; 3], l: usize, first: f64, ratio: f64, count: usize) -> Vec<Shell> {
+    (0..count).map(|k| Shell::primitive(centre, l, first * ratio.powi(k as i32))).collect()
+}
+
+/// The water molecule of `tests/electrons.rs`, whose PBE energy PySCF gives as
+/// -75.81621481 hartree in the same basis.
+fn water() -> Problem {
+    let o = [0.0, 0.0, 0.0];
+    let h1 = [0.0, 1.43, 1.1];
+    let h2 = [0.0, -1.43, 1.1];
+    let mut sh = even_tempered(o, 0, 0.1, 3.0, 8);
+    sh.extend(even_tempered(o, 1, 0.15, 3.0, 4));
+    sh.push(Shell::primitive(o, 2, 0.8));
+    for c in [h1, h2] {
+        sh.extend(even_tempered(c, 0, 0.06, 3.0, 5));
+        sh.push(Shell::primitive(c, 1, 0.7));
+    }
+    Problem {
+        basis: Basis::new(sh),
+        nuclei: vec![(8.0, o), (1.0, h1), (1.0, h2)],
+        sizes: vec![1.0, 0.6, 0.6],
+        alpha: 5.0,
+        beta: 5.0,
+        functional: Functional::Pbe,
+        radial: 70,
+        theta: 16,
+        auxiliary: None,
+        prune: false,
+        guess: None,
+        nonlocal: None,
+    }
+}
+
+/// The same answer as the dense solver, with no eigensolver: the energy to
+/// the tolerance both converge to, against PySCF as well, and the densities.
+#[test]
+fn water_by_purification_is_water_by_diagonalisation() {
+    let p = water();
+    let dense = solve(&p, 100, 1e-10);
+    let (lin, rep) = linear_solve(&p, 100, 1e-10, &Settings { filter: 0.0, ..Settings::default() });
+    println!(
+        "  water, PBE: dense {:.10} in {} iterations, linear {:.10} in {} ({:.1e} apart; PySCF -75.81621481); inverse square root {} steps, last purification {} steps",
+        dense.energy,
+        dense.iterations,
+        lin.energy,
+        lin.iterations,
+        (lin.energy - dense.energy).abs(),
+        rep.inverse_sqrt.steps,
+        rep.purified[0].steps
+    );
+    assert!(lin.converged);
+    assert!((lin.energy - dense.energy).abs() < 1e-8);
+    assert!((lin.energy + 75.81621481).abs() < 1e-6);
+    assert!(worst(&lin.density_alpha, &dense.density_alpha) < 1e-5, "{}", worst(&lin.density_alpha, &dense.density_alpha));
+    assert!(worst(&lin.weighted_alpha, &dense.weighted_alpha) < 1e-5, "{}", worst(&lin.weighted_alpha, &dense.weighted_alpha));
+}
+
+/// A run cut off and resumed from its breakpoint is the uninterrupted run, bit
+/// for bit. The test can fail: a resume that loses the DIIS history (what a
+/// save of the densities alone would give) is shown to come out different.
+#[test]
+fn a_resumed_solve_is_the_uninterrupted_solve() {
+    let p = water();
+    let dir = std::env::temp_dir().join(format!("phys-linear-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("water.breakpoint");
+    let _ = std::fs::remove_file(&path);
+    let plain = Settings { filter: 0.0, ..Settings::default() };
+    let (whole, _) = linear_solve(&p, 100, 1e-10, &plain);
+    let saving = Settings { filter: 0.0, breakpoint: Some(path.clone()), save_every: 0.0, ..Settings::default() };
+    let (cut, _) = linear_solve(&p, 4, 1e-10, &saving);
+    assert!(!cut.converged, "the cut-off run should not have finished");
+    let (resumed, rep) = linear_solve(&p, 100, 1e-10, &saving);
+    println!("  whole {:.12} in {}; resumed from iteration {:?}, {:.12} in {}", whole.energy, whole.iterations, rep.resumed_from, resumed.energy, resumed.iterations);
+    assert_eq!(rep.resumed_from.map(|k| k >= 4), Some(true));
+    assert_eq!(resumed.energy.to_bits(), whole.energy.to_bits());
+    assert_eq!(resumed.iterations, whole.iterations);
+    assert_eq!(resumed.density_alpha, whole.density_alpha);
+
+    // Without its history the same save resumes to a different path.
+    let _ = std::fs::remove_file(&path);
+    let _ = linear_solve(&p, 4, 1e-10, &saving);
+    let key = checkpoint::key(&p, 0.0);
+    let mut st = checkpoint::load(&path, &key).expect("a save");
+    st.history.clear();
+    checkpoint::save(&path, &key, &st).unwrap();
+    let (amnesic, _) = linear_solve(&p, 100, 1e-10, &saving);
+    // The energy is variational, so two paths to the same fixed point agree in
+    // it below one unit in the last place; the density is first order and
+    // shows the difference.
+    println!("  resumed without the DIIS history: {:.12} in {}, density {:.1e} from the uninterrupted one", amnesic.energy, amnesic.iterations, worst(&amnesic.density_alpha, &whole.density_alpha));
+    assert!(amnesic.density_alpha != whole.density_alpha);
+
+    // A save is never read into another problem.
+    let mut other = water();
+    other.nuclei[1].1[2] += 0.01;
+    assert!(checkpoint::load(&path, &checkpoint::key(&other, 0.0)).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
