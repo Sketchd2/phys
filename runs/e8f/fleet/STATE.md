@@ -1321,3 +1321,9 @@ Merged 183 185. Hexane restarted at 01:03 and resumed from 6 (lost about 1 h of 
 
 ### Wake 230 (2026-12-04 02:55 UTC)
 Merged 183 185. Pentane 17/19, hexane 6. Nothing done or failed.
+
+### 2026-12-04 ~04:00 UTC: the atomic split hang FIXED (owner asked)
+- Cause, measured: phys-polar's Levenberg-Marquardt split drives one class to ~0 (diethyl ether on the real tensor: two H at 4e-155; on a tensor without yz: the O at 8e-120). Its Jacobian column is then zero, the pivot exactly 0, the step 0/0 = NaN, and `induction::erf(NaN)` never returns: its series stops on `term <= 1e-17*sum`, never true of NaN (stack samples: busy in molecular_polarisability; a probe: erf(NaN) did not return in 2 s; the NaN step appeared at iteration 34).
+- Fix: erf returns NaN for NaN; the fit refuses a non-finite step as it refuses one that does not lower the cost. No finite result changes: chlorobenzene's split rerun from its saved fields gives a byte-identical polar-chlorobenzene.txt. Diethyl ether and butanol now finish in 9 s each (from their 19 saved fields). New test the_error_function_of_nan_is_nan_and_returns failed (5 s timeout) before the fix and passes after; tests/induction and tests/ewald pass.
+- NOT fixed, and the owner's call: the split has more unknowns (6 to 11 classes) than a symmetric tensor has numbers (6), so it is underdetermined and drives classes to zero: diethyl ether H class 3 at 4e-155 (residual rms 0.17); butanol H class 10 at 0.0 and H class 5 at 0.18. polar-NAME.txt for those two was NOT written into the species directories.
+- Fleet: workers 183 and 185 run a binary built before the fix. When pentane or hexane prints "MP2: mean", rerun the split here with the new binary from the saved fields (about 10 s) instead of waiting on the worker.

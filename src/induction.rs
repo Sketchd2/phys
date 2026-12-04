@@ -50,7 +50,15 @@ const PI: f64 = std::f64::consts::PI;
 /// The error function, by its series `2/sqrt(pi) e^(-x^2) sum 2^n x^(2n+1) /
 /// (2n+1)!!` for `|x| < 4` and 1 beyond (`erfc(4)` is 1.5e-8, and the caller's
 /// terms there multiply `e^(-x^2)`, 1e-7 of what they would be at 1).
+///
+/// A NaN comes back as NaN at once. The series stops on `term <= 1e-17 * sum`, which is
+/// never true of a NaN, so without the first test a NaN argument looped for ever: one
+/// reached it from `phys-polar`'s fit of atomic polarisabilities and held a worker for
+/// its whole 48 h limit (`tests/induction.rs`).
 pub fn erf(x: f64) -> f64 {
+    if x.is_nan() {
+        return x;
+    }
     let ax = x.abs();
     if ax == 0.0 {
         return 0.0;

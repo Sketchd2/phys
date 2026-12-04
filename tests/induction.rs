@@ -16,6 +16,23 @@ fn the_error_function_matches_known_values() {
     }
 }
 
+/// A NaN argument comes back as NaN, at once. The series' stopping test compares
+/// with NaN and is never true, so it used to loop for ever: `phys-polar`'s split
+/// of a polarisability among atoms drove one class to zero, its Levenberg-Marquardt
+/// step became 0/0, and the next evaluation of the model never returned (diethyl
+/// ether, 2026-12-03, 48 hours of a worker). Run on a thread, so that a regression
+/// fails this test instead of hanging the suite.
+#[test]
+fn the_error_function_of_nan_is_nan_and_returns() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        tx.send(erf(f64::NAN)).ok();
+    });
+    let got = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("erf(NaN) did not return within 5 s");
+    assert!(got.is_nan(), "erf(NaN) = {got}");
+    assert!(phys::induction::erf_fast(f64::NAN).is_nan());
+}
+
 /// Far from a point charge a polarisable site is an ordinary polarisable atom:
 /// `E = -1/2 alpha q^2 / r^4`, and a dipole `alpha q / r^2` along the line.
 #[test]
