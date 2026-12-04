@@ -1349,3 +1349,6 @@ Started 08:09 UTC: workers 190-197 run shards 0-7. 198 and 199 were refused at c
 
 ### Wake 235 (2026-12-04 08:14 UTC)
 Merged 183 (190-197 have not pushed yet: worker 190 is in its first worker.sh call, building). Hexane 6/19. Nothing done or failed. Shard 8 running here.
+
+### Wake 236 (2026-12-04 09:17 UTC)
+Workers 190-197 all finished their ethanol shards (0-7) by 08:57 and are archived; merge_workers back to "183". Shard 9 is nearly done here. **Shard 8 was lost and is being rerun here:** worker 196's "started" commit carried the main branch's one-line shard8.cache (committed at wake 235 while shard 8 was running here), and merge.sh then wrote that copy over the 12-line file shard 8 had finished, losing 11 solves (~35 min). Lesson: never commit a file a local process is still appending to while workers are being made from this branch, or merge.sh will hand the stale copy back. Hexane 6/19.
