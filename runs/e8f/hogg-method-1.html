@@ -132,7 +132,31 @@ code{font-size:14px;background:var(--panel);padding:1px 5px;border-radius:3px;ov
 <tr><th>Has</th><th>Lacks</th></tr>
 <tr><td>Hartree-Fock, PBE and vdW-DF energies with analytic nuclear forces and a warm start; MP2; each molecule's own basis (214 functions for water); orbitals for a trial wavefunction</td><td>Ring-polymer sampling and thermostat; periodic box with Ewald sums for the electron solve; the walker machinery (Jastrow factor, drift, branching, fixed nodes, determinant updates); the property estimators; free-energy integration</td></tr>
 </table></div>
-<p>Cost is the open question: every outer step needs one inner solve per bead, about 32 with full beads. For scale, one Hartree-Fock energy of ethanol (602 functions) took about 160 s on 4 cores; a liquid box of water is several thousand functions.</p>
+<h2>Box size and run length</h2>
+<p>The box is a cube of N molecules repeated in every direction. Liquid water is structured over about two shells of neighbours (≈ 6 Å), so the edge must be at least about 12 Å. Decided by the owner, 4 December 2026: <b>64 molecules for the equilibrium properties, 256 for the two-phase boiling check and for transport, and each property repeated at a second size to show the box no longer matters.</b></p>
+<div class="scroll"><table>
+<tr><th>Molecules</th><th>Edge</th><th>Basis functions at 214 a water</th><th>Used for</th></tr>
+<tr><td class="n">32</td><td class="n">9.9 Å</td><td class="n">6,848</td><td>Too small; a molecule sees its own images</td></tr>
+<tr><td class="n">64</td><td class="n">12.4 Å</td><td class="n">13,696</td><td>Energy, heat of vaporisation, heat capacity, density; boiling and melting by free energy</td></tr>
+<tr><td class="n">128</td><td class="n">15.6 Å</td><td class="n">27,392</td><td>Second size for the above</td></tr>
+<tr><td class="n">256</td><td class="n">19.7 Å</td><td class="n">54,784</td><td>Liquid and vapour in one box; diffusion and viscosity</td></tr>
+<tr><td class="n">512</td><td class="n">24.8 Å</td><td class="n">109,568</td><td>Thermal conductivity; second size for transport</td></tr>
+</table></div>
+<p>Self-diffusion carries a known box-size error falling as 1/L and is measured at two sizes and corrected; thermal conductivity is among the most size-sensitive.</p>
+<p>Time step 0.25–0.5 fs (the O–H stretch and the bead springs are stiff). Run lengths:</p>
+<div class="scroll"><table>
+<tr><th>Stage</th><th>Simulated time</th><th>Steps at 0.5 fs</th></tr>
+<tr><td>Equilibration</td><td class="n">5–10 ps</td><td class="n">10,000–20,000</td></tr>
+<tr><td>Energy, heat of vaporisation</td><td class="n">10–20 ps</td><td class="n">20,000–40,000</td></tr>
+<tr><td>Heat capacity from fluctuations</td><td class="n">50–100 ps</td><td class="n">100,000–200,000</td></tr>
+<tr><td>Self-diffusion</td><td class="n">20–50 ps</td><td class="n">40,000–100,000</td></tr>
+<tr><td>Viscosity, thermal conductivity</td><td class="n">≈ 1 ns</td><td class="n">≈ 2,000,000</td></tr>
+<tr><td>Boiling and melting by free energy</td><td>Several of the above at several temperatures</td><td class="n">multiples</td></tr>
+</table></div>
+
+<h2>The cost, and the route to closing it</h2>
+<p>Every step needs one inner solve per bead: one 20 ps state point at 32 beads is 40,000 × 32 ≈ 1.3 million DFT solves. Scaled (not measured) from one ethanol Hartree-Fock energy (602 functions, about 160 s on 4 cores) with cost growing as the cube of the basis, one solve of a 64-water box in the engine's current form would take about three weeks. The method is sound; the engine's way of doing DFT is the limit. It is built for single molecules and pairs: dense matrices, a dense eigensolver (cost ∝ N³), molecular integration grids, no periodic boundary, and a per-molecule basis grown for accuracy in isolation.</p>
+<p>Routes: a lighter basis for the liquid; a representation made for periodic boxes (plane waves, real-space grids, wavelets); <b>methods whose cost grows linearly with the box (the owner's preferred route, being explored)</b>; GPUs; electrons on fewer beads than the nuclei; or a surface derived once from full-box DFT and stored.</p>
 
 <h2>Decisions</h2>
 <h3>Decided by the owner, 4 December 2026</h3>
@@ -144,7 +168,7 @@ code{font-size:14px;background:var(--panel);padding:1px 5px;border-radius:3px;ov
 </ol>
 <h3>Still open</h3>
 <ol class="ask">
-<li><b>Box size and run length:</b> the owner asked for these to be set out in more detail first.</li>
+<li><b>The route to closing the cost gap:</b> the owner prefers linear-scaling DFT; being explored.</li>
 <li><b>Beads:</b> full count (≈ 32), or an approximation that cuts it (expensive part on fewer beads; special thermostats at 4–6).</li>
 <li><b>Heavy water:</b> whether its shifts are calculated too; to be settled with the pass conditions.</li>
 <li><b>The real-time method for quantum nuclei</b> (ring-polymer or centroid dynamics), now needed because transport is in scope.</li>
