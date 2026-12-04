@@ -153,6 +153,14 @@ fn main() {
                 dx[row] = s / a[row * classes + row];
             }
             let trial: Vec<f64> = x.iter().zip(&dx).map(|(a, d)| a - d).collect();
+            // A class the tensor no longer feels (its polarisability driven to ~0, e^-37 for
+            // diethyl ether's oxygen) has a zero Jacobian column, so its pivot is exactly 0
+            // and the step 0/0. A non-finite step is refused like one that does not lower the
+            // cost; the model is never evaluated at it (a NaN there once looped for ever).
+            if trial.iter().any(|v| !v.is_finite()) {
+                lambda *= 4.0;
+                continue;
+            }
             let rt = residual(&trial);
             if cost(&rt) < c {
                 x = trial;
