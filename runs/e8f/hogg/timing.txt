@@ -2,3 +2,4 @@ liquid298 1 functions 214 aux 937 converged true iterations 9 total_s 14.29 setu
 liquid298 2 functions 428 aux 1874 converged true iterations 11 total_s 79.76 setup_s 6.21 integrals_s 11.99 grid_s 0.13 coulomb_s 4.97 xc_s 47.86 diag_s 7.97 peak_gb 1.494 energy -152.7773937150 kept 424 molecules 0,47
 liquid298 4 functions 856 aux 3748 converged true iterations 12 total_s 1095.01 setup_s 5.95 integrals_s 70.97 grid_s 0.73 coulomb_s 605.68 xc_s 298.34 diag_s 80.88 peak_gb 8.404 energy -305.5649935258 kept 842 molecules 0,47,15,17
 liquid298 8 predicted total_s 15033 peak_gb 47.27 from sizes 2 and 4: time exponent 3.779, memory exponent 2.492; limit 10800 s, machine 15.7 GB; not run
+vapour1130 1 functions 214 aux 937 converged true iterations 9 total_s 13.12 setup_s 6.12 integrals_s 1.40 grid_s 0.05 coulomb_s 0.53 xc_s 4.19 diag_s 0.74 peak_gb 0.224 energy -76.3879173074 kept 212 molecules 0
