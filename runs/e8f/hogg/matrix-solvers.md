@@ -117,3 +117,34 @@ Eight waters on a 2x2x2 lattice (test basis, 336 functions; `examples/linear_opt
 On the engine's own water basis (214 functions, nearly dependent): the recursive factor reaches
 the same round-off floor as Newton-Schulz (5.1e-8 against 2.7e-8 in Z^T S Z) after its stopping
 rule was fixed to stop at the floor rather than wait for a tolerance it cannot reach.
+
+## Stage 2a, local Coulomb: verified on small clusters (2026-12-04)
+
+`electrons::linear::coulomb::LocalCoulomb`: each atom pair's products fitted with the auxiliary
+functions within a domain radius of either atom; the potential exact between atoms whose most
+diffuse auxiliaries overlap, atomic multipoles to quadrupoles beyond; robust energy form.
+Programs: `examples/local_coulomb.rs` (solves), `local_coulomb_check.rs` (J against the full
+fit at one density), `local_coulomb_sizes.rs` (where the memory goes).
+
+- **Multipoles:** agree with exact to 2.8e-14 at 27 bohr; the test fails with one sign flipped.
+- **The code is right:** with a domain covering every atom (9 bohr on two waters) J matches the
+  full fit to 1.3e-10 and the solve converges to the full fit's energy exactly (-152.7773964168,
+  11 iterations); one water at 3 bohr likewise (-76.3877878730).
+- **The method is unstable with this auxiliary set unless every pair's domain is complete.** A
+  pair whose fit misses part of its products leaves that part of the density with no Coulomb
+  repulsion, and the field runs into it:
+
+  | waters | domain (bohr) | J error at the full fit's density | solve |
+  |---|---|---|---|
+  | 1 | 0 (pair-atomic) | 0.106 (hydrogen d-d products) | ran away, 8.7e7 hartree |
+  | 2 | 3 | 2.5e-2 | ran away, 4.3e6 |
+  | 2 | 5 | 1.6e-2 | ran away, 2.4e5 |
+  | 2 | 7 (one H-H pair incomplete) | 2.2e-3 | ran away, 3.0e4 |
+  | 2 | 9 (all complete) | 1.3e-10 | converged, equals full fit |
+
+- **Memory** is (functions on A) x (on B) x (auxiliaries kept), per atom pair: on two waters 137,
+  156 and 189 M doubles of integrals at 3, 5 and 7 bohr; the pairs (21) and functions per atom
+  (O 106, H 54) are fixed, the auxiliaries per pair grow from 888 (own molecule) to 1773 (both).
+
+Not yet run on more molecules: the small clusters have not passed. What would make a small
+domain stable is the question for the owner (see the session report).

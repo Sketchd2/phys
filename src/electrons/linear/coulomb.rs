@@ -311,6 +311,13 @@ impl LocalCoulomb {
         }
     }
 
+    /// For each fitted atom pair: its basis functions on each atom and the
+    /// auxiliary functions its fit kept. The stored integrals of a pair are
+    /// the product of the three.
+    pub fn pair_sizes(&self) -> Vec<(usize, usize, usize)> {
+        self.pairs.iter().map(|p| (p.fa.len(), p.fb.len(), p.aux.len())).collect()
+    }
+
     /// The fitted density's coefficients for the total density `d`.
     fn fitted(&self, d: &Matrix) -> Vec<f64> {
         let parts = parallel_interleaved(self.pairs.len(), &|it: &mut dyn Iterator<Item = usize>| {
