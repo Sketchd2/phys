@@ -1352,3 +1352,6 @@ Merged 183 (190-197 have not pushed yet: worker 190 is in its first worker.sh ca
 
 ### Wake 236 (2026-12-04 09:17 UTC)
 Workers 190-197 all finished their ethanol shards (0-7) by 08:57 and are archived; merge_workers back to "183". Shard 9 is nearly done here. **Shard 8 was lost and is being rerun here:** worker 196's "started" commit carried the main branch's one-line shard8.cache (committed at wake 235 while shard 8 was running here), and merge.sh then wrote that copy over the 12-line file shard 8 had finished, losing 11 solves (~35 min). Lesson: never commit a file a local process is still appending to while workers are being made from this branch, or merge.sh will hand the stale copy back. Hexane 6/19.
+
+### 2026-12-04 ~10:15 UTC: the split candidates reviewed
+Ethanol's shard 8 rerun done; all ten shards appended to split-ethanol.cache (135 probe lines) and the fit run (no new solves), output split-ethanol.out. Review written to `runs/e8f/split-review.md` for the owner: the probe fit wins on held-out probes on all three molecules (4.1%/3.0% on ethanol against the tensor fit's 10.3%/6.0%) at the cost of a mean 3-10% high; the tensor/class fit leaves ethanol's hydroxyl H at 0.097; the pair-file fit is unusable. Form decision is the owner's.
