@@ -7,3 +7,6 @@ ethanol: shard 6 of 10, 6 of 62 probe positions
   solved probe -0.1 1.805444 6.095721 -1.920433 in 232.6 s
   solved probe 0.1 -6.753038 4.955356 3.779350 in 172.1 s
   solved probe -0.1 -6.753038 4.955356 3.779350 in 181.2 s
+  solved probe 0.1 5.998457 1.418139 -4.931491 in 170.4 s
+  solved probe -0.1 5.998457 1.418139 -4.931491 in 166.4 s
+  shard 6 done
