@@ -1,0 +1,200 @@
+<title>Hogg Method 1</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical proposal for the owner to review
+   IDEA a lab method sheet: what goes in, the two loops, what comes out
+   PICTURE the nested loops: nuclei as bead rings at temperature T, each bead handing its arrangement to the electron solver
+   COLOUR white ground, ink, nucleus red, electron blue, one quiet grey
+   TYPE Geist 700 titles + Geist text
+   LAYOUT title and the conclusion over a full-width loop diagram; one reading column below with tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#15171a,#e9ebee);--soft:light-dark(#5b6168,#a3a9b1);--rule:light-dark(#dfe2e6,#2c3036);--panel:light-dark(#f5f6f8,#1b1e22);--nuc:light-dark(#d1352b,#ff6a5c);--ele:light-dark(#1f5fd6,#6d9dff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Geist,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;font-weight:700}
+h2{font-size:24px;line-height:1.2;letter-spacing:-.01em;margin:44px 0 10px;font-weight:700}
+h3{font-size:17px;margin:22px 0 6px}
+p,li{max-width:70ch}
+.lede{font-size:19px;max-width:62ch;margin:0}
+.status{display:inline-block;margin:0 0 14px;padding:3px 10px;border:1px solid var(--rule);border-radius:4px;color:var(--soft);font-size:14px}
+.fig{position:relative;height:340px;margin-top:28px;border:1px solid var(--rule);border-radius:6px;background:var(--panel)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:Geist,system-ui,sans-serif;font-size:14px;fill:var(--ink)}
+.cap{color:var(--soft);font-size:14px;margin-top:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:10px 0 4px;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:500;color:var(--soft)}
+td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{border-left:3px solid var(--ele);padding:4px 0 4px 14px;color:var(--soft)}
+.ask li{margin-bottom:8px}
+code{font-size:14px;background:var(--panel);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.fig{height:460px}}
+</style>
+
+<div class="band"><div class="wrap">
+<div class="status">Proposal for review · 4 December 2026 · nothing built yet</div>
+<h1>Hogg Method 1</h1>
+<p class="lede">Derive water's bulk properties from its nuclei, its electrons and physical law alone: Coulomb's law, quantum mechanics, the masses and ħ. No fitted interaction law. Nuclei are sampled as quantum paths at temperature T; at every nuclear arrangement the electrons are solved for their ground state; heat capacity, heats of vaporisation and fusion, and the boiling point are read off the samples.</p>
+<div class="fig" id="loops" role="img" aria-label="Two nested loops: the outer loop samples nuclei as rings of beads at temperature T; for each bead the inner loop solves the electrons' ground state and returns an energy and forces; the samples give the bulk properties."></div>
+<p class="cap">The outer loop owns temperature, motion, heat and entropy. The inner loop answers one question per bead: what energy do the electrons give this arrangement of nuclei?</p>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+
+<h2>The idea, in the owner's terms</h2>
+<p>A water molecule is a set of nuclei and electron clouds, held together by covalent bonds, each describable by numbers: mass, charge, position, orientation. Every component of one molecule acts on every component of another at any distance, through the fundamental interactions. From those interactions alone it should be possible to step the system forward, or build a continuous model of it, and from that model derive specific heat capacity, heat of vaporisation, heat of fusion and boiling point.</p>
+<p>This proposal keeps that idea whole. It does not compress the molecules into a pair law or start from dimers: the system is all the nuclei and all the electrons of a box of liquid, interacting at once.</p>
+
+<h2>Only electromagnetism matters, under quantum rules</h2>
+<ul>
+<li>The strong and weak forces act inside nuclei and do not change between molecules. Gravity between two water molecules is about 10<sup>−36</sup> of their electric attraction. The force in play is Coulomb's law between every pair of charges.</li>
+<li>The "other" ingredient is not a force but a rule: the Pauli exclusion principle (electrons are fermions). It produces the repulsion that stops molecules passing through each other.</li>
+<li>Magnetic and relativistic effects are negligible for atoms this light.</li>
+</ul>
+
+<h2>Why the state is not 3n coordinates</h2>
+<p>A classical electron has no lowest-energy state: its Coulomb energy falls without limit and it collapses into the nucleus. What holds an atom at its size is the kinetic cost of confining a quantum spread, which balances the attraction at the Bohr radius, 0.53 Å. So a quantum state is a value for every possible arrangement of all particles at once, not one arrangement.</p>
+<p>Storing that function directly is impossible:</p>
+<div class="scroll"><table>
+<tr><th>System</th><th>Particles</th><th>Coordinates</th><th>Values on a crude grid</th></tr>
+<tr><td>One H₂O</td><td class="n">13</td><td class="n">36</td><td class="n">10³⁶</td></tr>
+<tr><td>Two H₂O</td><td class="n">26</td><td class="n">75</td><td class="n">10⁷⁵</td></tr>
+<tr><td>64 H₂O, a minimal liquid box</td><td class="n">832</td><td class="n">≈ 2,500</td><td class="n">10²⁵⁰⁰</td></tr>
+</table></div>
+<p>The method therefore samples the function instead of storing it: each sample (a walker, or a bead) is one set of 3n coordinates, and the crowd of samples represents the state.</p>
+
+<h2>The outer loop: nuclei as quantum paths at temperature T</h2>
+<p>Hydrogen's quantum spread is as large as the bonds it forms, so it cannot be a point:</p>
+<div class="scroll"><table>
+<tr><th>Nucleus</th><th>Thermal wavelength at 300 K</th><th>Compared with</th></tr>
+<tr><td>H</td><td class="n">≈ 1.0 Å</td><td>O–H bond 0.96 Å; hydrogen bond H···O ≈ 1.8 Å</td></tr>
+<tr><td>O</td><td class="n">≈ 0.25 Å</td><td>O···O ≈ 2.8 Å</td></tr>
+</table></div>
+<div class="scroll"><table>
+<tr><th>Motion</th><th>Frequency</th><th>ħω/kT at 300 K</th><th>Consequence</th></tr>
+<tr><td>O–H stretch</td><td class="n">≈ 3700 cm⁻¹</td><td class="n">≈ 18</td><td>Never thermally excited; zero-point energy only</td></tr>
+<tr><td>H–O–H bend</td><td class="n">≈ 1600 cm⁻¹</td><td class="n">≈ 8</td><td>Never thermally excited</td></tr>
+<tr><td>Libration</td><td class="n">≈ 600 cm⁻¹</td><td class="n">≈ 3</td><td>Partly quantum</td></tr>
+<tr><td>Hydrogen-bond stretch, translation</td><td class="n">≤ 200 cm⁻¹</td><td class="n">≈ 1</td><td>Nearly classical</td></tr>
+</table></div>
+<p>Zero-point energy of water's three internal vibrations is about 12.9 kcal/mol a molecule, against 10.5 for the heat of vaporisation; classical nuclei would overstate the heat capacity by about 25 J/mol·K of the real 75. Each quantum nucleus is therefore a closed ring of P beads (imaginary time of length ħ/kT), joined by springs set by ħ and kT; P must exceed ħω<sub>max</sub>/kT ≈ 18, so about 32 for hydrogen at 300 K, fewer for oxygen. Sampling the rings classically gives exact quantum statistics as P grows.</p>
+<p>Neglected, with reasons: nuclear spin statistics (protons on different molecules never overlap), breakdown of the electron–nucleus separation (ground-state water has no low-lying excited states), and proton tunnelling (rare; does not move the thermodynamics).</p>
+
+<h2>The inner loop: the electrons' ground state for each bead</h2>
+<p>At 300 K the electrons are effectively always in their ground state (first excitation about 7 eV against kT = 0.026 eV), so for each arrangement of nuclei the inner loop needs only that ground state's energy and the forces it exerts. Two ways to get it:</p>
+<h3>Walkers (diffusion quantum Monte Carlo)</h3>
+<p>One point per electron per walker; thousands of walkers. In imaginary time each step diffuses every electron by a random kick of variance ħ²δτ/m and copies or deletes walkers by their local energy, which leaves the crowd distributed as the ground state. A trial wavefunction guides the walkers: the engine's own Hartree-Fock or DFT orbitals times a correlation (Jastrow) factor. Because electrons are fermions, the walkers are confined by the trial function's nodes (fixed-node), and that placement is the method's only systematic error; it is an upper bound on the true energy. Cost grows as about n³–n⁴, with statistical error bars; forces are noisy and expensive.</p>
+<h3>Density functional theory (the engine's PBE with vdW-DF)</h3>
+<p>Already in the engine, with energy and analytic forces and a warm start from the previous step. Far cheaper, but its exchange-correlation term is an approximation; plain PBE is known to make water over-structured, so the choice of electron level sets the answer.</p>
+<p class="note">Why not separate clouds with classical Coulomb between them? That is Hartree-Fock. It is exact for the force on a nucleus given the true cloud, but it misses correlation: each electron responds to where the others actually are, not to their average. Measured for water below.</p>
+
+<h2>From samples to properties</h2>
+<div class="scroll"><table>
+<tr><th>Property</th><th>Read off as</th><th>Real water</th></tr>
+<tr><td>Specific heat capacity</td><td>dU/dT across temperatures, or the double-virial estimator of energy fluctuations</td><td class="n">75.3 J/mol·K (25 °C)</td></tr>
+<tr><td>Heat of vaporisation</td><td>U(gas, T) − U(liquid, T) + RT</td><td class="n">40.7 kJ/mol (100 °C)</td></tr>
+<tr><td>Boiling point</td><td>Equal free energy of liquid and vapour at 1 atm: free-energy integration, or both phases in one box</td><td class="n">373.15 K</td></tr>
+<tr><td>Heat of fusion, melting point</td><td>The same comparison between ice and liquid</td><td class="n">6.01 kJ/mol, 273.15 K</td></tr>
+<tr><td>Density</td><td>Constant-pressure sampling; read the box volume</td><td class="n">0.997 g/cm³ (25 °C)</td></tr>
+</table></div>
+<p>All are equilibrium properties, so the samples' order in time does not matter and real-time dynamics are not needed. Transport properties (viscosity, diffusion, thermal conductivity) would need them and are outside this method as written.</p>
+
+<h2>The real-world tests</h2>
+<ul>
+<li>The five values above, for H₂O.</li>
+<li>Heavy water: swapping H for D changes only the nuclear quantum effects, so it tests the outer loop apart from the inner one. D₂O boils at 101.4 °C, melts at 3.8 °C and is densest at 11.2 °C (H₂O: 100, 0, 4 °C).</li>
+<li>Electron and nuclear errors can cancel (quantum nuclei soften water's structure about as much as 30 K of heating), so neither loop is judged alone.</li>
+</ul>
+
+<h2>Measured so far</h2>
+<p>Water's correlation energy, the part a separate-cloud picture loses (<code>runs/e8f/correlation-water.md</code>):</p>
+<ul>
+<li>One molecule: MP2 correlation −0.2763 hartree (−173 kcal/mol, 0.36% of its energy), nearly all inside the molecule.</li>
+<li>Between molecules, 12 pairs: attractive in every one, −0.14 to −4.37 kcal/mol; 21% of the most bound pair's binding; two pairs are repulsive without it and bound with it; at contact it offsets 16–23% of the exchange repulsion.</li>
+</ul>
+<p>The fitted-law route this replaces boiled ammonia at 577 K (real 240), ethane at 316 K (185), acetonitrile at 415 K (355) and ethanol at 148 K (351); every failure traced to short range, where the laws fit to totals what the electrons determine (<code>runs/e8f/THEORY-law.md</code>).</p>
+
+<h2>What it accepts as error</h2>
+<ul>
+<li>The electron level: node placement with walkers, the functional with DFT.</li>
+<li>Statistical noise; halving it costs four times the samples.</li>
+<li>Finite bead count, finite box (periodic, with exact long-range Coulomb sums), finite run length.</li>
+</ul>
+<p>Each is physical and can be measured by changing it; none is a fitted constant.</p>
+
+<h2>What the engine has and lacks</h2>
+<div class="scroll"><table>
+<tr><th>Has</th><th>Lacks</th></tr>
+<tr><td>Hartree-Fock, PBE and vdW-DF energies with analytic nuclear forces and a warm start; MP2; each molecule's own basis (214 functions for water); orbitals for a trial wavefunction</td><td>Ring-polymer sampling and thermostat; periodic box with Ewald sums for the electron solve; the walker machinery (Jastrow factor, drift, branching, fixed nodes, determinant updates); the property estimators; free-energy integration</td></tr>
+</table></div>
+<p>Cost is the open question: every outer step needs one inner solve per bead, about 32 with full beads. For scale, one Hartree-Fock energy of ethanol (602 functions) took about 160 s on 4 cores; a liquid box of water is several thousand functions.</p>
+
+<h2>Decisions for the owner</h2>
+<ol class="ask">
+<li><b>Electron level in the inner loop:</b> walkers (most faithful, noisy, costly), DFT (cheap, approximate), or DFT checked against walkers on sampled arrangements.</li>
+<li><b>Which nuclei are quantum:</b> all, or hydrogen only with oxygen classical.</li>
+<li><b>Beads:</b> full count (≈ 32), or an approximation that cuts it (expensive part on fewer beads; special thermostats at 4–6).</li>
+<li><b>Box size</b> and run length.</li>
+<li><b>The pass test:</b> which of the five properties, to what tolerance, and whether heavy water's shifts are part of it.</li>
+<li><b>Scope:</b> whether transport properties, which need real time, are in.</li>
+</ol>
+</div></div>
+
+<script>
+{
+const s=document.getElementById('loops');
+const draw=()=>{
+  const W=s.clientWidth,H=s.clientHeight,narrow=W<620;
+  const css=getComputedStyle(document.documentElement);
+  const nuc=css.getPropertyValue('--nuc').trim()||'#d1352b',ele=css.getPropertyValue('--ele').trim()||'#1f5fd6',ink='var(--ink)',soft='var(--soft)',rule='var(--rule)';
+  let g='';
+  const box=(x,y,w,h,t1,t2,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="var(--bg)" stroke="${c}" stroke-width="2"/><text x="${x+w/2}" y="${y+h/2-4}" text-anchor="middle" font-weight="700">${t1}</text><text x="${x+w/2}" y="${y+h/2+16}" text-anchor="middle" fill="${soft}">${t2}</text>`;
+  const ring=(cx,cy,r,n,c,seed)=>{let o=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${c}" stroke-width="1.5" stroke-dasharray="3 3"/>`;for(let i=0;i<n;i++){const a=i/n*6.283+seed,j=1+0.12*Math.sin(i*2.3+seed*5);o+=`<circle cx="${cx+r*j*Math.cos(a)}" cy="${cy+r*j*Math.sin(a)}" r="4" fill="${c}"/>`}return o};
+  const arrow=(x1,y1,x2,y2,lab,lx,ly)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${soft}" stroke-width="2" marker-end="url(#ah)"/>`+(lab?`<text x="${lx}" y="${ly}" text-anchor="middle" fill="${soft}">${lab}</text>`:'');
+  g+=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${soft}"/></marker></defs>`;
+  if(!narrow){
+    const pad=24,cw=(W-pad*2-80)/3;
+    const x1=pad,x2=pad+cw+40,x3=pad+2*cw+80,top=56,h=H-top-40;
+    g+=`<text x="${x1}" y="32" font-weight="700" fill="${nuc}">Outer loop · nuclei at T</text><text x="${x2}" y="32" font-weight="700" fill="${ele}">Inner loop · electrons</text><text x="${x3}" y="32" font-weight="700">Read off</text>`;
+    g+=`<rect x="${x1}" y="${top}" width="${cw}" height="${h}" rx="8" fill="none" stroke="${nuc}" stroke-width="2"/>`;
+    const r=Math.min(cw,h)/6;
+    g+=ring(x1+cw*0.32,top+h*0.36,r*1.1,12,nuc,0.2)+`<text x="${x1+cw*0.32}" y="${top+h*0.36+4}" text-anchor="middle" font-weight="700">O</text>`;
+    g+=ring(x1+cw*0.7,top+h*0.3,r*0.9,12,nuc,1.1)+`<text x="${x1+cw*0.7}" y="${top+h*0.3+4}" text-anchor="middle" font-weight="700">H</text>`;
+    g+=ring(x1+cw*0.6,top+h*0.62,r*0.9,12,nuc,2.0)+`<text x="${x1+cw*0.6}" y="${top+h*0.62+4}" text-anchor="middle" font-weight="700">H</text>`;
+    g+=`<text x="${x1+cw/2}" y="${top+h-34}" text-anchor="middle" fill="${soft}">each nucleus a ring of P beads</text><text x="${x1+cw/2}" y="${top+h-14}" text-anchor="middle" fill="${soft}">≈ 32 for H at 300 K</text>`;
+    const bh=h*0.42;
+    g+=box(x2,top+h*0.08,cw,bh,'Ground state','walkers or DFT',ele);
+    for(let i=0;i<40;i++){const a=i*2.4,rr=(i%7+3)*Math.min(cw,bh)/40;g+=`<circle cx="${x2+cw/2+rr*Math.cos(a)*1.6}" cy="${top+h*0.08+bh+30+rr*Math.sin(a)*0.5}" r="2.2" fill="${ele}" opacity=".55"/>`}
+    g+=`<text x="${x2+cw/2}" y="${top+h-14}" text-anchor="middle" fill="${soft}">one point per electron per walker</text>`;
+    g+=arrow(x1+cw+4,top+h*0.22,x2-6,top+h*0.22,'one bead\'s nuclei',x1+cw+20,top+h*0.22-10);
+    g+=arrow(x2-4,top+h*0.42,x1+cw+6,top+h*0.42,'energy, forces',x1+cw+20,top+h*0.42+22);
+    const items=['Heat capacity','Heat of vaporisation','Boiling point','Heat of fusion','Density'];
+    const ih=(h-8*4)/5;
+    items.forEach((t,i)=>{const y=top+i*(ih+8);g+=`<rect x="${x3}" y="${y}" width="${cw}" height="${ih}" rx="6" fill="var(--bg)" stroke="${rule}"/><text x="${x3+14}" y="${y+ih/2+5}">${t}</text>`});
+    g+=arrow(x2+cw+4,top+h/2,x3-6,top+h/2,'',0,0);
+  }else{
+    const pad=16,w=W-pad*2,top=16;
+    const bh=(H-top-3*36)/3;
+    const y1=top,y2=y1+bh+36,y3=y2+bh+36;
+    g+=`<rect x="${pad}" y="${y1}" width="${w}" height="${bh}" rx="8" fill="none" stroke="${nuc}" stroke-width="2"/><text x="${pad+12}" y="${y1+22}" font-weight="700" fill="${nuc}">Outer loop · nuclei at T</text>`;
+    const r=Math.min(w/8,bh/4);
+    g+=ring(pad+w*0.25,y1+bh*0.6,r,12,nuc,0.3)+`<text x="${pad+w*0.25}" y="${y1+bh*0.6+4}" text-anchor="middle" font-weight="700">O</text>`;
+    g+=ring(pad+w*0.5,y1+bh*0.6,r*0.85,12,nuc,1.2)+`<text x="${pad+w*0.5}" y="${y1+bh*0.6+4}" text-anchor="middle" font-weight="700">H</text>`;
+    g+=ring(pad+w*0.75,y1+bh*0.6,r*0.85,12,nuc,2.1)+`<text x="${pad+w*0.75}" y="${y1+bh*0.6+4}" text-anchor="middle" font-weight="700">H</text>`;
+    g+=arrow(pad+w*0.35,y1+bh+4,pad+w*0.35,y2-6,'',0,0)+arrow(pad+w*0.65,y2-4,pad+w*0.65,y1+bh+6,'',0,0);
+    g+=`<text x="${pad+w*0.35-8}" y="${y1+bh+24}" text-anchor="end" fill="${soft}">nuclei</text><text x="${pad+w*0.65+8}" y="${y1+bh+24}" fill="${soft}">energy, forces</text>`;
+    g+=box(pad,y2,w,bh,'Inner loop · ground state','walkers or DFT, per bead',ele);
+    g+=arrow(pad+w/2,y2+bh+4,pad+w/2,y3-6,'',0,0);
+    g+=`<rect x="${pad}" y="${y3}" width="${w}" height="${bh}" rx="8" fill="var(--bg)" stroke="${rule}"/>`;
+    ['Heat capacity · vaporisation','Boiling point · fusion · density'].forEach((t,i)=>{g+=`<text x="${pad+w/2}" y="${y3+bh/2-6+i*22}" text-anchor="middle">${t}</text>`});
+  }
+  s.innerHTML=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${g}</svg>`;
+};
+const ro=new ResizeObserver(draw);ro.observe(s);
+}
+</script>
