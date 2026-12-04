@@ -1,0 +1,2 @@
+hexane-fields-d-w203 species/hexane rm -rf /tmp/spill/*; PHYS_SPILL_MAX_GB=0 timeout 172800 $(git rev-parse --show-toplevel)/target/release/phys-polar hexane --fields 15,16 --part d >> polar-part-d.log 2>&1
+STOP
