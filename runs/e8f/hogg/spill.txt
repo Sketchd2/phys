@@ -1,0 +1,1 @@
+liquid298-rebuild 4 functions 856 aux 3748 converged true iterations 12 total_s 729.10 setup_s 4.38 integrals_s 42.30 grid_s 0.40 coulomb_s 345.99 xc_s 249.56 diag_s 68.48 peak_gb 8.408 energy -305.5649935258 kept 842 molecules 0,47,15,17
