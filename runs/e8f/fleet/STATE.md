@@ -1330,3 +1330,6 @@ Merged 183 185. Pentane 17/19, hexane 6. Nothing done or failed.
 - Owner asked whether the underdetermined split can be corrected. Measured (temporary probe, not committed), split by symmetry class vs by element, on each species' printed MP2 tensor:
   water: both 2 classes, O 9.26 H 0.70, rms 0.010 (well posed). methanol: by class rms 0.001; by element H 2.13 C 3.65 O 12.9, rms 0.063. ethanol: by class one H 0.000; by element H 3.94 C 5.70 O 6.57, rms 0.24. diethyl ether: by class O 0.000 (with the log's rounded off-diagonals; with the exact saved fields the zero was two H instead, O 4.5: the answer moves with the 2nd significant figure of an off-diagonal); by element H 1.01 C 16.0 O 0.000, rms 0.87. butanol: by class one H 0.000, rms 0.86; by element H 4.04 C 6.35 O 7.01, rms 0.43. chlorobenzene: neither form fits (rms 3.2 by class, 3.8 by element; model xx 67-68 against 60.4).
   So fewer parameters does not cure it: six numbers do not identify per-atom values in a coupled model. Correcting it needs more measured data per atom: the owner's choice of form (asked).
+
+### Wake 231 (2026-12-04 04:03 UTC)
+Merged 183 185. Pentane 18/19 (one field left), hexane 6. Nothing done or failed. When pentane prints "MP2: mean", rerun its split here with the fixed binary if the worker's (pre-fix) one hangs.
