@@ -12,5 +12,9 @@ water: 3 atoms, 214 functions, symmetry classes [0, 1, 1]
   tensor/element     0.032    9.12   8.91    8.01     0.032      15.8%       5.7%  1.721 6.664
   partition          0.442    9.48   9.14    7.92     0.200      21.0%      10.6%  5.236 2.724
   probe              0.059    9.91   9.75    9.00     0.510       8.1%       5.6%  8.068 1.412
+  joint w=1          0.057    9.74   9.58    8.80     0.406       9.3%       3.8%  7.803 1.464
+  joint w=3          0.075    9.35   9.16    8.32     0.159      13.0%       3.1%  7.156 1.587
+  joint w=10         0.085    9.14   8.94    8.05     0.038      15.4%       5.3%  6.752 1.686
+  probe, scaled      0.000    9.01   8.87    8.16     0.090      14.6%       5.8%  7.278 1.274
   pairs              0.819  973.85 973.84  973.82   557.234      57.7%     687.6%  973.801 3.219
   (own rms: tensor bohr^3; partition bohr^3 per element; probe fractional; pairs kcal/mol. test: rms error relative to the rms reference energy)

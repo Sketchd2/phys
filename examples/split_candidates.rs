@@ -465,6 +465,33 @@ fn main() {
         });
         results.push(("probe".into(), cls, a, rms));
     }
+    // probe + tensor together (owner's request, 2026-12-04): the training probes' fractional
+    // residuals and the tensor's nine components relative to its mean, the tensor weighted by
+    // w. Three weights, so the trade-off between the near field and the uniform field shows.
+    let mean_hf = (hf_t[0][0] + hf_t[1][1] + hf_t[2][2]) / 3.0;
+    for w in [1.0, 3.0, 10.0] {
+        let cls = sym.clone();
+        let (a, rms) = lm(ncl(&cls), x0, &|x: &[f64]| {
+            let al: Vec<f64> = x.iter().map(|l| l.exp()).collect();
+            let pa = per_atom(&cls, &al);
+            let mut r: Vec<f64> = train.iter().zip(&train_e).map(|(t, e)| (probe_energy(&pos, &pa, *t, Q) - e) / e.abs()).collect();
+            let t = tensor_of(&atom_responses(&pos, &pa));
+            r.extend((0..9).map(|i| w * (t[i / 3][i % 3] - hf_t[i / 3][i % 3]) / mean_hf));
+            r
+        });
+        results.push((format!("joint w={w}"), cls, a, rms));
+    }
+    // the probe fit's split, every atom scaled by one factor until the model's mean is the
+    // tensor's: the shape from the near field, the size from the uniform field
+    {
+        let (_, cls, a, _) = results.iter().find(|r| r.0 == "probe").unwrap().clone();
+        let (s, rms) = lm(1, 0.0, &|x: &[f64]| {
+            let pa: Vec<f64> = per_atom(&cls, &a).iter().map(|v| v * x[0].exp()).collect();
+            let t = tensor_of(&atom_responses(&pos, &pa));
+            vec![(t[0][0] + t[1][1] + t[2][2]) / 3.0 - mean_hf]
+        });
+        results.push(("probe, scaled".into(), cls, a.iter().map(|v| v * s[0]).collect(), rms));
+    }
     // pairs: E_hf(cp) - E_HL against the law's clouds, where the species has them
     if let (Ok(law), Ok(full), Ok(sel)) = (std::fs::read_to_string("law.txt"), std::fs::read_to_string(format!("full-{name}.txt")), std::fs::read_to_string(format!("pairs-{name}-sel.txt"))) {
         use phys::liquid::{extra_sites_from_text, induction_pair_energy, with_bisector_site, with_frame_sites, PairEnergy, SiteSite};
