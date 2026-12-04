@@ -1364,3 +1364,6 @@ Merged 183. Hexane 7/19 (a field took 30141 s, 8.4 h, after the 01:03 resume; 12
 
 ### Wake 238 (2026-12-04 11:23 UTC)
 Merged 183. Hexane 7/19. Nothing done or failed. The owner is discussing a new approach ("Hogg Method 1": first-principles dynamics of nuclei and electrons, quantum nuclei); nothing built for it yet.
+
+### Wake 239 (2026-12-04 12:33 UTC)
+Merged 183. Hexane 7/19. Nothing done or failed. Hogg 1: the timing child (session_016vymdy1HSw9Pdi9Cvg6iwy, branch claude/hogg-timing) has 1 and 2 waters: 14.3 s and 79.8 s (the 2-water solve is 5.6x the 1-water one; exchange-correlation is 60% of it). electrons::linear stage 1 built and committed; full suite re-running.
