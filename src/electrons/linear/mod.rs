@@ -25,6 +25,7 @@
 //! Which basis the liquid uses is the owner's decision and is not taken here.
 
 pub mod checkpoint;
+pub mod coulomb;
 pub mod inverse;
 pub mod purify;
 pub mod sparse;
@@ -56,6 +57,13 @@ pub struct Settings {
     /// is error-controlled to `tau` in Frobenius norm (`Sparse::mul_bounded`)
     /// instead of filtered block by block.
     pub bound: Option<f64>,
+    /// `Some((overlap, domain))`: the Coulomb matrix by local fitting, each
+    /// atom pair's products fitted with the auxiliary functions within
+    /// `domain` bohr of either atom, and multipoles between atoms whose most
+    /// diffuse auxiliary functions overlap by less than `overlap`
+    /// (`coulomb::LocalCoulomb`), instead of the dense solver's fit over the
+    /// whole system. Needs an auxiliary basis.
+    pub local_coulomb: Option<(f64, f64)>,
 }
 
 /// How the overlap's inverse factor is found.
@@ -78,7 +86,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None }
     }
 }
 
@@ -103,6 +111,7 @@ pub struct Report {
 enum Coulomb {
     Exact(Repulsion),
     Fitted(Fitted),
+    Local(coulomb::LocalCoulomb),
 }
 
 impl Coulomb {
@@ -114,6 +123,7 @@ impl Coulomb {
                 (j, e)
             }
             Coulomb::Fitted(f) => f.coulomb_and_energy(d),
+            Coulomb::Local(l) => l.build(d),
         }
     }
 }
@@ -134,7 +144,7 @@ fn density_of(f: &Matrix, z: &Sparse, zt: &Sparse, layout: &Layout, count: f64, 
 /// The key a breakpoint of `problem` solved with `settings` carries: the
 /// problem and every setting that changes the arithmetic.
 pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
-    format!("{} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits))
+    format!("{} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())))
 }
 
 /// Solves `problem` without an eigensolver; the same answer as
@@ -154,9 +164,14 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     for k in 0..n * n {
         h.a[k] += v.a[k];
     }
-    let eri = match &problem.auxiliary {
-        None => Coulomb::Exact(Repulsion::new(basis)),
-        Some(aux) => Coulomb::Fitted(Fitted::new(basis, aux, &s)),
+    let eri = match (&problem.auxiliary, settings.local_coulomb) {
+        (Some(aux), Some((overlap, domain))) => {
+            let atoms: Vec<[f64; 3]> = problem.nuclei.iter().map(|(_, p)| *p).collect();
+            Coulomb::Local(coulomb::LocalCoulomb::new(basis, aux, &atoms, overlap, domain))
+        }
+        (None, Some(_)) => panic!("a local Coulomb fit needs an auxiliary basis"),
+        (None, None) => Coulomb::Exact(Repulsion::new(basis)),
+        (Some(aux), None) => Coulomb::Fitted(Fitted::new(basis, aux, &s)),
     };
     timing[0] = clock.elapsed().as_secs_f64();
     let clock = std::time::Instant::now();
@@ -283,7 +298,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             }
             f.coefficients(&dt)
         }
-        Coulomb::Exact(_) => Vec::new(),
+        Coulomb::Exact(_) | Coulomb::Local(_) => Vec::new(),
     };
     let fill = (z.fill(), Sparse::from_dense(&da, &layout, settings.filter).fill());
     let solution = Solution {
