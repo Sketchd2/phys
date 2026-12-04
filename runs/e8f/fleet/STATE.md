@@ -1388,3 +1388,6 @@ Merged 183. Hexane 7/19, last push 09:20 (9.5 h; fields have taken 5.6 to 14.6 h
 
 ### Wake 246 (2026-12-04 19:55 UTC)
 Merged 183. Hexane 7/19, last push 09:20 (10.6 h). Nothing done or failed.
+
+### Wake 247 (2026-12-04 20:58 UTC)
+Merged 183. Hexane 8/19 (the 8th field took about 11.2 h, pushed 20:37). Nothing done or failed.
