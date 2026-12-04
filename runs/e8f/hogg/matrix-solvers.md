@@ -88,8 +88,23 @@ Eight waters on a 2x2x2 lattice (test basis, 336 functions; `examples/linear_opt
 | SP2, recursive, filter | 2.5e-12 | 21.9 s | 6.0 s | 610 (mostly small, lower levels) | 54 |
 | TRS4, recursive, bound 1e-9 | 6.9e-11 | 26.6 s | 10.0 s | 682 | 96 |
 
-- **SP2 is cheaper than TRS4** here as on one molecule: 57 products against 99, so SP2 stays the
-  default.
+- **SP2 against TRS4, corrected.** The first TRS4 formed X^2, X^3 and X^4, three products a step,
+  and came out at 99 products against SP2's 57. That was one product a step more than TRS4
+  needs: the traces that choose gamma come from X and X^2 without a product, and the step is
+  X^2 times a degree-two polynomial. Rewritten at two products a step, and only one on steps
+  that take the plain branch, TRS4 measures:
+
+  | case | SP2 products | TRS4 products (was) |
+  |---|---|---|
+  | test matrix (40 x 40) | 32 | 33 (51) |
+  | test water | 53 | 51 (93) |
+  | engine water, 214 functions | 57 | **48** (99) |
+  | eight waters, Newton-Schulz | 57 | **55** (99) |
+  | eight waters, recursive factor | 54 | **53** (96) |
+
+  So the two are about even, TRS4 slightly ahead on real water, with solve times equal within
+  noise (18.4 s against 18.1 s at eight waters). The default stays SP2 for now; which one wins
+  where the matrices are sparse is to be measured there.
 - **The recursive factor takes the same time as Newton-Schulz** (6.0 s against 5.8 s); its 610
   products are mostly on small sub-matrices. Its gain, locality and halves that need no
   communication, cannot show here: **every block is still stored (fill 1.00)**. At 5.6 bohr
