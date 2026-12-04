@@ -1,0 +1,19 @@
+methanol: 6 atoms, 408 functions, symmetry classes [0, 1, 2, 3, 3, 4]
+  Hartree-Fock tensor: mean 20.0611, diagonal 18.6822 19.6094 21.8918, off-diagonal -0.000 0.000 -0.700
+  partition: atoms' responses add to diagonal 18.6830 19.6099 21.8926 (the tensor's 18.6822 19.6094 21.8918)
+    atom 0 (z 6): trace/3 3.103
+    atom 1 (z 8): trace/3 4.625
+    atom 2 (z 1): trace/3 3.187
+    atom 3 (z 1): trace/3 3.121
+    atom 4 (z 1): trace/3 3.121
+    atom 5 (z 1): trace/3 2.906
+  probes: 18 training at 5.0 bohr, 25 and 20 test at 4.0 and 6.5; q 0.1
+  pairs: 12 with E_hf(cp) - E_HL; the law's atom types [0, 1, 2, 3, 3, 4]
+
+  candidate        own rms tensor diag (HF above)    tensor   test 4.0   test 6.5  per-class polarisabilities (bohr^3)
+  tensor/class       0.000   18.68  19.61   21.89     0.000      11.5%      10.0%  3.763 8.848 2.644 2.798 2.925
+  tensor/element     0.008   18.66  19.62   21.89     0.008      11.1%       9.9%  2.739 3.839 8.969
+  partition          1.031   20.74  21.84   23.61     1.177      14.8%       9.3%  5.049 5.860 3.995 4.090 3.873
+  probe              0.028   20.01  20.48   23.02     0.667       3.3%       4.0%  6.733 8.015 2.976 3.366 1.512
+  pairs              0.141   23.38  24.32   28.19     3.055      25.2%      29.7%  8.460 12.191 2.484 2.769 3.449
+  (own rms: tensor bohr^3; partition bohr^3 per element; probe fractional; pairs kcal/mol. test: rms error relative to the rms reference energy)
