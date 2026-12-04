@@ -1,0 +1,17 @@
+size 1: molecules [0]; 214 functions, 937 auxiliary; problem built in 6.4 s
+liquid298 1 functions 214 aux 937 converged true iterations 9 total_s 14.29 setup_s 6.44 integrals_s 1.81 grid_s 0.05 coulomb_s 0.49 xc_s 4.68 diag_s 0.74 peak_gb 0.224 energy -76.3877865294 kept 212 molecules 0
+size 2: molecules [0, 47]; 428 functions, 1874 auxiliary; problem built in 6.2 s
+liquid298 2 functions 428 aux 1874 converged true iterations 11 total_s 79.76 setup_s 6.21 integrals_s 11.99 grid_s 0.13 coulomb_s 4.97 xc_s 47.86 diag_s 7.97 peak_gb 1.494 energy -152.7773937150 kept 424 molecules 0,47
+liquid298 size 4: predicted 445 s and 9.96 GB; running
+size 4: molecules [0, 47, 15, 17]; 856 functions, 3748 auxiliary; problem built in 5.9 s
+liquid298 4 functions 856 aux 3748 converged true iterations 12 total_s 1095.01 setup_s 5.95 integrals_s 70.97 grid_s 0.73 coulomb_s 605.68 xc_s 298.34 diag_s 80.88 peak_gb 8.404 energy -305.5649935258 kept 842 molecules 0,47,15,17
+liquid298 8 predicted total_s 15033 peak_gb 47.27 from sizes 2 and 4: time exponent 3.779, memory exponent 2.492; limit 10800 s, machine 15.7 GB; not run
+size 1: molecules [0]; 214 functions, 937 auxiliary; problem built in 6.1 s
+vapour1130 1 functions 214 aux 937 converged true iterations 9 total_s 13.12 setup_s 6.12 integrals_s 1.40 grid_s 0.05 coulomb_s 0.53 xc_s 4.19 diag_s 0.74 peak_gb 0.224 energy -76.3879173074 kept 212 molecules 0
+size 2: molecules [0, 23]; 428 functions, 1874 auxiliary; problem built in 6.7 s
+vapour1130 2 functions 428 aux 1874 converged true iterations 10 total_s 64.04 setup_s 6.71 integrals_s 12.28 grid_s 0.14 coulomb_s 4.31 xc_s 32.97 diag_s 6.97 peak_gb 1.437 energy -152.7759731259 kept 424 molecules 0,23
+vapour1130 size 4: predicted 313 s and 9.22 GB; running
+size 4: molecules [0, 23, 27, 58]; 856 functions, 3748 auxiliary; problem built in 7.4 s
+vapour1130 4 functions 856 aux 3748 converged true iterations 10 total_s 609.73 setup_s 7.41 integrals_s 73.85 grid_s 0.70 coulomb_s 291.54 xc_s 150.46 diag_s 66.19 peak_gb 8.356 energy -305.5516421330 kept 848 molecules 0,23,27,58
+vapour1130 8 predicted total_s 5805 peak_gb 48.59 from sizes 2 and 4: time exponent 3.251, memory exponent 2.540; limit 10800 s, machine 15.7 GB; not run
+ALLDONE
