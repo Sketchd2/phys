@@ -1,0 +1,16 @@
+water: 3 atoms, 214 functions, symmetry classes [0, 1, 1]
+  Hartree-Fock tensor: mean 8.6796, diagonal 9.1333 8.9521 7.9535, off-diagonal -0.359 -0.000 0.000
+  partition: atoms' responses add to diagonal 9.1335 8.9524 7.9540 (the tensor's 9.1333 8.9521 7.9535)
+    atom 0 (z 8): trace/3 4.359
+    atom 1 (z 1): trace/3 2.161
+    atom 2 (z 1): trace/3 2.161
+  probes: 17 training at 5.0 bohr, 19 and 14 test at 4.0 and 6.5; q 0.1
+  pairs: 12 with E_hf(cp) - E_HL; the law's atom types [0, 1, 1]
+
+  candidate        own rms tensor diag (HF above)    tensor   test 4.0   test 6.5  per-class polarisabilities (bohr^3)
+  tensor/class       0.032    9.12   8.91    8.01     0.032      15.8%       5.7%  6.664 1.721
+  tensor/element     0.032    9.12   8.91    8.01     0.032      15.8%       5.7%  1.721 6.664
+  partition          0.442    9.48   9.14    7.92     0.200      21.0%      10.6%  5.236 2.724
+  probe              0.059    9.91   9.75    9.00     0.510       8.1%       5.6%  8.068 1.412
+  pairs              0.819  973.85 973.84  973.82   557.234      57.7%     687.6%  973.801 3.219
+  (own rms: tensor bohr^3; partition bohr^3 per element; probe fractional; pairs kcal/mol. test: rms error relative to the rms reference energy)
