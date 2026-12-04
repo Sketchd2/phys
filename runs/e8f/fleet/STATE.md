@@ -1333,3 +1333,6 @@ Merged 183 185. Pentane 17/19, hexane 6. Nothing done or failed.
 
 ### Wake 231 (2026-12-04 04:03 UTC)
 Merged 183 185. Pentane 18/19 (one field left), hexane 6. Nothing done or failed. When pentane prints "MP2: mean", rerun its split here with the fixed binary if the worker's (pre-fix) one hangs.
+
+### Wake 232 (2026-12-04 05:05 UTC)
+Merged 183 185. **Pentane mono done** (w185): MP2 mean 66.393 bohr^3, diagonal 58.52 67.99 72.66; the split finished on the worker's pre-fix binary (no class driven to zero: 12 classes 0.94-13.0, residual rms 3.2e-5), so no local rerun was needed. Pentane pairs held (5 heavy atoms, killed on memory like butane; held.tsv). Queue 185 STOP, session archived; merge_workers now "183". Hexane 6/19 on w183. Candidate comparison: methanol's probes running locally (70 solves in), ethanol after.
