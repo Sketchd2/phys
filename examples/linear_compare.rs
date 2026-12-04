@@ -7,7 +7,8 @@
 //! ```
 use phys::electrons::functional::Functional;
 use phys::electrons::grow::Resume;
-use phys::electrons::linear::{solve as linear_solve, Settings};
+use phys::electrons::linear::purify::Purifier;
+use phys::electrons::linear::{solve as linear_solve, Inverse, Settings};
 use phys::electrons::molecule::Molecule;
 use phys::electrons::scf::solve;
 
@@ -29,10 +30,15 @@ fn main() {
     let d = solve(&p, 200, 1e-9);
     let td = t.elapsed().as_secs_f64();
     let t = std::time::Instant::now();
-    let (l, rep) = linear_solve(&p, 200, 1e-9, &Settings { filter, ..Settings::default() });
+    // Flags: --trs4, --recursive, --bound=<tau>.
+    let purifier = if args.iter().any(|a| a == "--trs4") { Purifier::Trs4 } else { Purifier::Sp2 };
+    let inverse = if args.iter().any(|a| a == "--recursive") { Inverse::Recursive } else { Inverse::NewtonSchulz };
+    let bound = args.iter().find_map(|a| a.strip_prefix("--bound=")).and_then(|v| v.parse().ok());
+    println!("  options: {purifier:?}, {inverse:?}, bound {bound:?}");
+    let (l, rep) = linear_solve(&p, 200, 1e-9, &Settings { filter, purifier, inverse, bound, ..Settings::default() });
     let tl = t.elapsed().as_secs_f64();
     println!("{name}: grid {} radial x {} angular; {} functions; smallest overlap eigenvalue {:.2e}; filter {filter:e}", p.radial, p.theta, p.basis.size, d.smallest_overlap);
     println!("  dense  {:.10} hartree, {} iterations, converged {}, {td:.1} s, parts {:?}", d.energy, d.iterations, d.converged, d.timing.map(|x| (x * 10.0).round() / 10.0));
     println!("  linear {:.10} hartree, {} iterations, converged {}, {tl:.1} s, parts {:?}", l.energy, l.iterations, l.converged, l.timing.map(|x| (x * 10.0).round() / 10.0));
-    println!("  apart {:.2e} hartree; inverse square root {} steps (residual {:.1e}); last purification {} steps (idempotency {:.1e}); blocks stored {:.2} / {:.2}", (l.energy - d.energy).abs(), rep.inverse_sqrt.steps, rep.inverse_sqrt.residual, rep.purified[0].steps, rep.purified[0].residual, rep.fill.0, rep.fill.1);
+    println!("  apart {:.2e} hartree; inverse factor {} products (residual {:.1e}); last purification {} steps, {} products (idempotency {:.1e}); blocks stored {:.2} / {:.2}; Z^T S Z off I by {:.1e}", (l.energy - d.energy).abs(), rep.inverse_sqrt.products, rep.inverse_sqrt.residual, rep.purified[0].steps, rep.purified[0].products, rep.purified[0].residual, rep.fill.0, rep.fill.1, rep.whitening);
 }

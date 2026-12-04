@@ -6,7 +6,8 @@ use phys::electrons::basis::{Basis, Shell};
 use phys::electrons::functional::Functional;
 use phys::electrons::linalg::{eigh, Matrix};
 use phys::electrons::linear::sparse::{Layout, Sparse};
-use phys::electrons::linear::{checkpoint, purify, solve as linear_solve, Settings};
+use phys::electrons::linear::purify::{Product, Purifier};
+use phys::electrons::linear::{breakpoint_key, checkpoint, inverse, purify, solve as linear_solve, Inverse, Settings};
 use phys::electrons::scf::{solve, Problem};
 
 /// A symmetric matrix from a fixed generator, decaying away from the diagonal.
@@ -162,7 +163,7 @@ fn a_resumed_solve_is_the_uninterrupted_solve() {
     // Without its history the same save resumes to a different path.
     let _ = std::fs::remove_file(&path);
     let _ = linear_solve(&p, 4, 1e-10, &saving);
-    let key = checkpoint::key(&p, 0.0);
+    let key = breakpoint_key(&p, &saving);
     let mut st = checkpoint::load(&path, &key).expect("a save");
     st.history.clear();
     checkpoint::save(&path, &key, &st).unwrap();
@@ -176,7 +177,9 @@ fn a_resumed_solve_is_the_uninterrupted_solve() {
     // A save is never read into another problem.
     let mut other = water();
     other.nuclei[1].1[2] += 0.01;
-    assert!(checkpoint::load(&path, &checkpoint::key(&other, 0.0)).is_none());
+    assert!(checkpoint::load(&path, &breakpoint_key(&other, &saving)).is_none());
+    // Nor into the same problem solved another way.
+    assert!(checkpoint::load(&path, &breakpoint_key(&p, &Settings { purifier: Purifier::Trs4, ..saving.clone() })).is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -204,4 +207,72 @@ fn screening_drops_work_and_keeps_the_error_within_the_filter() {
     println!("  600x600 in 20-blocks, filter {filter:e}: stored {:.3} of the product's blocks, largest error {err:.1e}", p.fill());
     assert!(p.fill() < 0.5, "screening dropped too little to be tested: {}", p.fill());
     assert!(err <= 2.0 * filter, "{err}");
+}
+
+/// Recursive inverse factorisation gives a true inverse factor, `Z^T S Z = I`,
+/// on an overlap-like matrix of 12 blocks (four levels of recursion).
+#[test]
+fn the_recursive_inverse_factor_whitens_the_overlap() {
+    let n = 60;
+    let layout = Layout::uniform(n, 5);
+    let s = banded(n, 11, 1.6);
+    let ss = Sparse::from_dense(&s, &layout, 0.0);
+    let (z, it) = inverse::factor(&ss, Product::Filter(0.0), 100);
+    let ztsz = z.transpose().mul(&ss, 0.0).mul(&z, 0.0).to_dense();
+    println!("  Z^T S Z against I: {:.1e}; {} levels, {} products", worst(&ztsz, &Matrix::identity(n)), it.steps, it.products);
+    assert!(worst(&ztsz, &Matrix::identity(n)) < 1e-11);
+}
+
+/// The error-controlled product keeps its promise: the whole product within
+/// `tau` in Frobenius norm, while leaving work out (else the test proves
+/// nothing).
+#[test]
+fn a_bounded_product_is_within_its_bound() {
+    let n = 600;
+    let layout = Layout::uniform(n, 20);
+    let mut m = banded(n, 9, 2.0);
+    for i in 0..n {
+        for j in 0..n {
+            m.a[i * n + j] *= (-(i as f64 - j as f64).abs() / 6.0).exp();
+        }
+    }
+    let s = Sparse::from_dense(&m, &layout, 0.0);
+    let exact = m.mul(&m);
+    for tau in [1e-4, 1e-6, 1e-8] {
+        let p = s.mul_bounded(&s, tau);
+        let err = p.to_dense().a.iter().zip(&exact.a).map(|(x, y)| (x - y) * (x - y)).sum::<f64>().sqrt();
+        let filtered = s.mul(&s, tau);
+        let ferr = filtered.to_dense().a.iter().zip(&exact.a).map(|(x, y)| (x - y) * (x - y)).sum::<f64>().sqrt();
+        println!("  tau {tau:e}: bounded keeps {:.3} of the blocks with error {err:.2e}; filtered at the same number keeps {:.3} with error {ferr:.2e}", p.fill(), filtered.fill());
+        assert!(err <= tau, "{err} > {tau}");
+        assert!(p.fill() < 0.6);
+    }
+}
+
+/// TRS4 is the same projector as SP2, and both are the exact one; how many
+/// products each takes is printed, which is the comparison that matters.
+#[test]
+fn trs4_and_sp2_find_the_same_projector() {
+    let n = 40;
+    let layout = Layout::uniform(n, 6);
+    let f = banded(n, 4, 0.0);
+    let fs = Sparse::from_dense(&f, &layout, 0.0);
+    let (a, ia) = purify::sp2(&fs, 13.0, 0.0, 200);
+    let (b, ib) = purify::trs4(&fs, 13.0, Product::Filter(0.0), 200);
+    println!("  SP2 {} steps, {} products; TRS4 {} steps, {} products; apart {:.1e}", ia.steps, ia.products, ib.steps, ib.products, worst(&a.to_dense(), &b.to_dense()));
+    assert!(worst(&a.to_dense(), &b.to_dense()) < 1e-9);
+}
+
+/// Every combination of the new options solves water to the dense answer.
+#[test]
+fn water_by_every_option_is_water_by_diagonalisation() {
+    let p = water();
+    let dense = solve(&p, 100, 1e-10);
+    for (purifier, inv, bound) in [(Purifier::Trs4, Inverse::NewtonSchulz, None), (Purifier::Sp2, Inverse::Recursive, None), (Purifier::Sp2, Inverse::NewtonSchulz, Some(1e-10)), (Purifier::Trs4, Inverse::Recursive, Some(1e-10))] {
+        let st = Settings { filter: 0.0, purifier, inverse: inv, bound, ..Settings::default() };
+        let (lin, rep) = linear_solve(&p, 100, 1e-10, &st);
+        println!("  {purifier:?}, {inv:?}, bound {bound:?}: {:.10} in {} iterations ({:.1e} from dense); inverse factor {} products, last purification {} products", lin.energy, lin.iterations, (lin.energy - dense.energy).abs(), rep.inverse_sqrt.products, rep.purified[0].products);
+        assert!(lin.converged);
+        assert!((lin.energy - dense.energy).abs() < 1e-8);
+    }
 }

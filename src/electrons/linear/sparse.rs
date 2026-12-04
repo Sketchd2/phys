@@ -58,7 +58,7 @@ impl Layout {
         *self.offsets.last().unwrap_or(&0)
     }
 
-    fn width(&self, b: usize) -> usize {
+    pub fn width(&self, b: usize) -> usize {
         self.offsets[b + 1] - self.offsets[b]
     }
 }
@@ -322,6 +322,161 @@ impl Sparse {
         let lo = (0..n).map(|i| diag[i] - off[i]).fold(f64::INFINITY, f64::min);
         let hi = (0..n).map(|i| diag[i] + off[i]).fold(f64::NEG_INFINITY, f64::max);
         (lo, hi)
+    }
+
+    /// The transpose.
+    pub fn transpose(&self) -> Sparse {
+        let nb = self.layout.blocks();
+        let mut rows: Vec<Vec<(usize, Vec<f64>)>> = vec![Vec::new(); nb];
+        for (bi, row) in self.rows.iter().enumerate() {
+            let h = self.layout.width(bi);
+            for (bj, v) in row {
+                let w = self.layout.width(*bj);
+                let mut t = vec![0.0; w * h];
+                super::super::linalg::transpose(v, h, w, &mut t);
+                rows[*bj].push((bi, t));
+            }
+        }
+        // Rows were filled in ascending block-row order, so each is sorted.
+        Sparse { layout: self.layout.clone(), rows }
+    }
+
+    /// The diagonal sub-matrix over blocks `lo..hi`, as a matrix of its own.
+    pub fn sub(&self, lo: usize, hi: usize) -> Sparse {
+        let base = self.layout.offsets[lo];
+        let layout = Layout { offsets: self.layout.offsets[lo..=hi].iter().map(|o| o - base).collect() };
+        let rows = (lo..hi).map(|bi| self.rows[bi].iter().filter(|(bj, _)| *bj >= lo && *bj < hi).map(|(bj, v)| (bj - lo, v.clone())).collect()).collect();
+        Sparse { layout, rows }
+    }
+
+    /// `[[a, 0], [0, b]]`.
+    pub fn diagonal_of(a: &Sparse, b: &Sparse) -> Sparse {
+        let shift = a.layout.size();
+        let mut offsets = a.layout.offsets.clone();
+        offsets.extend(b.layout.offsets[1..].iter().map(|o| o + shift));
+        let na = a.layout.blocks();
+        let mut rows = a.rows.clone();
+        rows.extend(b.rows.iter().map(|r| r.iter().map(|(bj, v)| (bj + na, v.clone())).collect::<Vec<_>>()));
+        Sparse { layout: Layout { offsets }, rows }
+    }
+
+    /// The Frobenius norm.
+    pub fn frobenius(&self) -> f64 {
+        self.rows.iter().flat_map(|r| r.iter()).map(|(_, v)| v.iter().map(|x| x * x).sum::<f64>()).sum::<f64>().sqrt()
+    }
+
+    /// `self * other` with the whole product's error bounded: the result
+    /// differs from the exact product by at most `tau` in Frobenius norm.
+    ///
+    /// The error-controlled approximate multiplication of Artemov, Rudberg and
+    /// Rubensson (SpAMM with error control, 2020) in block form. Every result
+    /// block that any pair of stored blocks can reach gets an equal share of
+    /// the budget, `tau / sqrt(blocks reached)`, so the shares' squares add to
+    /// `tau^2`. Within a block, the candidate products are ordered by the bound
+    /// on their size, `|A_ik| |B_kj|`, and the smallest are skipped while their
+    /// bounds add to no more than the share; what is left of the share then
+    /// decides whether the finished block is small enough to drop. Since
+    /// `|A_ik B_kj| <= |A_ik| |B_kj|`, the skipped and dropped parts of each
+    /// block are within its share, and the whole within `tau`.
+    ///
+    /// What it buys is the guarantee, not less work. Measured on a 600 x 600
+    /// matrix decaying from its diagonal (`tests/linear.rs`): at 1e-8 this
+    /// keeps 0.220 of the product's blocks with error 1.2e-9, where `mul` at
+    /// the same number keeps 0.160 with error 1.85e-8, outside the number;
+    /// at 1e-4, 0.160 with 9.9e-6 against `mul`'s 0.098 with 3.6e-4.
+    pub fn mul_bounded(&self, other: &Sparse, tau: f64) -> Sparse {
+        assert_eq!(self.layout, other.layout);
+        let layout = &self.layout;
+        let nb = layout.blocks();
+        let frob = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let a_norms: Vec<Vec<f64>> = self.rows.iter().map(|r| r.iter().map(|(_, v)| frob(v)).collect()).collect();
+        let b_norms: Vec<Vec<f64>> = other.rows.iter().map(|r| r.iter().map(|(_, v)| frob(v)).collect()).collect();
+        // How many result blocks can be reached at all.
+        let reached: usize = (0..nb)
+            .map(|bi| {
+                let mut hit = vec![false; nb];
+                for (bk, _) in &self.rows[bi] {
+                    for (bj, _) in &other.rows[*bk] {
+                        hit[*bj] = true;
+                    }
+                }
+                hit.iter().filter(|h| **h).count()
+            })
+            .sum();
+        let share = tau / (reached.max(1) as f64).sqrt();
+        let bt: Vec<Vec<Vec<f64>>> = other
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(bk, r)| {
+                let kw = layout.width(bk);
+                r.iter()
+                    .map(|(bj, v)| {
+                        let w = layout.width(*bj);
+                        let mut t = vec![0.0; w * kw];
+                        super::super::linalg::transpose(v, kw, w, &mut t);
+                        t
+                    })
+                    .collect()
+            })
+            .collect();
+        let parts = super::super::scf::parallel_interleaved(nb, &|it: &mut dyn Iterator<Item = usize>| {
+            let mut done: Vec<(usize, Vec<(usize, Vec<f64>)>)> = Vec::new();
+            let mut scratch: Vec<f64> = Vec::new();
+            for bi in it {
+                let h = layout.width(bi);
+                // terms[j]: (bound, entry in self's row, entry in other's row k).
+                let mut terms: Vec<Vec<(f64, usize, usize)>> = vec![Vec::new(); nb];
+                for (ea, (bk, _)) in self.rows[bi].iter().enumerate() {
+                    for (eb, (bj, _)) in other.rows[*bk].iter().enumerate() {
+                        terms[*bj].push((a_norms[bi][ea] * b_norms[*bk][eb], ea, eb));
+                    }
+                }
+                let mut row = Vec::new();
+                for (bj, mut t) in terms.into_iter().enumerate() {
+                    if t.is_empty() {
+                        continue;
+                    }
+                    t.sort_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)));
+                    let mut spent = 0.0;
+                    let mut first = 0;
+                    while first < t.len() && spent + t[first].0 <= share {
+                        spent += t[first].0;
+                        first += 1;
+                    }
+                    if first == t.len() {
+                        continue;
+                    }
+                    // Multiply what survives in a fixed order (by entry), so the
+                    // sum does not depend on the sort's ties.
+                    let mut keep: Vec<(usize, usize)> = t[first..].iter().map(|x| (x.1, x.2)).collect();
+                    keep.sort();
+                    let w = layout.width(bj);
+                    let mut c = vec![0.0; h * w];
+                    for (ea, eb) in keep {
+                        let (bk, a) = &self.rows[bi][ea];
+                        let kw = layout.width(*bk);
+                        scratch.resize(h * w, 0.0);
+                        super::super::linalg::product_nt(a, &bt[*bk][eb], h, w, kw, &mut scratch);
+                        for (cv, s) in c.iter_mut().zip(&scratch) {
+                            *cv += s;
+                        }
+                    }
+                    if frob(&c) > share - spent {
+                        row.push((bj, c));
+                    }
+                }
+                done.push((bi, row));
+            }
+            done
+        });
+        let mut rows = vec![Vec::new(); nb];
+        for part in parts {
+            for (bi, row) in part {
+                rows[bi] = row;
+            }
+        }
+        Sparse { layout: layout.clone(), rows }
     }
 
     /// The largest magnitude of any stored element.

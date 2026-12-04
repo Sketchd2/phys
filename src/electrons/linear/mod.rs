@@ -25,6 +25,7 @@
 //! Which basis the liquid uses is the owner's decision and is not taken here.
 
 pub mod checkpoint;
+pub mod inverse;
 pub mod purify;
 pub mod sparse;
 
@@ -45,20 +46,47 @@ pub struct Settings {
     pub breakpoint: Option<PathBuf>,
     /// Save at most this often, seconds; zero saves after every iteration.
     pub save_every: f64,
-    /// Steps allowed to each purification and to the inverse square root.
+    /// Steps allowed to each purification and to the inverse factor.
     pub max_steps: usize,
+    /// Which purification finds the density.
+    pub purifier: purify::Purifier,
+    /// How the overlap's inverse factor is found.
+    pub inverse: Inverse,
+    /// `Some(tau)`: every product in the purification and the inverse factor
+    /// is error-controlled to `tau` in Frobenius norm (`Sparse::mul_bounded`)
+    /// instead of filtered block by block.
+    pub bound: Option<f64>,
+}
+
+/// How the overlap's inverse factor is found.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Inverse {
+    /// `S^(-1/2)` by coupled Newton-Schulz (`purify::inverse_sqrt`).
+    NewtonSchulz,
+    /// `Z^T S Z = I` by recursive inverse factorisation (`inverse::factor`).
+    Recursive,
+}
+
+impl Settings {
+    fn product(&self) -> purify::Product {
+        match self.bound {
+            Some(t) => purify::Product::Bound(t),
+            None => purify::Product::Filter(self.filter),
+        }
+    }
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200 }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None }
     }
 }
 
 /// What the linear solve reports beyond a `Solution`.
 #[derive(Debug, Clone)]
 pub struct Report {
-    /// Steps the overlap's inverse square root took, and its residual.
+    /// How the overlap's inverse factor converged (`steps` is recursion
+    /// levels for the recursive factor).
     pub inverse_sqrt: purify::Iterated,
     /// The last purification of each spin.
     pub purified: [purify::Iterated; 2],
@@ -67,6 +95,9 @@ pub struct Report {
     pub fill: (f64, f64),
     /// The iteration this run resumed from, if it resumed.
     pub resumed_from: Option<usize>,
+    /// `max |Z^T S Z - I|`: how orthonormal the basis the purification works
+    /// in is, measured the same way for either inverse factor.
+    pub whitening: f64,
 }
 
 enum Coulomb {
@@ -88,15 +119,22 @@ impl Coulomb {
 }
 
 /// The density (and energy-weighted density) for `count` electrons of one
-/// spin, from an atomic-basis Fock matrix: `P = Z X Z`, `X` the projector of
-/// `Z F Z`, and `W = P F P`.
-fn density_of(f: &Matrix, z: &Sparse, layout: &Layout, count: f64, s: &Settings) -> (Matrix, Matrix, purify::Iterated) {
+/// spin, from an atomic-basis Fock matrix: `P = Z X Z^T`, `X` the projector of
+/// `Z^T F Z`, and `W = P F P`.
+fn density_of(f: &Matrix, z: &Sparse, zt: &Sparse, layout: &Layout, count: f64, s: &Settings) -> (Matrix, Matrix, purify::Iterated) {
+    let pr = s.product();
     let fs = Sparse::from_dense(f, layout, s.filter);
-    let fo = z.mul(&fs, s.filter).mul(z, s.filter);
-    let (x, it) = purify::sp2(&fo, count, s.filter, s.max_steps);
-    let p = z.mul(&x, s.filter).mul(z, s.filter);
-    let w = p.mul(&fs, s.filter).mul(&p, s.filter);
+    let fo = pr.mul(&pr.mul(zt, &fs), z);
+    let (x, it) = purify::project(&fo, count, s.purifier, pr, s.max_steps);
+    let p = pr.mul(&pr.mul(z, &x), zt);
+    let w = pr.mul(&pr.mul(&p, &fs), &p);
     (p.to_dense(), w.to_dense(), it)
+}
+
+/// The key a breakpoint of `problem` solved with `settings` carries: the
+/// problem and every setting that changes the arithmetic.
+pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
+    format!("{} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits))
 }
 
 /// Solves `problem` without an eigensolver; the same answer as
@@ -140,12 +178,13 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     }
     let clock = std::time::Instant::now();
     let ss = Sparse::from_dense(&s, &layout, settings.filter);
-    let (z, inv) = inverse_sqrt_checked(&ss, settings);
-    let key = checkpoint::key(problem, settings.filter);
+    let (z, inv, whitening) = inverse_factor_checked(&ss, settings);
+    let zt = z.transpose();
+    let key = breakpoint_key(problem, settings);
     let saved = settings.breakpoint.as_deref().and_then(|p| checkpoint::load(p, &key));
     let resumed_from = saved.as_ref().map(|st| st.iterations);
-    let (ga, wa0, pa0) = density_of(&h, &z, &layout, problem.alpha, settings);
-    let (gb, wb0, pb0) = density_of(&h, &z, &layout, problem.beta, settings);
+    let (ga, wa0, pa0) = density_of(&h, &z, &zt, &layout, problem.alpha, settings);
+    let (gb, wb0, pb0) = density_of(&h, &z, &zt, &layout, problem.beta, settings);
     let mut purified = [pa0, pb0];
     let (mut wa, mut wb) = (wa0, wb0);
     let (mut da, mut db, mut hist, mut last, start) = match saved {
@@ -220,8 +259,8 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             hist.remove(0);
         }
         let (fa_x, fb_x) = if hist.len() >= 2 { super::scf::diis(&hist).unwrap_or((fa, fb)) } else { (fa, fb) };
-        let (pa, wa_new, ia) = density_of(&fa_x, &z, &layout, problem.alpha, settings);
-        let (pb, wb_new, ib) = if problem.alpha == problem.beta && fa_x == fb_x { (pa.clone(), wa_new.clone(), ia) } else { density_of(&fb_x, &z, &layout, problem.beta, settings) };
+        let (pa, wa_new, ia) = density_of(&fa_x, &z, &zt, &layout, problem.alpha, settings);
+        let (pb, wb_new, ib) = if problem.alpha == problem.beta && fa_x == fb_x { (pa.clone(), wa_new.clone(), ia) } else { density_of(&fb_x, &z, &zt, &layout, problem.beta, settings) };
         da = pa;
         db = pb;
         wa = wa_new;
@@ -268,11 +307,24 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         smallest_overlap: 0.0,
         fitted,
     };
-    (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from })
+    (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening })
 }
 
-fn inverse_sqrt_checked(s: &Sparse, settings: &Settings) -> (Sparse, purify::Iterated) {
-    let (z, it) = purify::inverse_sqrt(s, settings.filter, settings.max_steps);
-    assert!(it.residual < 1e-8, "the overlap's inverse square root did not converge in {} steps (residual {:.1e}): the basis is too nearly dependent for this solver", it.steps, it.residual);
-    (z, it)
+/// The inverse factor and `max |Z^T S Z - I|`. Each method's own residual is
+/// not comparable with the other's (Newton-Schulz checks `Z Y` with `Y` near
+/// `S^(1/2)`, which amplifies round-off once; `Z^T S Z` amplifies it twice, so
+/// a nearly dependent basis shows a floor near `eps / mu`), so the gate is on
+/// this one measure, at 1e-6: below it the purified density's electron count
+/// and energy are unaffected at the solver's tolerance, which
+/// `tests/linear.rs` and `examples/linear_compare.rs` check against the dense
+/// solver.
+fn inverse_factor_checked(s: &Sparse, settings: &Settings) -> (Sparse, purify::Iterated, f64) {
+    let (z, it) = match settings.inverse {
+        Inverse::NewtonSchulz => purify::inverse_sqrt_with(s, settings.product(), settings.max_steps),
+        Inverse::Recursive => inverse::factor(s, settings.product(), settings.max_steps),
+    };
+    let eye = Sparse::identity(&s.layout);
+    let whitening = eye.combine(1.0, &z.transpose().mul(s, 0.0).mul(&z, 0.0), -1.0, 0.0).largest();
+    assert!(whitening < 1e-6, "the overlap's inverse factor ({:?}) leaves Z^T S Z off the identity by {whitening:.1e}: the basis is too nearly dependent for this solver", settings.inverse);
+    (z, it, whitening)
 }
