@@ -158,6 +158,14 @@ code{font-size:14px;background:var(--panel);padding:1px 5px;border-radius:3px;ov
 <p>Every step needs one inner solve per bead: one 20 ps state point at 32 beads is 40,000 × 32 ≈ 1.3 million DFT solves. Scaled (not measured) from one ethanol Hartree-Fock energy (602 functions, about 160 s on 4 cores) with cost growing as the cube of the basis, one solve of a 64-water box in the engine's current form would take about three weeks. The method is sound; the engine's way of doing DFT is the limit. It is built for single molecules and pairs: dense matrices, a dense eigensolver (cost ∝ N³), molecular integration grids, no periodic boundary, and a per-molecule basis grown for accuracy in isolation.</p>
 <p>Routes: a lighter basis for the liquid; a representation made for periodic boxes (plane waves, real-space grids, wavelets); <b>methods whose cost grows linearly with the box (the owner's preferred route, being explored)</b>; GPUs; electrons on fewer beads than the nuclei; or a surface derived once from full-box DFT and stored.</p>
 
+<h2>Built so far: the linear-scaling solver, stage 1</h2>
+<p>A new method, <code>electrons::linear</code>, beside the existing solver, which is unchanged (owner's instruction, 4 December 2026). Stage 1 removes the eigensolver: the overlap's inverse square root by Newton–Schulz iteration and the density matrix by SP2 purification, all on matrices stored in atom blocks with negligible blocks dropped. The Coulomb and exchange-correlation builds are still the dense solver's; making them local is stage 2, and the periodic box is stage 3.</p>
+<ul>
+<li><b>Same answer:</b> on the test water molecule it lands 1.8×10<sup>−13</sup> hartree from the existing solver in the same 12 iterations, and matches PySCF's −75.81621481.</li>
+<li><b>Breakpoints</b> (ORCHESTRATOR.md, “Breakpoints”): the whole state (densities and the DIIS history) is saved atomically, keyed to the problem. A run cut off at iteration 4 and resumed is bit-identical to the uninterrupted run; a resume that loses the history comes out 3.6×10<sup>−8</sup> different in the density, so the test can fail. A save never reads into another problem.</li>
+<li><b>Found on the engine's own water basis (214 functions):</b> it is nearly linearly dependent (smallest overlap eigenvalue 3.0×10<sup>−9</sup>). The existing solver silently drops directions below 10<sup>−8</sup>; the new one cannot without diagonalising, keeps them, and comes out 1.47×10<sup>−6</sup> hartree lower. Its inverse square root took all 200 allowed steps to reach 2.4×10<sup>−12</sup>. A basis for the liquid that is not nearly dependent removes both; choosing it is the owner's decision.</li>
+</ul>
+
 <h2>Decisions</h2>
 <h3>Decided by the owner, 4 December 2026</h3>
 <ol class="ask">
