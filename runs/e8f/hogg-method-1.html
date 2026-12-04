@@ -37,7 +37,7 @@ code{font-size:14px;background:var(--panel);padding:1px 5px;border-radius:3px;ov
 </style>
 
 <div class="band"><div class="wrap">
-<div class="status">Proposal for review · 4 December 2026 · nothing built yet</div>
+<div class="status">Proposal · 4 December 2026 · owner's answers recorded · nothing built yet</div>
 <h1>Hogg Method 1</h1>
 <p class="lede">Derive water's bulk properties from its nuclei, its electrons and physical law alone: Coulomb's law, quantum mechanics, the masses and ħ. No fitted interaction law. Nuclei are sampled as quantum paths at temperature T; at every nuclear arrangement the electrons are solved for their ground state; heat capacity, heats of vaporisation and fusion, and the boiling point are read off the samples.</p>
 <div class="fig" id="loops" role="img" aria-label="Two nested loops: the outer loop samples nuclei as rings of beads at temperature T; for each bead the inner loop solves the electrons' ground state and returns an energy and forces; the samples give the bulk properties."></div>
@@ -102,7 +102,7 @@ code{font-size:14px;background:var(--panel);padding:1px 5px;border-radius:3px;ov
 <tr><td>Heat of fusion, melting point</td><td>The same comparison between ice and liquid</td><td class="n">6.01 kJ/mol, 273.15 K</td></tr>
 <tr><td>Density</td><td>Constant-pressure sampling; read the box volume</td><td class="n">0.997 g/cm³ (25 °C)</td></tr>
 </table></div>
-<p>All are equilibrium properties, so the samples' order in time does not matter and real-time dynamics are not needed. Transport properties (viscosity, diffusion, thermal conductivity) would need them and are outside this method as written.</p>
+<p>These five are equilibrium properties: only how likely each arrangement is matters, not the order the samples come in. <b>Transport properties are in scope</b> by the owner's decision (the overarching goal is a fully derived physics simulation): self-diffusion, viscosity and thermal conductivity, which need the system's motion in real time. With quantum nuclei that motion is not given exactly by the bead sampling; it needs a real-time extension of the rings (ring-polymer or centroid dynamics, both approximations), to be specified as part of the method.</p>
 
 <h2>The real-world tests</h2>
 <ul>
@@ -134,14 +134,20 @@ code{font-size:14px;background:var(--panel);padding:1px 5px;border-radius:3px;ov
 </table></div>
 <p>Cost is the open question: every outer step needs one inner solve per bead, about 32 with full beads. For scale, one Hartree-Fock energy of ethanol (602 functions) took about 160 s on 4 cores; a liquid box of water is several thousand functions.</p>
 
-<h2>Decisions for the owner</h2>
+<h2>Decisions</h2>
+<h3>Decided by the owner, 4 December 2026</h3>
 <ol class="ask">
-<li><b>Electron level in the inner loop:</b> walkers (most faithful, noisy, costly), DFT (cheap, approximate), or DFT checked against walkers on sampled arrangements.</li>
-<li><b>Which nuclei are quantum:</b> all, or hydrogen only with oxygen classical.</li>
+<li><b>Electron level in the inner loop:</b> DFT, checked against walkers (diffusion quantum Monte Carlo) on sampled arrangements.</li>
+<li><b>Which nuclei are quantum:</b> all of them.</li>
+<li><b>The pass test:</b> all five properties are calculated. Pass conditions are set after the results come in.</li>
+<li><b>Scope:</b> transport properties, which need real time, are in. The overarching goal is a fully derived physics simulation.</li>
+</ol>
+<h3>Still open</h3>
+<ol class="ask">
+<li><b>Box size and run length:</b> the owner asked for these to be set out in more detail first.</li>
 <li><b>Beads:</b> full count (≈ 32), or an approximation that cuts it (expensive part on fewer beads; special thermostats at 4–6).</li>
-<li><b>Box size</b> and run length.</li>
-<li><b>The pass test:</b> which of the five properties, to what tolerance, and whether heavy water's shifts are part of it.</li>
-<li><b>Scope:</b> whether transport properties, which need real time, are in.</li>
+<li><b>Heavy water:</b> whether its shifts are calculated too; to be settled with the pass conditions.</li>
+<li><b>The real-time method for quantum nuclei</b> (ring-polymer or centroid dynamics), now needed because transport is in scope.</li>
 </ol>
 </div></div>
 
