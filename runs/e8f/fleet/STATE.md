@@ -1318,3 +1318,6 @@ Merged 183 185. Hexane's sixth field solved (8.3 h). Pentane solved its 16th and
 
 ### Wake 229 (2026-12-04 01:52 UTC)
 Merged 183 185. Hexane restarted at 01:03 and resumed from 6 (lost about 1 h of its seventh field). Fields: pentane 16/19, hexane 6. Nothing done or failed.
+
+### Wake 230 (2026-12-04 02:55 UTC)
+Merged 183 185. Pentane 17/19, hexane 6. Nothing done or failed.
