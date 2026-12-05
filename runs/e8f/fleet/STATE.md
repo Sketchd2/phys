@@ -1413,3 +1413,6 @@ Hexane parts a-e running (no field yet; started ~22:10). Main file 8/19. Nothing
 
 ### Wake 252 (2026-12-05 02:28 UTC)
 Hexane: parts a and b each solved their first field (fields 8 and 11); c, d, e still on theirs. Hexane now 10 of 19 in all (8 main + 2 parts). Nothing done or failed.
+
+### Wake 253 (2026-12-05 03:31 UTC)
+Hexane: parts a, b, e one field each; c, d none yet. 11 of 19 in all. Nothing done or failed. Owner added the `fast` profile for experiments (Cargo.toml).
