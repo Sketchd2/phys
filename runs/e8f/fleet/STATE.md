@@ -1443,3 +1443,6 @@ Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). 201-204 idle again (11:0
 
 ### Wake 262 (2026-12-05 18:38 UTC; the 12:59 wake was delivered only now, after this session's restart)
 Hexane: part a done (3 fields); b 1, e 1, c 0, d 0: 13 of 19. Workers 201-204 idle since about 12:06; resume sent. 200 idle with its part finished. Owner (12:20): save phys-polar about hourly so a field can resume; add per-step timing (done, f55988fb) and run four waters on a child (session_016vymdyGp5jy3DoE24T7Gcu, running); fast multipole queued behind it (runs/e8f/hogg/grid-coulomb.md). Measured for the checkpoint: a hexane field is 550 s of setup then Hartree-Fock iterations of 840-916 s each (Coulomb ~410, half transform ~435).
+
+### Wake 263 (2026-12-05 19:41 UTC)
+Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). Resume sent to 201-204 at 18:39. Grid-Coulomb four-water child still running. Waiting on the owner's choice of how phys-polar saves part-way through a field (orbitals only, compact bit-identical, or full).
