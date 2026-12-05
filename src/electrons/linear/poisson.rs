@@ -392,14 +392,19 @@ const CHUNK: usize = 64;
 /// `V_mn = sum_p w_p v(p) phi_m(p) phi_n(p)`: a local potential on the grid
 /// `batches` was built from, as a matrix.
 ///
-/// The same sum as `vdw::nonlocal_matrix` with no gradient term, and bit for
-/// bit the same result (`tests/linear.rs`), but it holds the blocks of
+/// The same sum as `vdw::nonlocal_matrix` with no gradient term, to rounding
+/// (`tests/linear.rs`), but it holds the blocks of
 /// `CHUNK` batches at a time rather than of every batch. That routine keeps
 /// all of them until the end, about `batches x k^2` doubles: measured, four
 /// waters' 2,127 batches of about 800 functions each were 11 GB, and the grid
 /// Coulomb run was killed at 14 GB on a 15 GB machine while everything else it
 /// held came to 1.1 GB. Blocks are still added in batch order, so the sum is
 /// the same whatever the number of threads.
+///
+/// Each batch's block is one product over its points (`linalg::product_nt`)
+/// rather than a rank-two update of the whole `k x k` block per point, so it
+/// is no longer bit for bit that routine: the terms are grouped as
+/// `phi_m (w v phi_n)` rather than `w (phi_m c_n + c_m phi_n)`.
 pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
     let n = basis.size;
     let mut out = Matrix::zeros(n);
@@ -412,23 +417,30 @@ pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
                 let bi = start + i;
                 let (pts, ws, funcs, shells) = &batches.batches[bi];
                 let k = funcs.len();
-                let mut block = vec![0.0; k * k];
+                let np = pts.len();
+                // By function: phi_t[m][p] = phi_m(p), wv_t[m][p] = w_p v(p) phi_m(p).
+                let mut phi_t = vec![0.0; k * np];
+                let mut wv_t = vec![0.0; k * np];
                 let mut phi = vec![0.0; k];
-                let mut c = vec![0.0; k];
                 for (p, pt) in pts.iter().enumerate() {
-                    let vn = v[batches.indices[bi][p]];
-                    if vn == 0.0 {
+                    let wv = ws[p] * v[batches.indices[bi][p]];
+                    if wv == 0.0 {
                         continue;
                     }
                     at_shells(basis, shells, *pt, &mut phi, None);
                     for m in 0..k {
-                        c[m] = 0.5 * vn * phi[m];
+                        phi_t[m * np + p] = phi[m];
+                        wv_t[m * np + p] = wv * phi[m];
                     }
-                    let w = ws[p];
-                    for m in 0..k {
-                        for l in 0..k {
-                            block[m * k + l] += w * (phi[m] * c[l] + c[m] * phi[l]);
-                        }
+                }
+                let mut block = vec![0.0; k * k];
+                product_nt(&phi_t, &wv_t, k, k, np, &mut block);
+                // The two triangles are the same sum rounded differently.
+                for m in 0..k {
+                    for l in m + 1..k {
+                        let mean = 0.5 * (block[m * k + l] + block[l * k + m]);
+                        block[m * k + l] = mean;
+                        block[l * k + m] = mean;
                     }
                 }
                 (bi, block)
