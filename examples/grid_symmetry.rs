@@ -41,7 +41,7 @@ fn main() {
     let (a, b) = (j1.dot(&d2), j2.dot(&d1));
     let (s11, s22) = (j1.dot(&d1), j2.dot(&d2));
     print!("{size} waters, grid {radial}: J(D1).D2 {a:.10}  J(D2).D1 {b:.10}  asymmetry {:.2e}  self {s11:.6} {s22:.6}", (a - b).abs() / a.abs());
-    if size <= 2 {
+    if size <= 1 {
         let r = Repulsion::new(&p.basis);
         let e = r.coulomb(&d1).dot(&d2);
         print!("  exact {e:.10}");
