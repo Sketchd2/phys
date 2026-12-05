@@ -1425,3 +1425,6 @@ Hexane unchanged: parts a, b, e one field each, c and d none (11 of 19). Workers
 
 ### Wake 256 (2026-12-05 06:41 UTC)
 Hexane: part a has two fields, b and e one each, c and d none: 12 of 19. 201, 202 and 203 idle again after the 05:40 resume; resume sent again. 200 and 204 running. Hogg: the grid Coulomb's out-of-memory at four waters was vdw::nonlocal_matrix holding every batch's block (~11 GB of 14); poisson.rs now has its own chunked sum (commit ae84ebb9, bit for bit the old one). Four waters re-running locally.
+
+### Wake 257 (2026-12-05 07:44 UTC)
+Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). 201, 202, 203 idle again (06:50 to 07:16); resume sent. 200 and 204 running. Hogg four-water grid solve still running locally.
