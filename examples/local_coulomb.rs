@@ -6,6 +6,7 @@
 //! ```sh
 //! cargo run --release --example local_coulomb -- SNAPSHOT SIZE MODE
 //! #   MODE: full | near (every atom pair exact) | local (multipoles beyond 1e-8 overlap); then DOMAIN bohr (3)
+//! #   MODE grid: the multicentre Poisson Coulomb; then 100, 150 or 200 (its radial points)
 //! ```
 use phys::electrons::functional::Functional;
 use phys::electrons::linear::{solve as linear_solve, Settings};
@@ -30,10 +31,18 @@ fn main() {
         "full" => None,
         "near" => Some((0.0, domain)),
         "local" => Some((1e-8, domain)),
+        "grid" => None,
         m => panic!("mode {m}"),
     };
     let t = Instant::now();
-    let (s, _) = linear_solve(&problem, 200, 1e-10, &Settings { local_coulomb, ..Settings::default() });
+    // For `grid`, DOMAIN is read as the Poisson grid's radial points with the
+    // angular order and harmonics set from it: 150 -> (150, 20, 16), 200 -> (200, 24, 20).
+    let grid_coulomb = (mode == "grid").then(|| {
+        let r = domain as usize;
+        let (theta, lmax) = if r >= 200 { (24, 20) } else if r >= 150 { (20, 16) } else { (16, 12) };
+        phys::electrons::linear::poisson::PoissonSpec { radial: r, theta, lmax }
+    });
+    let (s, _) = linear_solve(&problem, 200, 1e-10, &Settings { local_coulomb, grid_coulomb, ..Settings::default() });
     println!(
         "{size} {mode} domain {domain} functions {} aux {} converged {} iterations {} energy {:.10} total_s {:.1} setup_s {:.1} coulomb_s {:.1} xc_s {:.1} purify_s {:.1} peak_gb {:.3}",
         problem.basis.size,

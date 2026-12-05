@@ -65,6 +65,10 @@ pub struct Settings {
     /// (`coulomb::LocalCoulomb`), instead of the dense solver's fit over the
     /// whole system. Needs an auxiliary basis.
     pub local_coulomb: Option<(f64, f64)>,
+    /// `Some(spec)`: the Coulomb matrix by the multicentre Poisson solve on
+    /// atom-centred grids (`poisson::GridCoulomb`), with no auxiliary
+    /// functions and nothing fitted. Takes precedence over `local_coulomb`.
+    pub grid_coulomb: Option<poisson::PoissonSpec>,
 }
 
 /// How the overlap's inverse factor is found.
@@ -87,7 +91,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None }
     }
 }
 
@@ -113,6 +117,7 @@ enum Coulomb {
     Exact(Repulsion),
     Fitted(Fitted),
     Local(coulomb::LocalCoulomb),
+    Grid(poisson::GridCoulomb, super::basis::Basis),
 }
 
 impl Coulomb {
@@ -125,6 +130,7 @@ impl Coulomb {
             }
             Coulomb::Fitted(f) => f.coulomb_and_energy(d),
             Coulomb::Local(l) => l.build(d),
+            Coulomb::Grid(g, b) => g.build(b, d),
         }
     }
 }
@@ -145,7 +151,7 @@ fn density_of(f: &Matrix, z: &Sparse, zt: &Sparse, layout: &Layout, count: f64, 
 /// The key a breakpoint of `problem` solved with `settings` carries: the
 /// problem and every setting that changes the arithmetic.
 pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
-    format!("{} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())))
+    format!("{} {:?} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())), settings.grid_coulomb)
 }
 
 /// Solves `problem` without an eigensolver; the same answer as
@@ -165,20 +171,26 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     for k in 0..n * n {
         h.a[k] += v.a[k];
     }
+    // The grid Coulomb needs the exchange-correlation grid, built below.
     let eri = match (&problem.auxiliary, settings.local_coulomb) {
+        _ if settings.grid_coulomb.is_some() => None,
         (Some(aux), Some((overlap, domain))) => {
             let atoms: Vec<[f64; 3]> = problem.nuclei.iter().map(|(_, p)| *p).collect();
-            Coulomb::Local(coulomb::LocalCoulomb::new(basis, aux, &atoms, overlap, domain))
+            Some(Coulomb::Local(coulomb::LocalCoulomb::new(basis, aux, &atoms, overlap, domain)))
         }
         (None, Some(_)) => panic!("a local Coulomb fit needs an auxiliary basis"),
-        (None, None) => Coulomb::Exact(Repulsion::new(basis)),
-        (Some(aux), None) => Coulomb::Fitted(Fitted::new(basis, aux, &s)),
+        (None, None) => Some(Coulomb::Exact(Repulsion::new(basis))),
+        (Some(aux), None) => Some(Coulomb::Fitted(Fitted::new(basis, aux, &s))),
     };
     timing[0] = clock.elapsed().as_secs_f64();
     let clock = std::time::Instant::now();
     let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
     let grid = molecular_pruned(&atoms, problem.radial, problem.theta, problem.prune);
     let batches = Batches::new(basis, &grid);
+    let eri = match eri {
+        Some(e) => e,
+        None => Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid.clone(), settings.grid_coulomb.expect("set")), basis.clone()),
+    };
     let nonlocal = problem.nonlocal.map(|spec| {
         let g = molecular_pruned(&atoms, spec.radial, spec.theta, false);
         let b = Batches::new(basis, &g);
@@ -299,7 +311,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             }
             f.coefficients(&dt)
         }
-        Coulomb::Exact(_) | Coulomb::Local(_) => Vec::new(),
+        Coulomb::Exact(_) | Coulomb::Local(_) | Coulomb::Grid(..) => Vec::new(),
     };
     let fill = (z.fill(), Sparse::from_dense(&da, &layout, settings.filter).fill());
     let solution = Solution {
