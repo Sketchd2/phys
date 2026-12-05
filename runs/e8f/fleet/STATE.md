@@ -1428,3 +1428,6 @@ Hexane: part a has two fields, b and e one each, c and d none: 12 of 19. 201, 20
 
 ### Wake 257 (2026-12-05 07:44 UTC)
 Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). 201, 202, 203 idle again (06:50 to 07:16); resume sent. 200 and 204 running. Hogg four-water grid solve still running locally.
+
+### Wake 258 (2026-12-05 08:47 UTC)
+Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). 201-204 idle (07:51 to 08:19); resume sent to all four. 200 running. Hogg: the four-water grid solve here ran 2 h (the background limit) without finishing and without running out of memory; no energy yet. Next: per-step timing in the example and a rerun on a child.
