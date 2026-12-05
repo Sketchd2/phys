@@ -16,6 +16,7 @@ fn main() {
     let aux = p.auxiliary.as_ref().unwrap();
     let names: Vec<String> = z.iter().enumerate().map(|(i, z)| format!("{}{}", if *z == 8 { "O" } else { "H" }, i / 3 + 1)).collect();
     let per_atom: Vec<usize> = (0..positions.len()).map(|a| aux.shells.iter().filter(|s| s.centre == positions[a]).map(|s| s.size()).sum()).collect();
+    println!("positions (bohr): {:?}", positions);
     println!("auxiliary functions per atom: {:?}", names.iter().zip(&per_atom).collect::<Vec<_>>());
     let dist = |a: usize, b: usize| (0..3).map(|d| (positions[a][d] - positions[b][d]).powi(2)).sum::<f64>().sqrt();
     for i in 0..positions.len() {

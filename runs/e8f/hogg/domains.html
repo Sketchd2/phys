@@ -1,0 +1,152 @@
+<title>Local Fitting Domains</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical diagram for the owner, measured results only
+   IDEA a crystallographer's plate: the two real molecules, drawn to scale, with the fitting reach around one atom pair
+   PICTURE the 2-water cluster projected onto its best plane; domain circles around the chosen pair; atoms in or out of the fit
+   COLOUR white, ink, deep teal for atoms the fit sees, signal red for atoms it misses and runaways
+   TYPE Libre Caslon Text for the title and figures, Inter for text
+   LAYOUT title and finding across the top; domain buttons; picture left with the pair panel right; strip of the five domains below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e8eef0);--soft:light-dark(#5a6468,#9fb0b4);--rule:light-dark(#dde3e5,#24343a);--teal:light-dark(#0b5d63,#3fb6bd);--tealsoft:light-dark(#d8ecee,#12343a);--red:light-dark(#c8231b,#ff6b5e);--panel:light-dark(#f4f7f8,#131e22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font:700 clamp(32px,4.6vw,46px)/1.05 "Libre Caslon Text",Georgia,serif;letter-spacing:-.02em;margin:0 0 10px}
+h2{font:700 22px/1.2 "Libre Caslon Text",Georgia,serif;margin:36px 0 10px}
+.lede{font-size:18px;max-width:68ch;margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:22px 0 14px}
+.bar span{color:var(--soft);font-size:14px;margin-right:4px}
+button{font:500 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--teal)}
+button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--bg)}
+button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:22px;align-items:stretch}
+.fig{position:relative;min-height:440px;border:1px solid var(--rule);border-radius:8px;background:var(--panel)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,system-ui,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.side{border:1px solid var(--rule);border-radius:8px;padding:18px 18px 8px}
+.big{font:700 40px/1 "Libre Caslon Text",Georgia,serif;font-variant-numeric:tabular-nums}
+.small{color:var(--soft);font-size:14px}
+.verdict{font-weight:700;margin:14px 0 4px}
+.ok{color:var(--teal)}.bad{color:var(--red)}
+select{font:15px Inter,system-ui,sans-serif;min-height:44px;width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);margin:6px 0 12px}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--soft);margin-top:10px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.cell{border:1px solid var(--rule);border-radius:8px;padding:12px;cursor:pointer}
+.cell[aria-current=true]{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.cell b{font:700 22px "Libre Caslon Text",Georgia,serif}
+.cell div{font-size:14px}
+p{max-width:72ch}
+@media(max-width:820px){.main{grid-template-columns:minmax(0,1fr)}.strip{grid-template-columns:repeat(auto-fit,minmax(9em,1fr))}}
+@media(max-width:600px){.fig{min-height:360px}}
+</style>
+
+<div class="band"><div class="wrap">
+<h1>Local fitting domains</h1>
+<p class="lede">Each atom pair's charge is fitted only with the auxiliary functions on atoms inside its domain. If any pair's domain misses an atom it needs, the part of the density it cannot fit feels no repulsion, and the solve runs away into it. On two waters, every domain short of complete ran away.</p>
+<div class="bar" role="group" aria-label="Domain radius"><span>Domain radius</span></div>
+<div class="main">
+  <div class="fig" id="fig" role="img" aria-label="Two water molecules from the 298 K liquid snapshot, projected onto a plane, with the chosen atom pair's fitting domain drawn as circles."></div>
+  <div class="side">
+    <label class="small" for="pair">Atom pair being fitted</label>
+    <select id="pair"></select>
+    <div class="big" id="count"></div>
+    <div class="small" id="countnote"></div>
+    <div id="missing" class="small" style="margin-top:10px"></div>
+    <div class="verdict" id="verdict"></div>
+    <div class="small" id="detail"></div>
+    <div class="key"><span><i style="background:var(--teal)"></i>in this pair's domain</span><span><i style="border:2px solid var(--red)"></i>outside it</span></div>
+  </div>
+</div>
+</div></div>
+
+<div class="band" style="padding-top:0"><div class="wrap">
+<h2>All five domains at a glance</h2>
+<div class="strip" id="strip"></div>
+<h2>Why one missing atom is enough</h2>
+<p>A pair's product of basis functions is fitted with the auxiliaries in its domain. Whatever part of that product they cannot represent drops out of the fitted density, and the Coulomb energy is computed from the fitted density alone. So that part costs nothing in repulsion, while it still gains everything from the nuclei's attraction. The self-consistent field finds it and fills it. A hydrogen d function times itself, for instance, reaches angular momentum 4; hydrogen's own auxiliaries stop well short of that, and it takes the oxygen's to fit it.</p>
+<p>At 9 bohr every pair's domain holds all six atoms, the fit is the full fit, and the solve converges to exactly the full fit's energy, −152.7773964168 hartree, in 11 iterations. That is also why a large enough domain gives up the memory saving: in a liquid, "complete" means every pair carries its whole neighbourhood's auxiliaries.</p>
+<p class="small">Measured 4–5 December 2026 on two waters from the 298 K liquid snapshot (<code>runs/e8d/ewald/core_B7/bulk-water-298.snap</code>) with the engine's water basis (214 functions, 937 auxiliaries a molecule). The 0-bohr row is one molecule. Circles show spheres in 3D seen flat, so an atom can sit inside its circle on the page yet outside the sphere; the teal and red colouring uses the true 3D distances. Write-up: <code>runs/e8f/hogg/matrix-solvers.md</code>.</p>
+</div></div>
+
+<script>
+{
+const P=[[10.65087493,0.57450168,-10.1049901],[11.63221224,2.1349079,-10.26101869],[11.27949964,-0.49178226,-11.47980099],[14.66229896,3.1564892948750938,-14.06416757],[13.99285573,3.1061145648750923,-15.78798415],[15.09844615,1.3961453348750936,-13.69920154]];
+const NAME=["O₁","H₁a","H₁b","O₂","H₂a","H₂b"],ISO=[true,false,false,true,false,false],AUX=[481,228,228,481,228,228];
+const DOMAINS=[
+ {r:0,label:"0 bohr",err:"0.106",solve:"ran away, 8.7×10⁷ hartree",ok:false,note:"one molecule: pair-atomic fit, each pair only its own two atoms"},
+ {r:3,label:"3 bohr",err:"2.5×10⁻²",solve:"ran away, 4.3×10⁶ hartree",ok:false},
+ {r:5,label:"5 bohr",err:"1.6×10⁻²",solve:"ran away, 2.4×10⁵ hartree",ok:false},
+ {r:7,label:"7 bohr",err:"2.2×10⁻³",solve:"ran away, 3.0×10⁴ hartree",ok:false},
+ {r:9,label:"9 bohr",err:"1.3×10⁻¹⁰",solve:"converged, equals the full fit",ok:true}];
+const d3=(a,b)=>Math.hypot(P[a][0]-P[b][0],P[a][1]-P[b][1],P[a][2]-P[b][2]);
+const pairs=[];for(let i=0;i<6;i++)for(let j=0;j<=i;j++)pairs.push([i,j]);
+const inDomain=(pr,r,c)=>c===pr[0]||c===pr[1]||d3(c,pr[0])<=r||d3(c,pr[1])<=r;
+const pairAtoms=(pr,r,oneMol)=>[0,1,2,3,4,5].filter(c=>(!oneMol||c<3)&&inDomain(pr,r,c));
+// projection onto the plane of the two largest spreads
+const cen=[0,1,2].map(k=>P.reduce((s,p)=>s+p[k],0)/6);
+const X=P.map(p=>p.map((v,k)=>v-cen[k]));
+const cov=[0,1,2].map(a=>[0,1,2].map(b=>X.reduce((s,p)=>s+p[a]*p[b],0)));
+const mv=(m,v)=>m.map(r=>r[0]*v[0]+r[1]*v[1]+r[2]*v[2]);
+const nrm=v=>{const n=Math.hypot(...v);return v.map(x=>x/n)};
+let e1=[1,0.3,0.2];for(let k=0;k<60;k++)e1=nrm(mv(cov,e1));
+let e2=[0.2,1,-0.4];for(let k=0;k<60;k++){e2=mv(cov,e2);const d=e2[0]*e1[0]+e2[1]*e1[1]+e2[2]*e1[2];e2=nrm(e2.map((x,i)=>x-d*e1[i]))}
+const Q=X.map(p=>[p[0]*e1[0]+p[1]*e1[1]+p[2]*e1[2],p[0]*e2[0]+p[1]*e2[1]+p[2]*e2[2]]);
+let dom=3,pi=null;
+const fig=document.getElementById('fig'),sel=document.getElementById('pair');
+const label=pr=>pr[0]===pr[1]?`${NAME[pr[0]]} with itself`:`${NAME[pr[1]]} – ${NAME[pr[0]]}`;
+const firstIncomplete=r=>{const D=DOMAINS[r];const one=D.r===0;const cands=pairs.filter(pr=>!one||(pr[0]<3));const bad=cands.find(pr=>pairAtoms(pr,D.r,one).length<(one?3:6));return pairs.indexOf(bad??cands[0])};
+const bar=document.querySelector('.bar');
+DOMAINS.forEach((D,k)=>{const b=document.createElement('button');b.textContent=D.label;b.dataset.k=k;b.addEventListener('click',()=>{dom=k;pi=firstIncomplete(k);render()});bar.appendChild(b)});
+const strip=document.getElementById('strip');
+const draw=()=>{
+ const W=fig.clientWidth,H=fig.clientHeight,D=DOMAINS[dom],pr=pairs[pi],one=D.r===0;
+ const xs=Q.map(q=>q[0]),ys=Q.map(q=>q[1]);
+ const span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))+2*Math.max(D.r,2)+2;
+ const s=Math.min(W,H)/span*0.92,cx=W/2-s*(Math.max(...xs)+Math.min(...xs))/2,cy=H/2+s*(Math.max(...ys)+Math.min(...ys))/2;
+ const px=i=>[cx+s*Q[i][0],cy-s*Q[i][1]];
+ const atoms=pairAtoms(pr,D.r,one);
+ let g='';
+ // bonds
+ [[0,1],[0,2],[3,4],[3,5]].forEach(([a,b])=>{if(one&&a>2)return;const[x1,y1]=px(a),[x2,y2]=px(b);g+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--soft)" stroke-width="3" stroke-linecap="round"/>`});
+ // domain circles around the pair's atoms
+ if(D.r>0){const ids=pr[0]===pr[1]?[pr[0]]:[pr[0],pr[1]];ids.forEach(i=>{const[x,y]=px(i);g+=`<circle cx="${x}" cy="${y}" r="${s*D.r}" fill="var(--teal)" fill-opacity="0.07" stroke="var(--teal)" stroke-width="1.5" stroke-dasharray="6 5"/>`});}
+ // scale bar, 2 bohr
+ g+=`<line x1="16" y1="${H-18}" x2="${16+2*s}" y2="${H-18}" stroke="var(--ink)" stroke-width="2"/><text x="16" y="${H-26}">2 bohr</text>`;
+ for(let i=0;i<6;i++){
+  if(one&&i>2)continue;
+  const[x,y]=px(i),rad=ISO[i]?15:10,inn=atoms.includes(i),isPair=pr.includes(i);
+  if(isPair)g+=`<circle cx="${x}" cy="${y}" r="${rad+7}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  g+=inn?`<circle cx="${x}" cy="${y}" r="${rad}" fill="var(--teal)"/>`:`<circle cx="${x}" cy="${y}" r="${rad}" fill="var(--panel)" stroke="var(--red)" stroke-width="3"/>`;
+  g+=`<text x="${x+rad+9}" y="${y+5}">${NAME[i]}</text>`;
+ }
+ fig.innerHTML=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${g}</svg>`;
+};
+const render=()=>{
+ const D=DOMAINS[dom],one=D.r===0,pr=pairs[pi];
+ bar.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.k===dom)));
+ const cands=pairs.map((p,k)=>[p,k]).filter(([p])=>!one||p[0]<3);
+ sel.innerHTML=cands.map(([p,k])=>{const n=pairAtoms(p,D.r,one).length,full=one?3:6;return `<option value="${k}"${k===pi?' selected':''}>${label(p)}${n<full?' — incomplete':''}</option>`}).join('');
+ const atoms=pairAtoms(pr,D.r,one),full=one?3:6,auxIn=atoms.reduce((s,a)=>s+AUX[a],0),auxAll=(one?[0,1,2]:[0,1,2,3,4,5]).reduce((s,a)=>s+AUX[a],0);
+ document.getElementById('count').textContent=`${auxIn} / ${auxAll}`;
+ document.getElementById('countnote').textContent=`auxiliary functions this pair's fit can use (atoms ${atoms.length} of ${full}; a few hundred are then dropped as near-duplicates)`;
+ const miss=(one?[0,1,2]:[0,1,2,3,4,5]).filter(a=>!atoms.includes(a));
+ document.getElementById('missing').innerHTML=miss.length?`Missing: ${miss.map(a=>`<b class="bad">${NAME[a]}</b> (${d3(a,pr[0]).toFixed(2)} and ${d3(a,pr[1]).toFixed(2)} bohr from the pair)`).join(', ')}`:'Every atom is in this pair\'s domain.';
+ const nInc=cands.filter(([p])=>pairAtoms(p,D.r,one).length<full).length;
+ const v=document.getElementById('verdict');v.textContent=`${D.label}: ${D.solve}`;v.className='verdict '+(D.ok?'ok':'bad');
+ document.getElementById('detail').textContent=`${nInc} of ${cands.length} pairs incomplete at this radius. Largest Coulomb-matrix error against the full fit: ${D.err}.${D.note?' ('+D.note+')':''}`;
+ strip.innerHTML=DOMAINS.map((d,k)=>{const o=d.r===0,c=pairs.filter(p=>!o||p[0]<3),f=o?3:6,n=c.filter(p=>pairAtoms(p,d.r,o).length<f).length;return `<div class="cell" data-k="${k}" aria-current="${k===dom}" tabindex="0"><b>${d.label}</b><div>${n} of ${c.length} pairs incomplete</div><div class="${d.ok?'ok':'bad'}">${d.solve}</div><div class="small">J error ${d.err}</div></div>`}).join('');
+ strip.querySelectorAll('.cell').forEach(c=>{const go=()=>{dom=+c.dataset.k;pi=firstIncomplete(dom);render()};c.addEventListener('click',go);c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}})});
+ draw();
+};
+sel.addEventListener('change',()=>{pi=+sel.value;render()});
+pi=firstIncomplete(dom);
+const ro=new ResizeObserver(draw);ro.observe(fig);
+render();
+}
+</script>

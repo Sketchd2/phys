@@ -139,7 +139,7 @@ fit at one density), `local_coulomb_sizes.rs` (where the memory goes).
   | 1 | 0 (pair-atomic) | 0.106 (hydrogen d-d products) | ran away, 8.7e7 hartree |
   | 2 | 3 | 2.5e-2 | ran away, 4.3e6 |
   | 2 | 5 | 1.6e-2 | ran away, 2.4e5 |
-  | 2 | 7 (one H-H pair incomplete) | 2.2e-3 | ran away, 3.0e4 |
+  | 2 | 7 (two pairs incomplete: O1 and H2a each with itself, 7.06 bohr apart) | 2.2e-3 | ran away, 3.0e4 |
   | 2 | 9 (all complete) | 1.3e-10 | converged, equals full fit |
 
 - **Memory** is (functions on A) x (on B) x (auxiliaries kept), per atom pair: on two waters 137,
