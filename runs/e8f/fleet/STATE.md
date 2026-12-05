@@ -1404,3 +1404,6 @@ Workers 200-204 started 21:58, not pushed yet (building). Hexane 8/19 in the mai
 
 ### Wake 249 (2026-12-04 23:04 UTC)
 Workers 200-204 running hexane parts a-e (part files and logs merged, no fields yet). Hexane main file 8/19. Hogg: spill child done (runs/e8f/hogg/spill.md, merged; archived): at 4 waters spill cut Coulomb 346 -> 74 s (4.7x), total 1.75x, energies identical; at 8 waters the spill would be ~77 GB. Stage 2a local Coulomb: one water at a 3-bohr domain equals the full fit exactly; two waters at 3 bohr ran away (4.3e6 hartree, the unfitted intermolecular density feels no repulsion); 5 and 7 bohr running.
+
+### Wake 250 (2026-12-05 00:08 UTC)
+Hexane parts a-e running on 200-204 since about 22:10, no field finished yet (expected ~8-11 h each). Main file 8/19. Nothing done or failed. Hogg stage 2a: verified exact with complete fitting domains, unstable with incomplete ones on two waters; awaiting the owner's choice of route (runs/e8f/hogg/matrix-solvers.md).
