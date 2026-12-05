@@ -189,7 +189,11 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     let batches = Batches::new(basis, &grid);
     let eri = match eri {
         Some(e) => e,
-        None => Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid.clone(), settings.grid_coulomb.expect("set")), basis.clone()),
+        None => {
+            let spec = settings.grid_coulomb.expect("set");
+            let egrid = if spec.matrix_radial == problem.radial { grid.clone() } else { molecular_pruned(&atoms, spec.matrix_radial, problem.theta, problem.prune) };
+            Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, egrid, spec), basis.clone())
+        }
     };
     let nonlocal = problem.nonlocal.map(|spec| {
         let g = molecular_pruned(&atoms, spec.radial, spec.theta, false);

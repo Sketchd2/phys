@@ -42,7 +42,7 @@ fn main() {
     let grid_coulomb = (mode == "grid").then(|| {
         let r = domain as usize;
         let (theta, lmax) = if r >= 200 { (24, 20) } else if r >= 150 { (20, 16) } else { (16, 12) };
-        phys::electrons::linear::poisson::PoissonSpec { radial: r, theta, lmax }
+        phys::electrons::linear::poisson::PoissonSpec { radial: r, theta, lmax, matrix_radial: 100 }
     });
     let (s, _) = linear_solve(&problem, 200, 1e-10, &Settings { local_coulomb, grid_coulomb, breakpoint: std::env::var_os("PHYS_BREAKPOINT").map(std::path::PathBuf::from), ..Settings::default() });
     println!(

@@ -159,3 +159,28 @@ which cancel to -0.48, the mark of a density with large populations of both sign
 dependent diffuse functions. The fit, which is analytic, repels it; the grid does not, so the
 solve falls into it. A finer Poisson grid (200 against 100) takes the same path, so the next test
 is the grid the matrix is integrated on, the exchange-correlation grid (70, 16, pruned).
+
+### Which grid, and the fix
+
+grid_vs_fit on the same two densities, the matrix integrated on other grids (Poisson grid 100):
+
+| matrix grid (radial, theta, pruned) | points | converged density, grid - fit | high state, grid - fit |
+|---|---|---|---|
+| 70, 16, pruned (the exchange-correlation grid) | 272,310 | +1.95e-4 | -4.805e-1 |
+| 70, 16, unpruned | 410,166 | +1.95e-4 | -4.805e-1 |
+| 100, 16, pruned | 386,355 | +2.04e-4 | +1.671e-2 |
+| 100, 24, unpruned | 1,316,257 | +2.13e-4 | +1.775e-2 |
+| 150, 32, unpruned | 3,504,303 | +2.07e-4 | +1.243e-2 |
+
+The radial resolution is what matters, not the pruning. `PoissonSpec::matrix_radial` (default 100) now
+gives the grid Coulomb its own matrix grid, the exchange-correlation grid's angular grid and pruning
+with 100 radial points. Results at grid 100:
+
+| waters | energy | full fit | grid - fit | steps | total s | Coulomb s | peak GB |
+|---|---|---|---|---|---|---|---|
+| 1 | -76.3877258280 | -76.3877878730 | +6.2e-5 | 9 | 22.6 | 14.0 | 0.11 |
+| 4 | -305.5647961938 | -305.5650000197 | +2.04e-4 | 12 | 795.3 | 412.1 | 1.04 |
+
+Four waters now converge in 12 steps, as the full fit does (12 steps, 859 s, 8.4 GB), in 795 s and
+1.0 GB. One build: Poisson solve 15.3 s (566,916 points), potential 1.7 s, matrix 16.7 s. The +6e-5
+per water is grid 100's own error (grid 200 gives 1.5e-8 on one water).
