@@ -1407,3 +1407,6 @@ Workers 200-204 running hexane parts a-e (part files and logs merged, no fields 
 
 ### Wake 250 (2026-12-05 00:08 UTC)
 Hexane parts a-e running on 200-204 since about 22:10, no field finished yet (expected ~8-11 h each). Main file 8/19. Nothing done or failed. Hogg stage 2a: verified exact with complete fitting domains, unstable with incomplete ones on two waters; awaiting the owner's choice of route (runs/e8f/hogg/matrix-solvers.md).
+
+### Wake 251 (2026-12-05 01:25 UTC)
+Hexane parts a-e running (no field yet; started ~22:10). Main file 8/19. Nothing done or failed.
