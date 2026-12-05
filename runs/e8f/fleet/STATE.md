@@ -1416,3 +1416,6 @@ Hexane: parts a and b each solved their first field (fields 8 and 11); c, d, e s
 
 ### Wake 253 (2026-12-05 03:31 UTC)
 Hexane: parts a, b, e one field each; c, d none yet. 11 of 19 in all. Nothing done or failed. Owner added the `fast` profile for experiments (Cargo.toml).
+
+### Wake 254 (2026-12-05 04:34 UTC)
+Hexane: parts a, b, e one field each; c and d still none (11 of 19). Workers 202 and 203 had ended their turns (203 at 22:43, 202 at 03:26) with their first field unfinished; both sent the resume message at 04:35. 200, 201, 204 looping. Nothing else done or failed.
