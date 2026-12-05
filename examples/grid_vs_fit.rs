@@ -8,7 +8,10 @@
 //! ```sh
 //! cargo run --profile fast --example grid_vs_fit -- SNAPSHOT N RADIAL STEPS
 //! ```
-//! The full fit's density is kept in `grid_vs_fit-N.density` and read back on a rerun.
+//! The full fit's density is kept in `grid_vs_fit-N.density`, the grid solve's in
+//! `grid_vs_fit-N.STEPS.density`, and both are read back on a rerun. Further arguments
+//! `RADIAL,THETA,PRUNE` (e.g. `140,32,0`) build the grid Coulomb's matrix on those grids
+//! instead of the exchange-correlation one, to see which grid the disagreement is in.
 use phys::electrons::functional::Functional;
 use phys::electrons::integrals::one_electron;
 use phys::electrons::linalg::Matrix;
@@ -89,32 +92,51 @@ fn main() {
     let positions: Vec<[f64; 3]> = mols.iter().flat_map(|(_, m)| m.iter().map(|v| [v.x, v.y, v.z])).collect();
     let p = Molecule { z, positions, charge: 0, unpaired: 0 }.problem(Functional::Pbe);
     let n = p.basis.size;
-    let path = format!("grid_vs_fit-{size}.density");
-    let d_fit = match std::fs::read(&path) {
-        Ok(bytes) if bytes.len() == 8 * n * n => {
-            let mut d = Matrix::zeros(n);
-            for (k, c) in bytes.chunks_exact(8).enumerate() {
-                d.a[k] = f64::from_le_bytes(c.try_into().unwrap());
-            }
-            println!("full fit's density read from {path}");
-            d
+    let load = |path: &str| -> Option<Matrix> {
+        let bytes = std::fs::read(path).ok()?;
+        if bytes.len() != 8 * n * n {
+            return None;
         }
-        _ => {
-            let (s, _) = linear_solve(&p, 200, 1e-10, &Settings::default());
-            println!("full fit: converged {} in {} steps, energy {:.10}", s.converged, s.iterations, s.energy);
-            let d = total(&s.density_alpha, &s.density_beta);
-            std::fs::write(&path, d.a.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).expect("density saved");
-            d
+        let mut d = Matrix::zeros(n);
+        for (k, c) in bytes.chunks_exact(8).enumerate() {
+            d.a[k] = f64::from_le_bytes(c.try_into().unwrap());
         }
+        println!("density read from {path}");
+        Some(d)
     };
+    let save = |path: &str, d: &Matrix| std::fs::write(path, d.a.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).expect("density saved");
     let (theta, lmax) = if radial >= 200 { (24, 20) } else if radial >= 150 { (20, 16) } else { (16, 12) };
     let spec = PoissonSpec { radial, theta, lmax };
+    let fit_path = format!("grid_vs_fit-{size}.density");
+    let d_fit = load(&fit_path).unwrap_or_else(|| {
+        let (s, _) = linear_solve(&p, 200, 1e-10, &Settings::default());
+        println!("full fit: converged {} in {} steps, energy {:.10}", s.converged, s.iterations, s.energy);
+        let d = total(&s.density_alpha, &s.density_beta);
+        save(&fit_path, &d);
+        d
+    });
+    let high_path = format!("grid_vs_fit-{size}.{steps}.density");
+    let d_high = load(&high_path).unwrap_or_else(|| {
+        let (g, _) = linear_solve(&p, steps, 1e-10, &Settings { grid_coulomb: Some(spec), ..Settings::default() });
+        println!("grid solve after {} steps: energy {:.10}", g.iterations, g.energy);
+        let d = total(&g.density_alpha, &g.density_beta);
+        save(&high_path, &d);
+        d
+    });
     let (s, _, _) = one_electron(&p.basis, &p.nuclei);
     let fit = Fitted::new(&p.basis, p.auxiliary.as_ref().expect("an auxiliary basis"), &s);
     let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
-    let grid = GridCoulomb::new(&p.basis, &atoms, molecular_pruned(&atoms, p.radial, p.theta, p.prune), spec);
-    compare("the full fit's converged density", &p, &grid, &fit, &d_fit);
-    let (g, _) = linear_solve(&p, steps, 1e-10, &Settings { grid_coulomb: Some(spec), ..Settings::default() });
-    println!("grid solve after {} steps: energy {:.10}", g.iterations, g.energy);
-    compare(&format!("the grid solve's density after {steps} steps"), &p, &grid, &fit, &total(&g.density_alpha, &g.density_beta));
+    let mut egrids: Vec<(usize, usize, bool)> = vec![(p.radial, p.theta, p.prune)];
+    for a in &args[4..] {
+        let v: Vec<usize> = a.split(',').map(|x| x.parse().unwrap()).collect();
+        egrids.push((v[0], v[1], v[2] != 0));
+    }
+    for (r, t, pr) in egrids {
+        let egrid = molecular_pruned(&atoms, r, t, pr);
+        let points = egrid.points.len();
+        let grid = GridCoulomb::new(&p.basis, &atoms, egrid, spec);
+        println!("== matrix grid ({r}, {t}, prune {pr}): {points} points");
+        compare("the full fit's converged density", &p, &grid, &fit, &d_fit);
+        compare(&format!("the grid solve's density after {steps} steps"), &p, &grid, &fit, &d_high);
+    }
 }
