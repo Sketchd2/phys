@@ -35,7 +35,7 @@ fn main() {
     let (theta, lmax) = if radial >= 200 { (24, 20) } else if radial >= 150 { (20, 16) } else { (16, 12) };
     let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
     let egrid = molecular_pruned(&atoms, p.radial, p.theta, p.prune);
-    let g = GridCoulomb::new(&p.basis, &atoms, egrid, PoissonSpec { radial, theta, lmax });
+    let g = GridCoulomb::new(&p.basis, &atoms, egrid, PoissonSpec { radial, theta, lmax, matrix_radial: 100 });
     let (j1, _) = g.build(&p.basis, &d1);
     let (j2, _) = g.build(&p.basis, &d2);
     let (a, b) = (j1.dot(&d2), j2.dot(&d1));

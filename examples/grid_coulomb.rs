@@ -42,7 +42,7 @@ fn main() {
     let egrid = molecular_pruned(&atoms, p.radial, p.theta, p.prune);
     for (radial, theta, lmax) in [(70, 12, 8), (100, 16, 12), (150, 20, 16), (200, 24, 20)] {
         let t = Instant::now();
-        let g = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), PoissonSpec { radial, theta, lmax });
+        let g = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), PoissonSpec { radial, theta, lmax, matrix_radial: 100 });
         let tb = t.elapsed().as_secs_f64();
         let t = Instant::now();
         let (jg, eg) = g.build(&p.basis, &d);

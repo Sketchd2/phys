@@ -106,7 +106,7 @@ fn main() {
     };
     let save = |path: &str, d: &Matrix| std::fs::write(path, d.a.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).expect("density saved");
     let (theta, lmax) = if radial >= 200 { (24, 20) } else if radial >= 150 { (20, 16) } else { (16, 12) };
-    let spec = PoissonSpec { radial, theta, lmax };
+    let spec = PoissonSpec { radial, theta, lmax, matrix_radial: 100 };
     let fit_path = format!("grid_vs_fit-{size}.density");
     let d_fit = load(&fit_path).unwrap_or_else(|| {
         let (s, _) = linear_solve(&p, 200, 1e-10, &Settings::default());

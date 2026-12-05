@@ -166,17 +166,29 @@ struct AtomPotential {
     r_max: f64,
 }
 
-/// The settings of the Poisson grid.
+/// The settings of the Poisson grid, and of the grid the Coulomb matrix is
+/// integrated on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PoissonSpec {
     pub radial: usize,
     pub theta: usize,
     pub lmax: usize,
+    /// Radial points per atom of the grid the matrix is integrated on (its
+    /// angular grid and pruning are the exchange-correlation grid's). Not the
+    /// exchange-correlation grid's own 70: measured on four waters
+    /// (`examples/grid_vs_fit.rs`), the density the grid solve cycled into had
+    /// a Coulomb energy 0.4805 hartree below the fitted one on 70 radial points,
+    /// pruned or not, and +0.017 on 100 (+0.012 on 150), while the converged
+    /// density's agreed to 2e-4 on all of them. A density with large
+    /// populations of both signs in nearly dependent diffuse functions (smallest
+    /// exponents 0.01-0.1) was under-repelled on the coarse grid, so the solve
+    /// fell into it and cycled between -305.56 and -303.95 for 200 steps.
+    pub matrix_radial: usize,
 }
 
 impl Default for PoissonSpec {
     fn default() -> PoissonSpec {
-        PoissonSpec { radial: 100, theta: 16, lmax: 12 }
+        PoissonSpec { radial: 100, theta: 16, lmax: 12, matrix_radial: 100 }
     }
 }
 
