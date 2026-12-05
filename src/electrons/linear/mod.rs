@@ -26,6 +26,7 @@
 
 pub mod checkpoint;
 pub mod coulomb;
+pub mod poisson;
 pub mod inverse;
 pub mod purify;
 pub mod sparse;
