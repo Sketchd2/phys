@@ -143,3 +143,19 @@ the exchange-correlation grid), and the asymmetry doubles from 2 to 4 waters, bu
 1e7 it is far too small by itself to explain a cycle between -305.56 and -303.95 hartree. Self-repulsions
 are positive. Not yet tested: whether the grid repulsion is too small for some density the fit
 repels properly (a diffuse one), which is what the earlier local fit's runaway looked like.
+
+## Where the four-water cycle comes from (examples/grid_vs_fit.rs, grid 100)
+
+Both Coulombs on two densities of the same four waters:
+
+| density | E_J grid | E_J fit | grid - fit |
+|---|---|---|---|
+| the full fit's converged density | 272.50265204 | 272.50245693 | +1.95e-4 |
+| the grid solve's density after 10 steps (the high state, -303.98) | 255.42825526 | 255.90873774 | -4.805e-1 |
+
+On the high state the grid under-repels by half a hartree, all of it (-0.478) in shells whose smallest
+exponent is 0.01-0.1, almost all on the first water: single shells carry -0.63, +0.52, -0.28, +0.15,
+which cancel to -0.48, the mark of a density with large populations of both signs in nearly
+dependent diffuse functions. The fit, which is analytic, repels it; the grid does not, so the
+solve falls into it. A finer Poisson grid (200 against 100) takes the same path, so the next test
+is the grid the matrix is integrated on, the exchange-correlation grid (70, 16, pruned).
