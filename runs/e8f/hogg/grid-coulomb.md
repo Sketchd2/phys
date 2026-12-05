@@ -128,3 +128,18 @@ sped up"). It replaces the every-atom-at-every-point potential sum, beyond where
 reaches, with multipole-to-local translations over a tree of boxes, so the potential stage becomes
 O(N). It is only worth its complexity once the potential is the stage that grows fastest; at grid 100
 it was not (1 -> 2 waters: Poisson solve 6.8x, matrix 8x, potential 4x).
+
+## Is the grid Coulomb symmetric? (examples/grid_symmetry.rs, grid 100)
+
+D1 = the first water's functions, D2 = the last water's, as unit diagonal densities.
+
+| waters | J(D1).D2 | J(D2).D1 | relative asymmetry | self-repulsions |
+|---|---|---|---|---|
+| 2 | 6623.5982348610 | 6623.5972660359 | 1.46e-7 | 10115.77, 10115.08 |
+| 4 | 6655.0972319651 | 6655.0952839212 | 2.93e-7 | 10115.78, 10115.47 |
+
+Not exactly symmetric (the density is sampled on the Poisson grid and the potential integrated on
+the exchange-correlation grid), and the asymmetry doubles from 2 to 4 waters, but at a few parts in
+1e7 it is far too small by itself to explain a cycle between -305.56 and -303.95 hartree. Self-repulsions
+are positive. Not yet tested: whether the grid repulsion is too small for some density the fit
+repels properly (a diffuse one), which is what the earlier local fit's runaway looked like.
