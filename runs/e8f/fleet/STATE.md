@@ -1419,3 +1419,6 @@ Hexane: parts a, b, e one field each; c, d none yet. 11 of 19 in all. Nothing do
 
 ### Wake 254 (2026-12-05 04:34 UTC)
 Hexane: parts a, b, e one field each; c and d still none (11 of 19). Workers 202 and 203 had ended their turns (203 at 22:43, 202 at 03:26) with their first field unfinished; both sent the resume message at 04:35. 200, 201, 204 looping. Nothing else done or failed.
+
+### Wake 255 (2026-12-05 05:38 UTC)
+Hexane unchanged: parts a, b, e one field each, c and d none (11 of 19). Workers 202 and 203 went idle again after the resume (04:43, 05:01); 200 and 204 running, 201 idle with its part done for now. Hogg grid-Coulomb child (session_016vymdwpx43CVaUseWjFjTp) finished: 4 waters out of memory at 14 GB before the first SCF step; full fit on 4 waters -305.5650000197 in 859 s, 8.4 GB. Results merged into runs/e8f/hogg/grid-coulomb.md/.txt.

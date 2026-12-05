@@ -1,0 +1,7 @@
+# 4 waters, grid 200: no output line; killed by the OOM killer
+rc=137 wall=366
+Memory cgroup out of memory: Killed process 500 (local_coulomb) total-vm:14847664kB, anon-rss:13972488kB, file-rss:2492kB, shmem-rss:0kB
+# 4 waters, full fit
+4 full domain 3 functions 856 aux 3748 converged true iterations 12 energy -305.5650000197 total_s 859.2 setup_s 51.5 coulomb_s 457.7 xc_s 293.3 purify_s 37.6 peak_gb 8.403
+rc=0 wall=865
+# 8 waters, grid: not run (projected >70 GB from the 2 -> 4 memory growth)
