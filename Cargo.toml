@@ -88,6 +88,19 @@ panic = "abort"
 [profile.bench]
 inherits = "release"
 
+# For experiments only: `cargo build --profile fast`, output in target/fast/.
+# `release` compiles the whole library as one unit with link-time optimisation,
+# so a one-line change inside it took 50 s to rebuild; this takes 3 s (measured
+# 2026-12-05). The code runs as fast here as under `release` (water solves
+# 6.1 s against 6.3 s) and gives the same numbers to every printed digit, since
+# rustc never reassociates floating-point arithmetic. Anything recorded, and
+# everything the fleet runs, stays on `release`.
+[profile.fast]
+inherits = "release"
+codegen-units = 16
+lto = false
+incremental = true
+
 [[bin]]
 name = "phys-bubble"
 path = "src/bin/bubble.rs"
