@@ -84,41 +84,72 @@ fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: usize) -> Ve
 /// Real spherical harmonics up to `lmax` at the unit vector `d`, orthonormal on
 /// the sphere, in the order `(l, m)` with `m` from `-l` to `l`.
 pub fn real_harmonics(lmax: usize, d: [f64; 3]) -> Vec<f64> {
-    let (x, y, z) = (d[0], d[1], d[2]);
-    let ct = z.clamp(-1.0, 1.0);
-    let st = (1.0 - ct * ct).max(0.0).sqrt();
-    let phi = y.atan2(x);
-    let nl = (lmax + 1) * (lmax + 1);
-    let mut out = vec![0.0; nl];
-    // Associated Legendre P_l^m(ct) without the Condon-Shortley phase.
-    let mut p = vec![vec![0.0; lmax + 1]; lmax + 1];
-    p[0][0] = 1.0;
-    for m in 1..=lmax {
-        p[m][m] = p[m - 1][m - 1] * (2 * m - 1) as f64 * st;
-    }
-    for m in 0..lmax {
-        p[m + 1][m] = (2 * m + 1) as f64 * ct * p[m][m];
-    }
-    for m in 0..=lmax {
-        for l in m + 2..=lmax {
-            p[l][m] = ((2 * l - 1) as f64 * ct * p[l - 1][m] - (l + m - 1) as f64 * p[l - 2][m]) / (l - m) as f64;
+    let mut h = Harmonics::new(lmax);
+    let mut out = vec![0.0; (lmax + 1) * (lmax + 1)];
+    h.at(d, &mut out);
+    out
+}
+
+/// [`real_harmonics`] with its normalisations computed once and its Legendre
+/// table reused, for evaluating at many directions: the potential takes one
+/// set per grid point per atom. The same arithmetic in the same order, so the
+/// values are the same to the last bit.
+struct Harmonics {
+    lmax: usize,
+    /// `sqrt((2l + 1) / 4 pi (l - m)! / (l + m)!)` at `l (l + 1) / 2 + m`.
+    norm: Vec<f64>,
+    /// `P_l^m` at `l (lmax + 1) + m`.
+    p: Vec<f64>,
+}
+
+impl Harmonics {
+    fn new(lmax: usize) -> Harmonics {
+        let fact = |n: usize| (1..=n).fold(1.0f64, |a, k| a * k as f64);
+        let mut norm = Vec::with_capacity((lmax + 1) * (lmax + 2) / 2);
+        for l in 0..=lmax {
+            for m in 0..=l {
+                norm.push(((2 * l + 1) as f64 / (4.0 * std::f64::consts::PI) * fact(l - m) / fact(l + m)).sqrt());
+            }
         }
+        Harmonics { lmax, norm, p: vec![0.0; (lmax + 1) * (lmax + 1)] }
     }
-    let fact = |n: usize| (1..=n).fold(1.0f64, |a, k| a * k as f64);
-    for l in 0..=lmax {
-        for m in 0..=l {
-            let norm = ((2 * l + 1) as f64 / (4.0 * std::f64::consts::PI) * fact(l - m) / fact(l + m)).sqrt();
-            let base = l * l + l;
-            if m == 0 {
-                out[base] = norm * p[l][0];
-            } else {
-                let s2 = std::f64::consts::SQRT_2;
-                out[base + m] = s2 * norm * p[l][m] * (m as f64 * phi).cos();
-                out[base - m] = s2 * norm * p[l][m] * (m as f64 * phi).sin();
+
+    fn at(&mut self, d: [f64; 3], out: &mut [f64]) {
+        let lmax = self.lmax;
+        let w = lmax + 1;
+        let (x, y, z) = (d[0], d[1], d[2]);
+        let ct = z.clamp(-1.0, 1.0);
+        let st = (1.0 - ct * ct).max(0.0).sqrt();
+        let phi = y.atan2(x);
+        // Associated Legendre P_l^m(ct) without the Condon-Shortley phase.
+        let p = &mut self.p;
+        p[0] = 1.0;
+        for m in 1..=lmax {
+            p[m * w + m] = p[(m - 1) * w + m - 1] * (2 * m - 1) as f64 * st;
+        }
+        for m in 0..lmax {
+            p[(m + 1) * w + m] = (2 * m + 1) as f64 * ct * p[m * w + m];
+        }
+        for m in 0..=lmax {
+            for l in m + 2..=lmax {
+                p[l * w + m] = ((2 * l - 1) as f64 * ct * p[(l - 1) * w + m] - (l + m - 1) as f64 * p[(l - 2) * w + m]) / (l - m) as f64;
+            }
+        }
+        let s2 = std::f64::consts::SQRT_2;
+        for m in 0..=lmax {
+            let (sin, cos) = if m == 0 { (0.0, 1.0) } else { ((m as f64 * phi).sin(), (m as f64 * phi).cos()) };
+            for l in m..=lmax {
+                let norm = self.norm[l * (l + 1) / 2 + m];
+                let base = l * l + l;
+                if m == 0 {
+                    out[base] = norm * p[l * w];
+                } else {
+                    out[base + m] = s2 * norm * p[l * w + m] * cos;
+                    out[base - m] = s2 * norm * p[l * w + m] * sin;
+                }
             }
         }
     }
-    out
 }
 
 /// One atom's solved potential: `U_lm` at its radial nodes, with the values at
@@ -319,6 +350,8 @@ impl GridCoulomb {
         let pts = &self.egrid.points;
         let parts = parallel_interleaved(pts.len(), &|it: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
+            let mut harmonics = Harmonics::new(lmax);
+            let mut y = vec![0.0; nlm];
             for k in it {
                 let p = pts[k];
                 let mut v = 0.0;
@@ -326,11 +359,13 @@ impl GridCoulomb {
                     let dv = [p[0] - ap.centre[0], p[1] - ap.centre[1], p[2] - ap.centre[2]];
                     let r = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]).sqrt();
                     let dir = if r > 0.0 { [dv[0] / r, dv[1] / r, dv[2] / r] } else { [0.0, 0.0, 1.0] };
-                    let y = real_harmonics(lmax, dir);
+                    harmonics.at(dir, &mut y);
                     if r >= ap.r_max {
-                        for lm in 0..nlm {
-                            let l = (lm as f64).sqrt() as usize;
-                            v += ap.tail[lm] / r.powi(l as i32 + 1) * y[lm];
+                        for l in 0..=lmax {
+                            let rl = r.powi(l as i32 + 1);
+                            for lm in l * l..(l + 1) * (l + 1) {
+                                v += ap.tail[lm] / rl * y[lm];
+                            }
                         }
                         continue;
                     }
