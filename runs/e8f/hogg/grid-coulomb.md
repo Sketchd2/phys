@@ -26,3 +26,12 @@ least 2.4, and 8 waters at that rate needs more than 70 GB, so it was not run. T
 Measured scaling of the grid Coulomb time: only 1 and 2 waters completed, giving 473.8 / 78 =
 6.1x per doubling, an exponent of 2.6 from those two points. 4 and 8 waters give no time points,
 so this exponent is not confirmed over the wider range. Raw last lines are in `grid-coulomb.txt`.
+
+## Queued: a fast multipole method for the distant part (owner, 2026-12-05)
+
+Behind the rest working: start it once the grid Coulomb runs four waters to the right answer and its
+stages have been timed and tightened (child session "Hogg 1: grid Coulomb on 4 waters, timed and
+sped up"). It replaces the every-atom-at-every-point potential sum, beyond where an atom's density
+reaches, with multipole-to-local translations over a tree of boxes, so the potential stage becomes
+O(N). It is only worth its complexity once the potential is the stage that grows fastest; at grid 100
+it was not (1 -> 2 waters: Poisson solve 6.8x, matrix 8x, potential 4x).
