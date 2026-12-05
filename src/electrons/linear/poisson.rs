@@ -1,0 +1,326 @@
+//! The Coulomb matrix with no auxiliary functions: Becke's multicentre
+//! Poisson solver (Becke and Dickson, J. Chem. Phys. 89, 2993, 1988; the
+//! Hartree potential of FHI-aims and of Delley's DMol), stage 2 of Hogg Method
+//! 1's linear-scaling solver by the owner's choice of 2026-12-05.
+//!
+//! Why: the fitted Coulomb is where the dense solver's memory goes, and fitting
+//! it locally to save that memory left parts of the density unfitted, with no
+//! repulsion, and the field ran away into them (`coulomb.rs`). Here nothing is
+//! fitted. The density itself is evaluated on atom-centred grids, split among
+//! the atoms by Becke's fuzzy cells, each atom's share expanded in spherical
+//! harmonics shell by shell, and the radial Poisson equation of each component
+//! solved by integration:
+//!
+//! `V_lm(r) = 4 pi / (2l + 1) [ r^-(l+1) int_0^r s^(l+2) rho_lm(s) ds
+//!                              + r^l int_r^inf s^(1-l) rho_lm(s) ds ]`.
+//!
+//! The potential at any point is then the sum of every atom's components, and
+//! the Coulomb matrix is that potential integrated against each product of
+//! basis functions on the exchange-correlation grid, by the same routine the
+//! non-local correlation uses. Accuracy is set by the radial and angular grids
+//! and by `lmax`, the highest harmonic kept, each measured against the exact
+//! four-index Coulomb (`tests/linear.rs`, `examples/grid_coulomb.rs`).
+//!
+//! Radially the engine's grids are Gauss-Chebyshev nodes evenly spaced in the
+//! angle `t` of Becke's map `r = R (1 + cos t) / (1 - cos t)`, so the two
+//! integrals are cumulative sums in `t`, at fourth order. Every atom's
+//! potential is evaluated at every point, which is `O(N^2)` with a small
+//! constant; beyond where an atom's density reaches, its potential is its
+//! multipoles exactly, which is where a fast multipole method would take over
+//! when that is measured to matter.
+
+use super::super::basis::Basis;
+use super::super::grid::{radial, sphere, Grid};
+use super::super::linalg::Matrix;
+use super::super::scf::{parallel_interleaved, Batches};
+use super::super::vdw::{density_and_gradient_on, nonlocal_matrix, Nonlocal};
+
+/// Real spherical harmonics up to `lmax` at the unit vector `d`, orthonormal on
+/// the sphere, in the order `(l, m)` with `m` from `-l` to `l`.
+pub fn real_harmonics(lmax: usize, d: [f64; 3]) -> Vec<f64> {
+    let (x, y, z) = (d[0], d[1], d[2]);
+    let ct = z.clamp(-1.0, 1.0);
+    let st = (1.0 - ct * ct).max(0.0).sqrt();
+    let phi = y.atan2(x);
+    let nl = (lmax + 1) * (lmax + 1);
+    let mut out = vec![0.0; nl];
+    // Associated Legendre P_l^m(ct) without the Condon-Shortley phase.
+    let mut p = vec![vec![0.0; lmax + 1]; lmax + 1];
+    p[0][0] = 1.0;
+    for m in 1..=lmax {
+        p[m][m] = p[m - 1][m - 1] * (2 * m - 1) as f64 * st;
+    }
+    for m in 0..lmax {
+        p[m + 1][m] = (2 * m + 1) as f64 * ct * p[m][m];
+    }
+    for m in 0..=lmax {
+        for l in m + 2..=lmax {
+            p[l][m] = ((2 * l - 1) as f64 * ct * p[l - 1][m] - (l + m - 1) as f64 * p[l - 2][m]) / (l - m) as f64;
+        }
+    }
+    let fact = |n: usize| (1..=n).fold(1.0f64, |a, k| a * k as f64);
+    for l in 0..=lmax {
+        for m in 0..=l {
+            let norm = ((2 * l + 1) as f64 / (4.0 * std::f64::consts::PI) * fact(l - m) / fact(l + m)).sqrt();
+            let base = l * l + l;
+            if m == 0 {
+                out[base] = norm * p[l][0];
+            } else {
+                let s2 = std::f64::consts::SQRT_2;
+                out[base + m] = s2 * norm * p[l][m] * (m as f64 * phi).cos();
+                out[base - m] = s2 * norm * p[l][m] * (m as f64 * phi).sin();
+            }
+        }
+    }
+    out
+}
+
+/// One atom's solved potential: `U_lm` at its radial nodes, with the values at
+/// `t = 0` (infinite r, zero) and `t = pi` (r = 0) appended for interpolation.
+struct AtomPotential {
+    centre: [f64; 3],
+    scale: f64,
+    n: usize,
+    /// `[lm][j]`, `j = 0..n+2`: `t_j = j pi / (n + 1)`.
+    u: Vec<Vec<f64>>,
+    /// The multipoles `4 pi / (2l + 1) Q_lm`, for `r` beyond the last node.
+    tail: Vec<f64>,
+    /// The largest node radius.
+    r_max: f64,
+}
+
+/// The settings of the Poisson grid.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PoissonSpec {
+    pub radial: usize,
+    pub theta: usize,
+    pub lmax: usize,
+}
+
+impl Default for PoissonSpec {
+    fn default() -> PoissonSpec {
+        PoissonSpec { radial: 100, theta: 16, lmax: 12 }
+    }
+}
+
+/// The Coulomb operator by the multicentre Poisson solve.
+pub struct GridCoulomb {
+    spec: PoissonSpec,
+    atoms: Vec<[f64; 3]>,
+    sizes: Vec<f64>,
+    /// The Poisson grid (every atom's radial shells times its sphere) and,
+    /// for each of its points, `(atom, shell, angular weight, direction,
+    /// Becke share)`.
+    pgrid: Grid,
+    pbatches: Batches,
+    layout: Vec<(usize, usize, f64, [f64; 3], f64)>,
+    /// The grid the matrix is integrated on.
+    egrid: Grid,
+    ebatches: Batches,
+}
+
+/// `int` of `g` over each interval of a uniform grid of spacing `h` with
+/// `g[0]` and `g[last]` at the ends: fourth order inside, third at the ends.
+fn interval_integrals(g: &[f64], h: f64) -> Vec<f64> {
+    let m = g.len();
+    (0..m - 1)
+        .map(|j| {
+            if j == 0 || j + 2 >= m {
+                // Simpson-like three-point rule on the interval nearest the end.
+                if j == 0 {
+                    h / 12.0 * (5.0 * g[0] + 8.0 * g[1] - g[2])
+                } else {
+                    h / 12.0 * (5.0 * g[j + 1] + 8.0 * g[j] - g[j - 1])
+                }
+            } else {
+                h / 24.0 * (-g[j - 1] + 13.0 * g[j] + 13.0 * g[j + 1] - g[j + 2])
+            }
+        })
+        .collect()
+}
+
+impl GridCoulomb {
+    /// `atoms` with their grid scales (`Problem::sizes`), the basis, and the
+    /// grid the exchange-correlation is integrated on (its batches too).
+    pub fn new(basis: &Basis, atoms: &[([f64; 3], f64)], egrid: Grid, spec: PoissonSpec) -> GridCoulomb {
+        let positions: Vec<[f64; 3]> = atoms.iter().map(|a| a.0).collect();
+        let (sph, sw) = sphere(spec.theta);
+        let mut pgrid = Grid::default();
+        let mut layout = Vec::new();
+        for (ia, (centre, size)) in atoms.iter().enumerate() {
+            let (rr, rw) = radial(spec.radial, *size);
+            for (i, (r, wr)) in rr.iter().zip(&rw).enumerate() {
+                for (d, wa) in sph.iter().zip(&sw) {
+                    let p = [centre[0] + r * d[0], centre[1] + r * d[1], centre[2] + r * d[2]];
+                    let share = super::super::grid::becke_share(&positions, ia, p);
+                    if share < 1e-14 {
+                        continue;
+                    }
+                    pgrid.points.push(p);
+                    pgrid.weights.push(wr * wa * share);
+                    pgrid.raw.push(wr * wa);
+                    pgrid.owner.push(ia);
+                    layout.push((ia, i, *wa, *d, share));
+                }
+            }
+        }
+        let pbatches = Batches::new(basis, &pgrid);
+        let ebatches = Batches::new(basis, &egrid);
+        GridCoulomb { spec, atoms: positions, sizes: atoms.iter().map(|a| a.1).collect(), pgrid, pbatches, layout, egrid, ebatches }
+    }
+
+    pub fn points(&self) -> (usize, usize) {
+        (self.pgrid.points.len(), self.egrid.points.len())
+    }
+
+    /// Each atom's potential components for the total density `d`.
+    fn solve(&self, basis: &Basis, d: &Matrix) -> Vec<AtomPotential> {
+        let spec = self.spec;
+        let nlm = (spec.lmax + 1) * (spec.lmax + 1);
+        let n = spec.radial;
+        let rho = density_and_gradient_on(basis, &self.pbatches, d, self.pgrid.points.len());
+        // Project each atom's share: rho_lm[atom][shell][lm].
+        let na = self.atoms.len();
+        let parts = parallel_interleaved(na, &|it: &mut dyn Iterator<Item = usize>| {
+            let mut out = Vec::new();
+            for a in it {
+                let mut proj = vec![vec![0.0; nlm]; n];
+                for (k, &(atom, shell, wa, dir, share)) in self.layout.iter().enumerate() {
+                    if atom != a {
+                        continue;
+                    }
+                    let v = wa * share * rho[k].0;
+                    if v == 0.0 {
+                        continue;
+                    }
+                    let y = real_harmonics(spec.lmax, dir);
+                    for (q, yq) in proj[shell].iter_mut().zip(&y) {
+                        *q += v * yq;
+                    }
+                }
+                out.push((a, proj));
+            }
+            out
+        });
+        let mut projections: Vec<Vec<Vec<f64>>> = vec![Vec::new(); na];
+        for part in parts {
+            for (a, p) in part {
+                projections[a] = p;
+            }
+        }
+        let pi = std::f64::consts::PI;
+        let h = pi / (n + 1) as f64;
+        (0..na)
+            .map(|a| {
+                let scale = self.sizes[a];
+                // Node j = 1..n at t_j = j h, r_j = R (1 + cos t)/(1 - cos t);
+                // j = 0 is r = inf, j = n + 1 is r = 0.
+                let r_of = |j: usize| {
+                    let t = j as f64 * h;
+                    scale * (1.0 + t.cos()) / (1.0 - t.cos())
+                };
+                let drdt = |j: usize| {
+                    let t = j as f64 * h;
+                    2.0 * scale * t.sin() / (1.0 - t.cos()).powi(2)
+                };
+                let mut u = vec![vec![0.0; n + 2]; nlm];
+                let mut tail = vec![0.0; nlm];
+                for l in 0..=spec.lmax {
+                    for m in 0..2 * l + 1 {
+                        let lm = l * l + m;
+                        let f = |j: usize| if j == 0 || j == n + 1 { 0.0 } else { projections[a][j - 1][lm] };
+                        // Integrands in t (both vanish at the ends).
+                        let gin: Vec<f64> = (0..n + 2).map(|j| if j == 0 || j == n + 1 { 0.0 } else { r_of(j).powi(l as i32 + 2) * f(j) * drdt(j) }).collect();
+                        let gout: Vec<f64> = (0..n + 2).map(|j| if j == 0 || j == n + 1 { 0.0 } else { r_of(j).powi(1 - l as i32) * f(j) * drdt(j) }).collect();
+                        let iin = interval_integrals(&gin, h);
+                        let iout = interval_integrals(&gout, h);
+                        // inner[j] = int over t from t_j to pi (r from 0 to r_j);
+                        // outer[j] = int over t from 0 to t_j (r from r_j to inf).
+                        let mut inner = vec![0.0; n + 2];
+                        for j in (0..n + 1).rev() {
+                            inner[j] = inner[j + 1] + iin[j];
+                        }
+                        let mut outer = vec![0.0; n + 2];
+                        for j in 1..n + 2 {
+                            outer[j] = outer[j - 1] + iout[j - 1];
+                        }
+                        let c = 4.0 * pi / (2 * l + 1) as f64;
+                        for j in 1..=n {
+                            let r = r_of(j);
+                            u[lm][j] = c * (inner[j] / r.powi(l as i32 + 1) + outer[j] * r.powi(l as i32));
+                        }
+                        u[lm][0] = 0.0;
+                        u[lm][n + 1] = if l == 0 { c * outer[n + 1] } else { 0.0 };
+                        tail[lm] = c * inner[0];
+                    }
+                }
+                AtomPotential { centre: self.atoms[a], scale, n, u, tail, r_max: r_of(1) }
+            })
+            .collect()
+    }
+
+    /// The Coulomb potential of the total density `d` at every point of the
+    /// matrix grid.
+    fn potential(&self, pots: &[AtomPotential]) -> Vec<f64> {
+        let lmax = self.spec.lmax;
+        let nlm = (lmax + 1) * (lmax + 1);
+        let pts = &self.egrid.points;
+        let parts = parallel_interleaved(pts.len(), &|it: &mut dyn Iterator<Item = usize>| {
+            let mut out = Vec::new();
+            for k in it {
+                let p = pts[k];
+                let mut v = 0.0;
+                for ap in pots {
+                    let dv = [p[0] - ap.centre[0], p[1] - ap.centre[1], p[2] - ap.centre[2]];
+                    let r = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]).sqrt();
+                    let dir = if r > 0.0 { [dv[0] / r, dv[1] / r, dv[2] / r] } else { [0.0, 0.0, 1.0] };
+                    let y = real_harmonics(lmax, dir);
+                    if r >= ap.r_max {
+                        for lm in 0..nlm {
+                            let l = (lm as f64).sqrt() as usize;
+                            v += ap.tail[lm] / r.powi(l as i32 + 1) * y[lm];
+                        }
+                        continue;
+                    }
+                    // t of r, and cubic Lagrange interpolation in t.
+                    let x = (r - ap.scale) / (r + ap.scale);
+                    let t = x.clamp(-1.0, 1.0).acos();
+                    let h = std::f64::consts::PI / (ap.n + 1) as f64;
+                    let s = t / h;
+                    let j0 = (s.floor() as isize - 1).clamp(0, ap.n as isize + 2 - 4) as usize;
+                    let w: Vec<f64> = (0..4)
+                        .map(|a| {
+                            (0..4).filter(|&b| b != a).map(|b| (s - (j0 + b) as f64) / (a as f64 - b as f64)).product()
+                        })
+                        .collect();
+                    for lm in 0..nlm {
+                        let u = &ap.u[lm];
+                        let val = w[0] * u[j0] + w[1] * u[j0 + 1] + w[2] * u[j0 + 2] + w[3] * u[j0 + 3];
+                        v += val * y[lm];
+                    }
+                }
+                out.push((k, v));
+            }
+            out
+        });
+        let mut v = vec![0.0; pts.len()];
+        for part in parts {
+            for (k, x) in part {
+                v[k] = x;
+            }
+        }
+        v
+    }
+
+    /// The Coulomb matrix and energy for the total density `d`.
+    pub fn build(&self, basis: &Basis, d: &Matrix) -> (Matrix, f64) {
+        let pots = self.solve(basis, d);
+        let v = self.potential(&pots);
+        let np = self.egrid.points.len();
+        let zero = vec![(0.0, [0.0; 3]); np];
+        let nl = Nonlocal { energy: 0.0, v_n: v, v_g2: vec![0.0; np] };
+        let j = nonlocal_matrix(basis, &self.ebatches, &zero, &nl);
+        let e = 0.5 * j.dot(d);
+        (j, e)
+    }
+}
