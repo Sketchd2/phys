@@ -16,8 +16,9 @@
 //!
 //! The potential at any point is then the sum of every atom's components, and
 //! the Coulomb matrix is that potential integrated against each product of
-//! basis functions on the exchange-correlation grid, by the same routine the
-//! non-local correlation uses. Accuracy is set by the radial and angular grids
+//! basis functions on the exchange-correlation grid (`potential_matrix`, the
+//! non-local correlation's sum without its gradient term, holding a few
+//! batches at a time). Accuracy is set by the radial and angular grids
 //! and by `lmax`, the highest harmonic kept, each measured against the exact
 //! four-index Coulomb (`tests/linear.rs`, `examples/grid_coulomb.rs`).
 //!
@@ -33,7 +34,8 @@ use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
 use super::super::linalg::Matrix;
 use super::super::scf::{parallel_interleaved, Batches};
-use super::super::vdw::{density_and_gradient_on, nonlocal_matrix, Nonlocal};
+use super::super::values::at_shells;
+use super::super::vdw::density_and_gradient_on;
 
 /// Real spherical harmonics up to `lmax` at the unit vector `d`, orthonormal on
 /// the sphere, in the order `(l, m)` with `m` from `-l` to `l`.
@@ -316,11 +318,73 @@ impl GridCoulomb {
     pub fn build(&self, basis: &Basis, d: &Matrix) -> (Matrix, f64) {
         let pots = self.solve(basis, d);
         let v = self.potential(&pots);
-        let np = self.egrid.points.len();
-        let zero = vec![(0.0, [0.0; 3]); np];
-        let nl = Nonlocal { energy: 0.0, v_n: v, v_g2: vec![0.0; np] };
-        let j = nonlocal_matrix(basis, &self.ebatches, &zero, &nl);
+        let j = potential_matrix(basis, &self.ebatches, &v);
         let e = 0.5 * j.dot(d);
         (j, e)
     }
+}
+
+/// Batches whose blocks are held at once by `potential_matrix`.
+const CHUNK: usize = 64;
+
+/// `V_mn = sum_p w_p v(p) phi_m(p) phi_n(p)`: a local potential on the grid
+/// `batches` was built from, as a matrix.
+///
+/// The same sum as `vdw::nonlocal_matrix` with no gradient term, and bit for
+/// bit the same result (`tests/linear.rs`), but it holds the blocks of
+/// `CHUNK` batches at a time rather than of every batch. That routine keeps
+/// all of them until the end, about `batches x k^2` doubles: measured, four
+/// waters' 2,127 batches of about 800 functions each were 11 GB, and the grid
+/// Coulomb run was killed at 14 GB on a 15 GB machine while everything else it
+/// held came to 1.1 GB. Blocks are still added in batch order, so the sum is
+/// the same whatever the number of threads.
+pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
+    let n = basis.size;
+    let mut out = Matrix::zeros(n);
+    let total = batches.batches.len();
+    let mut start = 0;
+    while start < total {
+        let end = (start + CHUNK).min(total);
+        let job = |idx: &mut dyn Iterator<Item = usize>| {
+            idx.map(|i| {
+                let bi = start + i;
+                let (pts, ws, funcs, shells) = &batches.batches[bi];
+                let k = funcs.len();
+                let mut block = vec![0.0; k * k];
+                let mut phi = vec![0.0; k];
+                let mut c = vec![0.0; k];
+                for (p, pt) in pts.iter().enumerate() {
+                    let vn = v[batches.indices[bi][p]];
+                    if vn == 0.0 {
+                        continue;
+                    }
+                    at_shells(basis, shells, *pt, &mut phi, None);
+                    for m in 0..k {
+                        c[m] = 0.5 * vn * phi[m];
+                    }
+                    let w = ws[p];
+                    for m in 0..k {
+                        for l in 0..k {
+                            block[m * k + l] += w * (phi[m] * c[l] + c[m] * phi[l]);
+                        }
+                    }
+                }
+                (bi, block)
+            })
+            .collect::<Vec<_>>()
+        };
+        let mut parts: Vec<(usize, Vec<f64>)> = parallel_interleaved(end - start, &job).into_iter().flatten().collect();
+        parts.sort_by_key(|(bi, _)| *bi);
+        for (bi, block) in parts {
+            let funcs = &batches.batches[bi].2;
+            let k = funcs.len();
+            for (m, &fm) in funcs.iter().enumerate() {
+                for (l, &fl) in funcs.iter().enumerate() {
+                    out.a[fm * n + fl] += block[m * k + l];
+                }
+            }
+        }
+        start = end;
+    }
+    out
 }

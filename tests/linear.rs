@@ -376,3 +376,26 @@ fn the_grid_coulomb_converges_to_the_exact_coulomb() {
     assert!(lin.converged);
     assert!((lin.energy - s.energy).abs() < 1e-5);
 }
+
+/// The grid Coulomb's own matrix build holds a few batches' blocks at a time
+/// rather than all of them (four waters' were 11 GB), and must still be
+/// `vdw::nonlocal_matrix` bit for bit: same terms, added in the same order.
+/// Water's grid has more batches than one chunk, so the chunking is crossed.
+#[test]
+fn the_potential_matrix_is_the_nonlocal_matrix_bit_for_bit() {
+    use phys::electrons::grid::molecular_pruned;
+    use phys::electrons::linear::poisson::potential_matrix;
+    use phys::electrons::scf::Batches;
+    use phys::electrons::vdw::{nonlocal_matrix, Nonlocal};
+    let p = water();
+    let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
+    let grid = molecular_pruned(&atoms, p.radial, p.theta, p.prune);
+    let batches = Batches::new(&p.basis, &grid);
+    assert!(batches.batches.len() > 64, "only {} batches: the chunking is not crossed", batches.batches.len());
+    let v: Vec<f64> = grid.points.iter().map(|x| 1.0 / (1.0 + x[0] * x[0] + 0.5 * x[1] * x[1] + 0.25 * x[2] * x[2]).sqrt()).collect();
+    let np = v.len();
+    let reference = nonlocal_matrix(&p.basis, &batches, &vec![(0.0, [0.0; 3]); np], &Nonlocal { energy: 0.0, v_n: v.clone(), v_g2: vec![0.0; np] });
+    let chunked = potential_matrix(&p.basis, &batches, &v);
+    let differ = reference.a.iter().zip(&chunked.a).filter(|(a, b)| a.to_bits() != b.to_bits()).count();
+    assert_eq!(differ, 0, "{differ} of {} entries differ; worst {:.1e}", reference.a.len(), worst(&reference, &chunked));
+}
