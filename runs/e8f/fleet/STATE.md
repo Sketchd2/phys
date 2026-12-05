@@ -1450,3 +1450,6 @@ Owner (19:50): no mid-field save for phys-polar. Orbitals-only breaks the bit-id
 
 ### Wake 264 (2026-12-05 20:44 UTC)
 Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). 201-204 went idle again by 18:48-19:14; resume sent. Hogg: four-water child stopped and merged (build 322 -> 90 s; the SCF cycles between -305.56 and -303.95); the grid Coulomb is symmetric to ~3e-7; grid_vs_fit running locally on four waters.
+
+### Wake 265 (2026-12-05 21:47 UTC)
+Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). 201-204 idle again by 20:53-21:19; resume sent. Hogg: the four-water cycle fixed (cf9fd5c7): the grid Coulomb's matrix now has its own 100-radial grid; four waters converge in 12 steps to -305.5647961938 (full fit -305.5650000197), 795 s, 1.0 GB.
