@@ -1437,3 +1437,6 @@ Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). Part e's log now opens a
 
 ### Wake 260 (2026-12-05 10:53 UTC)
 Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). 201-204 idle again (10:00 to 10:26); resume sent. 200 running. Still waiting on the owner for a mid-field checkpoint in phys-polar.
+
+### Wake 261 (2026-12-05 11:56 UTC)
+Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). 201-204 idle again (11:03 to 11:29); resume sent. 200 running. Still waiting on the owner for a mid-field checkpoint in phys-polar.
