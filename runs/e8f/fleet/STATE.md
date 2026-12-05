@@ -1456,3 +1456,6 @@ Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). 201-204 idle again by
 
 ### Wake 266 (2026-12-05 22:50 UTC)
 Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). Resume sent to 201-204.
+
+### Wake 267 (2026-12-05 23:53 UTC)
+Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). Worker 202 reports "RUNNING hexane-fields-c-w202" on each call, yet part c has solved nothing since 22:10 yesterday (26 h); the workers end their turns within ~10 min of each resume and the fields (~3.5-5 h) do not survive the idle gaps. Resume sent to 201-204.
