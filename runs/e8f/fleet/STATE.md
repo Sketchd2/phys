@@ -1431,3 +1431,6 @@ Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). 201, 202, 203 idle again
 
 ### Wake 258 (2026-12-05 08:47 UTC)
 Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). 201-204 idle (07:51 to 08:19); resume sent to all four. 200 running. Hogg: the four-water grid solve here ran 2 h (the background limit) without finishing and without running out of memory; no energy yet. Next: per-step timing in the example and a rerun on a child.
+
+### Wake 259 (2026-12-05 09:50 UTC)
+Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). Part e's log now opens a fresh run ("12 of 19 already solved"), so worker 204 restarted too and lost its second field's progress: a field is ~3.3-5 h and only saves when solved, and idle workers' machines are evidently being reclaimed. 201-204 idle again (08:57 to 09:22); resume sent. Waiting on the owner: a mid-field checkpoint for phys-polar.
