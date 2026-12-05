@@ -1434,3 +1434,6 @@ Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). 201-204 idle (07:51 to 0
 
 ### Wake 259 (2026-12-05 09:50 UTC)
 Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). Part e's log now opens a fresh run ("12 of 19 already solved"), so worker 204 restarted too and lost its second field's progress: a field is ~3.3-5 h and only saves when solved, and idle workers' machines are evidently being reclaimed. 201-204 idle again (08:57 to 09:22); resume sent. Waiting on the owner: a mid-field checkpoint for phys-polar.
+
+### Wake 260 (2026-12-05 10:53 UTC)
+Hexane unchanged at 12 of 19 (a 2, b 1, c 0, d 0, e 1). 201-204 idle again (10:00 to 10:26); resume sent. 200 running. Still waiting on the owner for a mid-field checkpoint in phys-polar.
