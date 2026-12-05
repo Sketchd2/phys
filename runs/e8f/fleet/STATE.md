@@ -1410,3 +1410,6 @@ Hexane parts a-e running on 200-204 since about 22:10, no field finished yet (ex
 
 ### Wake 251 (2026-12-05 01:25 UTC)
 Hexane parts a-e running (no field yet; started ~22:10). Main file 8/19. Nothing done or failed.
+
+### Wake 252 (2026-12-05 02:28 UTC)
+Hexane: parts a and b each solved their first field (fields 8 and 11); c, d, e still on theirs. Hexane now 10 of 19 in all (8 main + 2 parts). Nothing done or failed.
