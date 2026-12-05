@@ -32,10 +32,54 @@
 
 use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
-use super::super::linalg::Matrix;
+use super::super::linalg::{product_nt, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values::at_shells;
-use super::super::vdw::density_and_gradient_on;
+
+/// The density `rho(p) = sum_ij D_ij phi_i(p) phi_j(p)` at every point of the
+/// grid `batches` was built from, without its gradient: the Coulomb needs only
+/// the density.
+///
+/// The same terms as `vdw::density_and_gradient_on`'s density, summed in the
+/// same order, but each batch's `x = D phi` is one product over all its points
+/// (`linalg::product_nt`) rather than a matrix-vector product per point, which
+/// read the batch's whole `k x k` block of `D` once for every point.
+fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: usize) -> Vec<f64> {
+    let n = basis.size;
+    let job = |idx: &mut dyn Iterator<Item = usize>| {
+        let mut out: Vec<(usize, f64)> = Vec::new();
+        for bi in idx {
+            let (pts, _, funcs, shells) = &batches.batches[bi];
+            let k = funcs.len();
+            let np = pts.len();
+            let mut sub = vec![0.0; k * k];
+            for (i, &fi) in funcs.iter().enumerate() {
+                for (j, &fj) in funcs.iter().enumerate() {
+                    sub[i * k + j] = d.a[fi * n + fj];
+                }
+            }
+            let mut phi = vec![0.0; np * k];
+            for (p, pt) in pts.iter().enumerate() {
+                at_shells(basis, shells, *pt, &mut phi[p * k..(p + 1) * k], None);
+            }
+            // x[p][i] = sum_j phi[p][j] D[i][j].
+            let mut x = vec![0.0; np * k];
+            product_nt(&phi, &sub, np, k, k, &mut x);
+            for p in 0..np {
+                let rho: f64 = (0..k).map(|i| phi[p * k + i] * x[p * k + i]).sum();
+                out.push((batches.indices[bi][p], rho));
+            }
+        }
+        out
+    };
+    let mut values = vec![0.0; points];
+    for part in parallel_interleaved(batches.batches.len(), &job) {
+        for (i, rho) in part {
+            values[i] = rho;
+        }
+    }
+    values
+}
 
 /// Real spherical harmonics up to `lmax` at the unit vector `d`, orthonormal on
 /// the sphere, in the order `(l, m)` with `m` from `-l` to `l`.
@@ -180,7 +224,7 @@ impl GridCoulomb {
         let spec = self.spec;
         let nlm = (spec.lmax + 1) * (spec.lmax + 1);
         let n = spec.radial;
-        let rho = density_and_gradient_on(basis, &self.pbatches, d, self.pgrid.points.len());
+        let rho = density_on(basis, &self.pbatches, d, self.pgrid.points.len());
         // Project each atom's share: rho_lm[atom][shell][lm].
         let na = self.atoms.len();
         let parts = parallel_interleaved(na, &|it: &mut dyn Iterator<Item = usize>| {
@@ -191,7 +235,7 @@ impl GridCoulomb {
                     if atom != a {
                         continue;
                     }
-                    let v = wa * share * rho[k].0;
+                    let v = wa * share * rho[k];
                     if v == 0.0 {
                         continue;
                     }
