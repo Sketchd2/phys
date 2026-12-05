@@ -1447,3 +1447,6 @@ Hexane: part a done (3 fields); b 1, e 1, c 0, d 0: 13 of 19. Workers 201-204 id
 ### Wake 263 (2026-12-05 19:41 UTC)
 Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). Resume sent to 201-204 at 18:39. Grid-Coulomb four-water child still running. Waiting on the owner's choice of how phys-polar saves part-way through a field (orbitals only, compact bit-identical, or full).
 Owner (19:50): no mid-field save for phys-polar. Orbitals-only breaks the bit-identical resume rule, the compact bit-identical save costs ~2.4 h of Fock rebuilds per resume, and the full one (~130 MB) is too big to push; a reclaim keeps costing the field in progress (~2 h on average). Hexane carries on with resume messages each wake.
+
+### Wake 264 (2026-12-05 20:44 UTC)
+Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). 201-204 went idle again by 18:48-19:14; resume sent. Hogg: four-water child stopped and merged (build 322 -> 90 s; the SCF cycles between -305.56 and -303.95); the grid Coulomb is symmetric to ~3e-7; grid_vs_fit running locally on four waters.
