@@ -9,6 +9,7 @@ Snapshot `runs/e8d/ewald/core_B7/bulk-water-298.snap`; run with
 | 1 | | -76.3877861961 | at the exact answer | 78 | 83 | |
 | 2 | -152.7773964168 | -152.7773911560 | +5.3e-6 | 473.8 | 502.6 | 2.675 |
 | 4 | -305.5650000197 | killed (out of memory) | | | killed at 366 s | >14.0 (anon RSS at kill; 15 GB limit) |
+| 4, after ae84ebb9 and the changes below | -305.5650000197 | not converged in 200: -303.9710660826 last, -305.5638950299 best | +1.105e-3 (best step) | 18089.2 | 22868.8 | 1.914 |
 | 8 | | not run | | | | projected >70 |
 
 On one water the fit sits 1.7e-6 below exact Coulomb, so the 2-water grid is within about
@@ -26,3 +27,96 @@ least 2.4, and 8 waters at that rate needs more than 70 GB, so it was not run. T
 Measured scaling of the grid Coulomb time: only 1 and 2 waters completed, giving 473.8 / 78 =
 6.1x per doubling, an exponent of 2.6 from those two points. 4 and 8 waters give no time points,
 so this exponent is not confirmed over the wider range. Raw last lines are in `grid-coulomb.txt`.
+
+## Four waters, after speeding up the Coulomb build (2026-12-05)
+
+The out-of-memory fix (ae84ebb9) lets 4 waters run at grid 200. Peak memory is now **1.914 GB**.
+**The SCF does not converge.** It reaches the 200-iteration cap at 22,868.8 s total (Coulomb
+18,089.2 s, exchange-correlation 4,142.6 s, purification 583.3 s) and ends at
+**-303.9710660826**, 1.594 Eh above the 4-water full fit (-305.5650000197).
+
+### Energies step by step
+
+Grid 200 (`grid4-200.log`, 200 steps):
+
+```text
+1 -305.452862  2 -305.207366  3 -299.798799  4 -305.435316  5 -305.557217
+6 -303.985983  7 -305.561026  8-14 -303.984 .. -303.993  15 -305.562928
+16 -305.563752  17 -305.563806  18-25 -303.96 .. -303.99  ...
+```
+
+From step 6 on, the SCF switches back and forth between two states and settles in neither:
+- One state is near **-305.5639**, with a commutator of 0.008 to 0.03. It is where 51 of the 200 steps land.
+  Its best step is 159, at -305.5638950299 with a commutator of 7.6e-3. That is **+1.105e-3** above the fit.
+- The other state is near **-303.96 to -303.99**, with a commutator of 0.24 to 0.25. 149 steps land there,
+  including the last one.
+
+The full fit does not do this: it converged in 12 iterations.
+
+Grid 100 (`grid4-100.log`) follows the same path, a few 1e-4 Eh higher: 3 -299.793009,
+5 -305.557024, 6 -303.981778, 7 -305.560830, 15-17 -305.5627 .. -305.5636, then back to
+-303.97. The owner stopped it at step 33, with 10 steps near -305.56 and 23 near -303.97. So the
+cycle does not depend on how fine the grid is.
+
+My changes do not cause it. The old code gives the same three steps on 4 waters at grid 200:
+- step 1: -305.4528617925 (same digits)
+- step 2: -305.2073662415 (same digits)
+- step 3: -299.7987988065, against the new code's -299.7987986780.
+
+Step 3 is a step with a commutator of 0.47, and it turns the matrix's rounding-level change into a
+1.3e-7 difference. The cycle is in the linear solver's DIIS and purification acting on the grid
+Coulomb's Fock matrix. Changing that solver was outside this task. Why the grid Coulomb drives it into
+this cycle on 4 waters when the fit does not is not yet known.
+
+### Per-build Coulomb time by stage (mean over the run's builds)
+
+| waters | grid | Poisson solve s | potential s | matrix s | Poisson / matrix points |
+|---|---|---|---|---|---|
+| 1 | 100, before | 1.30 | 0.29 | 0.50 | 152,668 / 72,922 |
+| 2 | 100, before | 7.92 | 1.25 | 3.80 | 296,629 / 143,478 |
+| 4 | 200, before | 275.2 | 15.2 | 31.9 | 2,548,345 / 272,310 (one build on an otherwise idle machine) |
+| 1 | 100, after | 0.34 | 0.10 | 0.29 | |
+| 2 | 100, after | 2.10 | 0.27 | 1.79 | |
+| 4 | 100, after | 16.7 | 1.01 | 11.6 | 566,916 / 272,310 (34 builds) |
+| 4 | 200, after | 76.0 | 2.7 | 11.8 | (200 builds) |
+
+At 4 waters and grid 200, each build went from 322 s to 90 s, 3.6x faster. At 2 waters and grid 100 it went
+from 13.0 s to 4.2 s, 3.1x faster. Totals at grid 100 went from 23.5 to 10.2 s on 1 water and 157.0 to 81.0 s on 2.
+
+**Inside the Poisson solve, only the density matters now.** Measured with temporary timers
+on 2 waters: the density takes 2.0 s, the projection 0.01 s, and the radial solves less than that. The density
+is `points x k^2` flops: 92.7 GFLOP over 4,096 batches at a mean of 380 functions per point. It runs in 2.0 s,
+about 45 GFLOP/s on 4 cores, which is the peak of `product_nt`. On 1 water it is 12.2 GFLOP at a mean of 192 functions.
+`k` roughly doubles with each doubling of the cluster, because at this size every function still
+reaches every point. That is why this stage grows as about N^3. Only screening the density matrix, or
+batches that are spatially tighter, would change that.
+
+### Scaling exponent of each stage, after (grid 100; 1, 2, 4 waters)
+
+| stage | 1 -> 2 | 2 -> 4 | fit over 1, 2, 4 | before, 1 -> 2 |
+|---|---|---|---|---|
+| Poisson solve | 2.61 | 2.99 | 2.80 | 2.61 |
+| potential | 1.43 | 1.91 | 1.67 | 2.11 |
+| matrix | 2.63 | 2.69 | 2.66 | 2.93 |
+
+I did not run 1 and 2 waters at grid 200 with the new code, because the owner stopped the runs first.
+So the exponents above are measured at grid 100 only.
+
+### What changed in `poisson.rs`, each measured at grid 100 (mean per build)
+
+The energies are unchanged to every digit printed after each change: -76.3877287030 and -152.7772766415.
+
+| change | stage | 1 water | 2 waters |
+|---|---|---|---|
+| 1. The density without its gradient, one `product_nt` per batch | Poisson solve | 1.30 -> 0.57 | 7.92 -> 2.70 |
+| 2. Harmonics in a table by sphere direction; each atom scans only its own range | Poisson solve | 0.57 -> 0.39 | 2.70 -> 2.33 |
+| 3. The potential matrix as one `product_nt` per batch, made exactly symmetric | matrix | 0.56 -> 0.27 | 4.11 -> 1.96 |
+| 4. Harmonics without allocation, normalisations computed once | potential | 0.27 -> 0.10 | 1.15 -> 0.27 |
+
+Change 1 combines two candidates, dropping the gradient and batching the product, and I measured them
+together, not separately. Changes 2 and 4 give the same values bit for bit. Change 3 groups the terms
+differently. Because of that, `tests/linear.rs` no longer compares the matrix with
+`vdw::nonlocal_matrix` bit for bit. It now requires agreement to 1e-13 of the largest entry, plus exact symmetry.
+Measured, the two agree to 2.2e-16. With one batch dropped from the middle of the sum they are 7.9e-9 apart,
+and the test fails, as it should. `cargo test --test linear` passes, 13 tests. I could not run the wasm
+check, because the wasm32 target is not installed in this container.
