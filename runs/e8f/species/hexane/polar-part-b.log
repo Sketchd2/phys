@@ -1,3 +1,5 @@
 hexane: 1272 functions, field step 0.002, 6 frozen cores
   8 of 19 fields already solved; writing to polar-hexane.part-b.fields, this run solves fields [11, 12]
   field 11 (+0.0020 +0.0000 +0.0020) solved, 13767 s
+hexane: 1272 functions, field step 0.002, 6 frozen cores
+  11 of 19 fields already solved; writing to polar-hexane.part-b.fields, this run solves fields [11, 12]
