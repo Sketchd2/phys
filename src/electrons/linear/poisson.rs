@@ -155,11 +155,16 @@ pub struct GridCoulomb {
     atoms: Vec<[f64; 3]>,
     sizes: Vec<f64>,
     /// The Poisson grid (every atom's radial shells times its sphere) and,
-    /// for each of its points, `(atom, shell, angular weight, direction,
-    /// Becke share)`.
+    /// for each of its points, `(atom, shell, angular weight, direction on
+    /// the sphere, Becke share)`. The points are laid down atom by atom, so
+    /// atom `a`'s are `layout[starts[a]..starts[a + 1]]`.
     pgrid: Grid,
     pbatches: Batches,
-    layout: Vec<(usize, usize, f64, [f64; 3], f64)>,
+    layout: Vec<(usize, usize, f64, usize, f64)>,
+    starts: Vec<usize>,
+    /// `real_harmonics(lmax, d)` for each direction `d` of the sphere, which
+    /// is the same for every shell of every atom: `[direction][lm]`.
+    harmonics: Vec<Vec<f64>>,
     /// The grid the matrix is integrated on.
     egrid: Grid,
     ebatches: Batches,
@@ -193,10 +198,12 @@ impl GridCoulomb {
         let (sph, sw) = sphere(spec.theta);
         let mut pgrid = Grid::default();
         let mut layout = Vec::new();
+        let mut starts = Vec::with_capacity(atoms.len() + 1);
         for (ia, (centre, size)) in atoms.iter().enumerate() {
+            starts.push(layout.len());
             let (rr, rw) = radial(spec.radial, *size);
             for (i, (r, wr)) in rr.iter().zip(&rw).enumerate() {
-                for (d, wa) in sph.iter().zip(&sw) {
+                for (id, (d, wa)) in sph.iter().zip(&sw).enumerate() {
                     let p = [centre[0] + r * d[0], centre[1] + r * d[1], centre[2] + r * d[2]];
                     let share = super::super::grid::becke_share(&positions, ia, p);
                     if share < 1e-14 {
@@ -206,13 +213,15 @@ impl GridCoulomb {
                     pgrid.weights.push(wr * wa * share);
                     pgrid.raw.push(wr * wa);
                     pgrid.owner.push(ia);
-                    layout.push((ia, i, *wa, *d, share));
+                    layout.push((ia, i, *wa, id, share));
                 }
             }
         }
+        starts.push(layout.len());
+        let harmonics = sph.iter().map(|d| real_harmonics(spec.lmax, *d)).collect();
         let pbatches = Batches::new(basis, &pgrid);
         let ebatches = Batches::new(basis, &egrid);
-        GridCoulomb { spec, atoms: positions, sizes: atoms.iter().map(|a| a.1).collect(), pgrid, pbatches, layout, egrid, ebatches }
+        GridCoulomb { spec, atoms: positions, sizes: atoms.iter().map(|a| a.1).collect(), pgrid, pbatches, layout, starts, harmonics, egrid, ebatches }
     }
 
     pub fn points(&self) -> (usize, usize) {
@@ -231,16 +240,13 @@ impl GridCoulomb {
             let mut out = Vec::new();
             for a in it {
                 let mut proj = vec![vec![0.0; nlm]; n];
-                for (k, &(atom, shell, wa, dir, share)) in self.layout.iter().enumerate() {
-                    if atom != a {
-                        continue;
-                    }
+                for k in self.starts[a]..self.starts[a + 1] {
+                    let (_, shell, wa, dir, share) = self.layout[k];
                     let v = wa * share * rho[k];
                     if v == 0.0 {
                         continue;
                     }
-                    let y = real_harmonics(spec.lmax, dir);
-                    for (q, yq) in proj[shell].iter_mut().zip(&y) {
+                    for (q, yq) in proj[shell].iter_mut().zip(&self.harmonics[dir]) {
                         *q += v * yq;
                     }
                 }
