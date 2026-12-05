@@ -32,49 +32,124 @@
 
 use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
-use super::super::linalg::Matrix;
+use super::super::linalg::{product_nt, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values::at_shells;
-use super::super::vdw::density_and_gradient_on;
+
+/// The density `rho(p) = sum_ij D_ij phi_i(p) phi_j(p)` at every point of the
+/// grid `batches` was built from, without its gradient: the Coulomb needs only
+/// the density.
+///
+/// The same terms as `vdw::density_and_gradient_on`'s density, summed in the
+/// same order, but each batch's `x = D phi` is one product over all its points
+/// (`linalg::product_nt`) rather than a matrix-vector product per point, which
+/// read the batch's whole `k x k` block of `D` once for every point.
+fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: usize) -> Vec<f64> {
+    let n = basis.size;
+    let job = |idx: &mut dyn Iterator<Item = usize>| {
+        let mut out: Vec<(usize, f64)> = Vec::new();
+        for bi in idx {
+            let (pts, _, funcs, shells) = &batches.batches[bi];
+            let k = funcs.len();
+            let np = pts.len();
+            let mut sub = vec![0.0; k * k];
+            for (i, &fi) in funcs.iter().enumerate() {
+                for (j, &fj) in funcs.iter().enumerate() {
+                    sub[i * k + j] = d.a[fi * n + fj];
+                }
+            }
+            let mut phi = vec![0.0; np * k];
+            for (p, pt) in pts.iter().enumerate() {
+                at_shells(basis, shells, *pt, &mut phi[p * k..(p + 1) * k], None);
+            }
+            // x[p][i] = sum_j phi[p][j] D[i][j].
+            let mut x = vec![0.0; np * k];
+            product_nt(&phi, &sub, np, k, k, &mut x);
+            for p in 0..np {
+                let rho: f64 = (0..k).map(|i| phi[p * k + i] * x[p * k + i]).sum();
+                out.push((batches.indices[bi][p], rho));
+            }
+        }
+        out
+    };
+    let mut values = vec![0.0; points];
+    for part in parallel_interleaved(batches.batches.len(), &job) {
+        for (i, rho) in part {
+            values[i] = rho;
+        }
+    }
+    values
+}
 
 /// Real spherical harmonics up to `lmax` at the unit vector `d`, orthonormal on
 /// the sphere, in the order `(l, m)` with `m` from `-l` to `l`.
 pub fn real_harmonics(lmax: usize, d: [f64; 3]) -> Vec<f64> {
-    let (x, y, z) = (d[0], d[1], d[2]);
-    let ct = z.clamp(-1.0, 1.0);
-    let st = (1.0 - ct * ct).max(0.0).sqrt();
-    let phi = y.atan2(x);
-    let nl = (lmax + 1) * (lmax + 1);
-    let mut out = vec![0.0; nl];
-    // Associated Legendre P_l^m(ct) without the Condon-Shortley phase.
-    let mut p = vec![vec![0.0; lmax + 1]; lmax + 1];
-    p[0][0] = 1.0;
-    for m in 1..=lmax {
-        p[m][m] = p[m - 1][m - 1] * (2 * m - 1) as f64 * st;
-    }
-    for m in 0..lmax {
-        p[m + 1][m] = (2 * m + 1) as f64 * ct * p[m][m];
-    }
-    for m in 0..=lmax {
-        for l in m + 2..=lmax {
-            p[l][m] = ((2 * l - 1) as f64 * ct * p[l - 1][m] - (l + m - 1) as f64 * p[l - 2][m]) / (l - m) as f64;
+    let mut h = Harmonics::new(lmax);
+    let mut out = vec![0.0; (lmax + 1) * (lmax + 1)];
+    h.at(d, &mut out);
+    out
+}
+
+/// [`real_harmonics`] with its normalisations computed once and its Legendre
+/// table reused, for evaluating at many directions: the potential takes one
+/// set per grid point per atom. The same arithmetic in the same order, so the
+/// values are the same to the last bit.
+struct Harmonics {
+    lmax: usize,
+    /// `sqrt((2l + 1) / 4 pi (l - m)! / (l + m)!)` at `l (l + 1) / 2 + m`.
+    norm: Vec<f64>,
+    /// `P_l^m` at `l (lmax + 1) + m`.
+    p: Vec<f64>,
+}
+
+impl Harmonics {
+    fn new(lmax: usize) -> Harmonics {
+        let fact = |n: usize| (1..=n).fold(1.0f64, |a, k| a * k as f64);
+        let mut norm = Vec::with_capacity((lmax + 1) * (lmax + 2) / 2);
+        for l in 0..=lmax {
+            for m in 0..=l {
+                norm.push(((2 * l + 1) as f64 / (4.0 * std::f64::consts::PI) * fact(l - m) / fact(l + m)).sqrt());
+            }
         }
+        Harmonics { lmax, norm, p: vec![0.0; (lmax + 1) * (lmax + 1)] }
     }
-    let fact = |n: usize| (1..=n).fold(1.0f64, |a, k| a * k as f64);
-    for l in 0..=lmax {
-        for m in 0..=l {
-            let norm = ((2 * l + 1) as f64 / (4.0 * std::f64::consts::PI) * fact(l - m) / fact(l + m)).sqrt();
-            let base = l * l + l;
-            if m == 0 {
-                out[base] = norm * p[l][0];
-            } else {
-                let s2 = std::f64::consts::SQRT_2;
-                out[base + m] = s2 * norm * p[l][m] * (m as f64 * phi).cos();
-                out[base - m] = s2 * norm * p[l][m] * (m as f64 * phi).sin();
+
+    fn at(&mut self, d: [f64; 3], out: &mut [f64]) {
+        let lmax = self.lmax;
+        let w = lmax + 1;
+        let (x, y, z) = (d[0], d[1], d[2]);
+        let ct = z.clamp(-1.0, 1.0);
+        let st = (1.0 - ct * ct).max(0.0).sqrt();
+        let phi = y.atan2(x);
+        // Associated Legendre P_l^m(ct) without the Condon-Shortley phase.
+        let p = &mut self.p;
+        p[0] = 1.0;
+        for m in 1..=lmax {
+            p[m * w + m] = p[(m - 1) * w + m - 1] * (2 * m - 1) as f64 * st;
+        }
+        for m in 0..lmax {
+            p[(m + 1) * w + m] = (2 * m + 1) as f64 * ct * p[m * w + m];
+        }
+        for m in 0..=lmax {
+            for l in m + 2..=lmax {
+                p[l * w + m] = ((2 * l - 1) as f64 * ct * p[(l - 1) * w + m] - (l + m - 1) as f64 * p[(l - 2) * w + m]) / (l - m) as f64;
+            }
+        }
+        let s2 = std::f64::consts::SQRT_2;
+        for m in 0..=lmax {
+            let (sin, cos) = if m == 0 { (0.0, 1.0) } else { ((m as f64 * phi).sin(), (m as f64 * phi).cos()) };
+            for l in m..=lmax {
+                let norm = self.norm[l * (l + 1) / 2 + m];
+                let base = l * l + l;
+                if m == 0 {
+                    out[base] = norm * p[l * w];
+                } else {
+                    out[base + m] = s2 * norm * p[l * w + m] * cos;
+                    out[base - m] = s2 * norm * p[l * w + m] * sin;
+                }
             }
         }
     }
-    out
 }
 
 /// One atom's solved potential: `U_lm` at its radial nodes, with the values at
@@ -111,11 +186,16 @@ pub struct GridCoulomb {
     atoms: Vec<[f64; 3]>,
     sizes: Vec<f64>,
     /// The Poisson grid (every atom's radial shells times its sphere) and,
-    /// for each of its points, `(atom, shell, angular weight, direction,
-    /// Becke share)`.
+    /// for each of its points, `(atom, shell, angular weight, direction on
+    /// the sphere, Becke share)`. The points are laid down atom by atom, so
+    /// atom `a`'s are `layout[starts[a]..starts[a + 1]]`.
     pgrid: Grid,
     pbatches: Batches,
-    layout: Vec<(usize, usize, f64, [f64; 3], f64)>,
+    layout: Vec<(usize, usize, f64, usize, f64)>,
+    starts: Vec<usize>,
+    /// `real_harmonics(lmax, d)` for each direction `d` of the sphere, which
+    /// is the same for every shell of every atom: `[direction][lm]`.
+    harmonics: Vec<Vec<f64>>,
     /// The grid the matrix is integrated on.
     egrid: Grid,
     ebatches: Batches,
@@ -149,10 +229,12 @@ impl GridCoulomb {
         let (sph, sw) = sphere(spec.theta);
         let mut pgrid = Grid::default();
         let mut layout = Vec::new();
+        let mut starts = Vec::with_capacity(atoms.len() + 1);
         for (ia, (centre, size)) in atoms.iter().enumerate() {
+            starts.push(layout.len());
             let (rr, rw) = radial(spec.radial, *size);
             for (i, (r, wr)) in rr.iter().zip(&rw).enumerate() {
-                for (d, wa) in sph.iter().zip(&sw) {
+                for (id, (d, wa)) in sph.iter().zip(&sw).enumerate() {
                     let p = [centre[0] + r * d[0], centre[1] + r * d[1], centre[2] + r * d[2]];
                     let share = super::super::grid::becke_share(&positions, ia, p);
                     if share < 1e-14 {
@@ -162,13 +244,15 @@ impl GridCoulomb {
                     pgrid.weights.push(wr * wa * share);
                     pgrid.raw.push(wr * wa);
                     pgrid.owner.push(ia);
-                    layout.push((ia, i, *wa, *d, share));
+                    layout.push((ia, i, *wa, id, share));
                 }
             }
         }
+        starts.push(layout.len());
+        let harmonics = sph.iter().map(|d| real_harmonics(spec.lmax, *d)).collect();
         let pbatches = Batches::new(basis, &pgrid);
         let ebatches = Batches::new(basis, &egrid);
-        GridCoulomb { spec, atoms: positions, sizes: atoms.iter().map(|a| a.1).collect(), pgrid, pbatches, layout, egrid, ebatches }
+        GridCoulomb { spec, atoms: positions, sizes: atoms.iter().map(|a| a.1).collect(), pgrid, pbatches, layout, starts, harmonics, egrid, ebatches }
     }
 
     pub fn points(&self) -> (usize, usize) {
@@ -180,23 +264,20 @@ impl GridCoulomb {
         let spec = self.spec;
         let nlm = (spec.lmax + 1) * (spec.lmax + 1);
         let n = spec.radial;
-        let rho = density_and_gradient_on(basis, &self.pbatches, d, self.pgrid.points.len());
+        let rho = density_on(basis, &self.pbatches, d, self.pgrid.points.len());
         // Project each atom's share: rho_lm[atom][shell][lm].
         let na = self.atoms.len();
         let parts = parallel_interleaved(na, &|it: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
             for a in it {
                 let mut proj = vec![vec![0.0; nlm]; n];
-                for (k, &(atom, shell, wa, dir, share)) in self.layout.iter().enumerate() {
-                    if atom != a {
-                        continue;
-                    }
-                    let v = wa * share * rho[k].0;
+                for k in self.starts[a]..self.starts[a + 1] {
+                    let (_, shell, wa, dir, share) = self.layout[k];
+                    let v = wa * share * rho[k];
                     if v == 0.0 {
                         continue;
                     }
-                    let y = real_harmonics(spec.lmax, dir);
-                    for (q, yq) in proj[shell].iter_mut().zip(&y) {
+                    for (q, yq) in proj[shell].iter_mut().zip(&self.harmonics[dir]) {
                         *q += v * yq;
                     }
                 }
@@ -269,6 +350,8 @@ impl GridCoulomb {
         let pts = &self.egrid.points;
         let parts = parallel_interleaved(pts.len(), &|it: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
+            let mut harmonics = Harmonics::new(lmax);
+            let mut y = vec![0.0; nlm];
             for k in it {
                 let p = pts[k];
                 let mut v = 0.0;
@@ -276,11 +359,13 @@ impl GridCoulomb {
                     let dv = [p[0] - ap.centre[0], p[1] - ap.centre[1], p[2] - ap.centre[2]];
                     let r = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]).sqrt();
                     let dir = if r > 0.0 { [dv[0] / r, dv[1] / r, dv[2] / r] } else { [0.0, 0.0, 1.0] };
-                    let y = real_harmonics(lmax, dir);
+                    harmonics.at(dir, &mut y);
                     if r >= ap.r_max {
-                        for lm in 0..nlm {
-                            let l = (lm as f64).sqrt() as usize;
-                            v += ap.tail[lm] / r.powi(l as i32 + 1) * y[lm];
+                        for l in 0..=lmax {
+                            let rl = r.powi(l as i32 + 1);
+                            for lm in l * l..(l + 1) * (l + 1) {
+                                v += ap.tail[lm] / rl * y[lm];
+                            }
                         }
                         continue;
                     }
@@ -342,14 +427,19 @@ const CHUNK: usize = 64;
 /// `V_mn = sum_p w_p v(p) phi_m(p) phi_n(p)`: a local potential on the grid
 /// `batches` was built from, as a matrix.
 ///
-/// The same sum as `vdw::nonlocal_matrix` with no gradient term, and bit for
-/// bit the same result (`tests/linear.rs`), but it holds the blocks of
+/// The same sum as `vdw::nonlocal_matrix` with no gradient term, to rounding
+/// (`tests/linear.rs`), but it holds the blocks of
 /// `CHUNK` batches at a time rather than of every batch. That routine keeps
 /// all of them until the end, about `batches x k^2` doubles: measured, four
 /// waters' 2,127 batches of about 800 functions each were 11 GB, and the grid
 /// Coulomb run was killed at 14 GB on a 15 GB machine while everything else it
 /// held came to 1.1 GB. Blocks are still added in batch order, so the sum is
 /// the same whatever the number of threads.
+///
+/// Each batch's block is one product over its points (`linalg::product_nt`)
+/// rather than a rank-two update of the whole `k x k` block per point, so it
+/// is no longer bit for bit that routine: the terms are grouped as
+/// `phi_m (w v phi_n)` rather than `w (phi_m c_n + c_m phi_n)`.
 pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
     let n = basis.size;
     let mut out = Matrix::zeros(n);
@@ -362,23 +452,30 @@ pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
                 let bi = start + i;
                 let (pts, ws, funcs, shells) = &batches.batches[bi];
                 let k = funcs.len();
-                let mut block = vec![0.0; k * k];
+                let np = pts.len();
+                // By function: phi_t[m][p] = phi_m(p), wv_t[m][p] = w_p v(p) phi_m(p).
+                let mut phi_t = vec![0.0; k * np];
+                let mut wv_t = vec![0.0; k * np];
                 let mut phi = vec![0.0; k];
-                let mut c = vec![0.0; k];
                 for (p, pt) in pts.iter().enumerate() {
-                    let vn = v[batches.indices[bi][p]];
-                    if vn == 0.0 {
+                    let wv = ws[p] * v[batches.indices[bi][p]];
+                    if wv == 0.0 {
                         continue;
                     }
                     at_shells(basis, shells, *pt, &mut phi, None);
                     for m in 0..k {
-                        c[m] = 0.5 * vn * phi[m];
+                        phi_t[m * np + p] = phi[m];
+                        wv_t[m * np + p] = wv * phi[m];
                     }
-                    let w = ws[p];
-                    for m in 0..k {
-                        for l in 0..k {
-                            block[m * k + l] += w * (phi[m] * c[l] + c[m] * phi[l]);
-                        }
+                }
+                let mut block = vec![0.0; k * k];
+                product_nt(&phi_t, &wv_t, k, k, np, &mut block);
+                // The two triangles are the same sum rounded differently.
+                for m in 0..k {
+                    for l in m + 1..k {
+                        let mean = 0.5 * (block[m * k + l] + block[l * k + m]);
+                        block[m * k + l] = mean;
+                        block[l * k + m] = mean;
                     }
                 }
                 (bi, block)
