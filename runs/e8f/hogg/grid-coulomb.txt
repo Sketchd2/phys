@@ -5,3 +5,60 @@ Memory cgroup out of memory: Killed process 500 (local_coulomb) total-vm:1484766
 4 full domain 3 functions 856 aux 3748 converged true iterations 12 energy -305.5650000197 total_s 859.2 setup_s 51.5 coulomb_s 457.7 xc_s 293.3 purify_s 37.6 peak_gb 8.403
 rc=0 wall=865
 # 8 waters, grid: not run (projected >70 GB from the 2 -> 4 memory growth)
+
+# 4 waters, grid 200, after the four poisson.rs changes (full log: grid4-200.log)
+4 grid domain 200 functions 856 aux 3748 converged false iterations 200 energy -303.9710660826 total_s 22868.8 setup_s 0.3 coulomb_s 18089.2 xc_s 4142.6 purify_s 583.3 peak_gb 1.914
+  grid Coulomb: Poisson solve 73.7 s (2548345 points), potential 2.1 s (272310 points x 12 atoms), matrix 11.6 s
+  grid Coulomb: Poisson solve 69.1 s (2548345 points), potential 3.0 s (272310 points x 12 atoms), matrix 11.5 s
+  grid Coulomb: Poisson solve 69.3 s (2548345 points), potential 3.0 s (272310 points x 12 atoms), matrix 11.2 s
+  grid Coulomb: Poisson solve 64.6 s (2548345 points), potential 2.1 s (272310 points x 12 atoms), matrix 10.1 s
+  grid Coulomb: Poisson solve 66.8 s (2548345 points), potential 2.7 s (272310 points x 12 atoms), matrix 10.7 s
+  grid Coulomb: Poisson solve 68.6 s (2548345 points), potential 2.2 s (272310 points x 12 atoms), matrix 10.6 s
+# 4 waters, grid 200, before the changes (old binary, stopped after its second build)
+  grid Coulomb: Poisson solve 366.3 s (2548345 points), potential 23.4 s (272310 points x 12 atoms), matrix 56.2 s
+  linear step 1: energy -305.4528617925, commutator 8.4e-1; so far Coulomb 445.9 s, exchange-correlation 49.2 s, purification 11.6 s
+  grid Coulomb: Poisson solve 275.2 s (2548345 points), potential 15.2 s (272310 points x 12 atoms), matrix 31.9 s
+# 4 waters, grid 200, old binary, first three steps (stopped)
+  linear step 1: energy -305.4528617925, commutator 8.4e-1; so far Coulomb 606.9 s, exchange-correlation 43.7 s, purification 16.6 s
+  linear step 2: energy -305.2073662415, commutator 1.4e-1; so far Coulomb 1205.1 s, exchange-correlation 88.2 s, purification 20.8 s
+  linear step 3: energy -299.7987988065, commutator 4.7e-1; so far Coulomb 1795.0 s, exchange-correlation 141.0 s, purification 26.0 s
+# 4 waters, grid 100, after (stopped by the owner at step 33; full log: grid4-100.log)
+  linear step 33: energy -303.9558736034, commutator 2.5e-1; so far Coulomb 971.8 s, exchange-correlation 715.2 s, purification 101.2 s
+  grid Coulomb: Poisson solve 14.7 s (566916 points), potential 1.0 s (272310 points x 12 atoms), matrix 10.1 s
+  grid Coulomb: Poisson solve 15.1 s (566916 points), potential 0.8 s (272310 points x 12 atoms), matrix 12.2 s
+  grid Coulomb: Poisson solve 17.2 s (566916 points), potential 0.9 s (272310 points x 12 atoms), matrix 12.2 s
+  grid Coulomb: Poisson solve 15.8 s (566916 points), potential 1.6 s (272310 points x 12 atoms), matrix 12.4 s
+# 1 water(s), grid 100, version before (v1 density, v2 harmonics table, v3 matrix product, v4 harmonics without allocation)
+1 grid domain 100 functions 214 aux 937 converged true iterations 9 energy -76.3877287030 total_s 23.5 setup_s 0.0 coulomb_s 19.0 xc_s 3.4 purify_s 0.9 peak_gb 0.108
+  grid Coulomb: Poisson solve 1.2 s (152668 points), potential 0.2 s (72922 points x 3 atoms), matrix 0.4 s
+# 2 water(s), grid 100, version before (v1 density, v2 harmonics table, v3 matrix product, v4 harmonics without allocation)
+2 grid domain 100 functions 428 aux 1874 converged true iterations 10 energy -152.7772766415 total_s 157.0 setup_s 0.1 coulomb_s 129.6 xc_s 22.2 purify_s 4.7 peak_gb 0.315
+  grid Coulomb: Poisson solve 8.0 s (296629 points), potential 1.2 s (143478 points x 6 atoms), matrix 3.9 s
+# 1 water(s), grid 100, version v1 (v1 density, v2 harmonics table, v3 matrix product, v4 harmonics without allocation)
+1 grid domain 100 functions 214 aux 937 converged true iterations 9 energy -76.3877287030 total_s 16.0 setup_s 0.0 coulomb_s 11.7 xc_s 3.2 purify_s 0.9 peak_gb 0.104
+  grid Coulomb: Poisson solve 0.6 s (152668 points), potential 0.3 s (72922 points x 3 atoms), matrix 0.4 s
+# 2 water(s), grid 100, version v1 (v1 density, v2 harmonics table, v3 matrix product, v4 harmonics without allocation)
+2 grid domain 100 functions 428 aux 1874 converged true iterations 10 energy -152.7772766415 total_s 124.0 setup_s 0.1 coulomb_s 79.4 xc_s 39.2 purify_s 4.9 peak_gb 0.308
+  grid Coulomb: Poisson solve 2.3 s (296629 points), potential 1.0 s (143478 points x 6 atoms), matrix 3.9 s
+# 1 water(s), grid 100, version v2 (v1 density, v2 harmonics table, v3 matrix product, v4 harmonics without allocation)
+1 grid domain 100 functions 214 aux 937 converged true iterations 9 energy -76.3877287030 total_s 16.6 setup_s 0.0 coulomb_s 11.7 xc_s 3.7 purify_s 1.0 peak_gb 0.102
+  grid Coulomb: Poisson solve 0.4 s (152668 points), potential 0.4 s (72922 points x 3 atoms), matrix 0.6 s
+# 2 water(s), grid 100, version v2 (v1 density, v2 harmonics table, v3 matrix product, v4 harmonics without allocation)
+2 grid domain 100 functions 428 aux 1874 converged true iterations 10 energy -152.7772766415 total_s 122.7 setup_s 0.1 coulomb_s 76.6 xc_s 40.5 purify_s 5.0 peak_gb 0.302
+  grid Coulomb: Poisson solve 2.0 s (296629 points), potential 1.0 s (143478 points x 6 atoms), matrix 4.2 s
+# 1 water(s), grid 100, version v3 (v1 density, v2 harmonics table, v3 matrix product, v4 harmonics without allocation)
+1 grid domain 100 functions 214 aux 937 converged true iterations 9 energy -76.3877287030 total_s 12.0 setup_s 0.0 coulomb_s 8.0 xc_s 3.0 purify_s 0.8 peak_gb 0.103
+  grid Coulomb: Poisson solve 0.3 s (152668 points), potential 0.3 s (72922 points x 3 atoms), matrix 0.3 s
+# 2 water(s), grid 100, version v3 (v1 density, v2 harmonics table, v3 matrix product, v4 harmonics without allocation)
+2 grid domain 100 functions 428 aux 1874 converged true iterations 10 energy -152.7772766415 total_s 95.2 setup_s 0.1 coulomb_s 53.3 xc_s 36.7 purify_s 4.7 peak_gb 0.309
+  grid Coulomb: Poisson solve 2.5 s (296629 points), potential 1.2 s (143478 points x 6 atoms), matrix 1.9 s
+# 1 water(s), grid 100, version v4 (v1 density, v2 harmonics table, v3 matrix product, v4 harmonics without allocation)
+1 grid domain 100 functions 214 aux 937 converged true iterations 9 energy -76.3877287030 total_s 10.2 setup_s 0.0 coulomb_s 6.1 xc_s 3.1 purify_s 0.8 peak_gb 0.103
+  grid Coulomb: Poisson solve 0.3 s (152668 points), potential 0.1 s (72922 points x 3 atoms), matrix 0.3 s
+# 2 water(s), grid 100, version v4 (v1 density, v2 harmonics table, v3 matrix product, v4 harmonics without allocation)
+2 grid domain 100 functions 428 aux 1874 converged true iterations 10 energy -152.7772766415 total_s 81.0 setup_s 0.1 coulomb_s 41.7 xc_s 34.2 purify_s 4.6 peak_gb 0.309
+  grid Coulomb: Poisson solve 2.3 s (296629 points), potential 0.2 s (143478 points x 6 atoms), matrix 1.8 s
+# 2 waters, grid 100, the Poisson solve split with temporary timers (not committed)
+   TMP density 2.05 GFLOP 92.7 mean k 380 batches 4096
+   TMP density 0.30 GFLOP 12.2 mean k 192 batches 2048 (1 water)
+   TMP density 2.62 / projected 2.63 / Poisson solve 2.6 s
