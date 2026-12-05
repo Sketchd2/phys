@@ -1453,3 +1453,6 @@ Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). 201-204 went idle aga
 
 ### Wake 265 (2026-12-05 21:47 UTC)
 Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). 201-204 idle again by 20:53-21:19; resume sent. Hogg: the four-water cycle fixed (cf9fd5c7): the grid Coulomb's matrix now has its own 100-radial grid; four waters converge in 12 steps to -305.5647961938 (full fit -305.5650000197), 795 s, 1.0 GB.
+
+### Wake 266 (2026-12-05 22:50 UTC)
+Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). Resume sent to 201-204.
