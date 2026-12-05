@@ -379,10 +379,15 @@ fn the_grid_coulomb_converges_to_the_exact_coulomb() {
 
 /// The grid Coulomb's own matrix build holds a few batches' blocks at a time
 /// rather than all of them (four waters' were 11 GB), and must still be
-/// `vdw::nonlocal_matrix` bit for bit: same terms, added in the same order.
-/// Water's grid has more batches than one chunk, so the chunking is crossed.
+/// `vdw::nonlocal_matrix`. Water's grid has more batches than one chunk, so the
+/// chunking is crossed. It was bit for bit until each batch's block became one
+/// product over its points, which groups the same terms differently; so it is
+/// now held to rounding, a few parts in 1e15 of the largest entry, and to
+/// exact symmetry. Measured: the two agree to 2.2e-16 of the largest entry,
+/// and dropping one batch from the middle of the sum moves them 7.9e-9 apart,
+/// which this fails.
 #[test]
-fn the_potential_matrix_is_the_nonlocal_matrix_bit_for_bit() {
+fn the_potential_matrix_is_the_nonlocal_matrix() {
     use phys::electrons::grid::molecular_pruned;
     use phys::electrons::linear::poisson::potential_matrix;
     use phys::electrons::scf::Batches;
@@ -396,6 +401,9 @@ fn the_potential_matrix_is_the_nonlocal_matrix_bit_for_bit() {
     let np = v.len();
     let reference = nonlocal_matrix(&p.basis, &batches, &vec![(0.0, [0.0; 3]); np], &Nonlocal { energy: 0.0, v_n: v.clone(), v_g2: vec![0.0; np] });
     let chunked = potential_matrix(&p.basis, &batches, &v);
-    let differ = reference.a.iter().zip(&chunked.a).filter(|(a, b)| a.to_bits() != b.to_bits()).count();
-    assert_eq!(differ, 0, "{differ} of {} entries differ; worst {:.1e}", reference.a.len(), worst(&reference, &chunked));
+    let largest = reference.a.iter().fold(0.0f64, |w, x| w.max(x.abs()));
+    let off = worst(&reference, &chunked) / largest;
+    println!("  potential matrix against the nonlocal matrix: worst {off:.1e} of the largest entry {largest:.3e}");
+    assert!(off < 1e-13, "worst {off:.1e} of the largest entry");
+    assert_eq!(chunked.asymmetry(), 0.0);
 }
