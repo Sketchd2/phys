@@ -326,3 +326,53 @@ fn distant_atoms_interact_through_their_multipoles() {
     }
     assert!(last < 1e-6, "{last}");
 }
+
+/// The multicentre Poisson Coulomb has no fit to be wrong: on the test water it
+/// converges to the exact four-index Coulomb as its grid is refined, and the
+/// self-consistent energy follows. Its real harmonics are orthonormal on the
+/// sphere, which the projection rests on.
+#[test]
+fn the_grid_coulomb_converges_to_the_exact_coulomb() {
+    use phys::electrons::grid::{molecular_pruned, sphere};
+    use phys::electrons::linear::poisson::{real_harmonics, GridCoulomb, PoissonSpec};
+    use phys::electrons::scf::Repulsion;
+    let (pts, ws) = sphere(12);
+    let lmax = 6;
+    let nlm = (lmax + 1) * (lmax + 1);
+    let mut gram = vec![0.0; nlm * nlm];
+    for (d, w) in pts.iter().zip(&ws) {
+        let y = real_harmonics(lmax, *d);
+        for i in 0..nlm {
+            for j in 0..nlm {
+                gram[i * nlm + j] += w * y[i] * y[j];
+            }
+        }
+    }
+    let off = (0..nlm * nlm).map(|k| (gram[k] - if k / nlm == k % nlm { 1.0 } else { 0.0 }).abs()).fold(0.0, f64::max);
+    assert!(off < 1e-12, "harmonics not orthonormal: {off}");
+    let p = water();
+    let s = solve(&p, 100, 1e-10);
+    let n = p.basis.size;
+    let mut d = s.density_alpha.clone();
+    for k in 0..n * n {
+        d.a[k] += s.density_beta.a[k];
+    }
+    let exact = Repulsion::new(&p.basis).coulomb(&d);
+    let e_exact = 0.5 * exact.dot(&d);
+    let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
+    let egrid = molecular_pruned(&atoms, p.radial, p.theta, p.prune);
+    let mut last = f64::INFINITY;
+    for (radial, theta, lmax) in [(70, 12, 8), (150, 20, 16)] {
+        let g = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), PoissonSpec { radial, theta, lmax });
+        let (j, e) = g.build(&p.basis, &d);
+        let err = (e - e_exact).abs();
+        println!("  grid ({radial}, {theta}, {lmax}): E_J {e:.10} against exact {e_exact:.10} ({err:.1e}); largest J difference {:.1e}", worst(&j, &exact));
+        assert!(err < last);
+        last = err;
+    }
+    assert!(last < 1e-5, "{last}");
+    let (lin, _) = linear_solve(&p, 100, 1e-10, &Settings { filter: 0.0, grid_coulomb: Some(PoissonSpec { radial: 150, theta: 20, lmax: 16 }), ..Settings::default() });
+    println!("  self-consistent with the grid Coulomb: {:.10} against {:.10} with exact Coulomb ({:.1e})", lin.energy, s.energy, (lin.energy - s.energy).abs());
+    assert!(lin.converged);
+    assert!((lin.energy - s.energy).abs() < 1e-5);
+}
