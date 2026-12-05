@@ -316,9 +316,21 @@ impl GridCoulomb {
 
     /// The Coulomb matrix and energy for the total density `d`.
     pub fn build(&self, basis: &Basis, d: &Matrix) -> (Matrix, f64) {
+        let clock = std::time::Instant::now();
         let pots = self.solve(basis, d);
+        let t_solve = clock.elapsed().as_secs_f64();
         let v = self.potential(&pots);
+        let t_potential = clock.elapsed().as_secs_f64() - t_solve;
         let j = potential_matrix(basis, &self.ebatches, &v);
+        if std::env::var_os("PHYS_PROFILE").is_some() {
+            eprintln!(
+                "  grid Coulomb: Poisson solve {t_solve:.1} s ({} points), potential {t_potential:.1} s ({} points x {} atoms), matrix {:.1} s",
+                self.pgrid.points.len(),
+                self.egrid.points.len(),
+                self.atoms.len(),
+                clock.elapsed().as_secs_f64() - t_solve - t_potential
+            );
+        }
         let e = 0.5 * j.dot(d);
         (j, e)
     }

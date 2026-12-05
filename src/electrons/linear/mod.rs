@@ -295,6 +295,15 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         wb = wb_new;
         purified = [ia, ib];
         timing[4] += clock.elapsed().as_secs_f64();
+        if std::env::var_os("PHYS_PROFILE").is_some() {
+            eprintln!(
+                "  linear step {}: energy {energy:.10}, commutator {emax:.1e}; so far Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s",
+                it + 1,
+                timing[2],
+                timing[3],
+                timing[4]
+            );
+        }
         if let Some(path) = &settings.breakpoint {
             if since_save.elapsed().as_secs_f64() >= settings.save_every {
                 let st = checkpoint::State { iterations: it + 1, last, da: da.clone(), db: db.clone(), history: hist.clone() };
