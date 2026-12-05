@@ -1422,3 +1422,6 @@ Hexane: parts a, b, e one field each; c and d still none (11 of 19). Workers 202
 
 ### Wake 255 (2026-12-05 05:38 UTC)
 Hexane unchanged: parts a, b, e one field each, c and d none (11 of 19). Workers 202 and 203 went idle again after the resume (04:43, 05:01); 200 and 204 running, 201 idle with its part done for now. Hogg grid-Coulomb child (session_016vymdwpx43CVaUseWjFjTp) finished: 4 waters out of memory at 14 GB before the first SCF step; full fit on 4 waters -305.5650000197 in 859 s, 8.4 GB. Results merged into runs/e8f/hogg/grid-coulomb.md/.txt.
+
+### Wake 256 (2026-12-05 06:41 UTC)
+Hexane: part a has two fields, b and e one each, c and d none: 12 of 19. 201, 202 and 203 idle again after the 05:40 resume; resume sent again. 200 and 204 running. Hogg: the grid Coulomb's out-of-memory at four waters was vdw::nonlocal_matrix holding every batch's block (~11 GB of 14); poisson.rs now has its own chunked sum (commit ae84ebb9, bit for bit the old one). Four waters re-running locally.
