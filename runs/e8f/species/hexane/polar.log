@@ -14,3 +14,10 @@ hexane: 1272 functions, field step 0.002, 6 frozen cores
   resuming: 6 of 19 fields already solved (polar-hexane.fields)
   field +0.0000 +0.0000 -0.0020 solved, 30141 s
   field +0.0020 +0.0020 +0.0000 solved, 70591 s
+hexane: 1272 functions, field step 0.002, 6 frozen cores
+  19 of 19 fields already solved; writing to polar-hexane.fields
+  19 fields in 0 s (dipole width scale 1)
+  Hartree-Fock: mean 75.6213 bohr^3, diagonal 66.4996 76.1808 84.1836, off-diagonal 1.3e-7 -1.3e-5 -8.9e0
+  MP2: mean 79.2585 bohr^3, diagonal 68.5370 79.9612 89.2774, off-diagonal -3.7e-4 9.2e-4 -1.0e1
+  atomic polarisabilities by class [13.003895182301793, 15.012981902157994, 4.903785756524026, 2.893918824170896e-224, 0.9769058099360756, 5.514684071592342, 2.6377612037044025] bohr^3 (classes [0, 1, 2, 2, 1, 0, 3, 4, 4, 5, 5, 6, 6, 6, 6, 5, 5, 3, 4, 4]); the model's tensor: mean 79.3333, diagonal 69.0919 79.7686 89.1395; residual rms 2.94e-1
+  written to polar-hexane.txt
