@@ -1492,3 +1492,6 @@ No workers. Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Owner's d
 - 07:29 UTC: the PC's field 12 copied from claude/e8f-pc-hexane (1ca3cce, pushed 05:49, 20029 s on 12 cores); hexane 14 of 19. Earlier fetches reported the branch missing; check with git ls-remote when a fetch fails. Fields 13-14 running on the PC since 05:48 (~5-6 h a field; remaining five ~28 h).
 - Owner (07:31 UTC): basis-accuracy measurement queued for after the weekly reset, Wed 2026-12-09 12:30 AEST = 02:30 UTC (trig_017rtf11gSDzdjtX6Qc2mxCM); tokens are low this week and hexane comes first.
 - Owner (07:33 UTC): wakes slowed to every 300 min until the weekly reset (2026-12-09 02:00 UTC), 62 after; when no work is being waited for, no further wake is scheduled and the backstop is disabled. Next wake 12:35 UTC (trig_013MPhqYvwWWtKCUpe6vVFZ6, prompt updated; backstop trig_012BbtUcpxYgdVMryuLkEdwL updated to match).
+
+### Wake 274 (2026-12-06 18:05 UTC; due 12:35, delivered after a session restart)
+Hexane 18 of 19: the PC pushed fields 13-16 (parts pc13, pc15; 3b0cf3fb), copied in. Only field 18 (part pc18) is left. Next wake 23:05 (trig_013ThWzCKxKXRYaiNSGBkKQV).
