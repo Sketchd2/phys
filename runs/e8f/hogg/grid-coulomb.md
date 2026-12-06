@@ -184,3 +184,65 @@ with 100 radial points. Results at grid 100:
 Four waters now converge in 12 steps, as the full fit does (12 steps, 859 s, 8.4 GB), in 795 s and
 1.0 GB. One build: Poisson solve 15.3 s (566,916 points), potential 1.7 s, matrix 16.7 s. The +6e-5
 per water is grid 100's own error (grid 200 gives 1.5e-8 on one water).
+
+## Screening the density and matrix sums (skip)
+
+`PoissonSpec::skip` on 1, 2 and 4 waters at grid 100 (`examples/local_coulomb ... N grid 100 SKIP`, `PHYS_PROFILE=1`,
+one run at a time on a 4-core container). Kept shares are from the last build; the per-build times are the mean over
+every build of the run (the first build of a screened run sees the initial density matrix and keeps 0.000-0.001 of the
+density work, so its solve is 2 s, which pulls the mean down slightly). Raw last lines and profile excerpts are in
+`skip.txt`, the full logs in `skip/`.
+
+| waters | skip | energy | - skip 0 | per water | steps | converged | density kept | matrix kept | solve s/build | matrix s/build | Coulomb s | total s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0 | -76.3877258280 | 0 | 0 | 9 | true | 1.000 | 1.000 | 0.41 | 0.39 | 8.1 | 12.8 |
+| 1 | 1e-10 | -76.3877258282 | -2e-10 | -2e-10 | 9 | true | 0.973 | 0.959 | 0.40 | 0.39 | 8.1 | 12.6 |
+| 1 | 1e-8 | -76.3877258472 | -1.92e-8 | -1.9e-8 | 9 | true | 0.951 | 0.930 | 0.38 | 0.36 | 7.5 | 11.8 |
+| 1 | 1e-6 | -76.3877348348 | -9.01e-6 | -9.0e-6 | 9 | true | 0.922 | 0.873 | 0.39 | 0.34 | 7.6 | 11.9 |
+| 2 | 0 | -152.7772714761 | 0 | 0 | 11 | true | 1.000 | 1.000 | 2.15 | 2.55 | 56.0 | 100.8 |
+| 2 | 1e-10 | -152.7772714758 | +3e-10 | +2e-10 | 11 | true | 0.945 | 0.927 | 2.16 | 2.42 | 54.5 | 98.9 |
+| 2 | 1e-8 | -152.7772714712 | +4.9e-9 | +2.5e-9 | 11 | true | 0.902 | 0.873 | 2.05 | 2.25 | 50.9 | 93.9 |
+| 2 | 1e-6 | -152.7773200820 | -4.86e-5 | -2.4e-5 | 11 | true | 0.871 | 0.783 | 1.93 | 2.09 | 48.4 | 92.3 |
+| 4 | 0 | -305.5647961938 | 0 | 0 | 12 | true | 1.000 | 1.000 | 16.50 | 16.07 | 407.5 | 751.2 |
+| 4 | 1e-10 | -305.5647961941 | -3e-10 | -1e-10 | 12 | true | 0.916 | 0.886 | 15.33 | 15.17 | 380.3 | 751.1 |
+| 4 | 1e-8 | -305.5647963369 | -1.43e-7 | -3.6e-8 | 12 | true | 0.864 | 0.810 | 14.88 | 12.69 | 389.0 | 809.2 |
+| 4 | 1e-6 | -305.5770193590 | -1.222e-2 | -3.1e-3 | 14 | true | 0.882 | 0.696 | 15.48 | 11.17 | 345.3 | 692.5 |
+
+Peak memory is unchanged by skip (0.11, 0.32-0.33 and 1.06 GB). Totals are noisy at the 10% level because the
+exchange-correlation time moves with the machine (four waters at 1e-8: xc 361 s against 311 s at skip 0), so
+the Coulomb column is the one to read for the saving.
+
+**How the kept share moves with size.** The dropped share grows with every doubling but slowly, by about
+0.04-0.05 (density) and 0.06 (matrix) per doubling at 1e-8:
+
+| skip | density kept 1 / 2 / 4 | matrix kept 1 / 2 / 4 |
+|---|---|---|
+| 1e-10 | 0.973 / 0.945 / 0.916 | 0.959 / 0.927 / 0.886 |
+| 1e-8 | 0.951 / 0.902 / 0.864 | 0.930 / 0.873 / 0.810 |
+| 1e-6 | 0.922 / 0.871 / 0.882 | 0.873 / 0.783 / 0.696 |
+
+(At 1e-6 the four-water density share went *up*, because that run converged to a different density; see below.)
+This is what the diffuse tail predicts: the 0.011 exponent is above 1e-8 out to about 41 bohr, and four waters span
+well under that, so nearly every batch still sees nearly every diffuse function, and what is dropped is the tight
+functions of the far atoms.
+
+**The energy error.** At 1e-10 and 1e-8 it stays far inside 1e-6 per water at every size (at most 3.6e-8 per water,
+on four waters, where it is also the largest total, -1.43e-7). At 1e-6 it does not: -9.0e-6 on one water, -2.4e-5 per
+water on two, and on four the solve converged (in 14 steps, against 12) to an energy 1.22e-2 hartree below skip 0,
+3.1e-3 per water. The screened Coulomb under-repels, and the error grows much faster than the size, which is the same
+failure the grid solve had before `matrix_radial` (a density the Coulomb does not repel properly, that the solve falls
+into). 1e-6 is unsafe.
+
+**For 64 waters.** Extrapolating the kept share linearly in log2 of the size, four more doublings from four waters:
+at 1e-8, density 0.864 - 4 x 0.04-0.05 = about 0.68-0.70, matrix 0.810 - 4 x 0.06-0.065 = about 0.55-0.57; at 1e-10,
+density about 0.80, matrix about 0.72. A 64-water cluster cut from the liquid (about 200 bohr^3 per water) has a
+radius of about 15 bohr, a diameter of about 30, still inside the 41 bohr the most diffuse function reaches at 1e-8,
+so the share should not fall faster than this; the screen does not become local at 64 waters. Since the work counts
+scale as k^2 per batch and the density sum is most of the solve (the first-build solve with 0.001 kept takes 2.4 s
+against 16 s), that is roughly a 1.4x cut in the density sum and 1.8x in the matrix at 1e-8, against about 1.25x and
+1.4x at 1e-10.
+
+Recommendation: **skip 1e-8** for 64 waters. It is the largest tolerance measured whose energy error stays well
+below 1e-6 per water (worst 3.6e-8) and leaves the step count unchanged; 1e-6 changes the converged state at four
+waters. The error at 1e-8 did grow from 2 to 4 waters (4.9e-9 to 1.43e-7 total), and 1e-6 showed that the growth can
+be superlinear, so the 1e-8 error at 64 waters is an extrapolation, not a measurement.
