@@ -44,41 +44,112 @@ use super::super::values::at_shells;
 /// same order, but each batch's `x = D phi` is one product over all its points
 /// (`linalg::product_nt`) rather than a matrix-vector product per point, which
 /// read the batch's whole `k x k` block of `D` once for every point.
-fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: usize) -> Vec<f64> {
+fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: usize, skip: f64) -> (Vec<f64>, Work) {
     let n = basis.size;
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         let mut out: Vec<(usize, f64)> = Vec::new();
+        let mut work = Work::default();
         for bi in idx {
             let (pts, _, funcs, shells) = &batches.batches[bi];
             let k = funcs.len();
             let np = pts.len();
-            let mut sub = vec![0.0; k * k];
-            for (i, &fi) in funcs.iter().enumerate() {
-                for (j, &fj) in funcs.iter().enumerate() {
-                    sub[i * k + j] = d.a[fi * n + fj];
-                }
-            }
             let mut phi = vec![0.0; np * k];
             for (p, pt) in pts.iter().enumerate() {
                 at_shells(basis, shells, *pt, &mut phi[p * k..(p + 1) * k], None);
             }
+            let keep = if skip > 0.0 { density_keep(&phi, np, k, funcs, d, n, skip) } else { (0..k).collect() };
+            let kk = keep.len();
+            work.add(k, kk);
+            let mut sub = vec![0.0; kk * kk];
+            for (i, &ki) in keep.iter().enumerate() {
+                for (j, &kj) in keep.iter().enumerate() {
+                    sub[i * kk + j] = d.a[funcs[ki] * n + funcs[kj]];
+                }
+            }
+            let phi = if kk == k {
+                phi
+            } else {
+                let mut kept = vec![0.0; np * kk];
+                for p in 0..np {
+                    for (i, &ki) in keep.iter().enumerate() {
+                        kept[p * kk + i] = phi[p * k + ki];
+                    }
+                }
+                kept
+            };
             // x[p][i] = sum_j phi[p][j] D[i][j].
-            let mut x = vec![0.0; np * k];
-            product_nt(&phi, &sub, np, k, k, &mut x);
+            let mut x = vec![0.0; np * kk];
+            product_nt(&phi, &sub, np, kk, kk, &mut x);
             for p in 0..np {
-                let rho: f64 = (0..k).map(|i| phi[p * k + i] * x[p * k + i]).sum();
+                let rho: f64 = (0..kk).map(|i| phi[p * kk + i] * x[p * kk + i]).sum();
                 out.push((batches.indices[bi][p], rho));
             }
         }
-        out
+        (out, work)
     };
     let mut values = vec![0.0; points];
-    for part in parallel_interleaved(batches.batches.len(), &job) {
+    let mut work = Work::default();
+    for (part, w) in parallel_interleaved(batches.batches.len(), &job) {
+        work.merge(w);
         for (i, rho) in part {
             values[i] = rho;
         }
     }
-    values
+    (values, work)
+}
+
+/// How much of the batches' work a screened sum kept: `sum k'^2` against
+/// `sum k^2` over the batches, `k` the functions a batch would use and `k'`
+/// those it kept. The products cost `k^2` per point.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Work {
+    pub full: f64,
+    pub kept: f64,
+}
+
+impl Work {
+    fn add(&mut self, k: usize, kept: usize) {
+        self.full += (k * k) as f64;
+        self.kept += (kept * kept) as f64;
+    }
+    fn merge(&mut self, o: Work) {
+        self.full += o.full;
+        self.kept += o.kept;
+    }
+    /// The kept share, 1 when nothing was skipped.
+    pub fn fraction(&self) -> f64 {
+        if self.full > 0.0 { self.kept / self.full } else { 1.0 }
+    }
+}
+
+/// The functions a batch keeps in its density sum. Function `i` adds at most
+/// `r_i = max_p |phi_i(p)| sum_j |D_ij| max_p |phi_j(p)|` to the density at
+/// any of the batch's points, counting each pair once from each side, so
+/// dropping a set whose `r_i` add to at most `skip / 2` moves the density at
+/// every point by at most `skip`. The smallest are dropped first.
+fn density_keep(phi: &[f64], np: usize, k: usize, funcs: &[usize], d: &Matrix, n: usize, skip: f64) -> Vec<usize> {
+    let mut big = vec![0.0f64; k];
+    for p in 0..np {
+        for i in 0..k {
+            big[i] = big[i].max(phi[p * k + i].abs());
+        }
+    }
+    let mut r: Vec<(f64, usize)> = (0..k)
+        .map(|i| {
+            let row: f64 = (0..k).map(|j| d.a[funcs[i] * n + funcs[j]].abs() * big[j]).sum();
+            (big[i] * row, i)
+        })
+        .collect();
+    r.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
+    let mut dropped = 0.0;
+    let mut cut = 0;
+    while cut < k && dropped + r[cut].0 <= 0.5 * skip {
+        dropped += r[cut].0;
+        cut += 1;
+    }
+    let mut keep: Vec<usize> = r[cut..].iter().map(|x| x.1).collect();
+    keep.sort_unstable();
+    keep
 }
 
 /// Real spherical harmonics up to `lmax` at the unit vector `d`, orthonormal on
@@ -184,11 +255,19 @@ pub struct PoissonSpec {
     /// exponents 0.01-0.1) was under-repelled on the coarse grid, so the solve
     /// fell into it and cycled between -305.56 and -303.95 for 200 steps.
     pub matrix_radial: usize,
+    /// The screening tolerance of the density and matrix sums: in each batch
+    /// of points, a function whose whole contribution is provably below it is
+    /// left out (`density_keep`, `matrix_keep`), so the density moves by at
+    /// most `skip` at any point and each matrix element by at most `skip` per
+    /// batch. Zero keeps every function the batch's own 1e-12 screen kept,
+    /// which is the unscreened sum exactly; that is the default until the
+    /// error and the saving have been measured on 1, 2 and 4 waters.
+    pub skip: f64,
 }
 
 impl Default for PoissonSpec {
     fn default() -> PoissonSpec {
-        PoissonSpec { radial: 100, theta: 16, lmax: 12, matrix_radial: 100 }
+        PoissonSpec { radial: 100, theta: 16, lmax: 12, matrix_radial: 100, skip: 0.0 }
     }
 }
 
@@ -211,6 +290,8 @@ pub struct GridCoulomb {
     /// The grid the matrix is integrated on.
     egrid: Grid,
     ebatches: Batches,
+    /// The work the last build's density and matrix sums kept.
+    work: std::sync::Mutex<(Work, Work)>,
 }
 
 /// `int` of `g` over each interval of a uniform grid of spacing `h` with
@@ -264,11 +345,22 @@ impl GridCoulomb {
         let harmonics = sph.iter().map(|d| real_harmonics(spec.lmax, *d)).collect();
         let pbatches = Batches::new(basis, &pgrid);
         let ebatches = Batches::new(basis, &egrid);
-        GridCoulomb { spec, atoms: positions, sizes: atoms.iter().map(|a| a.1).collect(), pgrid, pbatches, layout, starts, harmonics, egrid, ebatches }
+        GridCoulomb { spec, atoms: positions, sizes: atoms.iter().map(|a| a.1).collect(), pgrid, pbatches, layout, starts, harmonics, egrid, ebatches, work: std::sync::Mutex::new((Work::default(), Work::default())) }
     }
 
     pub fn points(&self) -> (usize, usize) {
         (self.pgrid.points.len(), self.egrid.points.len())
+    }
+
+    /// The density of `d` on the Poisson grid, screened at this operator's
+    /// `skip`, and the share of the work kept.
+    pub fn density(&self, basis: &Basis, d: &Matrix) -> (Vec<f64>, Work) {
+        density_on(basis, &self.pbatches, d, self.pgrid.points.len(), self.spec.skip)
+    }
+
+    /// The share of the density and matrix work the last build kept.
+    pub fn work(&self) -> (Work, Work) {
+        *self.work.lock().expect("the work record")
     }
 
     /// Each atom's potential components for the total density `d`.
@@ -276,7 +368,8 @@ impl GridCoulomb {
         let spec = self.spec;
         let nlm = (spec.lmax + 1) * (spec.lmax + 1);
         let n = spec.radial;
-        let rho = density_on(basis, &self.pbatches, d, self.pgrid.points.len());
+        let (rho, work) = density_on(basis, &self.pbatches, d, self.pgrid.points.len(), self.spec.skip);
+        self.work.lock().expect("the work record").0 = work;
         // Project each atom's share: rho_lm[atom][shell][lm].
         let na = self.atoms.len();
         let parts = parallel_interleaved(na, &|it: &mut dyn Iterator<Item = usize>| {
@@ -418,14 +511,21 @@ impl GridCoulomb {
         let t_solve = clock.elapsed().as_secs_f64();
         let v = self.potential(&pots);
         let t_potential = clock.elapsed().as_secs_f64() - t_solve;
-        let j = potential_matrix(basis, &self.ebatches, &v);
+        let (j, mwork) = potential_matrix_screened(basis, &self.ebatches, &v, self.spec.skip);
+        let dwork = {
+            let mut w = self.work.lock().expect("the work record");
+            w.1 = mwork;
+            w.0
+        };
         if std::env::var_os("PHYS_PROFILE").is_some() {
             eprintln!(
-                "  grid Coulomb: Poisson solve {t_solve:.1} s ({} points), potential {t_potential:.1} s ({} points x {} atoms), matrix {:.1} s",
+                "  grid Coulomb: Poisson solve {t_solve:.1} s ({} points, {:.3} of the density work kept), potential {t_potential:.1} s ({} points x {} atoms), matrix {:.1} s ({:.3} kept)",
                 self.pgrid.points.len(),
+                dwork.fraction(),
                 self.egrid.points.len(),
                 self.atoms.len(),
-                clock.elapsed().as_secs_f64() - t_solve - t_potential
+                clock.elapsed().as_secs_f64() - t_solve - t_potential,
+                mwork.fraction()
             );
         }
         let e = 0.5 * j.dot(d);
@@ -453,8 +553,15 @@ const CHUNK: usize = 64;
 /// is no longer bit for bit that routine: the terms are grouped as
 /// `phi_m (w v phi_n)` rather than `w (phi_m c_n + c_m phi_n)`.
 pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
+    potential_matrix_screened(basis, batches, v, 0.0).0
+}
+
+/// [`potential_matrix`] with each batch's functions screened at `skip`
+/// (`matrix_keep`), and the share of the work kept.
+pub fn potential_matrix_screened(basis: &Basis, batches: &Batches, v: &[f64], skip: f64) -> (Matrix, Work) {
     let n = basis.size;
     let mut out = Matrix::zeros(n);
+    let mut work = Work::default();
     let total = batches.batches.len();
     let mut start = 0;
     while start < total {
@@ -480,32 +587,56 @@ pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
                         wv_t[m * np + p] = wv * phi[m];
                     }
                 }
-                let mut block = vec![0.0; k * k];
-                product_nt(&phi_t, &wv_t, k, k, np, &mut block);
+                let keep: Vec<usize> = if skip > 0.0 { matrix_keep(&phi_t, &wv_t, np, k, skip) } else { (0..k).collect() };
+                let kk = keep.len();
+                let (phi_t, wv_t) = if kk == k {
+                    (phi_t, wv_t)
+                } else {
+                    let mut a = vec![0.0; kk * np];
+                    let mut b = vec![0.0; kk * np];
+                    for (i, &m) in keep.iter().enumerate() {
+                        a[i * np..(i + 1) * np].copy_from_slice(&phi_t[m * np..(m + 1) * np]);
+                        b[i * np..(i + 1) * np].copy_from_slice(&wv_t[m * np..(m + 1) * np]);
+                    }
+                    (a, b)
+                };
+                let mut block = vec![0.0; kk * kk];
+                product_nt(&phi_t, &wv_t, kk, kk, np, &mut block);
                 // The two triangles are the same sum rounded differently.
-                for m in 0..k {
-                    for l in m + 1..k {
-                        let mean = 0.5 * (block[m * k + l] + block[l * k + m]);
-                        block[m * k + l] = mean;
-                        block[l * k + m] = mean;
+                for m in 0..kk {
+                    for l in m + 1..kk {
+                        let mean = 0.5 * (block[m * kk + l] + block[l * kk + m]);
+                        block[m * kk + l] = mean;
+                        block[l * kk + m] = mean;
                     }
                 }
-                (bi, block)
+                (bi, keep, k, block)
             })
             .collect::<Vec<_>>()
         };
-        let mut parts: Vec<(usize, Vec<f64>)> = parallel_interleaved(end - start, &job).into_iter().flatten().collect();
-        parts.sort_by_key(|(bi, _)| *bi);
-        for (bi, block) in parts {
+        let mut parts: Vec<(usize, Vec<usize>, usize, Vec<f64>)> = parallel_interleaved(end - start, &job).into_iter().flatten().collect();
+        parts.sort_by_key(|x| x.0);
+        for (bi, keep, k, block) in parts {
             let funcs = &batches.batches[bi].2;
-            let k = funcs.len();
-            for (m, &fm) in funcs.iter().enumerate() {
-                for (l, &fl) in funcs.iter().enumerate() {
-                    out.a[fm * n + fl] += block[m * k + l];
+            let kk = keep.len();
+            work.add(k, kk);
+            for (m, &km) in keep.iter().enumerate() {
+                for (l, &kl) in keep.iter().enumerate() {
+                    out.a[funcs[km] * n + funcs[kl]] += block[m * kk + l];
                 }
             }
         }
         start = end;
     }
-    out
+    (out, work)
+}
+
+/// The functions a batch keeps in its matrix sum. By Cauchy-Schwarz the batch
+/// adds at most `s_m s_n` to element `(m, n)`, with
+/// `s_m = sqrt(sum_p |w_p v(p)| phi_m(p)^2)`, so leaving out every `m` with
+/// `s_m max_n s_n < skip` moves no element by more than `skip` in this batch.
+fn matrix_keep(phi_t: &[f64], wv_t: &[f64], np: usize, k: usize, skip: f64) -> Vec<usize> {
+    let s: Vec<f64> = (0..k).map(|m| (0..np).map(|p| (phi_t[m * np + p] * wv_t[m * np + p]).abs()).sum::<f64>().sqrt()).collect();
+    let top = s.iter().cloned().fold(0.0f64, f64::max);
+    (0..k).filter(|&m| s[m] * top >= skip).collect()
 }
