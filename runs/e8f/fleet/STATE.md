@@ -1459,3 +1459,4 @@ Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). Resume sent to 201-20
 
 ### Wake 267 (2026-12-05 23:53 UTC)
 Hexane unchanged at 13 of 19 (a done; b 1, e 1, c 0, d 0). Worker 202 reports "RUNNING hexane-fields-c-w202" on each call, yet part c has solved nothing since 22:10 yesterday (26 h); the workers end their turns within ~10 min of each resume and the fields (~3.5-5 h) do not survive the idle gaps. Resume sent to 201-204.
+Owner (00:05): run the remaining hexane fields on the owner's PC. Child session_016vymdvxWSjJAEkSv7zxbb5 on bridge environment "James_PC11:E:\Projects\phys" solves fields 12, 13-14, 15-16 and 18 into parts pc12, pc13, pc15, pc18 in a separate worktree and pushes them to claude/e8f-pc-hexane (fetch that branch each wake and copy runs/e8f/species/hexane/polar-hexane.part-pc*.fields). Workers 201-204 to be stopped once the PC build works.
