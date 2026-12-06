@@ -1475,3 +1475,6 @@ Merged a last time first (nothing new). Hexane stays at 13 of 19: main 0-7, part
 
 ### 2026-12-06 ~03:25 UTC: Hogg 1 children merged (owner's request)
 Merged claude/e8f-hogg-timing8 and claude/e8f-hogg-skip; both added a section at the end of runs/e8f/hogg/grid-coulomb.md, so the conflict was resolved by keeping both, checked line for line against each branch. Known error carried in, flagged to the owner and not corrected: the skip table's four-water 1e-8 and 1e-6 rows have their Coulomb and total times swapped (logs: 1e-8 345.3 s / 692.5 s, 1e-6 389.0 s / 809.2 s), and its "xc 361 s at 1e-8" is 315.6 s in the log. Advice given: exchange-correlation (unchanged from the dense solver, exponent 3.04) is the stage to make local next; the 8-water inverse-factor gate blocks any measurement past 4 waters; the fast multipole method is not worth starting.
+
+### Wake 270 (2026-12-06 03:29 UTC)
+No workers running (200-204 archived). Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Hogg: exchange-correlation reach measured (runs/e8f/hogg/xc-reach.md): on the current basis a local build is a constant factor; the owner is asked to choose between screening it anyway, a liquid basis without the most diffuse functions, or the periodic box first. Next wake 04:31 (trig_01DEJuAJneV2ZFtD9sWGr7My).
