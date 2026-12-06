@@ -456,15 +456,13 @@ fn worst_of(a: &Matrix, b: &Matrix) -> f64 {
 /// The screened exchange-correlation build keeps its promises: with `skip`
 /// zero it is the dense build; with `skip` set, each spin's density is within
 /// `skip` of the unscreened one at every point and each gradient component
-/// within `2 skip`, every matrix element is within `skip` per batch for a given
-/// response, and some work is actually skipped. Measured against a screen that
-/// drops too much: dropping while the running total stays under `50 * skip`
-/// instead of `skip / 2` fails the density bound, and keeping `m` only when
-/// `s_m T + t_m S >= 50 * skip` fails the matrix bound.
+/// within `2 skip`, and some work is actually skipped. Measured against a screen
+/// that drops too much: dropping while the running total stays under
+/// `50 * skip` instead of `skip / 2` fails the density bound.
 #[test]
 fn the_screened_exchange_correlation_stays_within_its_bounds() {
     use phys::electrons::grid::molecular_pruned;
-    use phys::electrons::linear::xc::{density_screened, exchange_correlation_screened, matrix_screened};
+    use phys::electrons::linear::xc::{density_screened, exchange_correlation_screened};
     use phys::electrons::scf::{exchange_correlation, Batches};
     let p = water();
     let s = solve(&p, 100, 1e-10);
@@ -475,13 +473,10 @@ fn the_screened_exchange_correlation_stays_within_its_bounds() {
     let f = p.functional;
 
     let (e0, a0, b0) = exchange_correlation(&p.basis, &batches, f, da, db);
-    let (e, a, b, _, _) = exchange_correlation_screened(&p.basis, &batches, f, da, db, 0.0);
+    let (e, a, b, _) = exchange_correlation_screened(&p.basis, &batches, f, da, db, 0.0);
     assert!(e == e0 && a.a == a0.a && b.a == b0.a, "skip 0 is not the dense build");
 
     let full = density_screened(&p.basis, &batches, f, da, db, grid.points.len(), 0.0);
-    let response: Vec<(f64, [f64; 3])> = grid.points.iter().zip(&grid.weights).map(|(x, w)| (w / (1.0 + x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt(), [0.3, -0.2, 0.1])).collect();
-    let (m0, mw0) = matrix_screened(&p.basis, &batches, &response, 0.0);
-    assert_eq!(mw0.fraction(), 1.0);
     for skip in [1e-6, 1e-4] {
         let rho = density_screened(&p.basis, &batches, f, da, db, grid.points.len(), skip);
         let (mut worst, mut gworst) = (0.0f64, 0.0f64);
@@ -493,21 +488,40 @@ fn the_screened_exchange_correlation_stays_within_its_bounds() {
                 }
             }
         }
-        let (m, mw) = matrix_screened(&p.basis, &batches, &response, skip);
-        let mworst = worst_of(&m0, &m);
-        let bound = skip * batches.batches.len() as f64;
-        let (es, _, _, dw, xw) = exchange_correlation_screened(&p.basis, &batches, f, da, db, skip);
+        let (es, va, _, dw) = exchange_correlation_screened(&p.basis, &batches, f, da, db, skip);
         println!(
-            "  skip {skip:.0e}: density worst {worst:.2e}, gradient worst {gworst:.2e}; matrix worst {mworst:.2e} (bound {bound:.1e}); build kept {:.3} / {:.3}, energy moved {:.2e}",
+            "  skip {skip:.0e}: density worst {worst:.2e}, gradient worst {gworst:.2e}; build kept {:.3} of the density work, energy moved {:.2e}, matrix moved {:.2e}",
             dw.fraction(),
-            xw.fraction(),
-            es - e0
+            es - e0,
+            worst_of(&a0, &va)
         );
         assert!(worst <= skip, "density moved {worst:.2e} at skip {skip:.0e}");
         assert!(gworst <= 2.0 * skip, "gradient moved {gworst:.2e} at skip {skip:.0e}");
-        assert!(mworst <= bound, "matrix element moved {mworst:.2e} at skip {skip:.0e}");
         if skip == 1e-4 {
-            assert!(dw.fraction() < 1.0 && xw.fraction() < 1.0 && mw.fraction() < 1.0, "nothing skipped at {skip:.0e}");
+            assert!(dw.fraction() < 1.0, "nothing skipped at {skip:.0e}");
         }
+    }
+}
+
+/// A solve with the exchange-correlation screened converges to the unscreened
+/// answer, on the engine's own basis for water, whose overlap's smallest
+/// eigenvalue is 3e-9. Measured against the defect it was written for:
+/// screening each batch's matrix sum too (by Cauchy-Schwarz, within `skip` per
+/// element per batch) passed every bound above on the converged density, and
+/// the solve diverged at 1e-6 (-76.29 to -22.59 hartree in one step with the
+/// grid Coulomb), because a matrix that is no potential's is amplified along
+/// the basis's near-null combinations (`linear::xc`). The small basis of
+/// `water()` has no such combinations and converged with the defect in place.
+#[test]
+fn a_solve_with_the_exchange_correlation_screened_converges() {
+    use phys::electrons::molecule::Molecule;
+    let p = Molecule { z: vec![8, 1, 1], positions: vec![[0.0, 0.0, 0.0], [0.0, 1.43, 1.1], [0.0, -1.43, 1.1]], charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+    let (exact, _) = linear_solve(&p, 40, 1e-10, &Settings::default());
+    assert!(exact.converged);
+    for skip in [1e-8, 1e-6] {
+        let (s, _) = linear_solve(&p, 40, 1e-10, &Settings { xc_skip: skip, ..Settings::default() });
+        println!("  xc_skip {skip:.0e}: {} in {} steps, {:.10} against {:.10}, moved {:.2e}", if s.converged { "converged" } else { "not converged" }, s.iterations, s.energy, exact.energy, s.energy - exact.energy);
+        assert!(s.converged, "not converged at {skip:.0e}");
+        assert!((s.energy - exact.energy).abs() < 1e3 * skip, "energy moved {:.2e} at {skip:.0e}", s.energy - exact.energy);
     }
 }

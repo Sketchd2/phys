@@ -12,23 +12,33 @@
 //!
 //! With `skip` zero this is `scf::exchange_correlation` itself, called
 //! unchanged, so the default arithmetic is the dense solver's to the last bit.
-//! With `skip` set, each batch of points makes two cuts:
+//! With `skip` set, each batch of points screens its **density** sums: `G_i`
+//! is the largest of `|phi_i|` and each component of `grad phi_i` over the
+//! batch's points, and function `i` can add at most
+//! `r_i = G_i sum_j (|Da_ij| + |Db_ij|) G_j` from each side of the double sum.
+//! Leaving out a set whose `r_i` add to at most `skip / 2` moves each spin's
+//! density by at most `skip` and each component of its gradient by at most
+//! `2 skip`, at every point. The smallest are left out first.
 //!
-//! - **The density.** `G_i` is the largest of `|phi_i|` and each component of
-//!   `grad phi_i` over the batch's points, and function `i` can add at most
-//!   `r_i = G_i sum_j (|Da_ij| + |Db_ij|) G_j` from each side of the double sum.
-//!   Leaving out a set whose `r_i` add to at most `skip / 2` moves each spin's
-//!   density by at most `skip` and each component of its gradient by at most
-//!   `2 skip`, at every point. The smallest are left out first.
-//! - **The matrix.** The batch adds `sum_p (phi_m A_n + A_m phi_n)` to element
-//!   `(m, n)`, `A` the functional's weighted response. With `s_m` and `t_m` the
-//!   norms over the batch's points of `phi_m` and of `A_m` (the larger over the
-//!   two spins), Cauchy-Schwarz bounds that by `s_m t_n + t_m s_n`, so leaving
-//!   out every `m` with `s_m T + t_m S < skip` (`S`, `T` the largest) moves no
-//!   element by more than `skip` in this batch.
+//! **The matrix sum is not screened, and must not be.** A first version also
+//! left out of each batch's matrix every function whose contribution
+//! Cauchy-Schwarz bounds below `skip`, which moves no element by more than
+//! `skip` per batch, and passed every bound on water's converged density.
+//! In the solve it diverged: one water at 1e-6 went from -76.29 to -22.59
+//! hartree in one step and never came back, two waters likewise, while the
+//! density screen alone converged normally. The basis is nearly dependent (the
+//! overlap's smallest eigenvalue is 3.0e-9 on one water and 2.9e-9 on two), so
+//! the purification works along combinations with coefficients near
+//! `1 / sqrt(3e-9)`, and an error in matrix elements that no potential could
+//! make is amplified by about `1 / 3e-9` there. A matrix that is the matrix of
+//! some potential (here the potential of the screened density) cannot be: its
+//! value on any normalised combination is bounded by the potential. The grid
+//! Coulomb's `PoissonSpec::skip` screens its matrix the same way and its 1e-6
+//! run on four waters settled in a different, lower state (`grid-coulomb.md`).
 //!
 //! The functional is not linear in the density, so the energy's error is not
-//! bounded by these; it is measured (`tests/linear.rs`, `runs/e8f/hogg`).
+//! bounded by the density's; it is measured (`tests/linear.rs`,
+//! `runs/e8f/hogg`).
 
 use super::super::basis::Basis;
 use super::super::functional::{evaluate, Functional};
@@ -96,17 +106,6 @@ fn density_keep(v: &Values, np: usize, k: usize, funcs: &[usize], da: &Matrix, d
     keep
 }
 
-/// The functions a batch keeps in its matrix sum, from `phi` and the response
-/// `a` of each spin, all `points x k` (see the module comment).
-fn matrix_keep(phi: &[f64], a: &[&[f64]], np: usize, k: usize, skip: f64) -> Vec<usize> {
-    let norm = |x: &[f64], i: usize| (0..np).map(|p| x[p * k + i] * x[p * k + i]).sum::<f64>().sqrt();
-    let s: Vec<f64> = (0..k).map(|i| norm(phi, i)).collect();
-    let t: Vec<f64> = (0..k).map(|i| a.iter().map(|x| norm(x, i)).fold(0.0, f64::max)).collect();
-    let big_s = s.iter().cloned().fold(0.0, f64::max);
-    let big_t = t.iter().cloned().fold(0.0, f64::max);
-    (0..k).filter(|&i| s[i] * big_t + t[i] * big_s >= skip).collect()
-}
-
 /// `x` restricted to the columns `keep` of its `k`, row by row.
 fn columns(x: &[f64], rows: usize, k: usize, keep: &[usize]) -> Vec<f64> {
     let kk = keep.len();
@@ -171,9 +170,9 @@ fn batch_matrix(phi: &[f64], a: &[f64], np: usize, k: usize, keep: &[usize]) -> 
     out
 }
 
-/// One batch: its energy, the two spins' blocks over the matrix's kept
-/// functions, those functions, and the work each sum kept.
-fn batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, pts: &[[f64; 3]], ws: &[f64], funcs: &[usize], shells: &[usize], skip: f64) -> (f64, [Vec<f64>; 2], Vec<usize>, (usize, usize, usize)) {
+/// One batch: its energy, the two spins' blocks over all its functions, and
+/// how many functions the density sums kept of how many.
+fn batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, pts: &[[f64; 3]], ws: &[f64], funcs: &[usize], shells: &[usize], skip: f64) -> (f64, [Vec<f64>; 2], (usize, usize)) {
     let n = basis.size;
     let k = funcs.len();
     let np = pts.len();
@@ -207,24 +206,19 @@ fn batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, pts
             }
         }
     }
-    let responses: Vec<&[f64]> = resp.iter().take(spins).map(|x| x.as_slice()).collect();
-    let mkeep = matrix_keep(&v.phi, &responses, np, k, skip);
-    let va = batch_matrix(&v.phi, &resp[0], np, k, &mkeep);
-    let vb = if same { va.clone() } else { batch_matrix(&v.phi, &resp[1], np, k, &mkeep) };
-    let kept = (k, dkeep.len(), mkeep.len());
-    let mfuncs = mkeep.iter().map(|&i| funcs[i]).collect();
-    (exc, [va, vb], mfuncs, kept)
+    let all: Vec<usize> = (0..k).collect();
+    let va = batch_matrix(&v.phi, &resp[0], np, k, &all);
+    let vb = if same { va.clone() } else { batch_matrix(&v.phi, &resp[1], np, k, &all) };
+    (exc, [va, vb], (k, dkeep.len()))
 }
 
 /// Exchange-correlation energy and the two spin potentials' matrices, with
-/// each batch's density and matrix sums screened at `skip`, and the share of
-/// the density and matrix work kept. `skip` zero is `scf::exchange_correlation`
-/// unchanged.
-pub fn exchange_correlation_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix, skip: f64) -> (f64, Matrix, Matrix, Work, Work) {
+/// each batch's density sums screened at `skip`, and the share of the density
+/// work kept. `skip` zero is `scf::exchange_correlation` unchanged.
+pub fn exchange_correlation_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix, skip: f64) -> (f64, Matrix, Matrix, Work) {
     if skip <= 0.0 {
         let (e, a, b) = exchange_correlation(basis, batches, f, da, db);
-        let full = Work { full: 1.0, kept: 1.0 };
-        return (e, a, b, full, full);
+        return (e, a, b, Work { full: 1.0, kept: 1.0 });
     }
     let n = basis.size;
     let work = &batches.batches;
@@ -233,45 +227,41 @@ pub fn exchange_correlation_screened(basis: &Basis, batches: &Batches, f: Functi
         let mut va = Matrix::zeros(n);
         let mut vb = Matrix::zeros(n);
         let mut exc = 0.0;
-        let (mut dw, mut mw) = (Work::default(), Work::default());
+        let mut dw = Work::default();
         for bi in indices {
             let (pts, ws, funcs, shells) = &work[bi];
             if funcs.is_empty() {
                 continue;
             }
-            let (e, [a, b], mfuncs, (k, kd, km)) = batch(basis, f, da, db, same, pts, ws, funcs, shells, skip);
+            let (e, [a, b], (k, kd)) = batch(basis, f, da, db, same, pts, ws, funcs, shells, skip);
             exc += e;
             dw.full += (k * k) as f64;
             dw.kept += (kd * kd) as f64;
-            mw.full += (k * k) as f64;
-            mw.kept += (km * km) as f64;
-            for (i, &fi) in mfuncs.iter().enumerate() {
-                for (j, &fj) in mfuncs.iter().enumerate() {
-                    va.a[fi * n + fj] += a[i * km + j];
-                    vb.a[fi * n + fj] += b[i * km + j];
+            for (i, &fi) in funcs.iter().enumerate() {
+                for (j, &fj) in funcs.iter().enumerate() {
+                    va.a[fi * n + fj] += a[i * k + j];
+                    vb.a[fi * n + fj] += b[i * k + j];
                 }
             }
         }
-        (exc, va, vb, dw, mw)
+        (exc, va, vb, dw)
     };
     let parts = parallel_interleaved(work.len(), &run);
     let mut va = Matrix::zeros(n);
     let mut vb = Matrix::zeros(n);
     let mut exc = 0.0;
-    let (mut dw, mut mw) = (Work::default(), Work::default());
+    let mut dw = Work::default();
     // Summed in a fixed order, so the result does not depend on scheduling.
-    for (e, a, b, d, m) in parts {
+    for (e, a, b, d) in parts {
         exc += e;
         dw.full += d.full;
         dw.kept += d.kept;
-        mw.full += m.full;
-        mw.kept += m.kept;
         for q in 0..n * n {
             va.a[q] += a.a[q];
             vb.a[q] += b.a[q];
         }
     }
-    (exc, va, vb, dw, mw)
+    (exc, va, vb, dw)
 }
 
 /// Each spin's density and gradient at every point of the grid `batches` was
@@ -292,38 +282,4 @@ pub fn density_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Ma
         }
     }
     out
-}
-
-/// `sum_p (phi_m A_n + A_m phi_n)` for a given response `A_m(p) = c(p)
-/// (phi_m(p) + e(p) . grad phi_m(p))`, `(c, e)` per point of the grid, with
-/// each batch's functions screened at `skip` exactly as the build screens them.
-/// For checking the matrix screen's bound.
-pub fn matrix_screened(basis: &Basis, batches: &Batches, response: &[(f64, [f64; 3])], skip: f64) -> (Matrix, Work) {
-    let n = basis.size;
-    let mut out = Matrix::zeros(n);
-    let mut work = Work::default();
-    for (bi, (pts, _, funcs, shells)) in batches.batches.iter().enumerate() {
-        let k = funcs.len();
-        let np = pts.len();
-        let v = values(basis, pts, k, shells, true);
-        let mut a = vec![0.0; np * k];
-        for p in 0..np {
-            let (c, e) = response[batches.indices[bi][p]];
-            for i in 0..k {
-                let q = p * k + i;
-                a[q] = c * (v.phi[q] + e[0] * v.g[0][q] + e[1] * v.g[1][q] + e[2] * v.g[2][q]);
-            }
-        }
-        let keep = if skip > 0.0 { matrix_keep(&v.phi, &[&a], np, k, skip) } else { (0..k).collect() };
-        let kk = keep.len();
-        work.full += (k * k) as f64;
-        work.kept += (kk * kk) as f64;
-        let block = batch_matrix(&v.phi, &a, np, k, &keep);
-        for (i, &ki) in keep.iter().enumerate() {
-            for (j, &kj) in keep.iter().enumerate() {
-                out.a[funcs[ki] * n + funcs[kj]] += block[i * kk + j];
-            }
-        }
-    }
-    (out, work)
 }
