@@ -1463,3 +1463,6 @@ Owner (00:05): run the remaining hexane fields on the owner's PC. Child session_
 
 ### Handover (2026-12-06 02:21 UTC)
 This session's scheduled wakes are refused since it was limited to the owner's trusted devices (00:56, 01:32 and the 00:37 backstop all ACCESS_DENIED). At the owner's request a fresh orchestrator, "December 2026" (session_016vymdxfdzvx2ja3iagBT42), takes over the hourly fleet checks, with its own wake chain and backstop. The previous session keeps the Hogg work (runs/e8f/hogg, src/electrons/linear) and the owner's PC child (session_016vymdvxWSjJAEkSv7zxbb5). Its three refused scheduled tasks are left in place until the owner says to delete them.
+
+### Wake 268 (2026-12-06 02:30 UTC; first wake of the new orchestrator, session_016vymdxfdzvx2ja3iagBT42)
+Wake chain set up here: one-shot "Fleet orchestrator 62-minute wake" (trig_01Xg3JmCC4QmULipFazM4i9j, then re-armed each wake) and backstop trig_012BbtUcpxYgdVMryuLkEdwL (cron 37 */6 * * *, into this session). Merged 200-204: hexane unchanged at 13 of 19 (a done 3; b 1, e 1, c 0, d 0); part e's log shows one more fresh restart. 201-204 idle since about 00:03-00:28; resume sent. The owner's PC branch claude/e8f-pc-hexane does not exist on origin yet (fields 12, 13-16, 18 not pushed). Seven-day limit status allowed_warning, resets 2026-12-12 10:00 UTC.
