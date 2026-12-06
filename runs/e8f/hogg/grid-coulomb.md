@@ -190,3 +190,68 @@ per water is grid 100's own error (grid 200 gives 1.5e-8 on one water).
 As committed (matrix grid 100 radial): converged in 12 steps, -305.5647961938, +2.04e-4 from the full fit, 725 s.
 Against the defect (matrix_radial set to 70, the exchange-correlation grid): not converged in 30 steps, last
 energy -303.9634257204, +1.60 hartree from the full fit, 1750 s, so the test fails as it should.
+
+## Timing on the current code (1, 2, 4, 8 waters)
+
+Commit dd12e8b, grid 100 (Poisson grid 100, 16, 12; matrix grid 100 radial), 4 cores, 15 GB,
+one run at a time. Raw last lines and every profile line are in `timing8.txt`.
+
+| waters | energy (Eh) | full fit (Eh) | grid - fit | steps | converged | total s | peak GB |
+|---|---|---|---|---|---|---|---|
+| 1 | -76.3877258280 | -76.3877878730 | +6.20e-5 | 9 | true | 9.8 | 0.110 |
+| 2 | -152.7772714761 | -152.7773964168 | +1.249e-4 | 11 | true | 92.9 | 0.325 |
+| 4 | -305.5647961938 | -305.5650000197 | +2.038e-4 | 12 | true | 625.5 | 1.017 |
+| 8 | **did not run** | | | | | aborted in setup | |
+
+The full-fit references took 4.8 s (1 water, 0.225 GB) and 49.3 s (2 waters, 1.506 GB). The 4-water
+grid run is 625.5 s against the 795.3 s measured before, with the same energy to every digit.
+
+**8 waters aborts before its first SCF step**, on a different gate:
+
+```text
+panicked at src/electrons/linear/mod.rs:369:5:
+the overlap's inverse factor (NewtonSchulz) leaves Z^T S Z off the identity by 2.5e-6:
+the basis is too nearly dependent for this solver
+```
+
+This is the overlap, not the Coulomb: the `full` mode would fail the same way, since the check runs
+before either Coulomb is built. `local_coulomb` uses `Settings::default()`, whose inverse factor is
+Newton-Schulz. `options-8-waters.txt` shows the recursive factor reaching 2.3e-11 to 4.6e-11 where
+Newton-Schulz reached 1.3e-10, on a smaller basis (336 functions), but switching the example to it
+was not part of this task, so 8 waters has no measurement here.
+
+### Per step, by stage (mean over the run's steps, seconds)
+
+| waters | Poisson solve | potential | matrix | exchange-correlation | purification | Poisson points | potential points x atoms |
+|---|---|---|---|---|---|---|---|
+| 1 | 0.322 | 0.100 | 0.256 | 0.311 | 0.100 | 152,668 | 103,614 x 3 |
+| 2 | 2.264 | 0.364 | 1.982 | 3.318 | 0.445 | 296,629 | 203,794 x 6 |
+| 4 | 16.383 | 1.083 | 11.150 | 21.075 | 2.225 | 566,916 | 386,355 x 12 |
+| 8 | | | | | | | |
+
+The Coulomb stages are the means of the "grid Coulomb:" lines, one per build. Exchange-correlation and
+purification are each run's total divided by its steps; the means of the differences between
+consecutive "linear step" lines agree to 1% (exchange-correlation 0.312 / 3.320 / 21.273,
+purification 0.100 / 0.490 / 2.409). The log prints to 0.1 s, so 1 water's potential (0.1 s in
+every build) and purification are only good to about half their value, and the exponents that use
+them are less certain.
+
+### Exponents and a projection to 64 waters
+
+Fitted by least squares on log time against log N, over **1, 2, 4 waters only** (8 did not run):
+
+| stage | 1 -> 2 | 2 -> 4 | fit | 64 waters, per step |
+|---|---|---|---|---|
+| Poisson solve | 2.81 | 2.86 | 2.83 | 42,000 s |
+| potential | 1.86 | 1.57 | 1.72 | 130 s |
+| matrix | 2.96 | 2.49 | 2.72 | 21,000 s |
+| exchange-correlation | 3.41 | 2.67 | 3.04 | 97,000 s |
+| purification | 2.16 | 2.32 | 2.24 | 1,100 s |
+
+The projection is the 4-water time times 16 to the fitted exponent. At those exponents one step on
+64 waters takes about 161,000 s (45 hours), so a 12-step solve is about 22 days. Exchange-correlation
+is the largest stage at 4 waters and grows fastest; the Poisson solve and the matrix follow. The
+potential, the stage the queued fast multipole method would replace, is the smallest and grows slowest,
+at 0.1% of the projected step. Nothing here is at linear scaling yet: at 1 to 4 waters every
+function still reaches every point, so the exponents describe the small-cluster regime and may fall
+once the cluster is larger than the functions' reach. Only an 8-water point can begin to show that.
