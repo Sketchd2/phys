@@ -1252,7 +1252,16 @@ fn xc_batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, 
 }
 
 
-/// Exchange-correlation energy and the two spin potentials' matrices.
+/// Exchange-correlation energy and the two spin potentials' matrices: the
+/// build in `linear::xc` with nothing screened, which gives the same bits as
+/// [`exchange_correlation_reference`] a third faster (see that module).
+pub fn exchange_correlation(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix) -> (f64, Matrix, Matrix) {
+    let (e, a, b, _) = super::linear::xc::exchange_correlation_screened(basis, batches, f, da, db, 0.0);
+    (e, a, b)
+}
+
+/// The previous build of [`exchange_correlation`], kept as the reference the
+/// current one is tested against to the last bit (`tests/linear.rs`).
 ///
 /// Batched by place and screened: a point only evaluates the functions that
 /// are not negligible over its batch's box (oxygen's tightest `s` function is
@@ -1261,7 +1270,7 @@ fn xc_batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, 
 /// there are threads; on wasm32 they run in turn. When the two spins' densities
 /// are the same to the last bit — a closed shell, which the solve keeps exactly
 /// so — one spin's work is done once and serves both.
-pub fn exchange_correlation(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix) -> (f64, Matrix, Matrix) {
+pub fn exchange_correlation_reference(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix) -> (f64, Matrix, Matrix) {
     let n = basis.size;
     let work = &batches.batches;
     let same = da.a == db.a;

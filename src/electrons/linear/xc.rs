@@ -10,8 +10,14 @@
 //! functions, which the density screen also uses. It does not change the
 //! exponent; the basis does.
 //!
-//! With `skip` zero this is `scf::exchange_correlation` itself, called
-//! unchanged, so the default arithmetic is the dense solver's to the last bit.
+//! With `skip` zero nothing is left out, and this is the build both solvers
+//! use: `scf::exchange_correlation` calls it. It replaced the point-by-point
+//! organisation now kept as `scf::exchange_correlation_reference`, to the last
+//! bit (`tests/linear.rs`), because it was a third faster with nothing
+//! screened: two waters 2.02 s against 3.24 s on four cores, 7.6 s against 10.0
+//! s on one (`examples/xc_compare.rs`), while executing about 13% more
+//! instructions under callgrind, so the gain is in how memory is used and its
+//! cause was not pinned down (owner's decision of 2026-12-06 to adopt it).
 //! With `skip` set, each batch of points screens its **density** sums: `G_i`
 //! is the largest of `|phi_i|` and each component of `grad phi_i` over the
 //! batch's points, and function `i` can add at most
@@ -43,7 +49,7 @@
 use super::super::basis::Basis;
 use super::super::functional::{evaluate, Functional};
 use super::super::linalg::{product_nt, transpose, Matrix};
-use super::super::scf::{exchange_correlation, parallel_interleaved, Batches};
+use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values::at_shells;
 use super::poisson::Work;
 
@@ -179,7 +185,7 @@ fn batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, pts
     let grad = f.needs_gradient();
     let spins = if same { 1 } else { 2 };
     let v = values(basis, pts, k, shells, grad);
-    let dkeep = density_keep(&v, np, k, funcs, da, db, n, grad, skip);
+    let dkeep = if skip > 0.0 { density_keep(&v, np, k, funcs, da, db, n, grad, skip) } else { (0..k).collect() };
     let dens = batch_density(&v, np, k, funcs, [da, db], spins, n, grad, &dkeep);
     let mut exc = 0.0;
     let mut resp = [vec![0.0; np * k], vec![0.0; np * k]];
@@ -214,12 +220,8 @@ fn batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, pts
 
 /// Exchange-correlation energy and the two spin potentials' matrices, with
 /// each batch's density sums screened at `skip`, and the share of the density
-/// work kept. `skip` zero is `scf::exchange_correlation` unchanged.
+/// work kept. `skip` zero leaves nothing out: it is `scf::exchange_correlation`.
 pub fn exchange_correlation_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix, skip: f64) -> (f64, Matrix, Matrix, Work) {
-    if skip <= 0.0 {
-        let (e, a, b) = exchange_correlation(basis, batches, f, da, db);
-        return (e, a, b, Work { full: 1.0, kept: 1.0 });
-    }
     let n = basis.size;
     let work = &batches.batches;
     let same = da.a == db.a;
