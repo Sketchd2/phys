@@ -1,0 +1,601 @@
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.001 of the density work kept, 0.789 of the matrix work kept
+  linear step 1: energy -76.3478946407, commutator 8.0e-1; so far Coulomb 0.6 s, exchange-correlation 0.2 s, purification 0.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.935 of the density work kept, 0.791 of the matrix work kept
+  linear step 2: energy -76.2908828207, commutator 1.4e-1; so far Coulomb 1.2 s, exchange-correlation 0.5 s, purification 0.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.975 of the density work kept, 0.821 of the matrix work kept
+  linear step 3: energy -22.5851550705, commutator 4.8e-1; so far Coulomb 1.9 s, exchange-correlation 0.8 s, purification 0.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.975 of the density work kept, 0.821 of the matrix work kept
+  linear step 4: energy -24.1597187563, commutator 3.8e-1; so far Coulomb 2.5 s, exchange-correlation 1.1 s, purification 0.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 5: energy -45.1707720316, commutator 3.7e-2; so far Coulomb 3.1 s, exchange-correlation 1.4 s, purification 0.6 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 6: energy -42.8850895957, commutator 1.7e-2; so far Coulomb 3.8 s, exchange-correlation 1.7 s, purification 0.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 7: energy -42.6454930203, commutator 1.1e-2; so far Coulomb 4.4 s, exchange-correlation 2.0 s, purification 0.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 8: energy -42.3311851060, commutator 1.4e-2; so far Coulomb 5.0 s, exchange-correlation 2.4 s, purification 0.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 9: energy -42.3440845886, commutator 1.3e-2; so far Coulomb 5.7 s, exchange-correlation 2.7 s, purification 0.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 10: energy -41.9618249219, commutator 1.8e-2; so far Coulomb 6.3 s, exchange-correlation 3.0 s, purification 1.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 11: energy -42.0937936947, commutator 1.5e-2; so far Coulomb 7.0 s, exchange-correlation 3.3 s, purification 1.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 12: energy -42.3669507404, commutator 2.3e-3; so far Coulomb 7.7 s, exchange-correlation 3.6 s, purification 1.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 13: energy -42.3148657658, commutator 2.9e-3; so far Coulomb 8.3 s, exchange-correlation 3.9 s, purification 1.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 14: energy -42.3965543793, commutator 5.3e-4; so far Coulomb 9.0 s, exchange-correlation 4.2 s, purification 1.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 15: energy -42.4280761405, commutator 3.3e-4; so far Coulomb 9.7 s, exchange-correlation 4.5 s, purification 1.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 16: energy -42.3386827873, commutator 1.6e-3; so far Coulomb 10.3 s, exchange-correlation 4.8 s, purification 1.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 17: energy -42.3501331332, commutator 1.2e-3; so far Coulomb 10.9 s, exchange-correlation 5.2 s, purification 1.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 18: energy -42.3637536197, commutator 5.9e-4; so far Coulomb 11.6 s, exchange-correlation 5.5 s, purification 1.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 19: energy -42.3825590150, commutator 3.6e-4; so far Coulomb 12.3 s, exchange-correlation 5.8 s, purification 1.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 20: energy -42.3990510945, commutator 7.7e-5; so far Coulomb 12.9 s, exchange-correlation 6.1 s, purification 1.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 21: energy -42.4153810631, commutator 4.1e-4; so far Coulomb 13.5 s, exchange-correlation 6.4 s, purification 2.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 22: energy -42.4156289782, commutator 3.8e-4; so far Coulomb 14.1 s, exchange-correlation 6.7 s, purification 2.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 23: energy -42.4040431687, commutator 2.8e-4; so far Coulomb 14.8 s, exchange-correlation 7.0 s, purification 2.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 24: energy -42.4092082876, commutator 3.0e-4; so far Coulomb 15.5 s, exchange-correlation 7.4 s, purification 2.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 25: energy -42.4132229551, commutator 2.4e-4; so far Coulomb 16.2 s, exchange-correlation 7.7 s, purification 2.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 26: energy -42.4269039484, commutator 3.5e-4; so far Coulomb 16.8 s, exchange-correlation 8.0 s, purification 2.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 27: energy -42.4253167142, commutator 2.8e-4; so far Coulomb 17.5 s, exchange-correlation 8.3 s, purification 2.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 28: energy -42.4234337985, commutator 2.7e-4; so far Coulomb 18.1 s, exchange-correlation 8.6 s, purification 2.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 29: energy -42.4237373322, commutator 1.0e-4; so far Coulomb 18.8 s, exchange-correlation 8.9 s, purification 2.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 30: energy -42.4260854624, commutator 9.1e-5; so far Coulomb 19.5 s, exchange-correlation 9.3 s, purification 2.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 31: energy -42.4584184359, commutator 4.2e-4; so far Coulomb 20.1 s, exchange-correlation 9.6 s, purification 2.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 32: energy -42.4395306390, commutator 8.2e-5; so far Coulomb 20.8 s, exchange-correlation 9.9 s, purification 2.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 33: energy -42.4370779005, commutator 1.9e-5; so far Coulomb 21.4 s, exchange-correlation 10.2 s, purification 3.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 34: energy -42.4409056409, commutator 2.8e-5; so far Coulomb 22.0 s, exchange-correlation 10.5 s, purification 3.1 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 35: energy -42.4326897841, commutator 9.2e-5; so far Coulomb 22.7 s, exchange-correlation 10.8 s, purification 3.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 36: energy -42.4387155610, commutator 5.7e-5; so far Coulomb 23.4 s, exchange-correlation 11.1 s, purification 3.3 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 37: energy -42.4414475542, commutator 8.0e-6; so far Coulomb 24.1 s, exchange-correlation 11.5 s, purification 3.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 38: energy -42.4410558168, commutator 5.7e-6; so far Coulomb 24.7 s, exchange-correlation 11.8 s, purification 3.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 39: energy -42.4391867185, commutator 1.2e-5; so far Coulomb 25.4 s, exchange-correlation 12.1 s, purification 3.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 40: energy -42.4447777182, commutator 1.2e-5; so far Coulomb 26.1 s, exchange-correlation 12.5 s, purification 3.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 41: energy -42.4428711202, commutator 7.7e-6; so far Coulomb 26.9 s, exchange-correlation 12.9 s, purification 3.7 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 42: energy -42.4649634996, commutator 2.4e-4; so far Coulomb 27.7 s, exchange-correlation 13.3 s, purification 3.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 43: energy -42.4460572365, commutator 6.1e-6; so far Coulomb 28.3 s, exchange-correlation 13.6 s, purification 3.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 44: energy -42.4488478572, commutator 3.3e-5; so far Coulomb 28.9 s, exchange-correlation 13.9 s, purification 4.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 45: energy -42.4587958855, commutator 2.8e-5; so far Coulomb 29.5 s, exchange-correlation 14.1 s, purification 4.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 46: energy -42.4442653247, commutator 1.2e-4; so far Coulomb 30.2 s, exchange-correlation 14.5 s, purification 4.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 47: energy -42.4466049754, commutator 1.3e-4; so far Coulomb 30.8 s, exchange-correlation 14.8 s, purification 4.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 48: energy -42.4573802489, commutator 2.0e-5; so far Coulomb 31.4 s, exchange-correlation 15.1 s, purification 4.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 49: energy -42.4543507258, commutator 2.2e-5; so far Coulomb 32.1 s, exchange-correlation 15.4 s, purification 4.4 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 50: energy -42.4178220681, commutator 9.8e-5; so far Coulomb 32.8 s, exchange-correlation 15.7 s, purification 4.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 51: energy -42.4276130925, commutator 1.1e-5; so far Coulomb 33.4 s, exchange-correlation 16.1 s, purification 4.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 52: energy -42.4332070889, commutator 4.9e-5; so far Coulomb 34.2 s, exchange-correlation 16.3 s, purification 4.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 53: energy -42.4369503789, commutator 1.1e-4; so far Coulomb 34.8 s, exchange-correlation 16.6 s, purification 4.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 54: energy -42.4373046619, commutator 9.8e-5; so far Coulomb 35.4 s, exchange-correlation 16.9 s, purification 4.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 55: energy -42.4358952753, commutator 1.4e-4; so far Coulomb 36.0 s, exchange-correlation 17.2 s, purification 4.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 56: energy -42.4374821034, commutator 1.4e-4; so far Coulomb 36.7 s, exchange-correlation 17.5 s, purification 5.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.4 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 57: energy -42.4394494069, commutator 1.4e-4; so far Coulomb 37.5 s, exchange-correlation 17.8 s, purification 5.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 58: energy -42.4397759588, commutator 1.6e-4; so far Coulomb 38.2 s, exchange-correlation 18.2 s, purification 5.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 59: energy -42.4453662225, commutator 1.9e-4; so far Coulomb 38.8 s, exchange-correlation 18.4 s, purification 5.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 60: energy -42.4374408641, commutator 1.3e-4; so far Coulomb 39.4 s, exchange-correlation 18.7 s, purification 5.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 61: energy -42.4257764205, commutator 1.7e-5; so far Coulomb 40.0 s, exchange-correlation 19.0 s, purification 5.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 62: energy -42.4261148399, commutator 9.3e-6; so far Coulomb 40.7 s, exchange-correlation 19.3 s, purification 5.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 63: energy -42.4247904121, commutator 9.5e-6; so far Coulomb 41.3 s, exchange-correlation 19.7 s, purification 5.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 64: energy -42.4299377057, commutator 9.1e-6; so far Coulomb 41.9 s, exchange-correlation 19.9 s, purification 5.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 65: energy -42.4652763884, commutator 2.3e-4; so far Coulomb 42.6 s, exchange-correlation 20.2 s, purification 5.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 66: energy -42.4484947340, commutator 2.3e-5; so far Coulomb 43.3 s, exchange-correlation 20.5 s, purification 5.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 67: energy -42.4357003064, commutator 9.0e-6; so far Coulomb 43.9 s, exchange-correlation 20.9 s, purification 5.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 68: energy -42.4324473032, commutator 9.2e-6; so far Coulomb 44.5 s, exchange-correlation 21.2 s, purification 6.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 69: energy -42.4518514584, commutator 6.3e-6; so far Coulomb 45.1 s, exchange-correlation 21.5 s, purification 6.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 70: energy -42.4485950133, commutator 1.7e-5; so far Coulomb 45.7 s, exchange-correlation 21.8 s, purification 6.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 71: energy -42.4481164582, commutator 3.8e-5; so far Coulomb 46.3 s, exchange-correlation 22.1 s, purification 6.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 72: energy -42.4659427546, commutator 2.3e-4; so far Coulomb 46.9 s, exchange-correlation 22.4 s, purification 6.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 73: energy -42.4673956763, commutator 2.2e-4; so far Coulomb 47.5 s, exchange-correlation 22.7 s, purification 6.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 74: energy -42.4635295905, commutator 2.3e-4; so far Coulomb 48.1 s, exchange-correlation 23.0 s, purification 6.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 75: energy -42.4444957512, commutator 2.9e-5; so far Coulomb 48.7 s, exchange-correlation 23.3 s, purification 6.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 76: energy -42.4386299628, commutator 1.8e-5; so far Coulomb 49.3 s, exchange-correlation 23.6 s, purification 6.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 77: energy -42.4434345938, commutator 7.3e-6; so far Coulomb 50.0 s, exchange-correlation 23.8 s, purification 6.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 78: energy -42.4430018912, commutator 7.3e-6; so far Coulomb 50.6 s, exchange-correlation 24.1 s, purification 6.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 79: energy -42.4429801154, commutator 7.6e-6; so far Coulomb 51.2 s, exchange-correlation 24.4 s, purification 7.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 80: energy -42.4428201738, commutator 8.1e-6; so far Coulomb 51.8 s, exchange-correlation 24.7 s, purification 7.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 81: energy -42.4408173030, commutator 8.7e-6; so far Coulomb 52.6 s, exchange-correlation 25.0 s, purification 7.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 82: energy -42.4421185232, commutator 5.6e-6; so far Coulomb 53.2 s, exchange-correlation 25.3 s, purification 7.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 83: energy -42.4397605521, commutator 8.6e-6; so far Coulomb 53.8 s, exchange-correlation 25.7 s, purification 7.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 84: energy -42.4525733483, commutator 1.7e-4; so far Coulomb 54.4 s, exchange-correlation 26.0 s, purification 7.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 85: energy -42.4490948319, commutator 1.4e-4; so far Coulomb 55.1 s, exchange-correlation 26.2 s, purification 7.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 86: energy -42.4405769529, commutator 8.8e-6; so far Coulomb 55.7 s, exchange-correlation 26.6 s, purification 7.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 87: energy -42.4401818672, commutator 8.7e-6; so far Coulomb 56.3 s, exchange-correlation 26.9 s, purification 7.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 88: energy -42.4400688840, commutator 8.7e-6; so far Coulomb 57.0 s, exchange-correlation 27.2 s, purification 7.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 89: energy -42.4397144170, commutator 8.8e-6; so far Coulomb 57.7 s, exchange-correlation 27.5 s, purification 7.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 90: energy -42.4393932832, commutator 8.8e-6; so far Coulomb 58.4 s, exchange-correlation 27.8 s, purification 7.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 91: energy -42.4395150876, commutator 8.8e-6; so far Coulomb 59.1 s, exchange-correlation 28.1 s, purification 8.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 92: energy -42.4390424988, commutator 8.8e-6; so far Coulomb 59.8 s, exchange-correlation 28.5 s, purification 8.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 93: energy -42.5332087855, commutator 1.3e-3; so far Coulomb 60.4 s, exchange-correlation 28.8 s, purification 8.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 94: energy -42.5306575973, commutator 1.4e-3; so far Coulomb 61.0 s, exchange-correlation 29.1 s, purification 8.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 95: energy -42.5446564523, commutator 1.2e-3; so far Coulomb 61.7 s, exchange-correlation 29.4 s, purification 8.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 96: energy -42.5193510332, commutator 9.2e-4; so far Coulomb 62.3 s, exchange-correlation 29.7 s, purification 8.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 97: energy -42.5098927192, commutator 7.0e-4; so far Coulomb 62.9 s, exchange-correlation 30.0 s, purification 8.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 98: energy -42.4818406949, commutator 6.1e-5; so far Coulomb 63.6 s, exchange-correlation 30.3 s, purification 8.6 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 99: energy -42.4718608547, commutator 1.2e-4; so far Coulomb 64.3 s, exchange-correlation 30.6 s, purification 8.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 100: energy -42.4669487436, commutator 1.8e-4; so far Coulomb 65.0 s, exchange-correlation 31.0 s, purification 8.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 101: energy -42.4654933357, commutator 1.9e-4; so far Coulomb 65.6 s, exchange-correlation 31.3 s, purification 8.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 102: energy -42.4636245038, commutator 2.1e-4; so far Coulomb 66.2 s, exchange-correlation 31.6 s, purification 9.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 103: energy -42.4377064890, commutator 8.8e-4; so far Coulomb 66.9 s, exchange-correlation 31.9 s, purification 9.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 104: energy -42.4564755252, commutator 1.1e-3; so far Coulomb 67.5 s, exchange-correlation 32.2 s, purification 9.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 105: energy -42.4262890895, commutator 1.3e-3; so far Coulomb 68.1 s, exchange-correlation 32.5 s, purification 9.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 106: energy -42.3954324299, commutator 2.1e-3; so far Coulomb 68.8 s, exchange-correlation 32.8 s, purification 9.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 107: energy -42.3901480311, commutator 2.0e-3; so far Coulomb 69.5 s, exchange-correlation 33.1 s, purification 9.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 108: energy -42.3791974495, commutator 1.5e-3; so far Coulomb 70.1 s, exchange-correlation 33.4 s, purification 9.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 109: energy -42.3592029496, commutator 5.9e-4; so far Coulomb 70.7 s, exchange-correlation 33.7 s, purification 9.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 110: energy -42.3614649840, commutator 4.3e-4; so far Coulomb 71.3 s, exchange-correlation 34.0 s, purification 9.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 111: energy -42.4234860234, commutator 2.3e-4; so far Coulomb 71.9 s, exchange-correlation 34.3 s, purification 9.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 112: energy -42.4280036795, commutator 4.6e-4; so far Coulomb 72.6 s, exchange-correlation 34.6 s, purification 9.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 113: energy -42.4309671522, commutator 3.4e-4; so far Coulomb 73.2 s, exchange-correlation 34.9 s, purification 9.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 114: energy -42.4296050439, commutator 6.5e-4; so far Coulomb 73.8 s, exchange-correlation 35.2 s, purification 10.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 115: energy -42.4835755910, commutator 1.1e-4; so far Coulomb 74.5 s, exchange-correlation 35.6 s, purification 10.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 116: energy -42.4685046554, commutator 9.7e-5; so far Coulomb 75.1 s, exchange-correlation 35.9 s, purification 10.2 s
+  grid Coulomb: Poisson solve 0.5 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 117: energy -42.4638787076, commutator 1.3e-4; so far Coulomb 76.0 s, exchange-correlation 36.2 s, purification 10.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 118: energy -42.4641117574, commutator 1.4e-4; so far Coulomb 76.6 s, exchange-correlation 36.5 s, purification 10.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 119: energy -42.4666610251, commutator 5.7e-5; so far Coulomb 77.2 s, exchange-correlation 36.8 s, purification 10.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 120: energy -42.4440372030, commutator 6.3e-4; so far Coulomb 77.8 s, exchange-correlation 37.1 s, purification 10.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 121: energy -42.4181442993, commutator 8.6e-4; so far Coulomb 78.5 s, exchange-correlation 37.4 s, purification 10.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 122: energy -42.4162432644, commutator 8.9e-4; so far Coulomb 79.2 s, exchange-correlation 37.7 s, purification 10.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 123: energy -42.4092644747, commutator 9.4e-4; so far Coulomb 79.8 s, exchange-correlation 38.0 s, purification 10.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 124: energy -42.4165664168, commutator 8.7e-4; so far Coulomb 80.5 s, exchange-correlation 38.3 s, purification 10.9 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 125: energy -42.4096813794, commutator 8.1e-4; so far Coulomb 81.2 s, exchange-correlation 38.6 s, purification 11.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 126: energy -42.4040478589, commutator 8.2e-4; so far Coulomb 81.8 s, exchange-correlation 39.0 s, purification 11.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 127: energy -42.3900223030, commutator 8.2e-4; so far Coulomb 82.4 s, exchange-correlation 39.3 s, purification 11.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 128: energy -42.3925000213, commutator 7.7e-4; so far Coulomb 83.1 s, exchange-correlation 39.6 s, purification 11.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 129: energy -42.3958275070, commutator 6.8e-4; so far Coulomb 83.7 s, exchange-correlation 39.9 s, purification 11.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 130: energy -42.5572805237, commutator 4.0e-3; so far Coulomb 84.3 s, exchange-correlation 40.2 s, purification 11.4 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 131: energy -42.5030070284, commutator 2.7e-3; so far Coulomb 85.0 s, exchange-correlation 40.6 s, purification 11.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 132: energy -42.4782956105, commutator 2.2e-3; so far Coulomb 85.7 s, exchange-correlation 40.9 s, purification 11.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 133: energy -42.4516512832, commutator 1.4e-3; so far Coulomb 86.3 s, exchange-correlation 41.3 s, purification 11.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 134: energy -42.4276618742, commutator 7.8e-4; so far Coulomb 87.0 s, exchange-correlation 41.6 s, purification 11.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 135: energy -42.4939456204, commutator 2.2e-3; so far Coulomb 87.6 s, exchange-correlation 41.9 s, purification 11.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 136: energy -42.4916477947, commutator 1.4e-3; so far Coulomb 88.3 s, exchange-correlation 42.2 s, purification 11.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 137: energy -42.4641097627, commutator 9.0e-4; so far Coulomb 89.0 s, exchange-correlation 42.5 s, purification 12.0 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 138: energy -42.4688085047, commutator 5.7e-4; so far Coulomb 89.8 s, exchange-correlation 42.9 s, purification 12.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 139: energy -42.4326736166, commutator 6.5e-5; so far Coulomb 90.5 s, exchange-correlation 43.2 s, purification 12.2 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 140: energy -42.4456576716, commutator 5.7e-4; so far Coulomb 91.2 s, exchange-correlation 43.6 s, purification 12.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 141: energy -42.4292137632, commutator 5.9e-4; so far Coulomb 91.8 s, exchange-correlation 43.9 s, purification 12.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 142: energy -42.4290918890, commutator 5.8e-4; so far Coulomb 92.5 s, exchange-correlation 44.2 s, purification 12.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 143: energy -42.4159713723, commutator 6.0e-4; so far Coulomb 93.1 s, exchange-correlation 44.5 s, purification 12.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 144: energy -42.4135256111, commutator 6.3e-4; so far Coulomb 93.7 s, exchange-correlation 44.8 s, purification 12.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 145: energy -42.4139818155, commutator 6.4e-4; so far Coulomb 94.4 s, exchange-correlation 45.1 s, purification 12.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 146: energy -42.4206091518, commutator 3.4e-4; so far Coulomb 95.1 s, exchange-correlation 45.4 s, purification 12.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 147: energy -42.4139564461, commutator 3.9e-4; so far Coulomb 95.7 s, exchange-correlation 45.7 s, purification 12.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 148: energy -42.4605363826, commutator 2.1e-4; so far Coulomb 96.3 s, exchange-correlation 46.0 s, purification 13.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 149: energy -42.3899063458, commutator 7.1e-4; so far Coulomb 96.9 s, exchange-correlation 46.3 s, purification 13.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 150: energy -42.3842339003, commutator 6.5e-4; so far Coulomb 97.6 s, exchange-correlation 46.6 s, purification 13.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 151: energy -42.4370954535, commutator 2.6e-4; so far Coulomb 98.2 s, exchange-correlation 46.9 s, purification 13.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 152: energy -42.4414994095, commutator 1.5e-4; so far Coulomb 98.9 s, exchange-correlation 47.4 s, purification 13.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 153: energy -42.4548286958, commutator 7.8e-5; so far Coulomb 99.5 s, exchange-correlation 47.6 s, purification 13.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 154: energy -42.4490610996, commutator 1.9e-4; so far Coulomb 100.2 s, exchange-correlation 48.0 s, purification 13.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 155: energy -42.4515947340, commutator 1.9e-5; so far Coulomb 100.8 s, exchange-correlation 48.3 s, purification 13.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 156: energy -42.4491052339, commutator 9.2e-6; so far Coulomb 101.5 s, exchange-correlation 48.6 s, purification 13.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 157: energy -42.4503549973, commutator 1.3e-5; so far Coulomb 102.2 s, exchange-correlation 48.9 s, purification 13.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 158: energy -42.4512267594, commutator 1.8e-5; so far Coulomb 102.8 s, exchange-correlation 49.2 s, purification 13.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 159: energy -42.4513778040, commutator 1.5e-5; so far Coulomb 103.4 s, exchange-correlation 49.5 s, purification 13.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 160: energy -42.4435324367, commutator 1.4e-4; so far Coulomb 104.0 s, exchange-correlation 49.8 s, purification 14.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 161: energy -42.4423607985, commutator 1.7e-4; so far Coulomb 104.7 s, exchange-correlation 50.1 s, purification 14.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 162: energy -42.4431325141, commutator 1.7e-4; so far Coulomb 105.3 s, exchange-correlation 50.4 s, purification 14.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 163: energy -42.4426704364, commutator 1.8e-4; so far Coulomb 106.0 s, exchange-correlation 50.7 s, purification 14.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 164: energy -42.4423808972, commutator 2.1e-4; so far Coulomb 106.6 s, exchange-correlation 51.0 s, purification 14.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 165: energy -42.4583251406, commutator 3.2e-4; so far Coulomb 107.2 s, exchange-correlation 51.3 s, purification 14.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 166: energy -42.4473641758, commutator 1.7e-4; so far Coulomb 107.9 s, exchange-correlation 51.6 s, purification 14.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 167: energy -42.4452909578, commutator 1.7e-4; so far Coulomb 108.5 s, exchange-correlation 51.9 s, purification 14.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 168: energy -42.4439726411, commutator 1.7e-4; so far Coulomb 109.1 s, exchange-correlation 52.2 s, purification 14.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 169: energy -42.4427186720, commutator 1.7e-4; so far Coulomb 109.9 s, exchange-correlation 52.5 s, purification 14.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 170: energy -42.4498580026, commutator 2.5e-5; so far Coulomb 110.5 s, exchange-correlation 52.9 s, purification 14.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 171: energy -42.4400036839, commutator 3.3e-5; so far Coulomb 111.3 s, exchange-correlation 53.3 s, purification 14.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 172: energy -42.4408449968, commutator 2.7e-5; so far Coulomb 111.9 s, exchange-correlation 53.6 s, purification 15.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 173: energy -42.4415389056, commutator 9.0e-5; so far Coulomb 112.7 s, exchange-correlation 53.9 s, purification 15.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 174: energy -42.4382036415, commutator 2.0e-4; so far Coulomb 113.3 s, exchange-correlation 54.3 s, purification 15.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.2 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 175: energy -42.4532331455, commutator 4.3e-5; so far Coulomb 114.0 s, exchange-correlation 54.5 s, purification 15.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 176: energy -42.4597502683, commutator 2.4e-4; so far Coulomb 114.6 s, exchange-correlation 54.8 s, purification 15.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 177: energy -42.4437860948, commutator 8.1e-5; so far Coulomb 115.2 s, exchange-correlation 55.1 s, purification 15.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 178: energy -42.4557091523, commutator 2.0e-4; so far Coulomb 116.0 s, exchange-correlation 55.4 s, purification 15.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 179: energy -42.4472002536, commutator 3.9e-5; so far Coulomb 116.6 s, exchange-correlation 55.7 s, purification 15.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 180: energy -42.4480290667, commutator 4.1e-5; so far Coulomb 117.3 s, exchange-correlation 56.1 s, purification 15.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 181: energy -42.4498788699, commutator 2.7e-5; so far Coulomb 117.9 s, exchange-correlation 56.4 s, purification 15.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 182: energy -42.4508025270, commutator 1.9e-5; so far Coulomb 118.6 s, exchange-correlation 56.6 s, purification 15.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 183: energy -42.4486987161, commutator 7.2e-5; so far Coulomb 119.2 s, exchange-correlation 57.0 s, purification 16.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 184: energy -42.4509268177, commutator 6.7e-5; so far Coulomb 119.9 s, exchange-correlation 57.3 s, purification 16.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 185: energy -42.4505006992, commutator 2.8e-5; so far Coulomb 120.6 s, exchange-correlation 57.6 s, purification 16.2 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 186: energy -42.4131801446, commutator 7.1e-4; so far Coulomb 121.3 s, exchange-correlation 58.0 s, purification 16.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 187: energy -42.4057110066, commutator 7.5e-4; so far Coulomb 121.9 s, exchange-correlation 58.2 s, purification 16.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 188: energy -42.4067149475, commutator 7.3e-4; so far Coulomb 122.6 s, exchange-correlation 58.5 s, purification 16.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 189: energy -42.4136972938, commutator 7.5e-4; so far Coulomb 123.2 s, exchange-correlation 58.9 s, purification 16.5 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 190: energy -42.4243626497, commutator 8.2e-4; so far Coulomb 123.9 s, exchange-correlation 59.2 s, purification 16.6 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 191: energy -42.4242618898, commutator 7.7e-4; so far Coulomb 124.6 s, exchange-correlation 59.6 s, purification 16.7 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 192: energy -42.4035798843, commutator 8.3e-4; so far Coulomb 125.2 s, exchange-correlation 59.9 s, purification 16.8 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 193: energy -42.4091421382, commutator 7.9e-4; so far Coulomb 125.9 s, exchange-correlation 60.2 s, purification 16.9 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 194: energy -42.4095349108, commutator 8.2e-4; so far Coulomb 126.5 s, exchange-correlation 60.5 s, purification 17.0 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 195: energy -42.4087996974, commutator 8.3e-4; so far Coulomb 127.2 s, exchange-correlation 60.8 s, purification 17.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 196: energy -42.2124565881, commutator 2.9e-3; so far Coulomb 127.8 s, exchange-correlation 61.1 s, purification 17.1 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 197: energy -42.2007474032, commutator 2.2e-3; so far Coulomb 128.5 s, exchange-correlation 61.4 s, purification 17.2 s
+  grid Coulomb: Poisson solve 0.4 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 198: energy -42.3243737927, commutator 1.1e-3; so far Coulomb 129.3 s, exchange-correlation 61.7 s, purification 17.3 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 199: energy -42.3062545021, commutator 4.3e-4; so far Coulomb 130.0 s, exchange-correlation 62.1 s, purification 17.4 s
+  grid Coulomb: Poisson solve 0.3 s (152668 points, 1.000 of the density work kept), potential 0.1 s (103614 points x 3 atoms), matrix 0.3 s (1.000 kept)
+  exchange-correlation: 0.974 of the density work kept, 0.815 of the matrix work kept
+  linear step 200: energy -42.2881485269, commutator 1.3e-3; so far Coulomb 130.7 s, exchange-correlation 62.4 s, purification 17.5 s
+1 grid domain 100 functions 214 aux 937 converged false iterations 200 energy -42.2881485269 total_s 210.7 setup_s 0.0 coulomb_s 130.7 xc_s 62.4 purify_s 17.5 peak_gb 0.114
