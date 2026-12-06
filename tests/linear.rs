@@ -363,7 +363,7 @@ fn the_grid_coulomb_converges_to_the_exact_coulomb() {
     let egrid = molecular_pruned(&atoms, p.radial, p.theta, p.prune);
     let mut last = f64::INFINITY;
     for (radial, theta, lmax) in [(70, 12, 8), (150, 20, 16)] {
-        let g = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), PoissonSpec { radial, theta, lmax, matrix_radial: 100 });
+        let g = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), PoissonSpec { radial, theta, lmax, matrix_radial: 100, skip: 0.0 });
         let (j, e) = g.build(&p.basis, &d);
         let err = (e - e_exact).abs();
         println!("  grid ({radial}, {theta}, {lmax}): E_J {e:.10} against exact {e_exact:.10} ({err:.1e}); largest J difference {:.1e}", worst(&j, &exact));
@@ -371,7 +371,7 @@ fn the_grid_coulomb_converges_to_the_exact_coulomb() {
         last = err;
     }
     assert!(last < 1e-5, "{last}");
-    let (lin, _) = linear_solve(&p, 100, 1e-10, &Settings { filter: 0.0, grid_coulomb: Some(PoissonSpec { radial: 150, theta: 20, lmax: 16, matrix_radial: 100 }), ..Settings::default() });
+    let (lin, _) = linear_solve(&p, 100, 1e-10, &Settings { filter: 0.0, grid_coulomb: Some(PoissonSpec { radial: 150, theta: 20, lmax: 16, matrix_radial: 100, skip: 0.0 }), ..Settings::default() });
     println!("  self-consistent with the grid Coulomb: {:.10} against {:.10} with exact Coulomb ({:.1e})", lin.energy, s.energy, (lin.energy - s.energy).abs());
     assert!(lin.converged);
     assert!((lin.energy - s.energy).abs() < 1e-5);
@@ -406,4 +406,49 @@ fn the_potential_matrix_is_the_nonlocal_matrix() {
     println!("  potential matrix against the nonlocal matrix: worst {off:.1e} of the largest entry {largest:.3e}");
     assert!(off < 1e-13, "worst {off:.1e} of the largest entry");
     assert_eq!(chunked.asymmetry(), 0.0);
+}
+
+/// The grid Coulomb's screening keeps its promises: with `skip` set, the
+/// density on the Poisson grid is within `skip` of the unscreened one at every
+/// point, and every matrix element within `skip` per batch, while some work is
+/// actually skipped. Measured against a screen that drops too much: dropping
+/// while the running total stays under `50 * skip` instead of `skip / 2` fails
+/// the density bound.
+#[test]
+fn the_grid_coulombs_screening_stays_within_its_bounds() {
+    use phys::electrons::grid::molecular_pruned;
+    use phys::electrons::linear::poisson::{potential_matrix_screened, GridCoulomb, PoissonSpec};
+    use phys::electrons::scf::Batches;
+    let p = water();
+    let s = solve(&p, 100, 1e-10);
+    let n = p.basis.size;
+    let mut d = s.density_alpha.clone();
+    for k in 0..n * n {
+        d.a[k] += s.density_beta.a[k];
+    }
+    let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
+    let egrid = molecular_pruned(&atoms, p.radial, p.theta, p.prune);
+    let spec = |skip: f64| PoissonSpec { radial: 70, theta: 12, lmax: 8, matrix_radial: p.radial, skip };
+    let (full, w0) = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), spec(0.0)).density(&p.basis, &d);
+    assert_eq!(w0.fraction(), 1.0);
+    let batches = Batches::new(&p.basis, &egrid);
+    let v: Vec<f64> = egrid.points.iter().map(|x| 1.0 / (1.0 + x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt()).collect();
+    let (m0, _) = potential_matrix_screened(&p.basis, &batches, &v, 0.0);
+    for skip in [1e-6, 1e-4] {
+        let (rho, w) = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), spec(skip)).density(&p.basis, &d);
+        let worst = full.iter().zip(&rho).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        let (m, mw) = potential_matrix_screened(&p.basis, &batches, &v, skip);
+        let mworst = worst_of(&m0, &m);
+        let bound = skip * batches.batches.len() as f64;
+        println!("  skip {skip:.0e}: density work kept {:.3}, worst point {worst:.2e}; matrix work kept {:.3}, worst element {mworst:.2e} (bound {bound:.1e})", w.fraction(), mw.fraction());
+        assert!(worst <= skip, "density moved {worst:.2e} at skip {skip:.0e}");
+        assert!(mworst <= bound, "matrix element moved {mworst:.2e} at skip {skip:.0e}");
+        if skip == 1e-4 {
+            assert!(w.fraction() < 1.0 && mw.fraction() < 1.0, "nothing skipped at {skip:.0e}: {:.3} {:.3}", w.fraction(), mw.fraction());
+        }
+    }
+}
+
+fn worst_of(a: &Matrix, b: &Matrix) -> f64 {
+    a.a.iter().zip(&b.a).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max)
 }
