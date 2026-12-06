@@ -70,8 +70,8 @@ pub struct Settings {
     /// atom-centred grids (`poisson::GridCoulomb`), with no auxiliary
     /// functions and nothing fitted. Takes precedence over `local_coulomb`.
     pub grid_coulomb: Option<poisson::PoissonSpec>,
-    /// The screening tolerance of the exchange-correlation build's density and
-    /// matrix sums (`xc::exchange_correlation_screened`). Zero is the dense
+    /// The screening tolerance of the exchange-correlation build's density
+    /// sums (its matrix sum is never screened; see `xc`) (`xc::exchange_correlation_screened`). Zero is the dense
     /// solver's build unchanged, which is the default until the error and the
     /// saving have been measured on 1, 2 and 4 waters.
     pub xc_skip: f64,
@@ -253,9 +253,9 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         let (j, ej) = eri.build(&dt);
         timing[2] += clock.elapsed().as_secs_f64();
         let clock = std::time::Instant::now();
-        let (exc, mut vxa, mut vxb, xd, xm) = xc::exchange_correlation_screened(basis, &batches, problem.functional, &da, &db, settings.xc_skip);
+        let (exc, mut vxa, mut vxb, xd) = xc::exchange_correlation_screened(basis, &batches, problem.functional, &da, &db, settings.xc_skip);
         if settings.xc_skip > 0.0 && std::env::var_os("PHYS_PROFILE").is_some() {
-            eprintln!("  exchange-correlation: {:.3} of the density work kept, {:.3} of the matrix work kept", xd.fraction(), xm.fraction());
+            eprintln!("  exchange-correlation: {:.3} of the density work kept", xd.fraction());
         }
         let mut enl = 0.0;
         if let Some((spec, g, b)) = &nonlocal {
