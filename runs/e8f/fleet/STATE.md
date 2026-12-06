@@ -1481,3 +1481,6 @@ No workers running (200-204 archived). Hexane 13 of 19; claude/e8f-pc-hexane sti
 
 ### Wake 271 (2026-12-06 04:31 UTC)
 No workers. Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Hogg: the screened exchange-correlation (Settings::xc_skip, off by default) is built and tested (8b5c412a); its 1/2/4-water measurement runs here in the background (runs/e8f/hogg/xcskip/run.sh). Next wake 05:34 (trig_019yvFwsYoF2y2xHRmgMqjo6).
+
+### Wake 272 (2026-12-06 05:45 UTC; due 05:34, delivered late while a measurement turn ran)
+No workers. Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Hogg: xc_skip finished and measured (runs/e8f/hogg/xc-reach.md): the density-only screen converges with energy moves of 1e-10 (1e-8) and at most 1.1e-8 (1e-6); four waters' exchange-correlation 311 -> 230 s, most of it because the new build is faster than scf::exchange_correlation even unscreened (bit-identical). Two questions to the owner: give the dense solver that build, and drop the grid Coulomb skip's matrix screen. Next wake 06:48 (trig_01PT7S273yECEZ6MFPkK9hhx).
