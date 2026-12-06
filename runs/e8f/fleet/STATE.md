@@ -1488,3 +1488,4 @@ No workers. Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Hogg: xc_
 
 ### Wake 273 (2026-12-06 07:23 UTC; due 06:48)
 No workers. Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Owner's decisions done (4324bd17): both solvers use linear::xc's exchange-correlation build (bit-identical to the old one, kept as scf::exchange_correlation_reference); the grid Coulomb's skip screens its density only. Full suite (--no-fail-fast) running here. Next wake 08:26 (trig_013MPhqYvwWWtKCUpe6vVFZ6).
+- Owner (07:30 UTC): s22_subset (tests/zz_mp2.rs) is #[ignore], run only by name, like tests/linear_slow.rs. Full suite after 4324bd17 (--no-fail-fast, stopped in s22_subset after 55 min): 460 passed, 3 failed (the three HANDOFF records on the base commit), 1 ignored.
