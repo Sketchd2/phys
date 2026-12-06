@@ -452,3 +452,62 @@ fn the_grid_coulombs_screening_stays_within_its_bounds() {
 fn worst_of(a: &Matrix, b: &Matrix) -> f64 {
     a.a.iter().zip(&b.a).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max)
 }
+
+/// The screened exchange-correlation build keeps its promises: with `skip`
+/// zero it is the dense build; with `skip` set, each spin's density is within
+/// `skip` of the unscreened one at every point and each gradient component
+/// within `2 skip`, every matrix element is within `skip` per batch for a given
+/// response, and some work is actually skipped. Measured against a screen that
+/// drops too much: dropping while the running total stays under `50 * skip`
+/// instead of `skip / 2` fails the density bound, and keeping `m` only when
+/// `s_m T + t_m S >= 50 * skip` fails the matrix bound.
+#[test]
+fn the_screened_exchange_correlation_stays_within_its_bounds() {
+    use phys::electrons::grid::molecular_pruned;
+    use phys::electrons::linear::xc::{density_screened, exchange_correlation_screened, matrix_screened};
+    use phys::electrons::scf::{exchange_correlation, Batches};
+    let p = water();
+    let s = solve(&p, 100, 1e-10);
+    let (da, db) = (&s.density_alpha, &s.density_beta);
+    let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
+    let grid = molecular_pruned(&atoms, p.radial, p.theta, p.prune);
+    let batches = Batches::new(&p.basis, &grid);
+    let f = p.functional;
+
+    let (e0, a0, b0) = exchange_correlation(&p.basis, &batches, f, da, db);
+    let (e, a, b, _, _) = exchange_correlation_screened(&p.basis, &batches, f, da, db, 0.0);
+    assert!(e == e0 && a.a == a0.a && b.a == b0.a, "skip 0 is not the dense build");
+
+    let full = density_screened(&p.basis, &batches, f, da, db, grid.points.len(), 0.0);
+    let response: Vec<(f64, [f64; 3])> = grid.points.iter().zip(&grid.weights).map(|(x, w)| (w / (1.0 + x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt(), [0.3, -0.2, 0.1])).collect();
+    let (m0, mw0) = matrix_screened(&p.basis, &batches, &response, 0.0);
+    assert_eq!(mw0.fraction(), 1.0);
+    for skip in [1e-6, 1e-4] {
+        let rho = density_screened(&p.basis, &batches, f, da, db, grid.points.len(), skip);
+        let (mut worst, mut gworst) = (0.0f64, 0.0f64);
+        for (x, y) in full.iter().zip(&rho) {
+            for sp in 0..2 {
+                worst = worst.max((x[sp].0 - y[sp].0).abs());
+                for d in 0..3 {
+                    gworst = gworst.max((x[sp].1[d] - y[sp].1[d]).abs());
+                }
+            }
+        }
+        let (m, mw) = matrix_screened(&p.basis, &batches, &response, skip);
+        let mworst = worst_of(&m0, &m);
+        let bound = skip * batches.batches.len() as f64;
+        let (es, _, _, dw, xw) = exchange_correlation_screened(&p.basis, &batches, f, da, db, skip);
+        println!(
+            "  skip {skip:.0e}: density worst {worst:.2e}, gradient worst {gworst:.2e}; matrix worst {mworst:.2e} (bound {bound:.1e}); build kept {:.3} / {:.3}, energy moved {:.2e}",
+            dw.fraction(),
+            xw.fraction(),
+            es - e0
+        );
+        assert!(worst <= skip, "density moved {worst:.2e} at skip {skip:.0e}");
+        assert!(gworst <= 2.0 * skip, "gradient moved {gworst:.2e} at skip {skip:.0e}");
+        assert!(mworst <= bound, "matrix element moved {mworst:.2e} at skip {skip:.0e}");
+        if skip == 1e-4 {
+            assert!(dw.fraction() < 1.0 && xw.fraction() < 1.0 && mw.fraction() < 1.0, "nothing skipped at {skip:.0e}");
+        }
+    }
+}
