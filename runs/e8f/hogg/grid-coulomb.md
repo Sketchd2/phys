@@ -316,3 +316,11 @@ Recommendation: **skip 1e-8** for 64 waters. It is the largest tolerance measure
 below 1e-6 per water (worst 3.6e-8) and leaves the step count unchanged; 1e-6 changes the converged state at four
 waters. The error at 1e-8 did grow from 2 to 4 waters (4.9e-9 to 1.43e-7 total), and 1e-6 showed that the growth can
 be superlinear, so the 1e-8 error at 64 waters is an extrapolation, not a measurement.
+
+### The skip's matrix screen removed (2026-12-06, owner's decision)
+
+`PoissonSpec::skip` now screens the density sum only; its Cauchy-Schwarz matrix screen was removed
+for the reason `linear::xc`'s was (a matrix that is no potential's is amplified along the nearly
+dependent basis's near-null combinations; `xc-reach.md`). Four waters at 1e-6 (`skip/s4-1e-6-density-only.log`):
+converged in 11 steps to -305.5647869626, +9.2e-6 from skip 0 (2.3e-6 per water), Coulomb 314.5 s against
+407.5 s. With the matrix screen it had settled at -305.5770193590 (-1.22e-2) in 14 steps.
