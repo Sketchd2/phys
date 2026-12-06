@@ -12,7 +12,18 @@ const S22: &[(&str, &[u32], &[[f64; 3]], usize, f64)] = &[
     ("Formic_acid_dimer", &[6, 8, 8, 1, 1, 6, 8, 8, 1, 1], &[[-1.888896, -0.179692, 0.0], [-1.49328, 1.073689, 0.0], [-1.170435, -1.16659, 0.0], [-2.979488, -0.258829, 0.0], [-0.498833, 1.107195, 0.0], [1.888896, 0.179692, 0.0], [1.49328, -1.073689, 0.0], [1.170435, 1.16659, 0.0], [2.979488, 0.258829, 0.0], [0.498833, -1.107195, 0.0]], 5, -18.7989),
 ];
 
+/// MP2 interaction energies of six S22 dimers. Too slow for the standard
+/// suite: it did not finish in 70 minutes on a cloud machine (`runs/e8f/HANDOFF.md`)
+/// nor in 55 minutes on 2026-12-06, and stopped a full run at the 2-hour
+/// limit once before. `#[ignore]`, so it runs only by name, by the owner's
+/// choice (2026-12-06), as `tests/linear_slow.rs` does:
+///
+/// ```sh
+/// cargo test --release --test zz_mp2 -- --ignored
+/// S22_ONLY=Water_dimer cargo test --release --test zz_mp2 -- --ignored
+/// ```
 #[test]
+#[ignore = "slow: MP2 on six S22 dimers, over an hour; run with --ignored"]
 fn s22_subset() {
     let a = 1.0 / 0.529177210903;
     let only = std::env::var("S22_ONLY").ok();
