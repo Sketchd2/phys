@@ -66,3 +66,44 @@ Floor 0.1 cuts the 16-water work to a fifth, and 8 to 16 waters grows 5.0x (expo
   (`grid-coulomb.md`) and probably the eight-water near-dependence (`timing8.txt`).
 - A cluster has grid points far outside it, in batches whose boxes are large and see every function.
   A periodic box (stage 3) has none; this measurement does not separate how much of `k` they carry.
+
+## The screened build, measured (Settings::xc_skip, 2026-12-06)
+
+Built at the owner's request (`src/electrons/linear/xc.rs`): each grid batch leaves out of its
+**density** sums the functions whose bounded contribution keeps each spin's density within `skip`
+and each gradient component within `2 skip` at every point. Its **matrix** sum is not screened. A
+first version screened that too, by Cauchy-Schwarz within `skip` per element per batch. It passed
+every bound on a converged density, but in the solve one water at 1e-6 went from -76.29 to -22.59
+hartree in one step and never converged (`xcskip/matrix-screened-x1-1e-6.log`). The engine's basis is
+nearly dependent (overlap's smallest eigenvalue 3.0e-9), and a matrix that is no potential's
+is amplified along its near-null combinations. `PoissonSpec::skip` screens the Coulomb's matrix the
+same way.
+
+Grid 100, Coulomb unscreened, one run at a time (`xcskip/`; the four-water reference is `skip/s4-0.log`):
+
+| waters | xc_skip | energy | - unscreened | steps | density work kept | xc s | total s |
+|---|---|---|---|---|---|---|---|
+| 1 | 0 | -76.3877258280 | 0 | 9 | 1 | 2.8 | 10.0 |
+| 1 | 1e-8 | -76.3877258281 | -1e-10 | 9 | 0.947 | 2.9 | 10.0 |
+| 1 | 1e-6 | -76.3877258347 | -6.7e-9 | 9 | 0.919 | 2.8 | 9.5 |
+| 2 | 0 | -152.7772714761 | 0 | 11 | 1 | 33.4 | 84.9 |
+| 2 | 1e-8 | -152.7772714762 | -1e-10 | 11 | 0.906 | 20.7 | 71.0 |
+| 2 | 1e-6 | -152.7772714872 | -1.11e-8 | 11 | 0.846 | 19.7 | 68.7 |
+| 4 | 0 | -305.5647961938 | 0 | 12 | 1 | 311.0 | 751.2 |
+| 4 | 1e-8 | -305.5647961939 | -1e-10 | 12 | 0.868 | 230.1 | 642.1 |
+| 4 | 1e-6 | -305.5647962001 | -6.3e-9 | 12 | 0.794 | 203.4 | 596.2 |
+
+Every run converged in the unscreened run's steps. The energy moves 1e-10 at 1e-8 and under 1.2e-8
+in total at 1e-6, on every size: far smaller than the Coulomb skip's (1.43e-7 at 1e-8 on four waters).
+
+**Most of the time saved is not the screen.** With nothing screened (skip 1e-300) the new build gives
+the same energy as `scf::exchange_correlation`, and is faster: two waters in the solve, 21.9 and 22.7 s
+of exchange-correlation against 34.2 and 34.2 s (fast profile), 22.3 and 21.5 against 36.0 and 34.5
+(release), with 1e-8 at 21.6. `examples/xc_compare.rs` on one density, two waters: identical to the
+last bit (energy and every matrix element), 2.02 s against 3.24 s on four cores and 7.6 against 10.0 s
+on one. Under callgrind (single-threaded) the new build executes about 13% *more* instructions
+(18.9e9 against 16.7e9 inclusive), so the difference is how the two use memory, not their arithmetic;
+the cause is not pinned down. The screen's own share at 1e-8 is about 3% on two waters.
+
+So on four waters the build at 1e-8 takes 230 s against the dense build's 311 s (26% less), of which
+the screen is a small part. The exponent is unchanged, as the reach measurement above said it would be.
