@@ -1478,3 +1478,6 @@ Merged claude/e8f-hogg-timing8 and claude/e8f-hogg-skip; both added a section at
 
 ### Wake 270 (2026-12-06 03:29 UTC)
 No workers running (200-204 archived). Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Hogg: exchange-correlation reach measured (runs/e8f/hogg/xc-reach.md): on the current basis a local build is a constant factor; the owner is asked to choose between screening it anyway, a liquid basis without the most diffuse functions, or the periodic box first. Next wake 04:31 (trig_01DEJuAJneV2ZFtD9sWGr7My).
+
+### Wake 271 (2026-12-06 04:31 UTC)
+No workers. Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Hogg: the screened exchange-correlation (Settings::xc_skip, off by default) is built and tested (8b5c412a); its 1/2/4-water measurement runs here in the background (runs/e8f/hogg/xcskip/run.sh). Next wake 05:34 (trig_019yvFwsYoF2y2xHRmgMqjo6).
