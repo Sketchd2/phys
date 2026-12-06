@@ -1,0 +1,28 @@
+  grid Coulomb: Poisson solve 2.2 s (566916 points, 0.000 of the density work kept), potential 1.1 s (386355 points x 12 atoms), matrix 11.1 s (0.696 kept)
+  linear step 1: energy -305.4538722819, commutator 8.4e-1; so far Coulomb 14.5 s, exchange-correlation 26.6 s, purification 7.0 s
+  grid Coulomb: Poisson solve 15.2 s (566916 points, 0.880 of the density work kept), potential 1.2 s (386355 points x 12 atoms), matrix 11.0 s (0.696 kept)
+  linear step 2: energy -305.2401859034, commutator 1.3e-1; so far Coulomb 41.9 s, exchange-correlation 52.6 s, purification 9.3 s
+  grid Coulomb: Poisson solve 14.5 s (566916 points, 0.884 of the density work kept), potential 1.2 s (386355 points x 12 atoms), matrix 10.9 s (0.695 kept)
+  linear step 3: energy -304.3107783249, commutator 2.8e-1; so far Coulomb 68.4 s, exchange-correlation 77.7 s, purification 11.5 s
+  grid Coulomb: Poisson solve 15.6 s (566916 points, 0.882 of the density work kept), potential 1.0 s (386355 points x 12 atoms), matrix 10.6 s (0.696 kept)
+  linear step 4: energy -305.5645012373, commutator 3.1e-2; so far Coulomb 95.7 s, exchange-correlation 103.9 s, purification 13.7 s
+  grid Coulomb: Poisson solve 19.3 s (566916 points, 0.882 of the density work kept), potential 1.2 s (386355 points x 12 atoms), matrix 11.5 s (0.696 kept)
+  linear step 5: energy -305.5756651320, commutator 1.0e-2; so far Coulomb 127.7 s, exchange-correlation 132.4 s, purification 15.9 s
+  grid Coulomb: Poisson solve 18.1 s (566916 points, 0.882 of the density work kept), potential 1.1 s (386355 points x 12 atoms), matrix 11.0 s (0.696 kept)
+  linear step 6: energy -305.5770952165, commutator 9.1e-4; so far Coulomb 157.8 s, exchange-correlation 161.4 s, purification 18.0 s
+  grid Coulomb: Poisson solve 17.3 s (566916 points, 0.882 of the density work kept), potential 1.1 s (386355 points x 12 atoms), matrix 11.4 s (0.696 kept)
+  linear step 7: energy -305.5770337456, commutator 1.5e-4; so far Coulomb 187.5 s, exchange-correlation 189.0 s, purification 20.2 s
+  grid Coulomb: Poisson solve 17.1 s (566916 points, 0.882 of the density work kept), potential 1.1 s (386355 points x 12 atoms), matrix 11.0 s (0.696 kept)
+  linear step 8: energy -305.5770207534, commutator 9.9e-5; so far Coulomb 216.7 s, exchange-correlation 218.1 s, purification 22.3 s
+  grid Coulomb: Poisson solve 16.7 s (566916 points, 0.882 of the density work kept), potential 1.0 s (386355 points x 12 atoms), matrix 10.8 s (0.696 kept)
+  linear step 9: energy -305.5770200913, commutator 3.8e-5; so far Coulomb 245.2 s, exchange-correlation 245.2 s, purification 24.4 s
+  grid Coulomb: Poisson solve 15.6 s (566916 points, 0.882 of the density work kept), potential 1.3 s (386355 points x 12 atoms), matrix 11.7 s (0.696 kept)
+  linear step 10: energy -305.5770192366, commutator 3.6e-6; so far Coulomb 273.8 s, exchange-correlation 276.1 s, purification 26.8 s
+  grid Coulomb: Poisson solve 16.0 s (566916 points, 0.882 of the density work kept), potential 1.3 s (386355 points x 12 atoms), matrix 11.6 s (0.696 kept)
+  linear step 11: energy -305.5770193768, commutator 4.1e-7; so far Coulomb 302.7 s, exchange-correlation 302.6 s, purification 29.1 s
+  grid Coulomb: Poisson solve 15.0 s (566916 points, 0.882 of the density work kept), potential 1.1 s (386355 points x 12 atoms), matrix 10.7 s (0.696 kept)
+  linear step 12: energy -305.5770193693, commutator 3.7e-7; so far Coulomb 329.5 s, exchange-correlation 329.9 s, purification 31.5 s
+  grid Coulomb: Poisson solve 17.4 s (566916 points, 0.882 of the density work kept), potential 1.3 s (386355 points x 12 atoms), matrix 11.9 s (0.696 kept)
+  linear step 13: energy -305.5770193604, commutator 1.3e-7; so far Coulomb 360.1 s, exchange-correlation 355.5 s, purification 34.0 s
+  grid Coulomb: Poisson solve 16.7 s (566916 points, 0.882 of the density work kept), potential 1.1 s (386355 points x 12 atoms), matrix 11.2 s (0.696 kept)
+4 grid domain 100 functions 856 aux 3748 converged true iterations 14 energy -305.5770193590 total_s 809.2 setup_s 0.3 coulomb_s 389.0 xc_s 383.8 purify_s 34.2 peak_gb 0.999
