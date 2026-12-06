@@ -184,3 +184,9 @@ with 100 radial points. Results at grid 100:
 Four waters now converge in 12 steps, as the full fit does (12 steps, 859 s, 8.4 GB), in 795 s and
 1.0 GB. One build: Poisson solve 15.3 s (566,916 points), potential 1.7 s, matrix 16.7 s. The +6e-5
 per water is grid 100's own error (grid 200 gives 1.5e-8 on one water).
+
+### The four-water test (tests/linear_slow.rs, run only with --ignored)
+
+As committed (matrix grid 100 radial): converged in 12 steps, -305.5647961938, +2.04e-4 from the full fit, 725 s.
+Against the defect (matrix_radial set to 70, the exchange-correlation grid): not converged in 30 steps, last
+energy -303.9634257204, +1.60 hartree from the full fit, 1750 s, so the test fails as it should.
