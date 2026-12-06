@@ -1469,3 +1469,6 @@ Wake chain set up here: one-shot "Fleet orchestrator 62-minute wake" (trig_01Xg3
 
 ### Wake 269 (2026-12-06 02:26 UTC)
 First chained wake, three minutes after 268: nothing new. Hexane 13 of 19; PC branch not on origin yet. Next wake 03:28 (trig_01BuXgiLk7mYqAtvHifzTjcS). Corrected 268's seven-day reset time (2026-12-09 02:00 UTC).
+
+### 2026-12-06 ~02:58 UTC: hexane workers 200-204 archived (owner's request)
+Merged a last time first (nothing new). Hexane stays at 13 of 19: main 0-7, part a 8-10, b 11, e 17. The six missing fields (12, 13, 14, 15, 16, 18) are now only on the owner's PC (parts pc12, pc13, pc15, pc18 to branch claude/e8f-pc-hexane, not on origin yet). merge_workers set to "". Each wake: fetch claude/e8f-pc-hexane and copy the part-pc* files; at 19 of 19, run the fit-only phys-polar hexane and stage.sh mono hexane.
