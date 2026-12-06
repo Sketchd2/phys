@@ -1485,3 +1485,6 @@ No workers. Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Hogg: the
 ### Wake 272 (2026-12-06 05:45 UTC; due 05:34, delivered late while a measurement turn ran)
 No workers. Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Hogg: xc_skip finished and measured (runs/e8f/hogg/xc-reach.md): the density-only screen converges with energy moves of 1e-10 (1e-8) and at most 1.1e-8 (1e-6); four waters' exchange-correlation 311 -> 230 s, most of it because the new build is faster than scf::exchange_correlation even unscreened (bit-identical). Two questions to the owner: give the dense solver that build, and drop the grid Coulomb skip's matrix screen. Next wake 06:48 (trig_01PT7S273yECEZ6MFPkK9hhx).
 - Owner (05:55 UTC): no divergence check in the solvers; a diverging solve runs to its step limit as before.
+
+### Wake 273 (2026-12-06 07:23 UTC; due 06:48)
+No workers. Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Owner's decisions done (4324bd17): both solvers use linear::xc's exchange-correlation build (bit-identical to the old one, kept as scf::exchange_correlation_reference); the grid Coulomb's skip screens its density only. Full suite (--no-fail-fast) running here. Next wake 08:26 (trig_013MPhqYvwWWtKCUpe6vVFZ6).
