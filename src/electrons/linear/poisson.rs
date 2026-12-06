@@ -255,13 +255,21 @@ pub struct PoissonSpec {
     /// exponents 0.01-0.1) was under-repelled on the coarse grid, so the solve
     /// fell into it and cycled between -305.56 and -303.95 for 200 steps.
     pub matrix_radial: usize,
-    /// The screening tolerance of the density and matrix sums: in each batch
-    /// of points, a function whose whole contribution is provably below it is
-    /// left out (`density_keep`, `matrix_keep`), so the density moves by at
-    /// most `skip` at any point and each matrix element by at most `skip` per
-    /// batch. Zero keeps every function the batch's own 1e-12 screen kept,
-    /// which is the unscreened sum exactly; that is the default until the
-    /// error and the saving have been measured on 1, 2 and 4 waters.
+    /// The screening tolerance of the density sum: in each batch of points, a
+    /// function whose whole contribution is provably below it is left out
+    /// (`density_keep`), so the density moves by at most `skip` at any point.
+    /// Zero keeps every function the batch's own 1e-12 screen kept, which is
+    /// the unscreened sum exactly, and is the default.
+    ///
+    /// The matrix sum is not screened. It was, by Cauchy-Schwarz within `skip`
+    /// per element per batch, and on four waters at 1e-6 the solve settled
+    /// 1.22e-2 hartree below the unscreened answer (`runs/e8f/hogg/skip.txt`).
+    /// The same screen in the exchange-correlation build made one water diverge
+    /// at 1e-6: the basis is nearly dependent (overlap's smallest eigenvalue
+    /// 3e-9), and a matrix that is not the matrix of any potential is amplified
+    /// along its near-null combinations (`linear::xc`). The matrix of the
+    /// screened density's potential cannot be. Removed by the owner's decision
+    /// of 2026-12-06.
     pub skip: f64,
 }
 
@@ -290,8 +298,8 @@ pub struct GridCoulomb {
     /// The grid the matrix is integrated on.
     egrid: Grid,
     ebatches: Batches,
-    /// The work the last build's density and matrix sums kept.
-    work: std::sync::Mutex<(Work, Work)>,
+    /// The work the last build's density sum kept.
+    work: std::sync::Mutex<Work>,
 }
 
 /// `int` of `g` over each interval of a uniform grid of spacing `h` with
@@ -345,7 +353,7 @@ impl GridCoulomb {
         let harmonics = sph.iter().map(|d| real_harmonics(spec.lmax, *d)).collect();
         let pbatches = Batches::new(basis, &pgrid);
         let ebatches = Batches::new(basis, &egrid);
-        GridCoulomb { spec, atoms: positions, sizes: atoms.iter().map(|a| a.1).collect(), pgrid, pbatches, layout, starts, harmonics, egrid, ebatches, work: std::sync::Mutex::new((Work::default(), Work::default())) }
+        GridCoulomb { spec, atoms: positions, sizes: atoms.iter().map(|a| a.1).collect(), pgrid, pbatches, layout, starts, harmonics, egrid, ebatches, work: std::sync::Mutex::new(Work::default()) }
     }
 
     pub fn points(&self) -> (usize, usize) {
@@ -358,8 +366,8 @@ impl GridCoulomb {
         density_on(basis, &self.pbatches, d, self.pgrid.points.len(), self.spec.skip)
     }
 
-    /// The share of the density and matrix work the last build kept.
-    pub fn work(&self) -> (Work, Work) {
+    /// The share of the density work the last build kept.
+    pub fn work(&self) -> Work {
         *self.work.lock().expect("the work record")
     }
 
@@ -369,7 +377,7 @@ impl GridCoulomb {
         let nlm = (spec.lmax + 1) * (spec.lmax + 1);
         let n = spec.radial;
         let (rho, work) = density_on(basis, &self.pbatches, d, self.pgrid.points.len(), self.spec.skip);
-        self.work.lock().expect("the work record").0 = work;
+        *self.work.lock().expect("the work record") = work;
         // Project each atom's share: rho_lm[atom][shell][lm].
         let na = self.atoms.len();
         let parts = parallel_interleaved(na, &|it: &mut dyn Iterator<Item = usize>| {
@@ -511,21 +519,16 @@ impl GridCoulomb {
         let t_solve = clock.elapsed().as_secs_f64();
         let v = self.potential(&pots);
         let t_potential = clock.elapsed().as_secs_f64() - t_solve;
-        let (j, mwork) = potential_matrix_screened(basis, &self.ebatches, &v, self.spec.skip);
-        let dwork = {
-            let mut w = self.work.lock().expect("the work record");
-            w.1 = mwork;
-            w.0
-        };
+        let j = potential_matrix(basis, &self.ebatches, &v);
+        let dwork = *self.work.lock().expect("the work record");
         if std::env::var_os("PHYS_PROFILE").is_some() {
             eprintln!(
-                "  grid Coulomb: Poisson solve {t_solve:.1} s ({} points, {:.3} of the density work kept), potential {t_potential:.1} s ({} points x {} atoms), matrix {:.1} s ({:.3} kept)",
+                "  grid Coulomb: Poisson solve {t_solve:.1} s ({} points, {:.3} of the density work kept), potential {t_potential:.1} s ({} points x {} atoms), matrix {:.1} s",
                 self.pgrid.points.len(),
                 dwork.fraction(),
                 self.egrid.points.len(),
                 self.atoms.len(),
-                clock.elapsed().as_secs_f64() - t_solve - t_potential,
-                mwork.fraction()
+                clock.elapsed().as_secs_f64() - t_solve - t_potential
             );
         }
         let e = 0.5 * j.dot(d);
@@ -553,15 +556,8 @@ const CHUNK: usize = 64;
 /// is no longer bit for bit that routine: the terms are grouped as
 /// `phi_m (w v phi_n)` rather than `w (phi_m c_n + c_m phi_n)`.
 pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
-    potential_matrix_screened(basis, batches, v, 0.0).0
-}
-
-/// [`potential_matrix`] with each batch's functions screened at `skip`
-/// (`matrix_keep`), and the share of the work kept.
-pub fn potential_matrix_screened(basis: &Basis, batches: &Batches, v: &[f64], skip: f64) -> (Matrix, Work) {
     let n = basis.size;
     let mut out = Matrix::zeros(n);
-    let mut work = Work::default();
     let total = batches.batches.len();
     let mut start = 0;
     while start < total {
@@ -587,19 +583,7 @@ pub fn potential_matrix_screened(basis: &Basis, batches: &Batches, v: &[f64], sk
                         wv_t[m * np + p] = wv * phi[m];
                     }
                 }
-                let keep: Vec<usize> = if skip > 0.0 { matrix_keep(&phi_t, &wv_t, np, k, skip) } else { (0..k).collect() };
-                let kk = keep.len();
-                let (phi_t, wv_t) = if kk == k {
-                    (phi_t, wv_t)
-                } else {
-                    let mut a = vec![0.0; kk * np];
-                    let mut b = vec![0.0; kk * np];
-                    for (i, &m) in keep.iter().enumerate() {
-                        a[i * np..(i + 1) * np].copy_from_slice(&phi_t[m * np..(m + 1) * np]);
-                        b[i * np..(i + 1) * np].copy_from_slice(&wv_t[m * np..(m + 1) * np]);
-                    }
-                    (a, b)
-                };
+                let kk = k;
                 let mut block = vec![0.0; kk * kk];
                 product_nt(&phi_t, &wv_t, kk, kk, np, &mut block);
                 // The two triangles are the same sum rounded differently.
@@ -610,33 +594,22 @@ pub fn potential_matrix_screened(basis: &Basis, batches: &Batches, v: &[f64], sk
                         block[l * kk + m] = mean;
                     }
                 }
-                (bi, keep, k, block)
+                (bi, block)
             })
             .collect::<Vec<_>>()
         };
-        let mut parts: Vec<(usize, Vec<usize>, usize, Vec<f64>)> = parallel_interleaved(end - start, &job).into_iter().flatten().collect();
+        let mut parts: Vec<(usize, Vec<f64>)> = parallel_interleaved(end - start, &job).into_iter().flatten().collect();
         parts.sort_by_key(|x| x.0);
-        for (bi, keep, k, block) in parts {
+        for (bi, block) in parts {
             let funcs = &batches.batches[bi].2;
-            let kk = keep.len();
-            work.add(k, kk);
-            for (m, &km) in keep.iter().enumerate() {
-                for (l, &kl) in keep.iter().enumerate() {
-                    out.a[funcs[km] * n + funcs[kl]] += block[m * kk + l];
+            let k = funcs.len();
+            for (m, &fm) in funcs.iter().enumerate() {
+                for (l, &fl) in funcs.iter().enumerate() {
+                    out.a[fm * n + fl] += block[m * k + l];
                 }
             }
         }
         start = end;
     }
-    (out, work)
-}
-
-/// The functions a batch keeps in its matrix sum. By Cauchy-Schwarz the batch
-/// adds at most `s_m s_n` to element `(m, n)`, with
-/// `s_m = sqrt(sum_p |w_p v(p)| phi_m(p)^2)`, so leaving out every `m` with
-/// `s_m max_n s_n < skip` moves no element by more than `skip` in this batch.
-fn matrix_keep(phi_t: &[f64], wv_t: &[f64], np: usize, k: usize, skip: f64) -> Vec<usize> {
-    let s: Vec<f64> = (0..k).map(|m| (0..np).map(|p| (phi_t[m * np + p] * wv_t[m * np + p]).abs()).sum::<f64>().sqrt()).collect();
-    let top = s.iter().cloned().fold(0.0f64, f64::max);
-    (0..k).filter(|&m| s[m] * top >= skip).collect()
+    out
 }

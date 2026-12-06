@@ -408,17 +408,16 @@ fn the_potential_matrix_is_the_nonlocal_matrix() {
     assert_eq!(chunked.asymmetry(), 0.0);
 }
 
-/// The grid Coulomb's screening keeps its promises: with `skip` set, the
+/// The grid Coulomb's screening keeps its promise: with `skip` set, the
 /// density on the Poisson grid is within `skip` of the unscreened one at every
-/// point, and every matrix element within `skip` per batch, while some work is
-/// actually skipped. Measured against a screen that drops too much: dropping
-/// while the running total stays under `50 * skip` instead of `skip / 2` fails
-/// the density bound.
+/// point, while some work is actually skipped. Measured against a screen that
+/// drops too much: dropping while the running total stays under `50 * skip`
+/// instead of `skip / 2` fails the density bound. (Its matrix sum is no longer
+/// screened; see `PoissonSpec::skip`.)
 #[test]
 fn the_grid_coulombs_screening_stays_within_its_bounds() {
     use phys::electrons::grid::molecular_pruned;
-    use phys::electrons::linear::poisson::{potential_matrix_screened, GridCoulomb, PoissonSpec};
-    use phys::electrons::scf::Batches;
+    use phys::electrons::linear::poisson::{GridCoulomb, PoissonSpec};
     let p = water();
     let s = solve(&p, 100, 1e-10);
     let n = p.basis.size;
@@ -431,20 +430,13 @@ fn the_grid_coulombs_screening_stays_within_its_bounds() {
     let spec = |skip: f64| PoissonSpec { radial: 70, theta: 12, lmax: 8, matrix_radial: p.radial, skip };
     let (full, w0) = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), spec(0.0)).density(&p.basis, &d);
     assert_eq!(w0.fraction(), 1.0);
-    let batches = Batches::new(&p.basis, &egrid);
-    let v: Vec<f64> = egrid.points.iter().map(|x| 1.0 / (1.0 + x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt()).collect();
-    let (m0, _) = potential_matrix_screened(&p.basis, &batches, &v, 0.0);
     for skip in [1e-6, 1e-4] {
         let (rho, w) = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), spec(skip)).density(&p.basis, &d);
         let worst = full.iter().zip(&rho).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
-        let (m, mw) = potential_matrix_screened(&p.basis, &batches, &v, skip);
-        let mworst = worst_of(&m0, &m);
-        let bound = skip * batches.batches.len() as f64;
-        println!("  skip {skip:.0e}: density work kept {:.3}, worst point {worst:.2e}; matrix work kept {:.3}, worst element {mworst:.2e} (bound {bound:.1e})", w.fraction(), mw.fraction());
+        println!("  skip {skip:.0e}: density work kept {:.3}, worst point {worst:.2e}", w.fraction());
         assert!(worst <= skip, "density moved {worst:.2e} at skip {skip:.0e}");
-        assert!(mworst <= bound, "matrix element moved {mworst:.2e} at skip {skip:.0e}");
         if skip == 1e-4 {
-            assert!(w.fraction() < 1.0 && mw.fraction() < 1.0, "nothing skipped at {skip:.0e}: {:.3} {:.3}", w.fraction(), mw.fraction());
+            assert!(w.fraction() < 1.0, "nothing skipped at {skip:.0e}: {:.3}", w.fraction());
         }
     }
 }
@@ -463,7 +455,7 @@ fn worst_of(a: &Matrix, b: &Matrix) -> f64 {
 fn the_screened_exchange_correlation_stays_within_its_bounds() {
     use phys::electrons::grid::molecular_pruned;
     use phys::electrons::linear::xc::{density_screened, exchange_correlation_screened};
-    use phys::electrons::scf::{exchange_correlation, Batches};
+    use phys::electrons::scf::{exchange_correlation, exchange_correlation_reference, Batches};
     let p = water();
     let s = solve(&p, 100, 1e-10);
     let (da, db) = (&s.density_alpha, &s.density_beta);
@@ -472,9 +464,22 @@ fn the_screened_exchange_correlation_stays_within_its_bounds() {
     let batches = Batches::new(&p.basis, &grid);
     let f = p.functional;
 
-    let (e0, a0, b0) = exchange_correlation(&p.basis, &batches, f, da, db);
-    let (e, a, b, _) = exchange_correlation_screened(&p.basis, &batches, f, da, db, 0.0);
-    assert!(e == e0 && a.a == a0.a && b.a == b0.a, "skip 0 is not the dense build");
+    // The build both solvers use is the previous one to the last bit: closed
+    // and open shell, with and without a gradient.
+    let mut db_open = db.clone();
+    for x in db_open.a.iter_mut() {
+        *x *= 0.9;
+    }
+    for func in [Functional::Lda, Functional::Pbe, Functional::PbeXLdaC] {
+        for (name, dbx) in [("closed", db), ("open", &db_open)] {
+            let (er, ar, br) = exchange_correlation_reference(&p.basis, &batches, func, da, dbx);
+            let (e, a, b) = exchange_correlation(&p.basis, &batches, func, da, dbx);
+            let (es, as_, bs, _) = exchange_correlation_screened(&p.basis, &batches, func, da, dbx, 0.0);
+            assert!(e == er && a.a == ar.a && b.a == br.a, "{func:?} {name}: not the reference build to the bit");
+            assert!(es == er && as_.a == ar.a && bs.a == br.a, "{func:?} {name}: skip 0 is not the reference build");
+        }
+    }
+    let (e0, a0, _) = exchange_correlation(&p.basis, &batches, f, da, db);
 
     let full = density_screened(&p.basis, &batches, f, da, db, grid.points.len(), 0.0);
     for skip in [1e-6, 1e-4] {

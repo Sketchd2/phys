@@ -1,5 +1,5 @@
-//! The dense solver's exchange-correlation build against `linear::xc`'s with
-//! nothing screened (skip 1e-300), on the same density: whether they agree to
+//! The previous exchange-correlation build (`scf::exchange_correlation_reference`)
+//! against `linear::xc`'s with nothing screened (skip 1e-300), on the same density: whether they agree to
 //! the bit, and how long each takes. `N` sets the number of waters (2).
 //!
 //! ```sh
@@ -10,7 +10,7 @@ use phys::electrons::functional::Functional;
 use phys::electrons::grid::molecular_pruned;
 use phys::electrons::linalg::Matrix;
 use phys::electrons::molecule::Molecule;
-use phys::electrons::scf::{exchange_correlation, Batches};
+use phys::electrons::scf::{exchange_correlation_reference, Batches};
 use phys::electrons::linear::xc::exchange_correlation_screened;
 use phys::pairs::Snapshot;
 use std::time::Instant;
@@ -28,7 +28,7 @@ fn main() {
     let mut d = Matrix::zeros(n);
     for i in 0..n { for j in 0..n { d.a[i * n + j] = 0.01 * (-((i as f64 - j as f64).abs()) / 20.0).exp(); } }
     for round in 0..2 {
-        let t = Instant::now(); let (e0, a0, _) = exchange_correlation(&p.basis, &b, p.functional, &d, &d); let t0 = t.elapsed().as_secs_f64();
+        let t = Instant::now(); let (e0, a0, _) = exchange_correlation_reference(&p.basis, &b, p.functional, &d, &d); let t0 = t.elapsed().as_secs_f64();
         let t = Instant::now(); let (e1, a1, _, _) = exchange_correlation_screened(&p.basis, &b, p.functional, &d, &d, 1e-300); let t1 = t.elapsed().as_secs_f64();
         let worst = a0.a.iter().zip(&a1.a).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
         println!("round {round}: dense {t0:.2} s, new {t1:.2} s; energy {e0:.12} {e1:.12} same bits {}, matrix worst {worst:.1e}", e0 == e1);
