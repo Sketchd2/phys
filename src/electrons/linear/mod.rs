@@ -30,11 +30,12 @@ pub mod poisson;
 pub mod inverse;
 pub mod purify;
 pub mod sparse;
+pub mod xc;
 
 use super::grid::molecular_pruned;
 use super::integrals::one_electron;
 use super::linalg::Matrix;
-use super::scf::{exchange_correlation, Batches, Fitted, Problem, Repulsion, Solution, COMMUTATOR_CONVERGED};
+use super::scf::{Batches, Fitted, Problem, Repulsion, Solution, COMMUTATOR_CONVERGED};
 use sparse::{Layout, Sparse};
 use std::path::PathBuf;
 
@@ -69,6 +70,11 @@ pub struct Settings {
     /// atom-centred grids (`poisson::GridCoulomb`), with no auxiliary
     /// functions and nothing fitted. Takes precedence over `local_coulomb`.
     pub grid_coulomb: Option<poisson::PoissonSpec>,
+    /// The screening tolerance of the exchange-correlation build's density and
+    /// matrix sums (`xc::exchange_correlation_screened`). Zero is the dense
+    /// solver's build unchanged, which is the default until the error and the
+    /// saving have been measured on 1, 2 and 4 waters.
+    pub xc_skip: f64,
 }
 
 /// How the overlap's inverse factor is found.
@@ -91,7 +97,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0 }
     }
 }
 
@@ -151,7 +157,10 @@ fn density_of(f: &Matrix, z: &Sparse, zt: &Sparse, layout: &Layout, count: f64, 
 /// The key a breakpoint of `problem` solved with `settings` carries: the
 /// problem and every setting that changes the arithmetic.
 pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
-    format!("{} {:?} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())), settings.grid_coulomb)
+    // A screened exchange-correlation is appended only when set, so the keys of
+    // breakpoints saved before it existed still match.
+    let xc = if settings.xc_skip > 0.0 { format!(" xc_skip {:?}", settings.xc_skip.to_bits()) } else { String::new() };
+    format!("{} {:?} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())), settings.grid_coulomb) + &xc
 }
 
 /// Solves `problem` without an eigensolver; the same answer as
@@ -244,7 +253,10 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         let (j, ej) = eri.build(&dt);
         timing[2] += clock.elapsed().as_secs_f64();
         let clock = std::time::Instant::now();
-        let (exc, mut vxa, mut vxb) = exchange_correlation(basis, &batches, problem.functional, &da, &db);
+        let (exc, mut vxa, mut vxb, xd, xm) = xc::exchange_correlation_screened(basis, &batches, problem.functional, &da, &db, settings.xc_skip);
+        if settings.xc_skip > 0.0 && std::env::var_os("PHYS_PROFILE").is_some() {
+            eprintln!("  exchange-correlation: {:.3} of the density work kept, {:.3} of the matrix work kept", xd.fraction(), xm.fraction());
+        }
         let mut enl = 0.0;
         if let Some((spec, g, b)) = &nonlocal {
             let dens = super::vdw::density_and_gradient_on(basis, b, &dt, g.points.len());
