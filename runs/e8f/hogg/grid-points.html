@@ -1,0 +1,128 @@
+<title>Grid Points and Diffuse Density</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical finding for the owner
+   IDEA a scientific plate: the measured specimen drawn large, callouts on leader lines
+   PICTURE one hydrogen's radial shells at 70 and 100 points laid against where the diffuse density sits
+   COLOUR white ground, ink #10131a, carmine for the old 70-point grid, prussian for the 100-point fix
+   TYPE Literata 600 display + Literata text
+   LAYOUT title and finding across the top, the plate full width beneath; then the cycle chart beside its text, then the table */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e6e8ee);--mute:light-dark(#5b6170,#9aa0ad);--rule:light-dark(#dfe2e8,#2a2f3a);--old:light-dark(#c1121f,#ff5a66);--new:light-dark(#0b4f8a,#5aa6ec);--wash:light-dark(#f3f5f8,#161a22);--band:light-dark(#fbe9ea,#2a1418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:600;font-size:clamp(30px,4.2vw,48px);line-height:1.08;letter-spacing:-.02em;margin:0 0 14px;max-width:22ch}
+h2{font-weight:600;font-size:clamp(22px,2.4vw,28px);line-height:1.15;letter-spacing:-.01em;margin:0 0 10px}
+.lede{font-size:17px;max-width:68ch;margin:0;color:var(--ink)}
+.lede b{font-weight:600}
+.fig{position:relative;min-height:360px;margin-top:22px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:14px Literata,Georgia,serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.key{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:12px;font-size:14px;color:var(--mute)}
+.key span::before{content:"";display:inline-block;width:14px;height:3px;margin-right:7px;vertical-align:middle;background:currentColor}
+.k70{color:var(--old)}.k100{color:var(--new)}.kd{color:var(--ink)}
+.two{display:grid;gap:clamp(20px,3vw,40px)}
+@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:start}}
+.two p{margin:0 0 12px;max-width:60ch}
+.chart{min-height:320px;margin-top:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;border-bottom:1px solid var(--ink);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--rule);padding:8px 10px 8px 0;white-space:nowrap}
+td.num,th.num{text-align:right}
+tr.bad td.hit{color:var(--old);font-weight:600}
+tr.good td.hit{color:var(--new);font-weight:600}
+.note{font-size:14px;color:var(--mute);margin-top:12px;max-width:72ch}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px 6px 0}}
+</style>
+
+<section class="band"><div class="wrap">
+  <h1>Too few radial points left the diffuse density nearly unsampled</h1>
+  <p class="lede">The Coulomb matrix was integrated on the exchange-correlation grid's <b>70 radial points</b> per atom. Out where the most diffuse basis functions put their density, a hydrogen has only a handful of shells. A density made of large plus-and-minus amounts of nearly identical diffuse functions was charged <b>0.48 hartree too little</b> repulsion there, so the four-water solve kept falling into it. With <b>100 radial points</b> the error is 0.017 and four waters converge.</p>
+  <div class="fig" id="plate"><svg aria-label="Radial shells of one hydrogen at 70 and 100 points against the diffuse pair density"></svg></div>
+  <div class="key"><span class="k70">70 radial points (before)</span><span class="k100">100 radial points (now)</span><span class="kd">pair density of hydrogen's most diffuse d function (exponent 0.0111), times r²</span></div>
+</div></section>
+
+<section class="band" style="background:var(--wash)"><div class="wrap two">
+  <div>
+    <h2>Four waters cycled for 200 steps; now they converge in 12</h2>
+    <p>Before the fix, the energy flipped between the right answer near −305.56 and a state 1.6 hartree higher, staying in the high state for runs of ten steps or more. That high state is the under-repelled density.</p>
+    <p>With the Coulomb matrix on its own 100-point grid, the same four waters fall straight to −305.5648, 2.0e-4 above the full fit's −305.5650, which is this grid's usual error.</p>
+  </div>
+  <div class="fig chart" id="cycle"><svg aria-label="Energy by step before and after"></svg></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2>Radial points decide it, pruning does not</h2>
+  <p class="lede" style="margin-bottom:14px">The same two four-water densities, the Coulomb energy on the grid minus the fitted one, for each matrix grid.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Matrix grid</th><th class="num">Points</th><th class="num">Correct density</th><th class="num">Density the solve fell into</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <p class="note">Hartree. Measured with <code>examples/grid_vs_fit.rs</code> on four waters, Poisson grid of 100 points. On the correct density every grid agrees with the fit to 2e-4; only the density the solve fell into separates them. The plate shows one hydrogen's own shells; in the molecule each point's share of the density is weighted between atoms, but the spacing is what limits it.</p>
+</div></section>
+
+<script>
+{
+const R=0.31/0.529177;
+const shells=n=>{const r=[];for(let i=1;i<=n;i++){const x=Math.cos(i*Math.PI/(n+1));r.push(R*(1+x)/(1-x))}return r.sort((a,b)=>a-b)};
+const s70=shells(70),s100=shells(100);
+const RMAX=40;
+const dens=r=>r**6*Math.exp(-0.0222*r*r);
+let peak=0;for(let r=0;r<=RMAX;r+=.05)peak=Math.max(peak,dens(r));
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+const plate=document.querySelector('#plate svg');
+const drawPlate=()=>{
+  const W=plate.clientWidth,H=plate.clientHeight;
+  const m={l:20,r:20,t:30,b:52};
+  const x=r=>m.l+(W-m.l-m.r)*r/RMAX;
+  const yTop=m.t,yAxis=H-m.b;
+  const row70=yAxis-26,row100=yAxis-8;
+  const cy=r=>yAxis-40-(yAxis-40-yTop-10)*dens(r)/peak;
+  let path='';for(let r=0;r<=RMAX;r+=.2)path+=(r?'L':'M')+x(r).toFixed(1)+','+cy(r).toFixed(1);
+  const area=path+`L${x(RMAX)},${yAxis-40}L${x(0)},${yAxis-40}Z`;
+  const band=`<rect x="${x(5)}" y="${yTop}" width="${x(30)-x(5)}" height="${yAxis-yTop}" fill="var(--band)"/>`;
+  const ticks=(arr,y,col)=>arr.filter(r=>r<=RMAX).map(r=>`<line x1="${x(r)}" x2="${x(r)}" y1="${y-8}" y2="${y+8}" stroke="${col}" stroke-width="2"/>`).join('');
+  const c70=s70.filter(r=>r>=5&&r<=30).length,c100=s100.filter(r=>r>=5&&r<=30).length;
+  const step=W<520?10:5;
+  let axis=`<line x1="${x(0)}" x2="${x(RMAX)}" y1="${yAxis+8}" y2="${yAxis+8}" stroke="var(--ink)"/>`;
+  for(let r=0;r<=RMAX;r+=step)axis+=`<line x1="${x(r)}" x2="${x(r)}" y1="${yAxis+8}" y2="${yAxis+13}" stroke="var(--ink)"/><text x="${x(r)}" y="${yAxis+30}" text-anchor="middle">${r}</text>`;
+  axis+=`<text x="${x(RMAX)}" y="${yAxis+48}" text-anchor="end" style="fill:var(--mute)">distance from the hydrogen, bohr</text>`;
+  const pk=Math.sqrt(3/0.0222);
+  const call=`<text x="${x(17.5)}" y="${yTop+16}" text-anchor="middle">5 to 30 bohr: <tspan style="fill:var(--old);font-weight:600">${c70}</tspan> shells at 70 points, <tspan style="fill:var(--new);font-weight:600">${c100}</tspan> at 100</text>`;
+  const lab=W<520?'':`<text x="${x(pk)+8}" y="${cy(pk)-8}">density peaks at ${pk.toFixed(1)} bohr</text>`;
+  plate.innerHTML=band+`<path d="${area}" fill="var(--ink)" opacity=".08"/><path d="${path}" fill="none" stroke="var(--ink)" stroke-width="2"/>`
+    +ticks(s70,row70,'var(--old)')+ticks(s100,row100,'var(--new)')+axis+call+lab;
+};
+new ResizeObserver(drawPlate).observe(plate);
+
+const before=[-305.4526497893,-305.2071494851,-299.7930091925,-305.4351154803,-305.5570241066,-303.9817781407,-305.5608297407,-303.9853875095,-303.9829147014,-303.9803058014,-303.9831207294,-303.9861690703,-303.9888158770,-303.9875159912,-305.5627324637,-305.5635577177,-305.5636084938,-303.9786845598,-303.9854120329,-303.9751165417,-303.9694031030,-303.9569297758,-303.9907214451,-303.9639482115,-303.9608258303,-305.5634314700,-303.9825700660,-305.5626727893,-303.9775472137,-303.9634257204,-303.9728907612,-303.9613167324,-303.9558736034];
+const after=[-305.4526416060,-305.2071504679,-304.2486323123,-305.5510561015,-305.5628800794,-305.5647832618,-305.5647956799,-305.5647960195,-305.5647961854,-305.5647961936,-305.5647961938];
+const cyc=document.querySelector('#cycle svg');
+const drawCycle=()=>{
+  const W=cyc.clientWidth,H=cyc.clientHeight;
+  const m={l:62,r:W<520?14:118,t:18,b:42};
+  const n=before.length,lo=-305.8,hi=-299.6;
+  const x=i=>m.l+(W-m.l-m.r)*(i)/(n-1);
+  const y=e=>m.t+(H-m.t-m.b)*(hi-e)/(hi-lo);
+  const line=(a,col,w)=>`<polyline fill="none" stroke="${col}" stroke-width="${w}" points="${a.map((e,i)=>x(i)+','+y(e)).join(' ')}"/>`+a.map((e,i)=>`<circle cx="${x(i)}" cy="${y(e)}" r="3" fill="${col}"/>`).join('');
+  let g='';
+  for(const e of [-305,-303,-301]){g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(e)}" y2="${y(e)}" stroke="var(--rule)"/><text x="${m.l-8}" y="${y(e)+5}" text-anchor="end">${e}</text>`}
+  const st=W<520?10:5;
+  for(let i=0;i<n;i+=st)g+=`<text x="${x(i)}" y="${H-m.b+22}" text-anchor="middle">${i+1}</text>`;
+  g+=`<text x="${W-m.r}" y="${H-6}" text-anchor="end" style="fill:var(--mute)">step</text>`;
+  g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(-305.565)}" y2="${y(-305.565)}" stroke="var(--ink)" stroke-dasharray="3 4" opacity=".5"/>`;
+  const ends=W<520?'':`<text x="${W-m.r+8}" y="${y(before[n-1])+5}" style="fill:var(--old)">70 points</text><text x="${x(after.length-1)+8}" y="${y(-305.565)+20}" style="fill:var(--new)">100 points</text><text x="${W-m.r+8}" y="${y(-305.565)-6}" style="fill:var(--mute)">full fit</text>`;
+  cyc.innerHTML=g+line(before,'var(--old)',1.5)+line(after,'var(--new)',2.5)+ends+`<text x="${m.l}" y="${m.t-4}" style="fill:var(--mute)">energy, hartree</text>`;
+};
+new ResizeObserver(drawCycle).observe(cyc);
+
+const rows=[["70 × 16, pruned (as it was)","272,310","+0.0002","−0.4805","bad"],["70 × 16, unpruned","410,166","+0.0002","−0.4805","bad"],["100 × 16, pruned (now)","386,355","+0.0002","+0.0167","good"],["100 × 24, unpruned","1,316,257","+0.0002","+0.0178","good"],["150 × 32, unpruned","3,504,303","+0.0002","+0.0124","good"]];
+document.getElementById('rows').innerHTML=rows.map(r=>`<tr class="${r[4]}"><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td><td class="num hit">${r[3]}</td></tr>`).join('');
+}
+</script>
