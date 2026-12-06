@@ -1495,3 +1495,6 @@ No workers. Hexane 13 of 19; claude/e8f-pc-hexane still not on origin. Owner's d
 
 ### Wake 274 (2026-12-06 18:05 UTC; due 12:35, delivered after a session restart)
 Hexane 18 of 19: the PC pushed fields 13-16 (parts pc13, pc15; 3b0cf3fb), copied in. Only field 18 (part pc18) is left. Next wake 23:05 (trig_013ThWzCKxKXRYaiNSGBkKQV).
+
+### 2026-12-06 21:42 UTC: hexane 19 of 19
+The PC session (session_016vymdvxWSjJAEkSv7zxbb5) finished: fields 16 and 18 landed (aac3a7bd); all six PC parts copied in, 19 of 19 with one key. It reports phys-polar leaves its ~35 GB spill file behind on exit (it deleted each by hand) and used about 3 of 12 cores on average. Nothing runs on the PC now; worktree E:\Projects\phys-hexane kept. Hexane's density, cloud and C6 were done on Dec 4, so mono needs only the polarisability fit: stage.sh mono hexane running here.
