@@ -1,0 +1,2 @@
+1 waters, grid (radial 200), 214 functions, energy -76.3877849908, solve 37.9 s, gradient 4.3 s, step 0.001
+  atom 0 x: analytic -6.38265730e-3  finite difference -6.46016399e-3  difference +7.75e-5
