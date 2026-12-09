@@ -9,6 +9,7 @@
 //! #   MODE grid: the multicentre Poisson Coulomb; then 100, 150 or 200 (its radial points), then
 //! #   optionally the screening tolerance of its density and matrix sums (PoissonSpec::skip, 0 by default)
 //! #   then optionally the exchange-correlation build's own (Settings::xc_skip, 0 by default)
+//! #   PHYS_BASIS_CUT=a leaves out every primitive below exponent a (runs/e8f/hogg/basis-cut.md)
 //! #   PHYS_PROFILE=1 prints each step and each grid build's parts; PHYS_BREAKPOINT=FILE saves
 //! #   the solve every five minutes and resumes from FILE if it is there
 //! ```
@@ -30,7 +31,13 @@ fn main() {
     let mols = snap.cluster(0, size);
     let z: Vec<u32> = (0..size).flat_map(|_| [8u32, 1, 1]).collect();
     let positions: Vec<[f64; 3]> = mols.iter().flat_map(|(_, m)| m.iter().map(|v| [v.x, v.y, v.z])).collect();
-    let problem = Molecule { z, positions, charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+    let mut problem = Molecule { z, positions, charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+    // PHYS_BASIS_CUT=a: the engine's basis without primitives below exponent a
+    // (`Basis::without_below`; runs/e8f/hogg/basis-cut.md), for timing a cut basis.
+    if let Some(cut) = std::env::var("PHYS_BASIS_CUT").ok().and_then(|v| v.parse::<f64>().ok()) {
+        problem.basis = problem.basis.without_below(cut);
+        problem.guess = None;
+    }
     let local_coulomb = match mode {
         "full" => None,
         "near" => Some((0.0, domain)),
