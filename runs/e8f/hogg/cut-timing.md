@@ -138,3 +138,17 @@ At the 8-water step counts the arithmetic per solve is:
 So the 0.05 cut's doubled step count more than cancels its cheaper step. The 0.1 cut's still comes out at about half the
 uncut figure. The step counts are still rising with size, so these are lower bounds. Why the cut bases need more steps was
 not part of this measurement.
+
+## Correction: the step counts (orchestrator, 2026-12-09)
+
+The cut runs take about twice the uncut steps because they start from a different guess, not because of
+the cut: `PHYS_BASIS_CUT` sets `problem.guess = None` (the free-atom guess is laid out for the full
+basis), so a cut solve starts from the core Hamiltonian. The uncut basis started the same way
+(`PHYS_BASIS_CUT=0`, which keeps every function and also drops the guess) takes **21 steps on one water
+(26.6 s) and 26 on two (205.7 s)**, against 9 and 11 from the free-atom guess. On equal terms the 0.05
+cut (20, 23) and the 0.1 cut (19, 21) take slightly fewer steps than uncut.
+
+So compare **per step**, as the exponents and the 64-water per-step figures above do: about 23-30 h
+(0.05) and 10 h (0.1) against 45 h uncut. The per-solve figures above mix the two guesses and overstate
+the cuts' cost. In dynamics each solve starts from the previous step's density, so the guess matters
+little there; a cut basis given a free-atom guess of its own would remove the difference for single solves.
