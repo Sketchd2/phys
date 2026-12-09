@@ -1,0 +1,16 @@
+  grid Coulomb: Poisson solve 96.5 s (1086301 points, 1.000 of the density work kept), potential 5.7 s (726054 points x 24 atoms), matrix 57.6 s
+  linear step 25: energy -611.1446825684, commutator 1.8e-3; so far Coulomb 159.8 s, exchange-correlation 59.7 s, purification 43.0 s
+  grid Coulomb: Poisson solve 96.9 s (1086301 points, 1.000 of the density work kept), potential 6.1 s (726054 points x 24 atoms), matrix 56.4 s
+  linear step 26: energy -611.1447244166, commutator 2.5e-4; so far Coulomb 319.2 s, exchange-correlation 123.3 s, purification 52.4 s
+  grid Coulomb: Poisson solve 92.5 s (1086301 points, 1.000 of the density work kept), potential 4.6 s (726054 points x 24 atoms), matrix 54.1 s
+  linear step 27: energy -611.1447254779, commutator 6.7e-5; so far Coulomb 470.4 s, exchange-correlation 188.2 s, purification 62.0 s
+  grid Coulomb: Poisson solve 95.0 s (1086301 points, 1.000 of the density work kept), potential 3.9 s (726054 points x 24 atoms), matrix 54.9 s
+  linear step 28: energy -611.1447255296, commutator 3.9e-5; so far Coulomb 624.2 s, exchange-correlation 255.9 s, purification 72.6 s
+  grid Coulomb: Poisson solve 107.4 s (1086301 points, 1.000 of the density work kept), potential 6.1 s (726054 points x 24 atoms), matrix 57.6 s
+  linear step 29: energy -611.1447255507, commutator 5.0e-6; so far Coulomb 795.2 s, exchange-correlation 322.1 s, purification 83.3 s
+  grid Coulomb: Poisson solve 104.7 s (1086301 points, 1.000 of the density work kept), potential 4.9 s (726054 points x 24 atoms), matrix 55.8 s
+  linear step 30: energy -611.1447255510, commutator 1.2e-6; so far Coulomb 960.7 s, exchange-correlation 387.6 s, purification 92.9 s
+  grid Coulomb: Poisson solve 101.2 s (1086301 points, 1.000 of the density work kept), potential 4.7 s (726054 points x 24 atoms), matrix 54.1 s
+  linear step 31: energy -611.1447255511, commutator 7.1e-7; so far Coulomb 1120.6 s, exchange-correlation 455.4 s, purification 103.9 s
+  grid Coulomb: Poisson solve 102.0 s (1086301 points, 1.000 of the density work kept), potential 5.8 s (726054 points x 24 atoms), matrix 51.4 s
+8 grid domain 100 functions 1320 aux 7496 converged true iterations 32 energy -611.1447255511 total_s 1920.8 setup_s 1.1 coulomb_s 1279.9 xc_s 517.0 purify_s 104.9 peak_gb 3.092
