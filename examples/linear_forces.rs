@@ -9,7 +9,8 @@
 //! ```sh
 //! cargo run --release --example linear_forces -- SNAPSHOT WATERS MODE [RADIAL] [STEP]
 //! # PHYS_BASIS_CUT=a: the basis without primitives below a; ATOMS=0,1: which atoms (default all);
-//! # COULOMB_GRADIENT=continuous: the grid Coulomb's exact-integral term instead of differences;
+//! # COULOMB_GRADIENT=differences|continuous: the grid Coulomb's term by differences of its energy,
+//! #   or its exact-integral form, instead of the exact derivative (the default);
 //! # MATRIX_RADIAL=n: radial points of the grid the Coulomb matrix is integrated on (100)
 //! ```
 use phys::electrons::functional::Functional;
@@ -47,7 +48,8 @@ fn main() {
     let t = Instant::now();
     let term = match std::env::var("COULOMB_GRADIENT").as_deref() {
         Ok("continuous") => CoulombGradient::Continuous,
-        _ => CoulombGradient::Differences { step: 1e-3 },
+        Ok("differences") => CoulombGradient::Differences { step: 1e-3 },
+        _ => CoulombGradient::Exact,
     };
     let g = gradient(&p0, &s0, &settings, term);
     let t_grad = t.elapsed().as_secs_f64();

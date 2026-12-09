@@ -535,12 +535,14 @@ fn a_solve_with_the_exchange_correlation_screened_converges() {
 /// energy it solves for: on water, against central differences of the solve's
 /// own energy (each displaced solve from the undisplaced density), every
 /// component of the oxygen's gradient within 2e-5 hartree/bohr, and the net
-/// force zero. Measured: 2.4e-6 at the default grid; the Coulomb term's
-/// exact-integral form (`CoulombGradient::Continuous`), which leaves out the
-/// grids' own response, is 1.9e-4 off and fails it. On a coarse grid (radial
-/// 70, lmax 8) even the differences were 5.7e-5 off, likely because the grid
-/// Coulomb's asymmetry leaves the converged density short of stationary for
-/// the energy; that was not pursued.
+/// force zero to 1e-8. The Coulomb term is `CoulombGradient::Exact`, the
+/// analytic derivative of the grid Coulomb energy with the grids' own motion.
+/// Measured: 1.3e-6 here, net force 1e-10; the exact-integral form
+/// (`CoulombGradient::Continuous`), which leaves out the grids' motion, is
+/// 1.9e-4 off and fails it. On a coarse grid (radial 70, lmax 8) even the
+/// term by differences of the energy was 5.7e-5 off, likely because the grid
+/// Coulomb's asymmetry leaves the converged density short of stationary; that
+/// was not pursued.
 #[test]
 fn the_grid_coulomb_gradient_is_the_derivative_of_its_energy() {
     use phys::electrons::linear::{gradient, poisson::PoissonSpec, CoulombGradient};
@@ -548,7 +550,7 @@ fn the_grid_coulomb_gradient_is_the_derivative_of_its_energy() {
     let settings = Settings { grid_coulomb: Some(PoissonSpec::default()), ..Settings::default() };
     let (s0, _) = linear_solve(&p, 100, 1e-11, &settings);
     assert!(s0.converged);
-    let g = gradient(&p, &s0, &settings, CoulombGradient::Differences { step: 1e-3 });
+    let g = gradient(&p, &s0, &settings, CoulombGradient::Exact);
     let gc = gradient(&p, &s0, &settings, CoulombGradient::Continuous);
     let h = 1e-3;
     let (mut worst, mut worst_c) = (0.0f64, 0.0f64);
@@ -567,12 +569,12 @@ fn the_grid_coulomb_gradient_is_the_derivative_of_its_energy() {
             s.energy
         };
         let fd = (energy(1.0) - energy(-1.0)) / (2.0 * h);
-        println!("  oxygen {e}: differences {:+.8e}, continuous {:+.8e}, finite difference of the energy {fd:+.8e}", g[0][e], gc[0][e]);
+        println!("  oxygen {e}: exact {:+.8e}, continuous {:+.8e}, finite difference of the energy {fd:+.8e}", g[0][e], gc[0][e]);
         worst = worst.max((g[0][e] - fd).abs());
         worst_c = worst_c.max((gc[0][e] - fd).abs());
     }
     let net: Vec<f64> = (0..3).map(|e| g.iter().map(|x| x[e]).sum::<f64>()).collect();
     println!("  worst {worst:.2e} (continuous {worst_c:.2e}), net force {:.1e} {:.1e} {:.1e}", net[0], net[1], net[2]);
     assert!(worst < 2e-5, "the gradient is {worst:.2e} off the energy's differences");
-    assert!(net.iter().all(|x| x.abs() < 1e-6), "net force {net:?}");
+    assert!(net.iter().all(|x| x.abs() < 1e-8), "net force {net:?}");
 }
