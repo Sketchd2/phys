@@ -530,3 +530,49 @@ fn a_solve_with_the_exchange_correlation_screened_converges() {
         assert!((s.energy - exact.energy).abs() < 1e3 * skip, "energy moved {:.2e} at {skip:.0e}", s.energy - exact.energy);
     }
 }
+
+/// The linear solver's gradient with the grid Coulomb is the derivative of the
+/// energy it solves for: on water, against central differences of the solve's
+/// own energy (each displaced solve from the undisplaced density), every
+/// component of the oxygen's gradient within 2e-5 hartree/bohr, and the net
+/// force zero. Measured: 2.4e-6 at the default grid; the Coulomb term's
+/// exact-integral form (`CoulombGradient::Continuous`), which leaves out the
+/// grids' own response, is 1.9e-4 off and fails it. On a coarse grid (radial
+/// 70, lmax 8) even the differences were 5.7e-5 off, likely because the grid
+/// Coulomb's asymmetry leaves the converged density short of stationary for
+/// the energy; that was not pursued.
+#[test]
+fn the_grid_coulomb_gradient_is_the_derivative_of_its_energy() {
+    use phys::electrons::linear::{gradient, poisson::PoissonSpec, CoulombGradient};
+    let p = water();
+    let settings = Settings { grid_coulomb: Some(PoissonSpec::default()), ..Settings::default() };
+    let (s0, _) = linear_solve(&p, 100, 1e-11, &settings);
+    assert!(s0.converged);
+    let g = gradient(&p, &s0, &settings, CoulombGradient::Differences { step: 1e-3 });
+    let gc = gradient(&p, &s0, &settings, CoulombGradient::Continuous);
+    let h = 1e-3;
+    let (mut worst, mut worst_c) = (0.0f64, 0.0f64);
+    for e in 0..3 {
+        let energy = |sign: f64| {
+            let mut q = p.clone();
+            q.nuclei[0].1[e] += sign * h;
+            for sh in q.basis.shells.iter_mut() {
+                if sh.centre == p.nuclei[0].1 {
+                    sh.centre[e] += sign * h;
+                }
+            }
+            q.guess = Some((s0.density_alpha.clone(), s0.density_beta.clone()));
+            let (s, _) = linear_solve(&q, 100, 1e-11, &settings);
+            assert!(s.converged);
+            s.energy
+        };
+        let fd = (energy(1.0) - energy(-1.0)) / (2.0 * h);
+        println!("  oxygen {e}: differences {:+.8e}, continuous {:+.8e}, finite difference of the energy {fd:+.8e}", g[0][e], gc[0][e]);
+        worst = worst.max((g[0][e] - fd).abs());
+        worst_c = worst_c.max((gc[0][e] - fd).abs());
+    }
+    let net: Vec<f64> = (0..3).map(|e| g.iter().map(|x| x[e]).sum::<f64>()).collect();
+    println!("  worst {worst:.2e} (continuous {worst_c:.2e}), net force {:.1e} {:.1e} {:.1e}", net[0], net[1], net[2]);
+    assert!(worst < 2e-5, "the gradient is {worst:.2e} off the energy's differences");
+    assert!(net.iter().all(|x| x.abs() < 1e-6), "net force {net:?}");
+}

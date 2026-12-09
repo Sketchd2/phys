@@ -1,0 +1,12 @@
+1 waters, grid (radial 100), Coulomb term Differences { step: 0.001 }, 214 functions, energy -76.3877258280, solve 15.8 s, gradient 16.3 s, step 0.001
+  atom 0 x: analytic -6.47386756e-3  finite difference -6.46951827e-3  difference -4.35e-6
+  atom 0 y: analytic -1.99035789e-3  finite difference -1.98941207e-3  difference -9.46e-7
+  atom 0 z: analytic +6.14295926e-3  finite difference +6.13904169e-3  difference +3.92e-6
+  atom 1 x: analytic +4.03907164e-3  finite difference +4.03672945e-3  difference +2.34e-6
+  atom 1 y: analytic +6.92706241e-3  finite difference +6.92588350e-3  difference +1.18e-6
+  atom 1 z: analytic -3.13388506e-4  finite difference -3.12019083e-4  difference -1.37e-6
+  atom 2 x: analytic +2.43477457e-3  finite difference +2.43278875e-3  difference +1.99e-6
+  atom 2 y: analytic -4.93675674e-3  finite difference -4.93646669e-3  difference -2.90e-7
+  atom 2 z: analytic -5.82952129e-3  finite difference -5.82701839e-3  difference -2.50e-6
+  worst difference 4.35e-6 hartree/bohr
+  net force (should be zero): analytic -2.14e-8 -5.22e-8 +4.95e-8, finite difference -6.39e-11 +4.74e-9 +4.22e-9
