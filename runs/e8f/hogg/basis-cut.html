@@ -1,0 +1,158 @@
+<title>Cutting Water's Basis</title>
+<meta name="claude:search" content="An explainer of cutting the most diffuse functions out of a water molecule's Gaussian basis set: a strip of every primitive on a log exponent axis with a movable cut, a scene of how far the functions reach among neighbouring waters, the measured cost in energy, binding and dipole, and a drawing of the S22 water dimer benchmark. Quantum chemistry, basis set truncation, diffuse functions, noncovalent benchmark.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap">
+<style>
+/* VOICE work: a technical explainer for the project's owner
+   IDEA a newspaper graphics desk's explainer: the basis drawn as data, one control moving every graphic
+   PICTURE every primitive of water's basis on a log exponent axis, the cut a vertical blade; beside it, the reach among neighbours
+   COLOUR pale pink ground, ink, teal for what is kept, claret for what is cut
+   TYPE Libre Franklin 800 + Libre Franklin
+   LAYOUT title and cut buttons across the top; strip chart left, reach scene and results right; S22 below. Phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--panel:light-dark(#fff1ec,#271d19);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#5e5450,#b8aaa3);--rule:light-dark(#e8c9bf,#45362f);--keep:light-dark(#0d7680,#3fb8c2);--cut:light-dark(#990f3d,#e0567f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px}
+h2{font-weight:800;font-size:clamp(22px,2.6vw,28px);line-height:1.1;letter-spacing:-.015em;margin:0 0 8px}
+h3{font-size:17px;margin:0 0 4px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:18px;max-width:62ch}
+.mute{color:var(--mute);font-size:14px}
+.cuts{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 6px;align-items:center}
+.cuts span{font-size:14px;color:var(--mute);margin-right:4px}
+button{font:600 15px "Libre Franklin",system-ui;border:1.5px solid var(--ink);background:transparent;color:var(--ink);border-radius:999px;padding:9px 16px;min-height:44px;cursor:pointer}
+button:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible{outline:3px solid var(--keep);outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:28px;margin-top:18px}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:16px}
+.fig{position:relative}
+.fig>svg{display:block;width:100%}
+svg text{font:13px "Libre Franklin",system-ui;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin-top:12px}
+.figs div{border-top:2px solid var(--ink);padding-top:6px}
+.figs b{display:block;font-size:24px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.figs small{color:var(--mute);font-size:13px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--rule);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mute)}
+tr.on td{background:color-mix(in srgb,var(--keep) 14%,transparent);font-weight:600}
+.s22{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
+.bars div{display:grid;grid-template-columns:11em minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:14px;padding:4px 0}
+.bars i{display:block;height:14px;background:var(--mute);border-radius:2px}
+.bars .w i{background:var(--keep)}
+.bars em{font-style:normal;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.note{border-left:3px solid var(--cut);padding:4px 0 4px 12px;margin:14px 0 0;max-width:68ch}
+@media(max-width:860px){.grid,.s22{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.bars div{grid-template-columns:8em minmax(0,1fr) 4.5em}}
+</style>
+
+<section class="band"><div class="wrap">
+<h1>Cutting water's basis</h1>
+<p class="lede">Each water molecule carries 214 basis functions, built from Gaussian primitives <i>e</i><sup>−a r²</sup>. A small exponent <i>a</i> makes a wide, diffuse function. A cut at <i>a</i> drops every primitive below it. At 0.1, a third of the functions go and the hydrogen bond changes by 0.01 kcal/mol.</p>
+<div class="cuts" role="group" aria-label="Cut"><span>Cut below exponent</span>
+<button data-c="0">No cut</button><button data-c="0.02">0.02</button><button data-c="0.05">0.05</button><button data-c="0.1">0.1</button></div>
+<div class="figs" id="figs"></div>
+
+<div class="grid">
+<div class="panel">
+<h3>Every primitive in one water's basis</h3>
+<p class="mute">One row per shell (s, p, d, f); one dot per primitive, placed by its exponent. Each hydrogen has the rows shown once here. Hollow claret dots fall below the cut.</p>
+<div class="fig scroll"><svg id="strip" role="img" aria-label="Primitives by exponent"></svg></div>
+</div>
+<div>
+<div class="panel">
+<h3>How far the widest function reaches</h3>
+<p class="mute">Drawn to scale in bohr: one water at the centre and its neighbours about 5.5 bohr apart, as in the liquid. The ring is where the widest kept primitive falls to 10<sup>−8</sup> of its peak.</p>
+<div class="fig"><svg id="reach" role="img" aria-label="Reach among neighbours"></svg></div>
+<p class="mute" id="reachText"></p>
+</div>
+<div class="panel" style="margin-top:16px">
+<h3>What each cut costs, measured</h3>
+<p class="mute">S22 water dimer, dense solver. CP and raw: binding in kcal/mol with and without the counterpoise correction. λmin: the overlap's smallest eigenvalue. XC: exchange-correlation work at 16 waters, the reach estimate, in 10⁹.</p>
+<div class="scroll"><table id="cost"></table></div>
+</div>
+</div>
+</div>
+<p class="note">The cut barely helps the basis's near-dependence: the overlap's smallest eigenvalue improves only twentyfold. The dots show a likely reason, not yet measured: the single primitives on the lower rows repeat exponents already inside the contracted shells above them.</p>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--rule)"><div class="wrap s22">
+<div>
+<h2>What S22 is</h2>
+<p>S22 is a standard benchmark for the weak forces between molecules. It holds 22 small pairs (dimers) whose interaction energies were computed at the CCSD(T) level and extrapolated to a complete basis set, accurate enough to judge cheaper methods against (Jurečka, Šponer, Černý and Hobza, 2006). Seven pairs are held mainly by hydrogen bonds, eight by dispersion and seven by both.</p>
+<p>The water dimer is its smallest hydrogen-bonded pair: one water donates a hydrogen to the other's oxygen. Its reference binding is −5.02 kcal/mol, and the engine's PBE gives −4.94 in the uncut basis. The repository's <code>tests/zz_mp2.rs</code> uses six S22 pairs.</p>
+<p class="mute">The second pair in the measurement is the nearest neighbour in the liquid snapshot. It is not lined up for a hydrogen bond, so it binds by only −1.14 kcal/mol, and it moved by the same tiny amounts under every cut.</p>
+<div class="bars" id="bars"></div>
+</div>
+<div class="panel"><h3>The S22 water dimer, from its coordinates</h3>
+<p class="mute">Oxygen red, hydrogen white, drawn to scale in ångström; depth is shown by a slight offset.</p>
+<div class="fig"><svg id="dimer" role="img" aria-label="Water dimer"></svg></div></div>
+</div></section>
+
+<script>
+{
+// One water's shells: [atom, l, exponents], as Molecule::problem builds them (PBE). H2 repeats H1.
+const B=[["O",0,[0.05,0.1106,0.2446,0.5409,1.1963,2.6459,5.8518,12.9423,28.624,63.3069,140.0139,309.6643,684.875,1514.7166,3350.0516,7409.2049,16386.7078,36241.9716,80155.2406,177276.8509,392077.6938]],["O",0,[0.05,0.1106,0.2446,0.5409,1.1963,2.6459,5.8518,12.9423,28.624,63.3069,140.0139,309.6643,684.875,1514.7166,3350.0516,7409.2049,16386.7078,36241.9716,80155.2406,177276.8509,392077.6938]],["O",1,[0.025,0.0553,0.1223,0.2705,0.5982,1.3229,2.9259,6.4711,14.312,31.6534,70.0069,154.8322,342.4375,757.3583]],["O",2,[0.0333,0.1,0.3,0.9,2.7]],["O",3,[0.0333,0.0848,0.2158,0.549,1.3967]],["O",0,[0.05]],["O",0,[0.1106]],["O",0,[0.2446]],["O",1,[0.025]],["O",1,[0.0553]],["O",1,[0.1223]],["O",1,[0.2705]],["O",1,[0.5982]],["O",1,[1.3229]],["O",2,[0.0333]],["O",2,[0.1]],["O",2,[0.3]],["O",2,[0.9]],["O",3,[0.0333]],["O",3,[0.0848]],["O",3,[0.2158]],["O",3,[0.549]],["H",0,[0.05,0.1272,0.3237,0.8234,2.095,5.3301,13.5609,34.5018,87.7798,223.3303,568.1993]],["H",1,[0.0333,0.1,0.3,0.9]],["H",2,[0.0111,0.0283,0.0719,0.183,0.4656,1.1845]],["H",0,[0.05]],["H",0,[0.1272]],["H",0,[0.3237]],["H",0,[0.8234]],["H",0,[2.095]],["H",1,[0.0333]],["H",1,[0.1]],["H",1,[0.3]],["H",2,[0.0111]],["H",2,[0.0283]],["H",2,[0.0719]],["H",2,[0.183]],["H",2,[0.4656]]];
+const SIZE=[1,3,6,10],L="spdf";
+// Measured: runs/e8f/hogg/basis-cut.md (S22 water dimer) and xc-reach.md (work at 16 waters, 1e-8, units of 1e9).
+const M={"0":{f:214,dE:0,cp:-4.9364,raw:-4.9512,mu:1.7990,ev:2.84e-9,w:5881},"0.02":{f:202,dE:2.3e-7,cp:-4.9364,raw:-4.9512,mu:1.7990,ev:2.81e-9,w:5030},"0.05":{f:165,dE:3.9e-6,cp:-4.9361,raw:-4.9521,mu:1.7992,ev:4.26e-9,w:2745},"0.1":{f:137,dE:9.2e-5,cp:-4.9269,raw:-4.9850,mu:1.7972,ev:5.65e-8,w:1225}};
+const NS="http://www.w3.org/2000/svg",css=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+const reach=a=>Math.sqrt(Math.log(1e8)/a); // bohr where e^{-a r^2} = 1e-8
+let cut=0;
+const fmtE=x=>x===0?"0":"+"+x.toExponential(1).replace("e-","×10⁻").replace(/⁻(\d)/,(m,d)=>"⁻"+"⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
+function figs(){const m=M[String(cut)],z=M["0"];
+ document.getElementById("figs").innerHTML=[[m.f+" of 214","functions per water"],[(m.cp-z.cp).toFixed(4)+" kcal/mol","change in the hydrogen bond"],[(m.mu-z.mu).toFixed(4)+" D","change in the dipole"],[Math.round(100*(1-m.w/z.w))+"%","less exchange-correlation work"]].map(([b,s])=>`<div><b>${b}</b><small>${s}</small></div>`).join("");}
+function strip(){const s=document.getElementById("strip"),W=Math.max(520,s.parentNode.clientWidth),rh=13,top=50,left=118,right=14,H=top+B.length*rh+38;
+ s.setAttribute("viewBox",`0 0 ${W} ${H}`);s.setAttribute("height",H);
+ const lo=Math.log10(0.008),hi=Math.log10(5e5),x=a=>left+(Math.log10(a)-lo)/(hi-lo)*(W-left-right);
+ let o="";const keep=css("--keep"),cutc=css("--cut"),rule=css("--rule"),mute=css("--mute");
+ [0.01,0.1,1,10,100,1e3,1e4,1e5].forEach(t=>{o+=`<line x1="${x(t)}" x2="${x(t)}" y1="${top-6}" y2="${H-32}" stroke="${rule}"/><text x="${x(t)}" y="${H-14}" text-anchor="middle">${t>=1e3?"10"+"³⁴⁵"[Math.log10(t)-3]:t}</text>`});
+ o+=`<text x="${left}" y="14" fill="${mute}">← wide, diffuse</text><text x="${W-right}" y="14" text-anchor="end" fill="${mute}">tight, near the nucleus →</text>`;
+ let prev="";B.forEach(([at,l,ex],i)=>{const y=top+i*rh+rh/2;if(at!==prev){o+=`<text x="4" y="${y+4}" font-weight="600">${at==="O"?"Oxygen":"Each H"}</text>`;if(prev)o+=`<line x1="0" x2="${W}" y1="${y-rh/2-1}" y2="${y-rh/2-1}" stroke="${mute}" stroke-width=".6"/>`;prev=at}
+  o+=`<text x="${left-8}" y="${y+4}" text-anchor="end" fill="${mute}">${L[l]}${ex.length>1?"·"+ex.length:""}</text>`;
+  const k=ex.filter(a=>a>=cut);if(ex.length>1)o+=`<line x1="${x(ex[0])}" x2="${x(ex[ex.length-1])}" y1="${y}" y2="${y}" stroke="${mute}" stroke-width="1"/>`;
+  ex.forEach(a=>{const gone=a<cut;o+=`<circle cx="${x(a)}" cy="${y}" r="4" fill="${gone?"none":keep}" stroke="${gone?cutc:keep}" stroke-width="1.6"/>`});
+  if(!k.length)o+=`<text x="${x(ex[0])+10}" y="${y+4}" fill="${cutc}">removed</text>`;});
+ if(cut>0){o+=`<line x1="${x(cut)}" x2="${x(cut)}" y1="${top-10}" y2="${H-32}" stroke="${cutc}" stroke-width="2" stroke-dasharray="5 3"/><text x="${x(cut)+6}" y="${top-16}" fill="${cutc}" font-weight="600">cut at ${cut}</text>`}
+ o+=`<text x="${(left+W-right)/2}" y="${H-1}" text-anchor="middle" fill="${mute}">exponent a, in bohr⁻² (log scale)</text>`;s.innerHTML=o;}
+function scene(){const s=document.getElementById("reach"),W=s.parentNode.clientWidth,H=Math.min(360,Math.max(260,W*.8));s.setAttribute("viewBox",`0 0 ${W} ${H}`);s.setAttribute("height",H);
+ const amin=Math.min(...B.flatMap(b=>b[2]).filter(a=>a>=cut)),r=reach(amin),scale=Math.min(W,H)/2/43,cx=W/2,cy=H/2;
+ const keep=css("--keep"),cutc=css("--cut"),mute=css("--mute"),ink=css("--ink");let o="";
+ // neighbours on a triangular lattice 5.5 bohr apart (a 2-D slice of the liquid)
+ const d=5.5;let inside=0;for(let i=-9;i<=9;i++)for(let j=-9;j<=9;j++){const px=(i+j/2)*d,py=j*d*Math.sqrt(3)/2,dd=Math.hypot(px,py);if(dd>45)continue;const X=cx+px*scale,Y=cy+py*scale;if(X<-4||X>W+4||Y<-4||Y>H+4)continue;const c=dd===0?ink:dd<=r?keep:mute;o+=`<circle cx="${X}" cy="${Y}" r="${dd===0?4.5:2.4}" fill="${c}" opacity="${dd===0||dd<=r?1:.45}"/>`}
+ const r0=reach(0.0111);if(cut>0)o+=`<circle cx="${cx}" cy="${cy}" r="${r0*scale}" fill="none" stroke="${cutc}" stroke-width="1.4" stroke-dasharray="4 4"/>`;
+ o+=`<circle cx="${cx}" cy="${cy}" r="${r*scale}" fill="${keep}" fill-opacity=".09" stroke="${keep}" stroke-width="2"/>`;
+ o+=`<text x="${cx}" y="${cy-r*scale-6>14?cy-r*scale-6:cy+r*scale+16}" text-anchor="middle" fill="${keep}" font-weight="600">${r.toFixed(1)} bohr</text>`;
+ s.innerHTML=o;
+ const rho=0.0334*0.148185,n=Math.round(4/3*Math.PI*r**3*rho);
+ document.getElementById("reachText").textContent=`Widest kept primitive: exponent ${amin}. In liquid water, a sphere that size holds about ${n.toLocaleString()} molecules.`+(cut>0?` Uncut, the dashed ring (${r0.toFixed(1)} bohr) holds about ${Math.round(4/3*Math.PI*r0**3*rho).toLocaleString()}.`:"");}
+function cost(){const rows=Object.entries(M).map(([c,m])=>`<tr class="${+c===cut?"on":""}"><td>${c==="0"?"none":c}</td><td>${m.f}</td><td>${fmtE(m.dE)}</td><td>${m.cp.toFixed(3)}</td><td>${m.raw.toFixed(3)}</td><td>${m.mu.toFixed(4)}</td><td>${m.ev.toExponential(1)}</td><td>${m.w.toLocaleString()}</td></tr>`).join("");
+ document.getElementById("cost").innerHTML=`<thead><tr><th>Cut</th><th>Funcs</th><th>ΔE (Eh)</th><th>CP</th><th>Raw</th><th>μ (D)</th><th>λmin</th><th>XC</th></tr></thead><tbody>${rows}</tbody>`;}
+function dimer(){const s=document.getElementById("dimer"),W=s.parentNode.clientWidth,H=Math.min(320,Math.max(230,W*.66));s.setAttribute("viewBox",`0 0 ${W} ${H}`);s.setAttribute("height",H);
+ const A=[["O",-1.551007,-0.11452,0],["H",-1.934259,0.762503,0],["H",-0.599677,0.040712,0],["O",1.350625,0.111469,0],["H",1.680398,-0.373741,-0.758561],["H",1.680398,-0.373741,0.758561]];
+ const P=([,x,y,z])=>[x+0.42*z,-(y+0.28*z)],pts=A.map(P),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+ const sc=Math.min((W-60)/(Math.max(...xs)-Math.min(...xs)),(H-90)/(Math.max(...ys)-Math.min(...ys))),ox=W/2-sc*(Math.max(...xs)+Math.min(...xs))/2,oy=H/2+8-sc*(Math.max(...ys)+Math.min(...ys))/2,q=p=>[ox+p[0]*sc,oy+p[1]*sc];
+ const ink=css("--ink"),keep=css("--keep"),mute=css("--mute"),cutc=css("--cut");let o="";
+ [[0,1],[0,2],[3,4],[3,5]].forEach(([a,b])=>{const[p,r]=[q(pts[a]),q(pts[b])];o+=`<line x1="${p[0]}" y1="${p[1]}" x2="${r[0]}" y2="${r[1]}" stroke="${ink}" stroke-width="5" stroke-linecap="round"/>`});
+ const [h,ob]=[q(pts[2]),q(pts[3])];o+=`<line x1="${h[0]}" y1="${h[1]}" x2="${ob[0]}" y2="${ob[1]}" stroke="${keep}" stroke-width="2.5" stroke-dasharray="4 5"/>`;
+ const hb=Math.hypot(A[2][1]-A[3][1],A[2][2]-A[3][2],A[2][3]-A[3][3]),oo=Math.hypot(A[0][1]-A[3][1],A[0][2]-A[3][2]);
+ o+=`<text x="${(h[0]+ob[0])/2}" y="${(h[1]+ob[1])/2-14}" text-anchor="middle" fill="${keep}" font-weight="600">hydrogen bond ${hb.toFixed(2)} Å</text>`;
+ const order=pts.map((p,i)=>i).sort((a,b)=>A[a][3]-A[b][3]);order.forEach(i=>{const p=q(pts[i]),isO=A[i][0]==="O";o+=`<circle cx="${p[0]}" cy="${p[1]}" r="${isO?20:12}" fill="${isO?cutc:"#fff"}" stroke="${ink}" stroke-width="2"/><text x="${p[0]}" y="${p[1]+4}" text-anchor="middle" font-weight="600" style="fill:${isO?"#fff":"#1a1817"};stroke:none">${A[i][0]}</text>`});
+ const a=q(pts[0]),b=q(pts[3]);o+=`<text x="${a[0]}" y="${a[1]+40}" text-anchor="middle" fill="${mute}">donor</text><text x="${b[0]}" y="${b[1]+44}" text-anchor="middle" fill="${mute}">acceptor</text><text x="12" y="${H-10}" fill="${mute}">O to O ${oo.toFixed(2)} Å</text>`;s.innerHTML=o;}
+function bars(){const S=[["Formic acid dimer",-18.7989],["Water dimer",-5.0203],["Ammonia dimer",-3.1708],["Ethene–ethyne",-1.5105],["Ethene dimer",-1.4989],["Methane dimer",-0.5304]];
+ document.getElementById("bars").innerHTML=`<p class="mute" style="margin-top:6px">The six S22 pairs in the repository's test, reference binding in kcal/mol:</p>`+S.map(([n,e])=>`<div class="${n==="Water dimer"?"w":""}"><span>${n}</span><i style="width:${-e/18.7989*100}%"></i><em>${e.toFixed(2)}</em></div>`).join("");}
+function all(){figs();strip();scene();cost();dimer()}
+document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{cut=+b.dataset.c;document.querySelectorAll("[data-c]").forEach(x=>x.setAttribute("aria-pressed",x===b));all()});
+document.querySelector('[data-c="0.1"]').click();bars();
+const ro=new ResizeObserver(()=>all());ro.observe(document.body);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",all);
+new MutationObserver(all).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+}
+</script>
