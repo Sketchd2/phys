@@ -43,9 +43,12 @@ fn main() {
     let egrid = |p: &Problem| molecular_pruned(&atoms_of(p), spec.matrix_radial, p.theta, p.prune);
     let g0 = GridCoulomb::new(&p0.basis, &atoms_of(&p0), egrid(&p0), spec);
     let analytic = g0.gradient(&p0.basis, &d, &function_owners(&p0.basis, &p0.nuclei), positions.len());
+    let t = std::time::Instant::now();
+    let exact = g0.gradient_exact(&p0.basis, &d, &function_owners(&p0.basis, &p0.nuclei));
+    println!("  gradient_exact took {:.1} s", t.elapsed().as_secs_f64());
     let e_j = |g: &GridCoulomb, p: &Problem, d: &Matrix| g.build(&p.basis, d).1;
     println!("{size} waters, grid Coulomb radial {radial}, E_J {:.10}, step {h}", e_j(&g0, &p0, &d));
-    println!("  atom dir   analytic       all            e-fixed        both-fixed     | analytic-bothfixed  Poisson-grid part  matrix-grid part");
+    println!("  atom dir   continuous     all            e-fixed        both-fixed     | cont-bothfixed  Poisson-grid part  matrix-grid part | exact          exact-all");
     let atoms: Vec<usize> = std::env::var("ATOMS").ok().map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_else(|| (0..positions.len()).collect());
     let mut net = [[0.0f64; 3]; 3];
     for &a in &atoms {
@@ -68,7 +71,7 @@ fn main() {
             for k in 0..3 {
                 net[k][e] += fd[k];
             }
-            println!("  {a} {}  {:+.6e}  {:+.6e}  {:+.6e}  {:+.6e} | {:+.2e}  {:+.2e}  {:+.2e}", ["x", "y", "z"][e], analytic[a][e], fd[0], fd[1], fd[2], analytic[a][e] - fd[2], fd[1] - fd[2], fd[0] - fd[1]);
+            println!("  {a} {}  {:+.6e}  {:+.6e}  {:+.6e}  {:+.6e} | {:+.2e}  {:+.2e}  {:+.2e} | {:+.6e}  {:+.2e}", ["x", "y", "z"][e], analytic[a][e], fd[0], fd[1], fd[2], analytic[a][e] - fd[2], fd[1] - fd[2], fd[0] - fd[1], exact[a][e], exact[a][e] - fd[0]);
         }
     }
     if atoms.len() == positions.len() {

@@ -1,0 +1,12 @@
+1 waters, grid (radial 100), Coulomb term Exact, 214 functions, energy -76.3877258280, solve 15.2 s, gradient 3.0 s, step 0.001
+  atom 0 x: analytic -6.47188368e-3  finite difference -6.46951827e-3  difference -2.37e-6
+  atom 0 y: analytic -1.99049980e-3  finite difference -1.98941207e-3  difference -1.09e-6
+  atom 0 z: analytic +6.14095303e-3  finite difference +6.13904169e-3  difference +1.91e-6
+  atom 1 x: analytic +4.03795001e-3  finite difference +4.03672945e-3  difference +1.22e-6
+  atom 1 y: analytic +6.92617856e-3  finite difference +6.92588350e-3  difference +2.95e-7
+  atom 1 z: analytic -3.13227213e-4  finite difference -3.12019083e-4  difference -1.21e-6
+  atom 2 x: analytic +2.43393371e-3  finite difference +2.43278875e-3  difference +1.14e-6
+  atom 2 y: analytic -4.93567875e-3  finite difference -4.93646669e-3  difference +7.88e-7
+  atom 2 z: analytic -5.82772585e-3  finite difference -5.82701839e-3  difference -7.07e-7
+  worst difference 2.37e-6 hartree/bohr
+  net force (should be zero): analytic +3.72e-11 +1.68e-11 -3.08e-11, finite difference -6.39e-11 +4.74e-9 +4.22e-9

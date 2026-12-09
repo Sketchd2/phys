@@ -373,11 +373,18 @@ pub enum CoulombGradient {
     /// error (the net force came out zero to 5e-8 on one water at step 1e-3,
     /// `runs/e8f/hogg/forces/coulomb-fd-w1.txt`). Slow: `6 N` builds for `N` atoms.
     Differences { step: f64 },
+    /// `GridCoulomb::gradient_exact`: the analytic derivative of the same
+    /// energy, the grids' and the expansion centres' motion included. The one
+    /// to use: on one water it agrees with differences of the grid Coulomb
+    /// energy alone to the differences' own error (2e-7 at step 2.5e-4), in
+    /// 1.9 s where `Differences` took 16 s
+    /// (`runs/e8f/hogg/forces/coulomb-fd-exact-w1.txt`).
+    Exact,
     /// `GridCoulomb::gradient`: the exact-integral form on the matrix grid,
     /// without the grids' own response. Measured 7.9e-5 hartree/bohr off on
     /// one water's oxygen at radial 200, not shrinking with the grid (a large
     /// core term almost cancelled by the nuclear attraction), so not for use;
-    /// kept for comparison with the exact derivative being built.
+    /// kept as the measured counter-example in `tests/linear.rs`.
     Continuous,
 }
 
@@ -399,6 +406,11 @@ pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings, cou
             }
             let term = match coulomb {
                 CoulombGradient::Differences { step } => coulomb_differences(problem, &d, spec, step),
+                CoulombGradient::Exact => {
+                    let (atoms, egrid) = coulomb_grids(problem, spec);
+                    let g = poisson::GridCoulomb::new(&problem.basis, &atoms, egrid, spec);
+                    g.gradient_exact(&problem.basis, &d, &function_owners(&problem.basis, &problem.nuclei))
+                }
                 CoulombGradient::Continuous => {
                     let (atoms, egrid) = coulomb_grids(problem, spec);
                     let g = poisson::GridCoulomb::new(&problem.basis, &atoms, egrid, spec);
