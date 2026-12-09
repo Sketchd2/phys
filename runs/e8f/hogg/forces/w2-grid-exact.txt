@@ -1,0 +1,6 @@
+2 waters, grid (radial 100), Coulomb term Exact, 428 functions, energy -152.7772714761, solve 88.9 s, gradient 20.7 s, step 0.001
+  atom 0 x: analytic -5.81781019e-3  finite difference -5.81634214e-3  difference -1.47e-6
+  atom 0 y: analytic +4.40895950e-4  finite difference +4.41982522e-4  difference -1.09e-6
+  atom 0 z: analytic +4.16272793e-3  finite difference +4.16133510e-3  difference +1.39e-6
+  atom 1 x: analytic +3.23374456e-3  finite difference +3.23352181e-3  difference +2.23e-7
+  atom 1 y: analytic +5.58540921e-3  finite difference +5.58544356e-3  difference -3.44e-8
