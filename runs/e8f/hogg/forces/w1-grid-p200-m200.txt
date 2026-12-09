@@ -1,0 +1,5 @@
+1 waters, grid (radial 200), 214 functions, energy -76.3877847801, solve 29.7 s, gradient 4.2 s, step 0.001
+  atom 0 x: analytic -6.38061118e-3  finite difference -6.45998352e-3  difference +7.94e-5
+  atom 0 y: analytic -2.05190110e-3  finite difference -1.98860903e-3  difference -6.33e-5
+  atom 0 z: analytic +6.15105988e-3  finite difference +6.13969799e-3  difference +1.14e-5
+  worst difference 7.94e-5 hartree/bohr
