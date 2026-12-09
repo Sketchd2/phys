@@ -1,0 +1,26 @@
+water: 202 functions, field step 0.002, 1 frozen cores
+  0 of 19 fields already solved; writing to polar-water.fields
+  field 0 (+0.0000 +0.0000 +0.0000) solved, 7 s
+  field 1 (+0.0020 +0.0000 +0.0000) solved, 12 s
+  field 2 (-0.0020 +0.0000 +0.0000) solved, 18 s
+  field 3 (+0.0000 +0.0020 +0.0000) solved, 24 s
+  field 4 (+0.0000 -0.0020 +0.0000) solved, 30 s
+  field 5 (+0.0000 +0.0000 +0.0020) solved, 36 s
+  field 6 (+0.0000 +0.0000 -0.0020) solved, 43 s
+  field 7 (+0.0020 +0.0020 +0.0000) solved, 50 s
+  field 8 (+0.0020 -0.0020 +0.0000) solved, 56 s
+  field 9 (-0.0020 +0.0020 +0.0000) solved, 61 s
+  field 10 (-0.0020 -0.0020 +0.0000) solved, 67 s
+  field 11 (+0.0020 +0.0000 +0.0020) solved, 74 s
+  field 12 (+0.0020 +0.0000 -0.0020) solved, 80 s
+  field 13 (-0.0020 +0.0000 +0.0020) solved, 87 s
+  field 14 (-0.0020 +0.0000 -0.0020) solved, 94 s
+  field 15 (+0.0000 +0.0020 +0.0020) solved, 100 s
+  field 16 (+0.0000 +0.0020 -0.0020) solved, 107 s
+  field 17 (+0.0000 -0.0020 +0.0020) solved, 113 s
+  field 18 (+0.0000 -0.0020 -0.0020) solved, 120 s
+  19 fields in 120 s (dipole width scale 1)
+  Hartree-Fock: mean 8.6796 bohr^3, diagonal 9.1332 8.9520 7.9535, off-diagonal -3.6e-1 -4.1e-8 1.9e-7
+  MP2: mean 9.9077 bohr^3, diagonal 10.0868 10.0122 9.6240, off-diagonal -1.5e-1 -1.8e-8 -3.0e-4
+  atomic polarisabilities by class [9.252174792761346, 0.7076991622637685] bohr^3 (classes [0, 1, 1]); the model's tensor: mean 9.9077, diagonal 10.0906 10.0220 9.6104; residual rms 9.85e-3
+  written to polar-water.txt

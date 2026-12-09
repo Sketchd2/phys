@@ -51,10 +51,68 @@ cluster 0), which binds weakly.
 
 ## Not measured, and why it matters
 
-- **The polarisability**, the property diffuse functions are usually kept for, and the one the liquid's
-  induction depends on. `phys-polar` builds its own basis from `Molecule`, so measuring it in a cut basis
-  needs a change to that program. The dipole, its first-order relative, moved 0.1% at the 0.1 cut.
+- ~~The polarisability~~: measured since, in follow-up 2 below.
 - Larger clusters, and the dimer at other separations: two dimers is a small sample of a liquid's
   configurations.
 - Exchange-correlation reach at 0.05 and 0.1 is the estimate of `xc-reach.md` (primitives left out of
   the bound), not a measurement on the cut, renormalised basis.
+
+## Three follow-ups (2026-12-09, owner's request)
+
+### 1. Do the repeated exponents cause the near-dependence?
+
+`DEDUP=1 basis_cut s22 ...`: every single-primitive shell whose exponent already appears in a contracted
+shell of the same atom and `l` is dropped (`Basis::without_repeats`). Almost all of them do, so what is
+left is the contracted shells alone: **41 functions per water instead of 214.**
+
+| basis | functions | smallest eigenvalue (dimer) | E(water A) change | binding CP | raw | dipole A |
+|---|---|---|---|---|---|---|
+| uncut | 214 | 2.84e-9 | 0 | -4.9364 | -4.9512 | 1.7990 |
+| repeats removed | 41 | 9.25e-4 | +2.96e-2 | -5.1337 | -11.1269 | 1.7239 |
+| repeats removed, cut 0.05 | 41 | 7.90e-4 | +2.98e-2 | -4.9803 | -10.2916 | 1.7159 |
+| repeats removed, cut 0.1 | 41 | 5.64e-3 | +2.68e-2 | -4.8627 | -8.7661 | 1.7089 |
+
+The repeats are what make one water's basis nearly dependent (the eigenvalue rises 300,000-fold
+without them), and they are also its flexibility: without them each water's energy is 0.030 hartree
+higher, the superposition error is 6 kcal/mol, and the dipole falls 4%. Not a candidate as it stands; a
+basis between the two is a design question.
+
+### 2. The polarisability
+
+`phys-polar water` with `PHYS_BASIS_CUT` / `PHYS_BASIS_DEDUP` (new, off by default), each in its own
+directory; the uncut run reproduces the stored 9.9080 bohr^3 to every digit. Logs `basis-cut/polar-water-*.log`.
+
+| basis | functions | MP2 mean (bohr^3) | change | Hartree-Fock mean |
+|---|---|---|---|---|
+| uncut | 214 | 9.9080 | 0 | 8.6796 |
+| cut 0.02 | 202 | 9.9077 | -0.003% | 8.6796 |
+| cut 0.05 | 165 | 9.9011 | -0.07% | 8.6780 |
+| cut 0.1 | 137 | 9.8361 | -0.73% | 8.6507 |
+| repeats removed | 41 | 9.7172 | -1.9% | 8.4216 |
+
+The diffuse functions are worth 0.07% of the polarisability down to 0.05, and 0.7% at 0.1.
+
+### 3. Eight waters: the linear solver's gate
+
+`examples/setup_check.rs`: the linear solver's setup only, eight waters from the snapshot, default
+inverse factor (Newton-Schulz). Logs `basis-cut/setup8-*.txt`.
+
+| basis | functions | smallest eigenvalue | max abs(Z^T S Z - I) | gate (1e-6) |
+|---|---|---|---|---|
+| uncut | 1,712 | 4.61e-11 | 2.5e-6 | fails |
+| cut 0.02 | 1,616 | 7.02e-11 | 1.9e-6 | fails |
+| cut 0.05 | 1,320 | 3.80e-9 | 7.23e-8 | passes |
+| cut 0.1 | 1,096 | 5.18e-8 | 2.57e-9 | passes |
+| repeats removed | 328 | 3.22e-4 | 7.10e-11 | passes |
+
+The uncut basis's smallest eigenvalue falls from 3e-9 on one water to 4.6e-11 on eight: the functions
+between exponents 0.02 and 0.05 (oxygen p 0.025, d and f 0.033; hydrogen p 0.033, d 0.028) make
+neighbouring waters' functions nearly dependent on each other, and that is what grows with the cluster.
+From 0.05 up, eight waters are as well conditioned as one.
+
+### Together
+
+A cut at 0.05 costs 4e-6 hartree a water, 0.0003 kcal/mol of the hydrogen bond, 0.0002 D of the dipole and
+0.07% of the polarisability; it passes the eight-water gate with a factor of 14 to spare and does 53% less
+exchange-correlation work at 16 waters (reach estimate). A cut at 0.1 costs 10 to 30 times more on these
+measures (still under 1% of each), and does 79% less. Which, if either, the liquid uses is the owner's decision.

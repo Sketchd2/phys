@@ -110,4 +110,34 @@ impl Basis {
     pub fn max_l(&self) -> usize {
         self.shells.iter().map(|s| s.l).max().unwrap_or(0)
     }
+
+    /// This basis without any primitive of exponent below `cut`: what is left
+    /// of each contraction is renormalised ([`Shell::contracted`]) and a shell
+    /// left empty is dropped. For measuring what the diffuse functions are worth
+    /// (`runs/e8f/hogg/basis-cut.md`); nothing in the engine calls it.
+    pub fn without_below(&self, cut: f64) -> Basis {
+        let mut shells = Vec::new();
+        for sh in &self.shells {
+            let kept: Vec<(f64, f64)> = sh.exponents.iter().zip(&sh.coefficients).filter(|(a, _)| **a >= cut).map(|(a, c)| (*a, c / primitive_norm(*a, sh.l))).collect();
+            if kept.is_empty() {
+                continue;
+            }
+            if kept.len() == sh.exponents.len() {
+                shells.push(sh.clone());
+            } else {
+                shells.push(Shell::contracted(sh.centre, sh.l, kept.iter().map(|x| x.0).collect(), kept.iter().map(|x| x.1).collect()));
+            }
+        }
+        Basis::new(shells)
+    }
+
+    /// This basis without the single-primitive shells that repeat an exponent
+    /// of a contracted shell on the same centre with the same `l`. For testing
+    /// whether those repeats make the basis nearly dependent; nothing in the
+    /// engine calls it.
+    pub fn without_repeats(&self) -> Basis {
+        let contracted: Vec<&Shell> = self.shells.iter().filter(|s| s.exponents.len() > 1).collect();
+        let repeats = |sh: &Shell| sh.exponents.len() == 1 && contracted.iter().any(|c| c.centre == sh.centre && c.l == sh.l && c.exponents.iter().any(|a| (a - sh.exponents[0]).abs() <= 1e-12 * a));
+        Basis::new(self.shells.iter().filter(|s| !repeats(s)).cloned().collect())
+    }
 }
