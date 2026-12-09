@@ -1046,6 +1046,48 @@ fn density(c: &[f64], m: usize, n: usize, occ: &[f64]) -> Matrix {
     d
 }
 
+impl Problem {
+    /// This problem in its basis without primitives below exponent `cut`
+    /// (`Basis::without_below`), the starting guess carried over: each kept
+    /// function's rows and columns move to its new place, and a dropped
+    /// shell's go. The free-atom guess sits on the contracted shells, which a
+    /// cut renormalises but never drops, so it survives whole; the electron
+    /// count it holds is unchanged, each function being normalised. For
+    /// measuring a cut basis (`runs/e8f/hogg/basis-cut.md`); nothing in the
+    /// engine calls it.
+    pub fn without_primitives_below(&mut self, cut: f64) {
+        let old = &self.basis;
+        let new = old.without_below(cut);
+        // New index of each old function, by shell: a shell is kept or dropped whole.
+        let mut map = vec![None; old.size];
+        let mut next = 0usize;
+        for (is, sh) in old.shells.iter().enumerate() {
+            if sh.exponents.iter().any(|a| *a >= cut) {
+                for k in 0..sh.size() {
+                    map[old.offsets[is] + k] = Some(next + k);
+                }
+                next += sh.size();
+            }
+        }
+        assert_eq!(next, new.size, "the map covers the cut basis");
+        self.guess = self.guess.take().map(|(a, b)| {
+            let carry = |m: &Matrix| {
+                let mut out = Matrix::zeros(new.size);
+                for i in 0..old.size {
+                    for j in 0..old.size {
+                        if let (Some(x), Some(y)) = (map[i], map[j]) {
+                            out.a[x * new.size + y] = m.a[i * old.size + j];
+                        }
+                    }
+                }
+                out
+            };
+            (carry(&a), carry(&b))
+        });
+        self.basis = new;
+    }
+}
+
 /// Points grouped by where they are, and the basis functions that matter there.
 pub struct Batches {
     /// `(points, weights, functions that are not negligible over them, and
