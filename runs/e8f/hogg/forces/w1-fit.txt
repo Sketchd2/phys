@@ -1,0 +1,12 @@
+1 waters, fit (radial 100), 214 functions, energy -76.3877878730, solve 10.4 s, gradient 2.6 s, step 0.001
+  atom 0 x: analytic -6.45314091e-3  finite difference -6.45363279e-3  difference +4.92e-7
+  atom 0 y: analytic -1.98063184e-3  finite difference -1.98171623e-3  difference +1.08e-6
+  atom 0 z: analytic +6.14114456e-3  finite difference +6.14134420e-3  difference -2.00e-7
+  atom 1 x: analytic +4.02324197e-3  finite difference +4.02330492e-3  difference -6.29e-8
+  atom 1 y: analytic +6.92843581e-3  finite difference +6.92895259e-3  difference -5.17e-7
+  atom 1 z: analytic -3.15568400e-4  finite difference -3.14970549e-4  difference -5.98e-7
+  atom 2 x: analytic +2.42989894e-3  finite difference +2.43032385e-3  difference -4.25e-7
+  atom 2 y: analytic -4.94780397e-3  finite difference -4.94788095e-3  difference +7.70e-8
+  atom 2 z: analytic -5.82557616e-3  finite difference -5.82572487e-3  difference +1.49e-7
+  worst difference 1.08e-6 hartree/bohr
+  net force (should be zero): analytic +2.74e-12 -1.03e-15 -1.31e-12, finite difference -4.01e-9 -6.45e-7 +6.49e-7

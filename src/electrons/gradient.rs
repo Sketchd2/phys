@@ -79,6 +79,62 @@ pub fn gradient_parts(problem: &Problem, solution: &Solution) -> [Vec<[f64; 3]>;
     [g, one_electron_gradient(basis, nuc, &owner, &d, &w), coulomb_gradient(problem, &owner, &d, &solution.fitted), xc_gradient(problem, &owner, solution), nl]
 }
 
+/// [`gradient`] with the Coulomb term supplied by the caller, for a solve
+/// whose Coulomb is not the density-fitted one (the linear solver's grid
+/// Coulomb, `linear::forces`): nuclear repulsion, one-electron with the overlap
+/// term, exchange-correlation and non-local correlation as [`gradient_parts`]
+/// computes them, plus `coulomb`.
+pub fn gradient_with_coulomb(problem: &Problem, solution: &Solution, coulomb: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    let basis = &problem.basis;
+    let nuc = &problem.nuclei;
+    let n = basis.size;
+    let owner = owners(&basis.shells, nuc);
+    let mut d = solution.density_alpha.clone();
+    let mut w = solution.weighted_alpha.clone();
+    for k in 0..n * n {
+        d.a[k] += solution.density_beta.a[k];
+        w.a[k] += solution.weighted_beta.a[k];
+    }
+    let mut g = coulomb.to_vec();
+    for i in 0..nuc.len() {
+        for j in 0..nuc.len() {
+            if i == j {
+                continue;
+            }
+            let r: Vec<f64> = (0..3).map(|k| nuc[i].1[k] - nuc[j].1[k]).collect();
+            let r3 = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).powf(1.5);
+            for k in 0..3 {
+                g[i][k] -= nuc[i].0 * nuc[j].0 * r[k] / r3;
+            }
+        }
+    }
+    let nl = match problem.nonlocal {
+        Some(_) => nonlocal_gradient(problem, &owner, &d),
+        None => vec![[0.0; 3]; nuc.len()],
+    };
+    for part in [one_electron_gradient(basis, nuc, &owner, &d, &w), xc_gradient(problem, &owner, solution), nl] {
+        for (a, b) in g.iter_mut().zip(&part) {
+            for k in 0..3 {
+                a[k] += b[k];
+            }
+        }
+    }
+    g
+}
+
+/// The function-to-atom map [`gradient_with_coulomb`]'s caller needs: the
+/// nucleus each basis function sits on.
+pub fn function_owners(basis: &Basis, nuclei: &[(f64, [f64; 3])]) -> Vec<usize> {
+    let owner = owners(&basis.shells, nuclei);
+    let mut f = vec![0usize; basis.size];
+    for (is, sh) in basis.shells.iter().enumerate() {
+        for k in 0..sh.size() {
+            f[basis.offsets[is] + k] = owner[is];
+        }
+    }
+    f
+}
+
 /// The density-fitted Coulomb energy's gradient: `c . d(mn|P) D - 1/2 c . dV c`,
 /// with `c` the coefficients the solve already fitted.
 fn coulomb_gradient(problem: &Problem, owner: &[usize], d: &Matrix, c: &[f64]) -> Vec<[f64; 3]> {
