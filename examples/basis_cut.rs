@@ -18,6 +18,11 @@
 //! cargo run --release --example basis_cut -- s22 0 0.02 0.05 0.1
 //! ```
 //!
+//! `DEDUP=1` also drops every single-primitive shell whose exponent already
+//! appears in a contracted shell on the same atom with the same angular
+//! momentum, applied after the cut. A test of whether those repeats are what
+//! makes the basis nearly dependent (`runs/e8f/hogg/basis-cut.md`).
+//!
 //! `s22` takes the S22 set's hydrogen-bonded water dimer (the geometry in
 //! `tests/zz_mp2.rs`, CCSD(T) binding -5.0203 kcal/mol) instead of the
 //! snapshot's nearest pair, which binds weakly.
@@ -45,9 +50,20 @@ fn cut_basis(basis: &Basis, cut: f64) -> Basis {
     Basis::new(shells)
 }
 
+/// `basis` without the single-primitive shells that repeat an exponent of a
+/// contracted shell on the same centre with the same `l`.
+fn dedup_basis(basis: &Basis) -> Basis {
+    let contracted: Vec<&Shell> = basis.shells.iter().filter(|s| s.exponents.len() > 1).collect();
+    let repeats = |sh: &Shell| sh.exponents.len() == 1 && contracted.iter().any(|c| c.centre == sh.centre && c.l == sh.l && c.exponents.iter().any(|a| (a - sh.exponents[0]).abs() <= 1e-12 * a));
+    Basis::new(basis.shells.iter().filter(|s| !repeats(s)).cloned().collect())
+}
+
 fn cut_problem(mut p: Problem, cut: f64) -> Problem {
     if cut > 0.0 {
         p.basis = cut_basis(&p.basis, cut);
+    }
+    if std::env::var_os("DEDUP").is_some() {
+        p.basis = dedup_basis(&p.basis);
     }
     p.guess = None;
     p

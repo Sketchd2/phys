@@ -30,7 +30,22 @@ fn main() {
     let state = Resume::from_text(&std::fs::read_to_string(format!("grow-{name}.state")).expect("a growth state")).expect("readable");
     let mol = Molecule { z: z.clone(), positions: state.positions.clone(), charge: 0, unpaired: 0 };
     let types = equivalent_atoms(&mol);
-    let p = mol.problem(Functional::Pbe);
+    let mut p = mol.problem(Functional::Pbe);
+    // `PHYS_BASIS_CUT=a` leaves out every primitive below exponent `a`, and
+    // `PHYS_BASIS_DEDUP=1` the single primitives that repeat a contracted shell's
+    // (`Basis::without_below`, `Basis::without_repeats`): for measuring what those
+    // functions are worth to the polarisability (`runs/e8f/hogg/basis-cut.md`).
+    // The basis size is in the fields file's key, so a cut basis never reads an
+    // uncut one's fields; run it in a directory of its own, since a key that
+    // does not match starts the file afresh.
+    if let Some(cut) = std::env::var("PHYS_BASIS_CUT").ok().and_then(|v| v.parse::<f64>().ok()) {
+        p.basis = p.basis.without_below(cut);
+        p.guess = None;
+    }
+    if std::env::var_os("PHYS_BASIS_DEDUP").is_some() {
+        p.basis = p.basis.without_repeats();
+        p.guess = None;
+    }
     let all: Vec<usize> = (0..z.len()).collect();
     let frozen = frozen_core(&z, &all);
     println!("{name}: {} functions, field step {step}, {frozen} frozen cores", p.basis.size);

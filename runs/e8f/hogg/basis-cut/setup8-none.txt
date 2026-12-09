@@ -1,0 +1,4 @@
+8 waters, basis none: 1712 functions, overlap's smallest eigenvalue 4.607e-11
+
+thread 'main' (19583) panicked at src/electrons/linear/mod.rs:381:5:
+the overlap's inverse factor (NewtonSchulz) leaves Z^T S Z off the identity by 2.5e-6: the basis is too nearly dependent for this solver

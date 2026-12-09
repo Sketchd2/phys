@@ -1,0 +1,2 @@
+8 waters, basis 0.05: 1320 functions, overlap's smallest eigenvalue 3.796e-9
+  gate passed: max |Z^T S Z - I| = 7.23e-8 (NewtonSchulz, 39 steps)
