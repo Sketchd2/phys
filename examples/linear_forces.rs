@@ -32,8 +32,7 @@ fn main() {
     let build = |pos: &[[f64; 3]]| -> Problem {
         let mut p = Molecule { z: z.clone(), positions: pos.to_vec(), charge: 0, unpaired: 0 }.problem(Functional::Pbe);
         if let Some(c) = cut {
-            p.basis = p.basis.without_below(c);
-            p.guess = None;
+            p.without_primitives_below(c);
         }
         p
     };

@@ -35,8 +35,7 @@ fn main() {
     // PHYS_BASIS_CUT=a: the engine's basis without primitives below exponent a
     // (`Basis::without_below`; runs/e8f/hogg/basis-cut.md), for timing a cut basis.
     if let Some(cut) = std::env::var("PHYS_BASIS_CUT").ok().and_then(|v| v.parse::<f64>().ok()) {
-        problem.basis = problem.basis.without_below(cut);
-        problem.guess = None;
+        problem.without_primitives_below(cut);
     }
     let local_coulomb = match mode {
         "full" => None,
