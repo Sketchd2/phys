@@ -29,6 +29,7 @@ pub mod coulomb;
 pub mod poisson;
 pub mod inverse;
 pub mod purify;
+pub mod periodic;
 pub mod sparse;
 pub mod xc;
 

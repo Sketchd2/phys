@@ -173,6 +173,49 @@ pub(crate) fn pairs_ext(a: &Shell, b: &Shell, extra_i: usize, extra_j: usize) ->
     out
 }
 
+/// One shell pair's overlap and kinetic blocks, `[S, T]` per component pair
+/// (row-major, `a`'s components by `b`'s): the arithmetic of
+/// [`one_electron_where`] for those two, term for term and in the same order,
+/// for callers that place `b` somewhere else (a periodic image,
+/// `linear::periodic`).
+pub(crate) fn overlap_kinetic_block(a: &Shell, b: &Shell) -> Vec<[f64; 2]> {
+    let pi = std::f64::consts::PI;
+    let ca = components(a.l);
+    let cb = components(b.l);
+    let prs = pairs(a, b, 2);
+    let mut block = vec![[0.0; 2]; ca.len() * cb.len()];
+    for (ka, ka3) in ca.iter().enumerate() {
+        for (kb, kb3) in cb.iter().enumerate() {
+            let scale = component_scale(a.l, *ka3) * component_scale(b.l, *kb3);
+            let (mut ss, mut tt) = (0.0, 0.0);
+            for pr in prs.iter() {
+                let (i, j, k) = (ka3[0], ka3[1], ka3[2]);
+                let (l, m, nn) = (kb3[0], kb3[1], kb3[2]);
+                let ex = |d: &Hermite, i: usize, j: usize| d.get(i, j, 0);
+                let sx = ex(&pr.hx, i, l);
+                let sy = ex(&pr.hy, j, m);
+                let sz = ex(&pr.hz, k, nn);
+                let norm = (pi / pr.p).powf(1.5);
+                ss += pr.coef * sx * sy * sz * norm;
+                let kin = |h: &Hermite, i: usize, l: usize, beta: f64| {
+                    let mut r = beta * (2 * l + 1) as f64 * h.get(i, l, 0) - 2.0 * beta * beta * h.get(i, l + 2, 0);
+                    if l >= 2 {
+                        r -= 0.5 * (l * (l - 1)) as f64 * h.get(i, l - 2, 0);
+                    }
+                    r
+                };
+                let beta = pr.beta;
+                let tx = kin(&pr.hx, i, l, beta);
+                let ty = kin(&pr.hy, j, m, beta);
+                let tz = kin(&pr.hz, k, nn, beta);
+                tt += pr.coef * (tx * sy * sz + sx * ty * sz + sx * sy * tz) * norm;
+            }
+            block[ka * cb.len() + kb] = [ss * scale, tt * scale];
+        }
+    }
+    block
+}
+
 /// Overlap, kinetic and nuclear-attraction matrices. `nuclei` are
 /// `(charge, position)` in atomic units.
 pub fn one_electron(basis: &Basis, nuclei: &[(f64, [f64; 3])]) -> (Matrix, Matrix, Matrix) {
