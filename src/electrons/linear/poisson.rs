@@ -512,6 +512,82 @@ impl GridCoulomb {
         v
     }
 
+    /// The Coulomb energy's gradient through the basis functions moving with
+    /// their atoms, hartree per bohr, one vector per atom (`owner[f]` is the
+    /// atom function `f` sits on): `dE_J/dR_A = -2 sum_(mu on A) sum_nu D_mu,nu
+    /// int v (d phi_mu) phi_nu`, with `v` the potential of `d` this operator
+    /// solves for, integrated on its matrix grid.
+    ///
+    /// This is the derivative of the exact Coulomb energy evaluated with the
+    /// grid's potential. It leaves out the grid's own response, the points and
+    /// Becke's partition moving with the atoms, on both the Poisson grid and the
+    /// matrix grid, which the exact energy does not have and the grid's energy
+    /// does; how much that leaves between these forces and finite differences of
+    /// the grid energy is measured, not assumed (`tests/linear.rs`,
+    /// `runs/e8f/hogg`). The two uses of the potential are taken as one (the
+    /// factor 2), which holds as far as the grid Coulomb is symmetric: to a few
+    /// parts in 1e7 (`grid-coulomb.md`).
+    pub fn gradient(&self, basis: &Basis, d: &Matrix, owner: &[usize], atoms: usize) -> Vec<[f64; 3]> {
+        let n = basis.size;
+        let pots = self.solve(basis, d);
+        let v = self.potential(&pots);
+        let batches = &self.ebatches;
+        let job = |idx: &mut dyn Iterator<Item = usize>| {
+            let mut g = vec![[0.0; 3]; atoms];
+            for bi in idx {
+                let (pts, ws, funcs, shells) = &batches.batches[bi];
+                let k = funcs.len();
+                let np = pts.len();
+                if k == 0 {
+                    continue;
+                }
+                let mut phi = vec![0.0; np * k];
+                let mut gr = [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]];
+                let mut g3 = vec![0.0; 3 * k];
+                for (p, pt) in pts.iter().enumerate() {
+                    at_shells(basis, shells, *pt, &mut phi[p * k..(p + 1) * k], Some(&mut g3));
+                    for i in 0..k {
+                        for e in 0..3 {
+                            gr[e][p * k + i] = g3[3 * i + e];
+                        }
+                    }
+                }
+                let mut sub = vec![0.0; k * k];
+                for (i, &fi) in funcs.iter().enumerate() {
+                    for (j, &fj) in funcs.iter().enumerate() {
+                        sub[i * k + j] = d.a[fi * n + fj];
+                    }
+                }
+                // x[p][i] = sum_j D_ij phi_j(p).
+                let mut x = vec![0.0; np * k];
+                product_nt(&phi, &sub, np, k, k, &mut x);
+                for p in 0..np {
+                    let wv = ws[p] * v[batches.indices[bi][p]];
+                    if wv == 0.0 {
+                        continue;
+                    }
+                    for i in 0..k {
+                        let q = p * k + i;
+                        let atom = owner[funcs[i]];
+                        for e in 0..3 {
+                            g[atom][e] -= 2.0 * wv * gr[e][q] * x[q];
+                        }
+                    }
+                }
+            }
+            g
+        };
+        let mut g = vec![[0.0; 3]; atoms];
+        for part in parallel_interleaved(batches.batches.len(), &job) {
+            for (a, b) in g.iter_mut().zip(&part) {
+                for e in 0..3 {
+                    a[e] += b[e];
+                }
+            }
+        }
+        g
+    }
+
     /// The Coulomb matrix and energy for the total density `d`.
     pub fn build(&self, basis: &Basis, d: &Matrix) -> (Matrix, f64) {
         let clock = std::time::Instant::now();

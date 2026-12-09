@@ -363,6 +363,37 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening })
 }
 
+/// The energy's gradient with respect to the nuclei, hartree per bohr (the
+/// forces are its negative), for a `solution` this solver returned for
+/// `problem` under `settings`. With the grid Coulomb it is
+/// [`gradient::gradient_with_coulomb`] with the Coulomb term from
+/// [`poisson::GridCoulomb::gradient`], built on the grids the solve used; with
+/// the density-fitted Coulomb it is the dense solver's [`gradient::gradient`],
+/// whose Coulomb term reads the fit the solve returns. The local fit and the
+/// exact four-index Coulomb have no gradient yet.
+pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings) -> Vec<[f64; 3]> {
+    use super::gradient::{function_owners, gradient as dense_gradient, gradient_with_coulomb};
+    match settings.grid_coulomb {
+        Some(spec) => {
+            let basis = &problem.basis;
+            let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
+            let egrid = molecular_pruned(&atoms, spec.matrix_radial, problem.theta, problem.prune);
+            let g = poisson::GridCoulomb::new(basis, &atoms, egrid, spec);
+            let mut d = solution.density_alpha.clone();
+            for (x, y) in d.a.iter_mut().zip(&solution.density_beta.a) {
+                *x += y;
+            }
+            let coulomb = g.gradient(basis, &d, &function_owners(basis, &problem.nuclei), problem.nuclei.len());
+            gradient_with_coulomb(problem, solution, &coulomb)
+        }
+        None => {
+            assert!(settings.local_coulomb.is_none(), "the local Coulomb fit has no gradient");
+            assert!(problem.auxiliary.is_some(), "the exact four-index Coulomb has no gradient here");
+            dense_gradient(problem, solution)
+        }
+    }
+}
+
 /// The inverse factor and `max |Z^T S Z - I|`. Each method's own residual is
 /// not comparable with the other's (Newton-Schulz checks `Z Y` with `Y` near
 /// `S^(1/2)`, which amplifies round-off once; `Z^T S Z` amplifies it twice, so
