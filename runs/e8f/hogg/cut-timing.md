@@ -152,3 +152,101 @@ So compare **per step**, as the exponents and the 64-water per-step figures abov
 (0.05) and 10 h (0.1) against 45 h uncut. The per-solve figures above mix the two guesses and overstate
 the cuts' cost. In dynamics each solve starts from the previous step's density, so the guess matters
 little there; a cut basis given a free-atom guess of its own would remove the difference for single solves.
+
+## With the free-atom guess
+
+The same runs repeated after the correction above: the same settings and script, but on the code where
+`Problem::without_primitives_below` cuts the basis and carries the free-atom guess. The logs are in
+`cut-timing-guess/`. All eight runs ran uninterrupted, with no resume. The energies match the first set to every printed
+digit, apart from two that differ by 1e-10 Eh in the last digit: 0.05 cut at 2 waters (...0393 against ...0394), and
+0.1 cut at 8 waters (...3908 against ...3907).
+
+**From the guess, the cut bases take the uncut step counts**:
+
+| waters | 0.05 cut | 0.1 cut | uncut |
+|---|---|---|---|
+| 1 | 9 | 9 | 9 |
+| 2 | 11 | 10 | 11 |
+| 4 | 12 | 11 | 12 |
+| 8 | 13 | 13 | did not run |
+
+### Cut at 0.05, free-atom guess
+
+| waters | functions | energy (Eh) | steps | converged | total s | peak GB |
+|---|---|---|---|---|---|---|
+| 1 | 165 | -76.3877226474 | 9 | true | 7.0 | 0.092 |
+| 2 | 330 | -152.7772660393 | 11 | true | 45.1 | 0.249 |
+| 4 | 660 | -305.5647844251 | 12 | true | 370.0 | 0.838 |
+| 8 | 1320 | -611.1447255511 | 13 | true | 2901.1 | 3.106 |
+
+| waters | Poisson solve | potential | matrix | exchange-correlation | purification |
+|---|---|---|---|---|---|
+| 1 | 0.222 | 0.100 | 0.156 | 0.233 | 0.056 |
+| 2 | 1.164 | 0.318 | 1.182 | 1.200 | 0.236 |
+| 4 | 10.267 | 1.375 | 7.992 | 9.667 | 1.308 |
+| 8 | 90.823 | 5.015 | 53.608 | 61.608 | 10.692 |
+
+### Cut at 0.1, free-atom guess
+
+| waters | functions | energy (Eh) | steps | converged | total s | peak GB |
+|---|---|---|---|---|---|---|
+| 1 | 137 | -76.3876328839 | 9 | true | 5.8 | 0.084 |
+| 2 | 274 | -152.7771427770 | 10 | true | 33.1 | 0.210 |
+| 4 | 548 | -305.5646106144 | 11 | true | 211.0 | 0.584 |
+| 8 | 1096 | -611.1444933908 | 13 | true | 1622.9 | 2.117 |
+
+| waters | Poisson solve | potential | matrix | exchange-correlation | purification |
+|---|---|---|---|---|---|
+| 1 | 0.200 | 0.100 | 0.111 | 0.178 | 0.033 |
+| 2 | 0.930 | 0.320 | 0.930 | 0.950 | 0.130 |
+| 4 | 5.945 | 1.227 | 5.245 | 5.855 | 0.700 |
+| 8 | 46.708 | 5.138 | 32.192 | 34.923 | 4.792 |
+
+The grid point counts are the first set's: Poisson 152,668 / 296,629 / 566,916 / 1,086,301, and potential 103,614 x 3 /
+203,794 x 6 / 386,355 x 12 / 726,054 x 24. The means are taken in the same way as before, with one build per step.
+
+### Exponents and the 64-water projection, free-atom guess
+
+The 64-water projection is the 8-water time times 8 to the fitted exponent, as above.
+
+| stage | 0.05: 1->2 | 2->4 | 4->8 | fit 1-8 | fit 2-8 | 0.1: 1->2 | 2->4 | 4->8 | fit 1-8 | fit 2-8 | uncut fit 1-4 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Poisson solve | 2.39 | 3.14 | 3.15 | 2.92 | 3.14 | 2.22 | 2.68 | 2.97 | 2.63 | 2.83 | 2.83 |
+| potential | 1.67 | 2.11 | 1.87 | 1.91 | 1.99 | 1.68 | 1.94 | 2.07 | 1.90 | 2.00 | 1.72 |
+| matrix | 2.93 | 2.76 | 2.75 | 2.80 | 2.75 | 3.07 | 2.50 | 2.62 | 2.70 | 2.56 | 2.72 |
+| exchange-correlation | 2.36 | 3.01 | 2.67 | 2.71 | 2.84 | 2.42 | 2.62 | 2.58 | 2.55 | 2.60 | 3.04 |
+| purification | 2.09 | 2.47 | 3.03 | 2.52 | 2.75 | 1.96 | 2.43 | 2.78 | 2.39 | 2.60 | 2.24 |
+
+| stage, 64 waters per step (s) | 0.05, fit 1-8 | 0.05, fit 2-8 | 0.1, fit 1-8 | 0.1, fit 2-8 |
+|---|---|---|---|---|
+| Poisson solve | 39,097 | 62,627 | 11,031 | 16,624 |
+| potential | 264 | 314 | 267 | 331 |
+| matrix | 18,275 | 16,377 | 8,891 | 6,556 |
+| exchange-correlation | 17,416 | 22,663 | 6,982 | 7,784 |
+| purification | 2,032 | 3,253 | 695 | 1,073 |
+| **step** | **77,085 (21.4 h)** | **105,235 (29.2 h)** | **27,865 (7.7 h)** | **32,368 (9.0 h)** |
+
+The per-step projections agree with the first set's (0.05: 23.1-29.5 h; 0.1: 10.0-10.3 h) to within the spread between
+the two fits.
+
+The 0.1 cut's 1-8 fit is lower here, 7.7 h against 10.3 h. Its Poisson solve's 1 -> 2 slope is 2.22, against 2.63 in
+the first set, which lowers its 1-8 exponent. The 1-water stage times are near the log's 0.1 s print resolution, so the
+2-8 fits are the steadier of the two.
+
+The exchange-correlation and purification means are each run's total divided by its steps. With fewer steps, the early,
+far-from-converged steps carry more weight in those means than in the first set.
+
+### Per solve, from the free-atom guess
+
+The per-solve figure is the per-step projection times the 8-water step count. The step count still rises slowly with size
+(9, 11 or 10, 12 or 11, 13), so these are lower bounds.
+
+| basis | per step at 64 waters | steps (8 waters) | per solve |
+|---|---|---|---|
+| 0.05 cut | 21.4-29.2 h | 13 | about 280-380 h |
+| 0.1 cut | 7.7-9.0 h | 13 | about 100-117 h |
+| uncut | about 45 h | 12 (4 waters; 8 did not run) | about 540 h |
+
+On equal guesses, a single solve at 64 waters projects to about half the uncut cost at the 0.05 cut and about a fifth at
+the 0.1 cut. The per-solve table in "What it shows" above mixes the two guesses, as the correction says; this one
+replaces it.
