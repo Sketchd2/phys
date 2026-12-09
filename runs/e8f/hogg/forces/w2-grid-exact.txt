@@ -4,3 +4,16 @@
   atom 0 z: analytic +4.16272793e-3  finite difference +4.16133510e-3  difference +1.39e-6
   atom 1 x: analytic +3.23374456e-3  finite difference +3.23352181e-3  difference +2.23e-7
   atom 1 y: analytic +5.58540921e-3  finite difference +5.58544356e-3  difference -3.44e-8
+  atom 1 z: analytic +2.43327607e-3  finite difference +2.43470640e-3  difference -1.43e-6
+  atom 2 x: analytic +3.52902890e-3  finite difference +3.52815293e-3  difference +8.76e-7
+  atom 2 y: analytic -6.20545137e-3  finite difference -6.20603666e-3  difference +5.85e-7
+  atom 2 z: analytic -6.18647994e-3  finite difference -6.18631945e-3  difference -1.60e-7
+  atom 3 x: analytic +1.82524579e-3  finite difference +1.82409515e-3  difference +1.15e-6
+  atom 3 y: analytic +8.00162008e-3  finite difference +7.99972237e-3  difference +1.90e-6
+  atom 3 z: analytic +3.82551341e-3  finite difference +3.82311634e-3  difference +2.40e-6
+  atom 4 x: analytic -2.59594046e-3  finite difference -2.59594779e-3  difference +7.33e-9
+  atom 4 y: analytic -3.35351623e-4  finite difference -3.33793565e-4  difference -1.56e-6
+  atom 4 z: analytic -7.05443452e-3  finite difference -7.05391550e-3  difference -5.19e-7
+  atom 5 x: analytic -1.74268555e-4  finite difference -1.73492310e-4  difference -7.76e-7
+  atom 5 y: analytic -7.48712230e-3  finite difference -7.48733201e-3  difference +2.10e-7
+  (stopped at the 2-hour background limit before atom 5 z; 17 of 18 components, worst 2.40e-6)
