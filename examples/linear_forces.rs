@@ -9,10 +9,11 @@
 //! ```sh
 //! cargo run --release --example linear_forces -- SNAPSHOT WATERS MODE [RADIAL] [STEP]
 //! # PHYS_BASIS_CUT=a: the basis without primitives below a; ATOMS=0,1: which atoms (default all);
+//! # COULOMB_GRADIENT=continuous: the grid Coulomb's exact-integral term instead of differences;
 //! # MATRIX_RADIAL=n: radial points of the grid the Coulomb matrix is integrated on (100)
 //! ```
 use phys::electrons::functional::Functional;
-use phys::electrons::linear::{gradient, poisson::PoissonSpec, solve as linear_solve, Settings};
+use phys::electrons::linear::{gradient, poisson::PoissonSpec, solve as linear_solve, CoulombGradient, Settings};
 use phys::electrons::molecule::Molecule;
 use phys::electrons::scf::Problem;
 use phys::pairs::Snapshot;
@@ -44,9 +45,13 @@ fn main() {
     assert!(s0.converged);
     let t_solve = t.elapsed().as_secs_f64();
     let t = Instant::now();
-    let g = gradient(&p0, &s0, &settings);
+    let term = match std::env::var("COULOMB_GRADIENT").as_deref() {
+        Ok("continuous") => CoulombGradient::Continuous,
+        _ => CoulombGradient::Differences { step: 1e-3 },
+    };
+    let g = gradient(&p0, &s0, &settings, term);
     let t_grad = t.elapsed().as_secs_f64();
-    println!("{size} waters, {mode} (radial {radial}), {} functions, energy {:.10}, solve {t_solve:.1} s, gradient {t_grad:.1} s, step {h}", p0.basis.size, s0.energy);
+    println!("{size} waters, {mode} (radial {radial}), Coulomb term {term:?}, {} functions, energy {:.10}, solve {t_solve:.1} s, gradient {t_grad:.1} s, step {h}", p0.basis.size, s0.energy);
     let atoms: Vec<usize> = std::env::var("ATOMS").ok().map(|v| v.split(',').filter_map(|x| x.parse().ok()).collect()).unwrap_or_else(|| (0..positions.len()).collect());
     let mut worst: f64 = 0.0;
     let mut sum_fd = [0.0f64; 3];

@@ -363,28 +363,49 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening })
 }
 
+/// How the grid Coulomb's term of the gradient is taken.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CoulombGradient {
+    /// Central differences of the grid Coulomb energy `D . J(D) / 2` at the
+    /// solve's density, each atom moved by `step` bohr with its basis functions
+    /// and both grids: no solve is repeated, two Coulomb builds per coordinate.
+    /// The derivative of the energy the solve computed, to the differences'
+    /// error (the net force came out zero to 5e-8 on one water at step 1e-3,
+    /// `runs/e8f/hogg/forces/coulomb-fd-w1.txt`). Slow: `6 N` builds for `N` atoms.
+    Differences { step: f64 },
+    /// `GridCoulomb::gradient`: the exact-integral form on the matrix grid,
+    /// without the grids' own response. Measured 7.9e-5 hartree/bohr off on
+    /// one water's oxygen at radial 200, not shrinking with the grid (a large
+    /// core term almost cancelled by the nuclear attraction), so not for use;
+    /// kept for comparison with the exact derivative being built.
+    Continuous,
+}
+
 /// The energy's gradient with respect to the nuclei, hartree per bohr (the
 /// forces are its negative), for a `solution` this solver returned for
 /// `problem` under `settings`. With the grid Coulomb it is
-/// [`gradient::gradient_with_coulomb`] with the Coulomb term from
-/// [`poisson::GridCoulomb::gradient`], built on the grids the solve used; with
-/// the density-fitted Coulomb it is the dense solver's [`gradient::gradient`],
-/// whose Coulomb term reads the fit the solve returns. The local fit and the
-/// exact four-index Coulomb have no gradient yet.
-pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings) -> Vec<[f64; 3]> {
+/// [`gradient::gradient_with_coulomb`] (every term of the dense gradient but
+/// the Coulomb one) plus the Coulomb term taken as `coulomb` says; with the
+/// density-fitted Coulomb it is the dense solver's [`gradient::gradient`],
+/// whose Coulomb term reads the fit the solve returns (`coulomb` is then not
+/// read). The local fit and the exact four-index Coulomb have no gradient yet.
+pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings, coulomb: CoulombGradient) -> Vec<[f64; 3]> {
     use super::gradient::{function_owners, gradient as dense_gradient, gradient_with_coulomb};
     match settings.grid_coulomb {
         Some(spec) => {
-            let basis = &problem.basis;
-            let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
-            let egrid = molecular_pruned(&atoms, spec.matrix_radial, problem.theta, problem.prune);
-            let g = poisson::GridCoulomb::new(basis, &atoms, egrid, spec);
             let mut d = solution.density_alpha.clone();
             for (x, y) in d.a.iter_mut().zip(&solution.density_beta.a) {
                 *x += y;
             }
-            let coulomb = g.gradient(basis, &d, &function_owners(basis, &problem.nuclei), problem.nuclei.len());
-            gradient_with_coulomb(problem, solution, &coulomb)
+            let term = match coulomb {
+                CoulombGradient::Differences { step } => coulomb_differences(problem, &d, spec, step),
+                CoulombGradient::Continuous => {
+                    let (atoms, egrid) = coulomb_grids(problem, spec);
+                    let g = poisson::GridCoulomb::new(&problem.basis, &atoms, egrid, spec);
+                    g.gradient(&problem.basis, &d, &function_owners(&problem.basis, &problem.nuclei), problem.nuclei.len())
+                }
+            };
+            gradient_with_coulomb(problem, solution, &term)
         }
         None => {
             assert!(settings.local_coulomb.is_none(), "the local Coulomb fit has no gradient");
@@ -392,6 +413,42 @@ pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings) -> 
             dense_gradient(problem, solution)
         }
     }
+}
+
+/// The atoms with their grid scales, and the matrix grid, as `solve` builds them.
+fn coulomb_grids(problem: &Problem, spec: poisson::PoissonSpec) -> (Vec<([f64; 3], f64)>, super::grid::Grid) {
+    let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
+    let egrid = molecular_pruned(&atoms, spec.matrix_radial, problem.theta, problem.prune);
+    (atoms, egrid)
+}
+
+/// [`CoulombGradient::Differences`].
+fn coulomb_differences(problem: &Problem, d: &Matrix, spec: poisson::PoissonSpec, step: f64) -> Vec<[f64; 3]> {
+    let na = problem.nuclei.len();
+    let owner: Vec<usize> = problem
+        .basis
+        .shells
+        .iter()
+        .map(|s| problem.nuclei.iter().position(|(_, p)| (0..3).all(|k| (p[k] - s.centre[k]).abs() < 1e-10)).expect("every shell sits on a nucleus"))
+        .collect();
+    let energy = |a: usize, e: usize, by: f64| {
+        let mut p = problem.clone();
+        p.nuclei[a].1[e] += by;
+        for (sh, &o) in p.basis.shells.iter_mut().zip(&owner) {
+            if o == a {
+                sh.centre[e] += by;
+            }
+        }
+        let (atoms, egrid) = coulomb_grids(&p, spec);
+        poisson::GridCoulomb::new(&p.basis, &atoms, egrid, spec).build(&p.basis, d).1
+    };
+    (0..na).map(|a| {
+        let mut g = [0.0; 3];
+        for e in 0..3 {
+            g[e] = (energy(a, e, step) - energy(a, e, -step)) / (2.0 * step);
+        }
+        g
+    }).collect()
 }
 
 /// The inverse factor and `max |Z^T S Z - I|`. Each method's own residual is
