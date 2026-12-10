@@ -114,3 +114,97 @@ fn the_gamma_point_sums_match_explicit_copies() {
     assert!(largest_image > 0.05, "the cell is too large to test the images");
     assert!(ws < 1e-12 && wt < 1e-12);
 }
+
+fn water_atoms(shift: [f64; 3]) -> Vec<([f64; 3], f64)> {
+    let at = |p: [f64; 3]| [p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]];
+    vec![(at([0.0, 0.0, 0.0]), 1.0), (at([0.0, 1.43, 1.1]), 0.6), (at([0.0, -1.43, 1.1]), 0.6)]
+}
+
+/// In a box no image reaches (1e5 bohr; the grid's furthest points are a few
+/// thousand bohr out, and an image only matters within 4.56^2 of the nearest
+/// distance), the box's grid is the cluster's grid with Stratmann's partition,
+/// point for point and weight for weight, to the last bit.
+#[test]
+fn a_box_too_large_for_any_image_has_the_clusters_grid() {
+    use phys::electrons::grid::{molecular_pruned_with, stratmann_share};
+    use phys::electrons::linear::periodic::grid;
+    let atoms = water_atoms([10.0, 10.0, 10.0]);
+    let g0 = molecular_pruned_with(&atoms, 70, 16, true, &stratmann_share);
+    let g = grid(&Cell::cubic(1e5), &atoms, 70, 16, true);
+    assert_eq!(g.points.len(), g0.points.len(), "points");
+    assert_eq!(g.points, g0.points);
+    assert_eq!(g.weights, g0.weights);
+    assert_eq!(g.owner, g0.owner);
+    assert_eq!(g.raw, g0.raw);
+}
+
+/// The box's partition covers space exactly once: at any point, the shares of
+/// every atom and every image of it sum to one, to rounding. Points spread
+/// through a 9-bohr cell holding one water, where every share competes with
+/// images; an image `A + T`'s share at `p` is atom `A`'s at `p - T`. 25
+/// points: one water in 729 bohr^3 is mostly empty, and a point far from every
+/// atom needs every image within 4.56^2 times that distance, so 400 points
+/// took nine minutes (they agreed to 2.0e-15). What it checks is that images
+/// are treated consistently: a partition that ignores them sums to 140 here.
+/// It cannot see a wrong but normalised partition (competitors cut at 1.5
+/// times the nearest distance instead of 4.56 still sum to one); that is the
+/// large-box test's, which demands Stratmann's weights to the bit and fails
+/// against it.
+#[test]
+fn the_box_partition_sums_to_one_everywhere() {
+    use phys::electrons::linear::periodic::share;
+    let edge = 9.0;
+    let cell = Cell::cubic(edge);
+    let atoms: Vec<[f64; 3]> = water_atoms([2.0, 3.0, 4.0]).iter().map(|a| cell.wrap(a.0)).collect();
+    let mut worst: f64 = 0.0;
+    let mut seed: u64 = 12345;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for _ in 0..25 {
+        let p = [next() * edge, next() * edge, next() * edge];
+        let mut total = 0.0;
+        for a in &atoms {
+            // Images of the atom near enough to take a share: within 4.56 times
+            // the nearest distance, which is under half the cell's diagonal.
+            for i in -4i32..=4 {
+                for j in -4i32..=4 {
+                    for k in -4i32..=4 {
+                        let t = [i as f64 * edge, j as f64 * edge, k as f64 * edge];
+                        total += share(&cell, &atoms, *a, [p[0] - t[0], p[1] - t[1], p[2] - t[2]]);
+                    }
+                }
+            }
+        }
+        worst = worst.max((total - 1.0).abs());
+    }
+    println!("  25 points: the shares of every atom and image sum to one within {worst:.1e}");
+    assert!(worst < 1e-12, "the partition does not sum to one: {worst:.1e}");
+}
+
+/// The box's grid integrates over the cell: the weights sum to the cell's
+/// volume, to the quadrature's accuracy. Integrating a constant weighs the
+/// empty space between atoms, where the partition's edges are, as much as the
+/// nuclei, so it converges slowly with the grid: measured, -1.8e-3 at 70
+/// radial and 16 angular points, +4.8e-4 at (100, 24), +4.5e-5 at (150, 32)
+/// (the last took ten minutes, too long for the suite; the exact check of
+/// coverage is `the_box_partition_sums_to_one_everywhere`). And an atom moved
+/// by a lattice vector gives the same grid.
+#[test]
+fn the_box_grid_integrates_over_the_cell() {
+    use phys::electrons::linear::periodic::grid;
+    let edge = 9.0;
+    let cell = Cell::cubic(edge);
+    let atoms = water_atoms([2.0, 3.0, 4.0]);
+    let g = grid(&cell, &atoms, 70, 16, true);
+    let volume: f64 = g.weights.iter().sum();
+    let rel = (volume - edge * edge * edge) / (edge * edge * edge);
+    println!("  {} points, weights sum to {volume:.6} against the cell's {:.6} (relative {rel:+.2e})", g.points.len(), edge * edge * edge);
+    assert!(rel.abs() < 2.5e-3, "the grid does not cover the cell: {rel:+.2e}");
+    let mut moved = atoms.clone();
+    moved[1].0[0] += edge;
+    moved[2].0[2] -= 2.0 * edge;
+    let gm = grid(&cell, &moved, 70, 16, true);
+    assert_eq!(g.weights, gm.weights);
+}

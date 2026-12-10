@@ -185,8 +185,63 @@ pub fn pruned_theta(n_theta: usize, r: f64, size: f64) -> usize {
     ((n_theta as f64 * f).ceil() as usize).max(4).min(n_theta)
 }
 
+/// Stratmann, Scuseria and Frisch's cell function (Chem. Phys. Lett. 257,
+/// 213, 1996): one where `mu <= -a`, zero where `mu >= a`, and between them
+/// `(1 - g(mu / a)) / 2` with `g(x) = (35 x - 35 x^3 + 21 x^5 - 5 x^7) / 16`,
+/// `a = 0.64`. Unlike Becke's it reaches one and zero exactly, so a point's
+/// share depends only on atoms within a fixed ratio of distances
+/// ([`STRATMANN_RATIO`]), which is what lets a periodic box sum it exactly
+/// (`linear::periodic`).
+pub fn stratmann_s(mu: f64) -> f64 {
+    const A: f64 = 0.64;
+    if mu <= -A {
+        1.0
+    } else if mu >= A {
+        0.0
+    } else {
+        let x = mu / A;
+        let (x2, x3) = (x * x, x * x * x);
+        let g = (35.0 * x - 35.0 * x3 + 21.0 * x3 * x2 - 5.0 * x3 * x2 * x2) / 16.0;
+        0.5 * (1.0 - g)
+    }
+}
+
+/// `(1 + a) / (1 - a)` for Stratmann's `a = 0.64`: an atom at least this many
+/// times further from a point than another atom gives a factor of exactly one
+/// to the nearer one's cell function, and has a cell function of exactly zero.
+pub const STRATMANN_RATIO: f64 = (1.0 + 0.64) / (1.0 - 0.64);
+
+/// The share of a point that atom `owner`'s Stratmann cell takes, over the
+/// atoms `atoms` (the same normalisation as [`becke_share`]).
+pub fn stratmann_share(atoms: &[[f64; 3]], owner: usize, p: [f64; 3]) -> f64 {
+    let n = atoms.len();
+    if n == 1 {
+        return 1.0;
+    }
+    let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    let r: Vec<f64> = atoms.iter().map(|a| dist(p, *a)).collect();
+    let mut cell = vec![1.0; n];
+    for i in 0..n {
+        for j in 0..n {
+            if i == j {
+                continue;
+            }
+            cell[i] *= stratmann_s((r[i] - r[j]) / dist(atoms[i], atoms[j]));
+        }
+    }
+    let total: f64 = cell.iter().sum();
+    if total > 0.0 { cell[owner] / total } else { 0.0 }
+}
+
 /// As [`molecular`], optionally pruned by [`pruned_theta`].
 pub fn molecular_pruned(atoms: &[([f64; 3], f64)], n_radial: usize, n_theta: usize, prune: bool) -> Grid {
+    molecular_pruned_with(atoms, n_radial, n_theta, prune, &becke_share)
+}
+
+/// [`molecular_pruned`] with the partition `share` (`becke_share` there, the
+/// same arithmetic in the same order; [`stratmann_share`] for comparing with a
+/// periodic box, which uses Stratmann's).
+pub fn molecular_pruned_with(atoms: &[([f64; 3], f64)], n_radial: usize, n_theta: usize, prune: bool, share: &dyn Fn(&[[f64; 3]], usize, [f64; 3]) -> f64) -> Grid {
     let mut spheres: std::collections::HashMap<usize, (Vec<[f64; 3]>, Vec<f64>)> = std::collections::HashMap::new();
     let mut grid = Grid::default();
     let positions: Vec<[f64; 3]> = atoms.iter().map(|a| a.0).collect();
@@ -197,7 +252,7 @@ pub fn molecular_pruned(atoms: &[([f64; 3], f64)], n_radial: usize, n_theta: usi
             let (sph, sw) = spheres.entry(nt).or_insert_with(|| sphere(nt));
             for (d, wa) in sph.iter().zip(sw.iter()) {
                 let p = [centre[0] + r * d[0], centre[1] + r * d[1], centre[2] + r * d[2]];
-                let w = becke_share(&positions, ia, p);
+                let w = share(&positions, ia, p);
                 let weight = wr * wa * w;
                 if weight > 1e-20 {
                     grid.points.push(p);
