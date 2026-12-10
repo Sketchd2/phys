@@ -6,11 +6,13 @@
 //! `M_mn = sum_T <m| M |n(T)>`, the matrices stay real and the size of the
 //! cell's basis, and the linear solver's algebra is unchanged.
 //!
-//! Built so far: the cell, the images in reach of a shell pair, and the
-//! overlap and kinetic matrices. Exchange-correlation and the electrostatics
-//! (whose method is the owner's choice, `periodic.md`) are not yet.
+//! Built so far: the cell, the images in reach of a shell pair, the overlap
+//! and kinetic matrices, and the box's integration grid (Stratmann's
+//! partition over atoms and their images). Exchange-correlation and the
+//! electrostatics (option 1 of `periodic.md`, the owner's choice) are not yet.
 
 use super::super::basis::Basis;
+use super::super::grid::{pruned_theta, radial, sphere, stratmann_s, Grid, STRATMANN_RATIO};
 use super::super::integrals::overlap_kinetic_block;
 use super::super::linalg::Matrix;
 use super::super::scf::parallel_interleaved;
@@ -115,4 +117,136 @@ pub fn overlap_kinetic(basis: &Basis, cell: &Cell) -> (Matrix, Matrix) {
         }
     }
     (s, t)
+}
+
+impl Cell {
+    /// `p` brought into the cell, `[0, L)` along each edge.
+    pub fn wrap(&self, p: [f64; 3]) -> [f64; 3] {
+        let mut out = p;
+        for k in 0..3 {
+            out[k] = p[k].rem_euclid(self.lengths[k]);
+        }
+        out
+    }
+}
+
+/// Every atom or image of an atom within `reach` of `p`, as `(atom, position,
+/// distance)`, the atoms in order and each atom's images in order of their
+/// lattice vector: `atoms` are positions in the cell.
+fn atoms_near(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], reach: f64) -> Vec<(usize, [f64; 3], f64)> {
+    let mut out = Vec::new();
+    for (a, x) in atoms.iter().enumerate() {
+        let lo: Vec<i64> = (0..3).map(|k| ((p[k] - reach - x[k]) / cell.lengths[k]).floor() as i64).collect();
+        let hi: Vec<i64> = (0..3).map(|k| ((p[k] + reach - x[k]) / cell.lengths[k]).ceil() as i64).collect();
+        for i in lo[0]..=hi[0] {
+            for j in lo[1]..=hi[1] {
+                for k in lo[2]..=hi[2] {
+                    let y = [x[0] + i as f64 * cell.lengths[0], x[1] + j as f64 * cell.lengths[1], x[2] + k as f64 * cell.lengths[2]];
+                    let d = ((p[0] - y[0]).powi(2) + (p[1] - y[1]).powi(2) + (p[2] - y[2]).powi(2)).sqrt();
+                    if d <= reach {
+                        out.push((a, y, d));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The share of `p` that the atom at `owner` (its own position, in the cell)
+/// takes under Stratmann's partition over every atom and image, exactly: an
+/// atom `q = STRATMANN_RATIO` times further away than the nearest has a cell
+/// function of exactly zero and gives a nearer atom's a factor of exactly one,
+/// so only the atoms within `q` times the nearest distance compete, and their
+/// cell functions need only the atoms within `q` times their own distance.
+pub fn share(cell: &Cell, atoms: &[[f64; 3]], owner: [f64; 3], p: [f64; 3]) -> f64 {
+    let q = STRATMANN_RATIO;
+    let r_own = ((p[0] - owner[0]).powi(2) + (p[1] - owner[1]).powi(2) + (p[2] - owner[2]).powi(2)).sqrt();
+    // The nearest atom: each atom's nearest image, by the minimum-image
+    // separation, with no images enumerated (the grid's outer shells reach
+    // thousands of bohr, where enumerating them all is hopeless).
+    let r_min = atoms.iter().map(|x| {
+        let mut d2 = 0.0;
+        for k in 0..3 {
+            let l = cell.lengths[k];
+            let mut u = (p[k] - x[k]).rem_euclid(l);
+            if u > 0.5 * l {
+                u -= l;
+            }
+            d2 += u * u;
+        }
+        d2.sqrt()
+    }).fold(r_own, f64::min);
+    if r_own >= q * r_min {
+        return 0.0;
+    }
+    let all = atoms_near(cell, atoms, p, q * q * r_min);
+    let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    let (mut mine, mut total) = (0.0, 0.0);
+    for (_, xk, rk) in &all {
+        if *rk >= q * r_min {
+            continue;
+        }
+        let mut pk = 1.0;
+        for (_, xj, rj) in &all {
+            if xj == xk || *rj >= q * rk {
+                continue;
+            }
+            pk *= stratmann_s((rk - rj) / dist(*xk, *xj));
+        }
+        total += pk;
+        if dist(*xk, owner) == 0.0 {
+            mine = pk;
+        }
+    }
+    if total > 0.0 { mine / total } else { 0.0 }
+}
+
+/// The box's integration grid: each atom's radial shells times its sphere
+/// (pruned as `grid::molecular_pruned` prunes), centred on the atom in the
+/// cell, weighted by Stratmann's share over every atom and image. A periodic
+/// function integrates over the cell: the cell's atoms' shares and their
+/// images' cover space once. In a box no image reaches it is the cluster's
+/// `molecular_pruned_with(.., stratmann_share)` grid, to the last bit
+/// (`tests/periodic.rs`).
+pub fn grid(cell: &Cell, atoms: &[([f64; 3], f64)], n_radial: usize, n_theta: usize, prune: bool) -> Grid {
+    let positions: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
+    let mut spheres: std::collections::HashMap<usize, (Vec<[f64; 3]>, Vec<f64>)> = std::collections::HashMap::new();
+    let mut jobs = Vec::new();
+    for (ia, (_, size)) in atoms.iter().enumerate() {
+        let (rr, rw) = radial(n_radial, *size);
+        for (r, wr) in rr.iter().zip(&rw) {
+            let nt = if prune { pruned_theta(n_theta, *r, *size) } else { n_theta };
+            spheres.entry(nt).or_insert_with(|| sphere(nt));
+            jobs.push((ia, *r, *wr, nt));
+        }
+    }
+    let parts = parallel_interleaved(jobs.len(), &|idx: &mut dyn Iterator<Item = usize>| {
+        let mut out = Vec::new();
+        for i in idx {
+            let (ia, r, wr, nt) = jobs[i];
+            let (sph, sw) = &spheres[&nt];
+            let c = positions[ia];
+            for (d, wa) in sph.iter().zip(sw.iter()) {
+                let p = [c[0] + r * d[0], c[1] + r * d[1], c[2] + r * d[2]];
+                let w = share(cell, &positions, c, p);
+                let weight = wr * wa * w;
+                if weight > 1e-20 {
+                    out.push((i, p, weight, ia, wr * wa));
+                }
+            }
+        }
+        out
+    });
+    let mut all: Vec<_> = parts.into_iter().flatten().collect();
+    // In the order the shells were laid down, as the cluster builds it.
+    all.sort_by_key(|x| x.0);
+    let mut g = Grid::default();
+    for (_, p, w, ia, raw) in all {
+        g.points.push(p);
+        g.weights.push(w);
+        g.owner.push(ia);
+        g.raw.push(raw);
+    }
+    g
 }

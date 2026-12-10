@@ -41,10 +41,35 @@ Recommended: **1**, because it is the grid Coulomb already built, tested and giv
 one new piece (the compensating multipoles and their Ewald sum, which `src/ewald.rs`'s split also
 uses). Its cost per point is local, which is what linear scaling needs.
 
+## Decided: option 1 (owner, 2026-12-10)
+
+The box's electrostatics extend the grid Coulomb with multipole compensation. In detail:
+
+- **Each atom's share, compensated.** In each `(l, m)` component the radial solve already has, the
+  share's multipole `Q_lm` is matched by a Gaussian of the same moment (one width `sigma` for every
+  atom), and the radial solve is run on the share minus that Gaussian. Its tail is then zero to the
+  quadrature's own accuracy, so its potential vanishes where the share and the Gaussian do: summed
+  over the few images in reach, as now.
+- **The smooth remainder.** The compensating Gaussians and the nuclei (as Gaussians of the same
+  width, the point-minus-Gaussian difference being short-ranged and analytic) carry the cell's whole
+  charge, neutral; their periodic potential is an Ewald sum, done exactly.
+- **Nuclear repulsion** is the same Ewald sum for the nuclei's own charges.
+
+Two choices of mine inside it, stated rather than buried:
+
+- **Stratmann's partition in the box** (Stratmann, Scuseria and Frisch 1996) instead of Becke's.
+  Becke's cell functions never reach exactly one or zero, so in a box every point's share depends on
+  atoms tens of bohr away and every image of them; Stratmann's reaches them exactly beyond a fixed
+  ratio of distances (`a = 0.64`), which makes each share a finite, exact sum. It changes the
+  integration weights, not what is integrated: the difference is quadrature error, which the
+  cluster's own Becke/Stratmann comparison measures. The cluster code keeps Becke's.
+- **Gamma point only**, as above.
+
 ## Order of work
 
-1. Box geometry and image enumeration; overlap and kinetic over images. *(started)*
-2. Exchange-correlation in the box: periodic Becke partition, image functions per batch.
+1. Box geometry and image enumeration; overlap and kinetic over images. *(done)*
+2. The box's grids (Stratmann partition over atoms and images) and batches whose functions include
+   their images; exchange-correlation in the box. *(started)*
 3. Electrostatics by the chosen route, with the nuclei.
 4. Forces in the box.
 5. Validation: a box so large no image reaches reproduces the cluster to the last digit; moving an
