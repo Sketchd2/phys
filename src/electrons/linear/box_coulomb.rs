@@ -37,7 +37,7 @@
 
 use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
-use super::super::integrals::nuclear_screened_block;
+use super::super::integrals::{nuclear_screened_block, one_electron_pair_gradient};
 use super::super::linalg::Matrix;
 use super::super::scf::{parallel_interleaved, Batches};
 use super::periodic::{self, BoxBasis, Cell};
@@ -198,34 +198,8 @@ impl BoxCoulomb {
         let pbatches = periodic::box_batches(&images, &pgrid);
         let ebatches = periodic::box_batches(&images, &egrid);
         let overlap = periodic::overlap_kinetic(basis, &cell).0;
-        // The reciprocal vectors.
         let sigma = spec.width;
-        let mut x = (ps.lmax as f64).sqrt().max(1.0);
-        loop {
-            let worst = (0..=ps.lmax).map(|l| x.powi(l as i32) / double_factorial(2 * l + 1)).fold(0.0, f64::max) * (-0.5 * x * x).exp();
-            if worst < RECIPROCAL_TAIL {
-                break;
-            }
-            x += 0.01;
-        }
-        let g_max = x / sigma;
-        let two_pi = 2.0 * std::f64::consts::PI;
-        let span: [i64; 3] = [0, 1, 2].map(|k| (g_max * cell.lengths[k] / two_pi).ceil() as i64);
-        let mut waves = Vec::new();
-        for i in 0..=span[0] {
-            for j in -span[1]..=span[1] {
-                for k in -span[2]..=span[2] {
-                    if i == 0 && (j < 0 || (j == 0 && k <= 0)) {
-                        continue;
-                    }
-                    let g = [two_pi * i as f64 / cell.lengths[0], two_pi * j as f64 / cell.lengths[1], two_pi * k as f64 / cell.lengths[2]];
-                    let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
-                    if norm <= g_max {
-                        waves.push(Wave { index: [i, j, k], g, norm });
-                    }
-                }
-            }
-        }
+        let (waves, span) = reciprocal_vectors(&cell, sigma, ps.lmax);
         let mut out = BoxCoulomb {
             cell,
             spec,
@@ -529,40 +503,205 @@ impl BoxCoulomb {
 
     /// The nuclei's repulsion in the box, by Ewald at the same split.
     pub fn nuclear_repulsion(&self) -> f64 {
+        ewald_repulsion(&self.cell, &self.atoms, &self.charges, self.spec.width, &self.waves).0
+    }
+}
+
+impl BoxCoulomb {
+    /// The nuclear repulsion's gradient, hartree per bohr, one vector per atom.
+    pub fn nuclear_repulsion_gradient(&self) -> Vec<[f64; 3]> {
+        ewald_repulsion(&self.cell, &self.atoms, &self.charges, self.spec.width, &self.waves).1
+    }
+
+    /// The one-electron terms' gradient in the box, with every function's
+    /// images: `tr(D dT) - tr(W dS)` and the screened attraction's own terms
+    /// (functions and nuclei moving), with the attraction's constant
+    /// `2 pi sigma^2 Z / Omega` times the overlap. `owner[shell]` is the atom
+    /// a shell sits on; `d` and `w` the density and energy-weighted density.
+    /// The nuclei's Gaussians, which are integrated on the grid, are not here.
+    pub fn one_electron_gradient(&self, basis: &Basis, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
         let sigma = self.spec.width;
-        let omega = 1.0 / (2.0f64.sqrt() * sigma);
-        let reach = ERFC_REACH / omega;
-        let mut real = 0.0;
-        for (a, (za, ra)) in self.charges.iter().zip(&self.atoms).enumerate() {
-            for (b, (zb, rb)) in self.charges.iter().zip(&self.atoms).enumerate() {
-                let d = [rb[0] - ra[0], rb[1] - ra[1], rb[2] - ra[2]];
-                for t in self.cell.images_within(d, reach) {
-                    let r = ((d[0] + t[0]).powi(2) + (d[1] + t[1]).powi(2) + (d[2] + t[2]).powi(2)).sqrt();
-                    if a == b && r == 0.0 {
-                        continue;
-                    }
-                    real += 0.5 * za * zb * erfc(omega * r) / r;
+        let total: f64 = self.charges.iter().sum();
+        let constant = 2.0 * std::f64::consts::PI * sigma * sigma * total / self.volume();
+        let mut weighted = w.clone();
+        for (x, y) in weighted.a.iter_mut().zip(&d.a) {
+            *x -= constant * y;
+        }
+        one_electron_gradient_in(basis, &self.cell, &self.atoms, &self.charges, 1.0 / (2.0f64.sqrt() * sigma), owner, d, &weighted)
+    }
+}
+
+/// The reciprocal vectors of the half space a reciprocal sum of Gaussians of
+/// width `sigma` and multipoles up to `lmax` needs ([`RECIPROCAL_TAIL`]), and
+/// the largest index along each edge.
+fn reciprocal_vectors(cell: &Cell, sigma: f64, lmax: usize) -> (Vec<Wave>, [i64; 3]) {
+    let mut x = (lmax as f64).sqrt().max(1.0);
+    loop {
+        let worst = (0..=lmax).map(|l| x.powi(l as i32) / double_factorial(2 * l + 1)).fold(0.0, f64::max) * (-0.5 * x * x).exp();
+        if worst < RECIPROCAL_TAIL {
+            break;
+        }
+        x += 0.01;
+    }
+    let g_max = x / sigma;
+    let two_pi = 2.0 * std::f64::consts::PI;
+    let span: [i64; 3] = [0, 1, 2].map(|k| (g_max * cell.lengths[k] / two_pi).ceil() as i64);
+    let mut waves = Vec::new();
+    for i in 0..=span[0] {
+        for j in -span[1]..=span[1] {
+            for k in -span[2]..=span[2] {
+                if i == 0 && (j < 0 || (j == 0 && k <= 0)) {
+                    continue;
+                }
+                let g = [two_pi * i as f64 / cell.lengths[0], two_pi * j as f64 / cell.lengths[1], two_pi * k as f64 / cell.lengths[2]];
+                let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
+                if norm <= g_max {
+                    waves.push(Wave { index: [i, j, k], g, norm });
                 }
             }
         }
-        let omega_v = self.volume();
-        let mut recip = 0.0;
-        for w in &self.waves {
-            let mut s = [0.0; 2];
-            for (z, r) in self.charges.iter().zip(&self.atoms) {
-                let phase = w.g[0] * r[0] + w.g[1] * r[1] + w.g[2] * r[2];
-                s[0] += z * phase.cos();
-                s[1] += z * phase.sin();
-            }
-            recip += (-0.5 * w.norm * w.norm * sigma * sigma).exp() / (w.norm * w.norm) * (s[0] * s[0] + s[1] * s[1]);
-        }
-        recip *= 4.0 * std::f64::consts::PI / omega_v;
-        let pi = std::f64::consts::PI;
-        let total: f64 = self.charges.iter().sum();
-        let selfe = omega / pi.sqrt() * self.charges.iter().map(|z| z * z).sum::<f64>();
-        let background = pi * total * total * sigma * sigma / omega_v;
-        real + recip - selfe - background
     }
+    (waves, span)
+}
+
+/// The point charges' repulsion in the box by Ewald at the split `sigma`,
+/// with the tin-foil background term for a charged set, and its gradient:
+/// `1/2 sum' Z Z erfc(w r)/r + (4 pi / Omega) sum_G exp(-G^2 s^2/2) / G^2
+/// |S(G)|^2 - w / sqrt(pi) sum Z^2 - pi Q^2 s^2 / Omega`, `w = 1/(sqrt 2 s)`.
+fn ewald_repulsion(cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], sigma: f64, waves: &[Wave]) -> (f64, Vec<[f64; 3]>) {
+    let omega = 1.0 / (2.0f64.sqrt() * sigma);
+    let reach = ERFC_REACH / omega;
+    let pi = std::f64::consts::PI;
+    let na = atoms.len();
+    let volume: f64 = cell.lengths.iter().product();
+    let mut e = 0.0;
+    let mut g = vec![[0.0; 3]; na];
+    for a in 0..na {
+        for b in 0..na {
+            let (ra, rb) = (atoms[a], atoms[b]);
+            let d = [ra[0] - rb[0], ra[1] - rb[1], ra[2] - rb[2]];
+            for t in cell.images_within(d, reach) {
+                let v = [d[0] + t[0], d[1] + t[1], d[2] + t[2]];
+                let r = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+                if a == b && r == 0.0 {
+                    continue;
+                }
+                let zz = charges[a] * charges[b];
+                e += 0.5 * zz * erfc(omega * r) / r;
+                // d/dr [erfc(w r) / r].
+                let dr = -erfc(omega * r) / (r * r) - 2.0 * omega / pi.sqrt() * (-omega * omega * r * r).exp() / r;
+                for k in 0..3 {
+                    g[a][k] += zz * dr * v[k] / r;
+                }
+            }
+        }
+    }
+    let scale = 4.0 * pi / volume;
+    for w in waves {
+        let mut s = [0.0; 2];
+        for (z, r) in charges.iter().zip(atoms) {
+            let phase = w.g[0] * r[0] + w.g[1] * r[1] + w.g[2] * r[2];
+            s[0] += z * phase.cos();
+            s[1] += z * phase.sin();
+        }
+        let f = scale * (-0.5 * w.norm * w.norm * sigma * sigma).exp() / (w.norm * w.norm);
+        e += f * (s[0] * s[0] + s[1] * s[1]);
+        for (a, (z, r)) in charges.iter().zip(atoms).enumerate() {
+            let phase = w.g[0] * r[0] + w.g[1] * r[1] + w.g[2] * r[2];
+            let c = 2.0 * z * (s[1] * phase.cos() - s[0] * phase.sin());
+            for k in 0..3 {
+                g[a][k] += f * c * w.g[k];
+            }
+        }
+    }
+    let total: f64 = charges.iter().sum();
+    e -= omega / pi.sqrt() * charges.iter().map(|z| z * z).sum::<f64>();
+    e -= pi * total * total * sigma * sigma / volume;
+    (e, g)
+}
+
+/// The nuclear repulsion in a box and its gradient, with no grids: what
+/// [`BoxCoulomb::nuclear_repulsion`] computes, from the positions alone.
+pub fn repulsion_in_box(cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], sigma: f64) -> (f64, Vec<[f64; 3]>) {
+    let (waves, _) = reciprocal_vectors(cell, sigma, 0);
+    ewald_repulsion(cell, atoms, charges, sigma, &waves)
+}
+
+/// [`BoxCoulomb::one_electron_gradient`]'s sum: every ordered shell pair, over
+/// the images of its second shell that overlap the first, against the
+/// nucleus images the screened attraction reaches, as
+/// [`screened_attraction_in`] builds it. The bra's derivative counts twice
+/// (the pair `(b, a)` at the opposite image is its ket's), the nuclei's pull
+/// once.
+#[allow(clippy::too_many_arguments)]
+pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
+    let n = basis.size;
+    let shells = &basis.shells;
+    let pairs: Vec<(usize, usize)> = (0..shells.len()).flat_map(|a| (0..shells.len()).map(move |b| (a, b))).collect();
+    let r_screen = ERFC_REACH / omega;
+    let na = atoms.len();
+    let job = |idx: &mut dyn Iterator<Item = usize>| {
+        let mut g = vec![[0.0; 3]; na];
+        for (ia, ib) in idx.map(|i| pairs[i]) {
+            let (a, b) = (&shells[ia], &shells[ib]);
+            let (sa, sb) = (a.size(), b.size());
+            let mut db = vec![0.0; sa * sb];
+            let mut wb = vec![0.0; sa * sb];
+            for ka in 0..sa {
+                for kb in 0..sb {
+                    let k = (basis.offsets[ia] + ka) * n + basis.offsets[ib] + kb;
+                    db[ka * sb + kb] = d.a[k];
+                    wb[ka * sb + kb] = w.a[k];
+                }
+            }
+            let dd = [b.centre[0] - a.centre[0], b.centre[1] - a.centre[1], b.centre[2] - a.centre[2]];
+            let p_min = a.exponents.iter().cloned().fold(f64::INFINITY, f64::min) + b.exponents.iter().cloned().fold(f64::INFINITY, f64::min);
+            let extent = (36.0 / p_min).sqrt();
+            for t in cell.images_within(dd, periodic::reach(a, b)) {
+                let mut moved = b.clone();
+                for e in 0..3 {
+                    moved.centre[e] += t[e];
+                }
+                let mid = [0.5 * (a.centre[0] + moved.centre[0]), 0.5 * (a.centre[1] + moved.centre[1]), 0.5 * (a.centre[2] + moved.centre[2])];
+                let half = 0.5 * ((dd[0] + t[0]).powi(2) + (dd[1] + t[1]).powi(2) + (dd[2] + t[2]).powi(2)).sqrt();
+                let r = r_screen + half + extent;
+                let mut nuclei = Vec::new();
+                let mut which = Vec::new();
+                for (c, (z, x)) in charges.iter().zip(atoms).enumerate() {
+                    let dx = [x[0] - mid[0], x[1] - mid[1], x[2] - mid[2]];
+                    for s in cell.images_within(dx, r) {
+                        nuclei.push((*z, [x[0] + s[0], x[1] + s[1], x[2] + s[2]]));
+                        which.push(c);
+                    }
+                }
+                let (bra, pull) = one_electron_pair_gradient(a, &moved, &nuclei, Some(omega), &db, &wb, true);
+                for k in 0..3 {
+                    g[owner[ia]][k] += bra[k];
+                }
+                for (c, p) in which.iter().zip(&pull) {
+                    for k in 0..3 {
+                        g[*c][k] += p[k];
+                    }
+                }
+            }
+        }
+        g
+    };
+    let mut g = vec![[0.0; 3]; na];
+    for part in parallel_interleaved(pairs.len(), &job) {
+        for (x, y) in g.iter_mut().zip(&part) {
+            for k in 0..3 {
+                x[k] += y[k];
+            }
+        }
+    }
+    g
+}
+
+/// The screened attraction in the box, exposed for checking:
+/// [`screened_attraction_in`].
+pub fn screened_attraction_box(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64) -> Matrix {
+    screened_attraction_in(basis, cell, atoms, charges, omega)
 }
 
 /// `int r^2 f(r) dr` by the radial solve's quadrature in `t`, times

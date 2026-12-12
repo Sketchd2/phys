@@ -959,6 +959,139 @@ pub fn eri_three_gradient_block(a: &Shell, b: &Shell, aux: &Shell, d: &[f64], c:
     eri_three_gradient(&pairs_ext(a, b, 1, 1), &pairs(aux, &Shell::unit(), 0), a.l, b.l, aux.l, d, c)
 }
 
+/// One ordered shell pair's share of the one-electron gradient, for callers
+/// that place `b` and the charges themselves (a periodic image,
+/// `linear::box_coulomb`): the derivative with respect to `a`'s centre of
+/// `2 sum (D (T + V) - W S)` over the pair's components, and each charge's own
+/// pull (Hellmann-Feynman), `d` and `w` being the pair's blocks (`a`'s
+/// components by `b`'s). The attraction is screened at `omega`
+/// (`erfc(omega r) / r`, as [`nuclear_screened_block`]) when it is `Some`,
+/// and the overlap and kinetic terms are left out when `with_overlap_kinetic`
+/// is false. [`one_electron_gradient`]'s arithmetic, pair by pair.
+pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: Option<f64>, d: &[f64], w: &[f64], with_overlap_kinetic: bool) -> ([f64; 3], Vec<[f64; 3]>) {
+    let pi = std::f64::consts::PI;
+    let ca = components(a.l);
+    let cb = components(b.l);
+    let prs = pairs_ext(a, b, 1, 2);
+    let lsum = a.l + 1 + b.l;
+    let mut bra = [0.0; 3];
+    let mut pull = vec![[0.0; 3]; nuclei.len()];
+    for pr in &prs {
+        let norm = (pi / pr.p).powf(1.5);
+        let tables: Vec<Vec<f64>> = nuclei
+            .iter()
+            .map(|(_, cpos)| {
+                let pc = [pr.centre[0] - cpos[0], pr.centre[1] - cpos[1], pr.centre[2] - cpos[2]];
+                let full = hermite_coulomb(lsum + 1, pr.p, pc);
+                match omega {
+                    None => full,
+                    Some(om) => {
+                        let w2 = om * om;
+                        let f = (w2 / (pr.p + w2)).sqrt();
+                        let long = hermite_coulomb(lsum + 1, pr.p * w2 / (pr.p + w2), pc);
+                        full.iter().zip(&long).map(|(x, y)| x - f * y).collect()
+                    }
+                }
+            })
+            .collect();
+        let wd = lsum + 2;
+        for (ka, x) in ca.iter().enumerate() {
+            for (kb, y) in cb.iter().enumerate() {
+                let (dmn, wmn) = (d[ka * cb.len() + kb], w[ka * cb.len() + kb]);
+                if dmn == 0.0 && wmn == 0.0 {
+                    continue;
+                }
+                let sc = component_scale(a.l, *x) * component_scale(b.l, *y);
+                let s1 = |h: &Hermite, i: usize, j: usize| h.get(i, j, 0);
+                let kin = |h: &Hermite, i: usize, l: usize| {
+                    let beta = pr.beta;
+                    let mut r = beta * (2 * l + 1) as f64 * h.get(i, l, 0) - 2.0 * beta * beta * h.get(i, l + 2, 0);
+                    if l >= 2 {
+                        r -= 0.5 * (l * (l - 1)) as f64 * h.get(i, l - 2, 0);
+                    }
+                    r
+                };
+                let st = |c: [usize; 3]| {
+                    let (sx, sy, sz) = (s1(&pr.hx, c[0], y[0]), s1(&pr.hy, c[1], y[1]), s1(&pr.hz, c[2], y[2]));
+                    let (tx, ty, tz) = (kin(&pr.hx, c[0], y[0]), kin(&pr.hy, c[1], y[1]), kin(&pr.hz, c[2], y[2]));
+                    (sx * sy * sz * norm, (tx * sy * sz + sx * ty * sz + sx * sy * tz) * norm)
+                };
+                let vn = |c: [usize; 3], r: &[f64]| {
+                    let mut sum = 0.0;
+                    for t in 0..=(c[0] + y[0]) {
+                        let ex = pr.hx.get(c[0], y[0], t);
+                        if ex == 0.0 {
+                            continue;
+                        }
+                        for u in 0..=(c[1] + y[1]) {
+                            let ey = pr.hy.get(c[1], y[1], u);
+                            if ey == 0.0 {
+                                continue;
+                            }
+                            for v in 0..=(c[2] + y[2]) {
+                                sum += ex * ey * pr.hz.get(c[2], y[2], v) * r[(t * wd + u) * wd + v];
+                            }
+                        }
+                    }
+                    sum
+                };
+                for dir in 0..3 {
+                    let mut up = *x;
+                    up[dir] += 1;
+                    let (mut ds, mut dt) = if with_overlap_kinetic { st(up) } else { (0.0, 0.0) };
+                    ds *= 2.0 * pr.alpha;
+                    dt *= 2.0 * pr.alpha;
+                    let mut dv = 0.0;
+                    for (k, (z, _)) in nuclei.iter().enumerate() {
+                        dv -= z * 2.0 * pi / pr.p * 2.0 * pr.alpha * vn(up, &tables[k]);
+                    }
+                    if x[dir] > 0 {
+                        let mut down = *x;
+                        down[dir] -= 1;
+                        if with_overlap_kinetic {
+                            let (s0, t0) = st(down);
+                            ds -= x[dir] as f64 * s0;
+                            dt -= x[dir] as f64 * t0;
+                        }
+                        for (k, (z, _)) in nuclei.iter().enumerate() {
+                            dv += z * 2.0 * pi / pr.p * x[dir] as f64 * vn(down, &tables[k]);
+                        }
+                    }
+                    bra[dir] += 2.0 * pr.coef * sc * (dmn * (dt + dv) - wmn * ds);
+                }
+                for (k, (z, _)) in nuclei.iter().enumerate() {
+                    for dir in 0..3 {
+                        let mut sum = 0.0;
+                        for t in 0..=(x[0] + y[0]) {
+                            let ex = pr.hx.get(x[0], y[0], t);
+                            if ex == 0.0 {
+                                continue;
+                            }
+                            for u in 0..=(x[1] + y[1]) {
+                                let ey = pr.hy.get(x[1], y[1], u);
+                                if ey == 0.0 {
+                                    continue;
+                                }
+                                for v in 0..=(x[2] + y[2]) {
+                                    let ez = pr.hz.get(x[2], y[2], v);
+                                    let (tt, uu, vv) = match dir {
+                                        0 => (t + 1, u, v),
+                                        1 => (t, u + 1, v),
+                                        _ => (t, u, v + 1),
+                                    };
+                                    sum += ex * ey * ez * tables[k][(tt * wd + uu) * wd + vv];
+                                }
+                            }
+                        }
+                        pull[k][dir] += dmn * pr.coef * sc * z * 2.0 * pi / pr.p * sum;
+                    }
+                }
+            }
+        }
+    }
+    (bra, pull)
+}
+
 /// Gradient contributions of the one-electron energy, given the total density
 /// `d` and energy-weighted density `w`: for each nucleus,
 /// `sum D dH/dR - sum W dS/dR`, where `H` is kinetic plus nuclear attraction
