@@ -1098,11 +1098,11 @@ pub struct Batches {
 }
 
 /// Below this a function's (or its gradient's) magnitude is taken as zero.
-const NEGLIGIBLE: f64 = 1e-12;
+pub(crate) const NEGLIGIBLE: f64 = 1e-12;
 
 /// The largest `|r^l exp(-a r^2)|`, times `(1 + 2 a r)` for the gradient, can be
 /// anywhere at distance `>= d` from its centre.
-fn shell_bound(l: usize, a: f64, coef: f64, d: f64) -> f64 {
+pub(crate) fn shell_bound(l: usize, a: f64, coef: f64, d: f64) -> f64 {
     let peak = if l == 0 { 0.0 } else { (l as f64 / (2.0 * a)).sqrt() };
     let r = d.max(peak);
     coef.abs() * r.powi(l as i32) * (-a * r * r).exp() * (1.0 + 2.0 * a * r + l as f64 / r.max(1e-12))

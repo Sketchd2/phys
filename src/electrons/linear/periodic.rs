@@ -15,7 +15,7 @@ use super::super::basis::Basis;
 use super::super::grid::{pruned_theta, radial, sphere, stratmann_s, Grid, STRATMANN_RATIO};
 use super::super::integrals::overlap_kinetic_block;
 use super::super::linalg::Matrix;
-use super::super::scf::parallel_interleaved;
+use super::super::scf::{parallel_interleaved, shell_bound, Batches, NEGLIGIBLE};
 
 /// An orthorhombic cell, edges in bohr along x, y and z.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -249,4 +249,96 @@ pub fn grid(cell: &Cell, atoms: &[([f64; 3], f64)], n_radial: usize, n_theta: us
         g.raw.push(raw);
     }
     g
+}
+
+/// The functions a point in the box sees: every cell function and each of its
+/// images that can reach the region the grid covers, as one basis (`basis`),
+/// with the cell function each stands for (`cell_function`). At the Gamma
+/// point a cell function is the sum of itself and its images, so the density
+/// at a point is `sum_ij D[c(i)][c(j)] phi_i phi_j` over this basis and a
+/// local potential's matrix accumulates onto `[c(i)][c(j)]`: the box's batches
+/// ([`box_batches`]) give the existing exchange-correlation code exactly that.
+/// The cell's own functions come first, in order, so in a box no image
+/// reaches this basis is the cell's.
+pub struct BoxBasis {
+    pub basis: Basis,
+    pub cell_function: Vec<usize>,
+}
+
+/// How far from its centre a shell can still exceed the batches' screen
+/// (`scf::shell_bound` at `NEGLIGIBLE`, value and gradient), to a quarter bohr.
+fn shell_reach(sh: &super::super::basis::Shell) -> f64 {
+    let mut d = 0.0;
+    while sh.exponents.iter().zip(&sh.coefficients).map(|(a, c)| shell_bound(sh.l, *a, *c, d)).sum::<f64>() > NEGLIGIBLE {
+        d += 0.25;
+    }
+    d + 0.25
+}
+
+/// [`BoxBasis`] for the region `lo..hi` (the grid's points' bounding box).
+pub fn box_basis(basis: &Basis, cell: &Cell, lo: [f64; 3], hi: [f64; 3]) -> BoxBasis {
+    let to_box = |c: [f64; 3]| -> f64 {
+        (0..3).map(|k| if c[k] < lo[k] { lo[k] - c[k] } else if c[k] > hi[k] { c[k] - hi[k] } else { 0.0 }).map(|x| x * x).sum::<f64>().sqrt()
+    };
+    let reach: Vec<f64> = basis.shells.iter().map(shell_reach).collect();
+    // Lattice vectors in a fixed order, the zero vector first.
+    let span = |k: usize| -> i64 {
+        let r = reach.iter().cloned().fold(0.0, f64::max);
+        ((hi[k] - lo[k] + r + cell.lengths[k]) / cell.lengths[k]).ceil() as i64 + 1
+    };
+    let mut lattice = vec![[0i64; 3]];
+    for i in -span(0)..=span(0) {
+        for j in -span(1)..=span(1) {
+            for k in -span(2)..=span(2) {
+                if (i, j, k) != (0, 0, 0) {
+                    lattice.push([i, j, k]);
+                }
+            }
+        }
+    }
+    let mut shells = Vec::new();
+    let mut cell_function = Vec::new();
+    for t in lattice {
+        let tv = [t[0] as f64 * cell.lengths[0], t[1] as f64 * cell.lengths[1], t[2] as f64 * cell.lengths[2]];
+        for (is, sh) in basis.shells.iter().enumerate() {
+            let c = [sh.centre[0] + tv[0], sh.centre[1] + tv[1], sh.centre[2] + tv[2]];
+            if to_box(c) > reach[is] {
+                continue;
+            }
+            let mut moved = sh.clone();
+            moved.centre = c;
+            shells.push(moved);
+            for k in 0..sh.size() {
+                cell_function.push(basis.offsets[is] + k);
+            }
+        }
+    }
+    BoxBasis { basis: Basis::new(shells), cell_function }
+}
+
+/// The box's batches: `scf::Batches` over the grid and the box basis, each
+/// batch's functions given as the cell functions they stand for (repeats and
+/// all), its shells as the box basis's, which is what the exchange-correlation
+/// and density code read (`linear::xc`).
+pub fn box_batches(bb: &BoxBasis, grid: &Grid) -> Batches {
+    let mut b = Batches::new(&bb.basis, grid);
+    for batch in b.batches.iter_mut() {
+        for f in batch.2.iter_mut() {
+            *f = bb.cell_function[*f];
+        }
+    }
+    b
+}
+
+/// The bounding box of a grid's points.
+pub fn extent(grid: &Grid) -> ([f64; 3], [f64; 3]) {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for p in &grid.points {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    (lo, hi)
 }

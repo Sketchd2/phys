@@ -179,7 +179,10 @@ fn batch_matrix(phi: &[f64], a: &[f64], np: usize, k: usize, keep: &[usize]) -> 
 /// One batch: its energy, the two spins' blocks over all its functions, and
 /// how many functions the density sums kept of how many.
 fn batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, pts: &[[f64; 3]], ws: &[f64], funcs: &[usize], shells: &[usize], skip: f64) -> (f64, [Vec<f64>; 2], (usize, usize)) {
-    let n = basis.size;
+    // The density matrix's own size: in a periodic box the values come from an
+    // extended basis of images (`linear::periodic::BoxBasis`) whose functions
+    // map back onto the cell's, so `basis.size` is larger than the matrices.
+    let n = da.n;
     let k = funcs.len();
     let np = pts.len();
     let grad = f.needs_gradient();
@@ -222,7 +225,10 @@ fn batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, pts
 /// each batch's density sums screened at `skip`, and the share of the density
 /// work kept. `skip` zero leaves nothing out: it is `scf::exchange_correlation`.
 pub fn exchange_correlation_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix, skip: f64) -> (f64, Matrix, Matrix, Work) {
-    let n = basis.size;
+    // The density matrix's own size: in a periodic box the values come from an
+    // extended basis of images (`linear::periodic::BoxBasis`) whose functions
+    // map back onto the cell's, so `basis.size` is larger than the matrices.
+    let n = da.n;
     let work = &batches.batches;
     let same = da.a == db.a;
     let run = |indices: &mut dyn Iterator<Item = usize>| {
@@ -270,7 +276,10 @@ pub fn exchange_correlation_screened(basis: &Basis, batches: &Batches, f: Functi
 /// built from, screened at `skip` exactly as the build screens them:
 /// `[(rho, grad rho); 2]` per point. For checking the density screen's bound.
 pub fn density_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix, points: usize, skip: f64) -> Vec<[(f64, [f64; 3]); 2]> {
-    let n = basis.size;
+    // The density matrix's own size: in a periodic box the values come from an
+    // extended basis of images (`linear::periodic::BoxBasis`) whose functions
+    // map back onto the cell's, so `basis.size` is larger than the matrices.
+    let n = da.n;
     let grad = f.needs_gradient();
     let mut out = vec![[(0.0, [0.0; 3]); 2]; points];
     for (bi, (pts, _, funcs, shells)) in batches.batches.iter().enumerate() {

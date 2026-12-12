@@ -208,3 +208,140 @@ fn the_box_grid_integrates_over_the_cell() {
     let gm = grid(&cell, &moved, 70, 16, true);
     assert_eq!(g.weights, gm.weights);
 }
+
+/// A water in a tight even-tempered basis (every exponent from 0.3 up, so a
+/// function reaches about 10 bohr and a point in a 9-bohr box sees a few dozen
+/// copies rather than hundreds), with an s, p and d on the oxygen and an s and
+/// p on each hydrogen.
+fn tight_water_basis(shift: [f64; 3]) -> Basis {
+    let at = |p: [f64; 3]| [p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]];
+    let (o, h1, h2) = (at([0.0, 0.0, 0.0]), at([0.0, 1.43, 1.1]), at([0.0, -1.43, 1.1]));
+    let mut sh = Vec::new();
+    for k in 0..6 {
+        sh.push(Shell::primitive(o, 0, 0.3 * 3f64.powi(k)));
+    }
+    for k in 0..3 {
+        sh.push(Shell::primitive(o, 1, 0.4 * 3f64.powi(k)));
+    }
+    sh.push(Shell::primitive(o, 2, 0.8));
+    for c in [h1, h2] {
+        for k in 0..3 {
+            sh.push(Shell::primitive(c, 0, 0.3 * 3f64.powi(k)));
+        }
+        sh.push(Shell::primitive(c, 1, 0.7));
+    }
+    Basis::new(sh)
+}
+
+/// A density matrix whose density is positive everywhere and couples every
+/// pair of functions: `0.1 I + 0.01 J` (`J` all ones), so
+/// `rho = 0.1 sum_i phi_i^2 + 0.01 (sum_i phi_i)^2`, with each `phi` the sum
+/// over its images in a box. (A diagonal one only sees each function's overlap
+/// with its own images, which for tight functions 9 bohr apart is 1e-6.)
+fn some_density(n: usize) -> Matrix {
+    let mut d = Matrix::zeros(n);
+    for i in 0..n {
+        for j in 0..n {
+            d.a[i * n + j] = if i == j { 0.11 } else { 0.01 };
+        }
+    }
+    d
+}
+
+/// Exchange-correlation in a box no image reaches is the cluster's on the same
+/// (Stratmann) grid, energy and matrix, to the last bit: the box basis is the
+/// cell's, the batches the cluster's, the code the same.
+#[test]
+fn a_box_too_large_for_any_image_has_the_clusters_exchange_correlation() {
+    use phys::electrons::functional::Functional;
+    use phys::electrons::grid::{molecular_pruned_with, stratmann_share};
+    use phys::electrons::linear::periodic::{box_basis, box_batches, extent, grid};
+    use phys::electrons::linear::xc::exchange_correlation_screened;
+    use phys::electrons::scf::Batches;
+    let shift = [10.0, 10.0, 10.0];
+    let b = tight_water_basis(shift);
+    let atoms = water_atoms(shift);
+    let cell = Cell::cubic(1e5);
+    let d = some_density(b.size);
+    let g0 = molecular_pruned_with(&atoms, 70, 16, true, &stratmann_share);
+    let (e0, a0, _, _) = exchange_correlation_screened(&b, &Batches::new(&b, &g0), Functional::Pbe, &d, &d, 0.0);
+    let g = grid(&cell, &atoms, 70, 16, true);
+    let (lo, hi) = extent(&g);
+    let bb = box_basis(&b, &cell, lo, hi);
+    assert_eq!(bb.basis.size, b.size, "an image was taken");
+    let (e, a, _, _) = exchange_correlation_screened(&bb.basis, &box_batches(&bb, &g), Functional::Pbe, &d, &d, 0.0);
+    assert!(e == e0 && a.a == a0.a, "{e} against {e0}");
+}
+
+/// In a 9-bohr box, the box's density: (1) at a sample of grid points it is the
+/// sum over explicit copies of every function (cell plus images out to three
+/// cells, from the cluster code's function values, no periodic code), and (2)
+/// it integrates over the box's grid to `tr(D S)` with the box's own overlap
+/// (`overlap_kinetic`), not the cluster's. And moving an atom by a lattice
+/// vector leaves the exchange-correlation energy as it was.
+#[test]
+fn the_box_density_is_the_sum_over_images() {
+    use phys::electrons::functional::Functional;
+    use phys::electrons::linear::periodic::{box_basis, box_batches, extent, grid};
+    use phys::electrons::linear::xc::{density_screened, exchange_correlation_screened};
+    use phys::electrons::values::at_shells;
+    let edge = 9.0;
+    let cell = Cell::cubic(edge);
+    let shift = [2.0, 3.0, 4.0];
+    let b = tight_water_basis(shift);
+    let atoms = water_atoms(shift);
+    let n = b.size;
+    let d = some_density(n);
+    let g = grid(&cell, &atoms, 70, 16, true);
+    let (lo, hi) = extent(&g);
+    let bb = box_basis(&b, &cell, lo, hi);
+    let batches = box_batches(&bb, &g);
+    let rho = density_screened(&bb.basis, &batches, Functional::Pbe, &d, &d, g.points.len(), 0.0);
+    // (1) Explicit copies at every 997th point.
+    let mut worst: f64 = 0.0;
+    for (ip, p) in g.points.iter().enumerate().step_by(997) {
+        let mut phi = vec![0.0; n];
+        for i in -3i32..=3 {
+            for j in -3i32..=3 {
+                for k in -3i32..=3 {
+                    let q = [p[0] - i as f64 * edge, p[1] - j as f64 * edge, p[2] - k as f64 * edge];
+                    let mut v = vec![0.0; n];
+                    at_shells(&b, &(0..b.shells.len()).collect::<Vec<_>>(), q, &mut v, None);
+                    for f in 0..n {
+                        phi[f] += v[f];
+                    }
+                }
+            }
+        }
+        let brute: f64 = (0..n).flat_map(|f| (0..n).map(move |h| (f, h))).map(|(f, h)| d.a[f * n + h] * phi[f] * phi[h]).sum();
+        worst = worst.max((rho[ip][0].0 - brute).abs() / brute.max(1e-3));
+    }
+    // (2) The integral.
+    let integral: f64 = g.weights.iter().zip(&rho).map(|(w, r)| w * r[0].0).sum();
+    let (s_box, _) = overlap_kinetic(&b, &cell);
+    let (s_cluster, _, _) = one_electron(&b, &[]);
+    let tr = |s: &Matrix| (0..n * n).map(|i| d.a[i] * s.a[i]).sum::<f64>();
+    println!("  {} box functions for {n} cell functions; density against explicit copies within {worst:.1e} (relative); integral {integral:.8} against tr(D S) {:.8} in the box, {:.8} in the cluster", bb.basis.size, tr(&s_box), tr(&s_cluster));
+    assert!(worst < 1e-12, "the box density is not the sum over images: {worst:.1e}");
+    // Measured: the integral is 1.4e-7 (relative) off the box's tr(D S) and
+    // the cluster's is 2.2e-5 off it, so the integral tells them apart.
+    let (off_box, off_cluster) = ((integral - tr(&s_box)).abs(), (integral - tr(&s_cluster)).abs());
+    assert!(off_box < 1e-6 * tr(&s_box), "integral {integral} against {}", tr(&s_box));
+    assert!(off_cluster > 20.0 * off_box, "the integral cannot tell the box from the cluster");
+    // A lattice vector.
+    let (e, _, _, _) = exchange_correlation_screened(&bb.basis, &batches, Functional::Pbe, &d, &d, 0.0);
+    let mut moved = b.clone();
+    for sh in moved.shells.iter_mut() {
+        if sh.centre[1] > shift[1] + 1.0 {
+            sh.centre[0] += edge;
+        }
+    }
+    let mut moved_atoms = atoms.clone();
+    moved_atoms[1].0[0] += edge;
+    let gm = grid(&cell, &moved_atoms, 70, 16, true);
+    let (lo, hi) = extent(&gm);
+    let bm = box_basis(&moved, &cell, lo, hi);
+    let (em, _, _, _) = exchange_correlation_screened(&bm.basis, &box_batches(&bm, &gm), Functional::Pbe, &d, &d, 0.0);
+    println!("  exchange-correlation {e:.12}, with an atom moved by a lattice vector {em:.12}");
+    assert!((e - em).abs() < 1e-10);
+}
