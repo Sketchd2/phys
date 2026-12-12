@@ -55,7 +55,7 @@ impl Cell {
 /// How far apart two shells' centres can be before every primitive pair's
 /// overlap is negligible: `sqrt(36 / mu)` with `mu = a b / (a + b)` for the two
 /// most diffuse primitives.
-fn reach(a: &super::super::basis::Shell, b: &super::super::basis::Shell) -> f64 {
+pub(super) fn reach(a: &super::super::basis::Shell, b: &super::super::basis::Shell) -> f64 {
     let ea = a.exponents.iter().cloned().fold(f64::INFINITY, f64::min);
     let eb = b.exponents.iter().cloned().fold(f64::INFINITY, f64::min);
     (NEGLIGIBLE_EXPONENT * (ea + eb) / (ea * eb)).sqrt()

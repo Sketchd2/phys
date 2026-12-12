@@ -1,0 +1,179 @@
+//! The periodic box's electrostatics (`electrons::linear::box_coulomb`),
+//! checked against the cluster they must reduce to and against themselves.
+
+use phys::electrons::basis::{Basis, Shell};
+use phys::electrons::grid::{molecular_pruned, molecular_pruned_with, stratmann_share};
+use phys::electrons::integrals::{dipole, one_electron};
+use phys::electrons::linalg::Matrix;
+use phys::electrons::linear::box_coulomb::{screened_attraction, BoxCoulomb, BoxSpec};
+use phys::electrons::linear::periodic::{grid, overlap_kinetic, Cell};
+use phys::electrons::linear::poisson::{potential_matrix, GridCoulomb, PoissonSpec};
+use phys::electrons::scf::Batches;
+
+/// A water in a small even-tempered basis (exponents from 0.3), centred on
+/// `shift`, with its atoms and their grid scales.
+fn water(shift: [f64; 3]) -> (Basis, Vec<([f64; 3], f64)>) {
+    let at = |p: [f64; 3]| [p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]];
+    let (o, h1, h2) = (at([0.0, 0.0, 0.0]), at([0.0, 1.43, 1.1]), at([0.0, -1.43, 1.1]));
+    let mut sh = Vec::new();
+    for k in 0..6 {
+        sh.push(Shell::primitive(o, 0, 0.3 * 3f64.powi(k)));
+    }
+    for k in 0..3 {
+        sh.push(Shell::primitive(o, 1, 0.4 * 3f64.powi(k)));
+    }
+    sh.push(Shell::primitive(o, 2, 0.8));
+    for c in [h1, h2] {
+        for k in 0..3 {
+            sh.push(Shell::primitive(c, 0, 0.3 * 3f64.powi(k)));
+        }
+        sh.push(Shell::primitive(c, 1, 0.7));
+    }
+    (Basis::new(sh), vec![(o, 1.0), (h1, 0.6), (h2, 0.6)])
+}
+
+const CHARGES: [f64; 3] = [8.0, 1.0, 1.0];
+
+fn nuclei(atoms: &[([f64; 3], f64)]) -> Vec<(f64, [f64; 3])> {
+    CHARGES.iter().zip(atoms).map(|(z, a)| (*z, a.0)).collect()
+}
+
+/// `0.11` on the diagonal and `0.01` off it, scaled so that `tr(D S) = 10`
+/// with `s` the overlap it will be used with: the cell must be neutral.
+fn density(s: &Matrix) -> Matrix {
+    let n = s.n;
+    let mut d = Matrix::zeros(n);
+    for i in 0..n {
+        for j in 0..n {
+            d.a[i * n + j] = if i == j { 0.11 } else { 0.01 };
+        }
+    }
+    let count = d.dot(s);
+    for x in d.a.iter_mut() {
+        *x *= 10.0 / count;
+    }
+    d
+}
+
+/// The box's electrostatic energy for `d`: attraction, Coulomb, repulsion.
+fn box_energy(basis: &Basis, atoms: &[([f64; 3], f64)], cell: Cell, d: &Matrix, spec: BoxSpec, matrix_radial: usize) -> f64 {
+    let egrid = grid(&cell, atoms, matrix_radial, 16, true);
+    let bc = BoxCoulomb::new(basis, cell, atoms, &CHARGES, egrid, spec);
+    let v = bc.nuclear(basis);
+    let (_, ej) = bc.build(d);
+    let total = v.dot(d) + ej + bc.nuclear_repulsion();
+    println!("  points {:?}: attraction {:.10}, Coulomb {ej:.10}, repulsion {:.10}, total {total:.10}", bc.points(), v.dot(d), bc.nuclear_repulsion());
+    total
+}
+
+/// The screened attraction is the attraction when the screen's range is
+/// infinite, and otherwise the attraction to `Z erfc(omega r) / r` that a fine
+/// grid integrates (to its own accuracy near the nuclei, measured 2.3e-6 on
+/// elements near 100 whatever `omega`).
+#[test]
+fn the_screened_attraction_is_the_attraction_to_a_point_less_a_gaussian() {
+    let (basis, atoms) = water([0.0; 3]);
+    let nuc = nuclei(&atoms);
+    let (_, _, v) = one_electron(&basis, &nuc);
+    // erf(omega r) / r is 2 omega / sqrt(pi) near omega = 0, so the screen
+    // removes Z 2 omega / sqrt(pi) S: 1.1e-8 at omega 1e-9, measured.
+    let far = screened_attraction(&basis, &nuc, 1e-15);
+    let worst = v.a.iter().zip(&far.a).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+    println!("  omega 1e-15 against the attraction: {worst:.2e}");
+    assert!(worst < 1e-10);
+    let g = molecular_pruned(&atoms, 200, 30, false);
+    let b = Batches::new(&basis, &g);
+    for omega in [0.3, 1.0] {
+        let sv = screened_attraction(&basis, &nuc, omega);
+        let pot: Vec<f64> = g.points.iter().map(|p| {
+            -nuc.iter().map(|(z, x)| {
+                let r = ((p[0] - x[0]).powi(2) + (p[1] - x[1]).powi(2) + (p[2] - x[2]).powi(2)).sqrt();
+                z * (1.0 - phys::induction::erf(omega * r)) / r
+            }).sum::<f64>()
+        }).collect();
+        let vg = potential_matrix(&basis, &b, &pot);
+        let worst = sv.a.iter().zip(&vg.a).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+        println!("  omega {omega} against a grid: {worst:.2e}");
+        assert!(worst < 1e-5);
+    }
+}
+
+/// A water in a box much larger than itself has the isolated water's
+/// electrostatic energy less the tin-foil energy of a cubic lattice of its
+/// dipole, `-2 pi mu^2 / (3 L^3)`, which is the box's only long-range
+/// difference from the cluster. Against the cluster's grid Coulomb on the same
+/// partition and Poisson grid, measured at 200 radial points: what is left is
+/// `8e-7 + 150 / L^5` (7.0e-6, 2.3e-6 and 1.3e-6 at 30, 40 and 50 bohr), the
+/// next lattice term and a quadrature floor, against a dipole term of 6.2e-4,
+/// 2.6e-4 and 1.3e-4.
+#[test]
+fn a_water_in_a_large_box_is_the_cluster_less_its_dipole_lattice_energy() {
+    let edge = 30.0;
+    let c = 0.5 * edge;
+    let (basis, atoms) = water([c, c, c]);
+    let nuc = nuclei(&atoms);
+    let cell = Cell::cubic(edge);
+    let (s, _, v) = one_electron(&basis, &nuc);
+    let d = density(&s);
+    let sb = overlap_kinetic(&basis, &cell).0;
+    assert!((d.dot(&sb) - 10.0).abs() < 1e-12, "the box's overlap is the cluster's");
+    let spec = PoissonSpec { radial: 200, ..PoissonSpec::default() };
+    let eg = molecular_pruned_with(&atoms, spec.matrix_radial, 16, true, &stratmann_share);
+    let (_, ej) = GridCoulomb::with_share(&basis, &atoms, eg, spec, &stratmann_share).build(&basis, &d);
+    let mut e_nn = 0.0;
+    for (i, (zi, pi)) in nuc.iter().enumerate() {
+        for (zj, pj) in nuc.iter().take(i) {
+            e_nn += zi * zj / ((pi[0] - pj[0]).powi(2) + (pi[1] - pj[1]).powi(2) + (pi[2] - pj[2]).powi(2)).sqrt();
+        }
+    }
+    let cluster = v.dot(&d) + ej + e_nn;
+    let dm = dipole(&basis, [c, c, c]);
+    let mu2: f64 = (0..3).map(|k| (nuc.iter().map(|(z, x)| z * (x[k] - c)).sum::<f64>() - dm[k].dot(&d)).powi(2)).sum();
+    let lattice = -2.0 * std::f64::consts::PI * mu2 / (3.0 * edge.powi(3));
+    let total = box_energy(&basis, &atoms, cell, &d, BoxSpec { poisson: spec, width: 1.5 }, spec.matrix_radial);
+    let left = total - cluster - lattice;
+    println!("  cluster {cluster:.10}; box - cluster {:.3e}, dipole lattice {lattice:.3e}, left {left:.3e}", total - cluster);
+    assert!(left.abs() < 1.5e-5, "{left:.3e}");
+}
+
+/// In a box small enough that every function and every atom's charge reaches
+/// its images (9 bohr), the total does not depend on how the charge is split
+/// between the real-space and reciprocal sums. A constant left out of either
+/// short sum, or a reciprocal term of the wrong phase, moves with the width.
+#[test]
+fn the_box_electrostatics_do_not_depend_on_the_split() {
+    let cell = Cell::cubic(9.0);
+    let (basis, atoms) = water([4.5, 4.5, 4.0]);
+    let sb = overlap_kinetic(&basis, &cell).0;
+    let d = density(&sb);
+    let spec = PoissonSpec { radial: 200, ..PoissonSpec::default() };
+    let a = box_energy(&basis, &atoms, cell, &d, BoxSpec { poisson: spec, width: 1.0 }, 100);
+    let b = box_energy(&basis, &atoms, cell, &d, BoxSpec { poisson: spec, width: 1.5 }, 100);
+    println!("  width 1.0 against 1.5: {:.3e}", a - b);
+    assert!((a - b).abs() < 3e-6, "{:.3e}", a - b);
+}
+
+/// Moving an atom and its functions by a lattice vector changes nothing.
+#[test]
+fn a_lattice_vector_changes_nothing_in_the_electrostatics() {
+    let edge = 9.0;
+    let cell = Cell::cubic(edge);
+    let (basis, atoms) = water([4.5, 4.5, 4.0]);
+    let mut moved = basis.clone();
+    for sh in moved.shells.iter_mut() {
+        if sh.centre[1] > 5.0 {
+            sh.centre[0] += edge;
+            sh.centre[2] -= edge;
+        }
+    }
+    let mut moved_atoms = atoms.clone();
+    moved_atoms[1].0[0] += edge;
+    moved_atoms[1].0[2] -= edge;
+    let sb = overlap_kinetic(&basis, &cell).0;
+    let d = density(&sb);
+    let spec = PoissonSpec::default();
+    let a = box_energy(&basis, &atoms, cell, &d, BoxSpec { poisson: spec, width: 1.5 }, 100);
+    let b = box_energy(&moved, &moved_atoms, cell, &d, BoxSpec { poisson: spec, width: 1.5 }, 100);
+    println!("  moved by a lattice vector: {:.3e}", a - b);
+    assert!((a - b).abs() < 1e-9, "{:.3e}", a - b);
+}

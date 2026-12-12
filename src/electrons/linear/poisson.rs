@@ -44,8 +44,11 @@ use super::super::values::at_shells;
 /// same order, but each batch's `x = D phi` is one product over all its points
 /// (`linalg::product_nt`) rather than a matrix-vector product per point, which
 /// read the batch's whole `k x k` block of `D` once for every point.
-fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: usize, skip: f64) -> (Vec<f64>, Work) {
-    let n = basis.size;
+pub(super) fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: usize, skip: f64) -> (Vec<f64>, Work) {
+    // The matrix's size, not the basis's: a box's batches read the functions
+    // of a basis holding images (`periodic::box_basis`) and name them by the
+    // cell functions they stand for.
+    let n = d.n;
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         let mut out: Vec<(usize, f64)> = Vec::new();
         let mut work = Work::default();
@@ -165,7 +168,7 @@ pub fn real_harmonics(lmax: usize, d: [f64; 3]) -> Vec<f64> {
 /// table reused, for evaluating at many directions: the potential takes one
 /// set per grid point per atom. The same arithmetic in the same order, so the
 /// values are the same to the last bit.
-struct Harmonics {
+pub(super) struct Harmonics {
     lmax: usize,
     /// `sqrt((2l + 1) / 4 pi (l - m)! / (l + m)!)` at `l (l + 1) / 2 + m`.
     norm: Vec<f64>,
@@ -174,7 +177,7 @@ struct Harmonics {
 }
 
 impl Harmonics {
-    fn new(lmax: usize) -> Harmonics {
+    pub(super) fn new(lmax: usize) -> Harmonics {
         let fact = |n: usize| (1..=n).fold(1.0f64, |a, k| a * k as f64);
         let mut norm = Vec::with_capacity((lmax + 1) * (lmax + 2) / 2);
         for l in 0..=lmax {
@@ -185,7 +188,7 @@ impl Harmonics {
         Harmonics { lmax, norm, p: vec![0.0; (lmax + 1) * (lmax + 1)] }
     }
 
-    fn at(&mut self, d: [f64; 3], out: &mut [f64]) {
+    pub(super) fn at(&mut self, d: [f64; 3], out: &mut [f64]) {
         let lmax = self.lmax;
         let w = lmax + 1;
         let (x, y, z) = (d[0], d[1], d[2]);
@@ -304,7 +307,7 @@ pub struct GridCoulomb {
 
 /// `int` of `g` over each interval of a uniform grid of spacing `h` with
 /// `g[0]` and `g[last]` at the ends: fourth order inside, third at the ends.
-fn interval_integrals(g: &[f64], h: f64) -> Vec<f64> {
+pub(super) fn interval_integrals(g: &[f64], h: f64) -> Vec<f64> {
     let m = g.len();
     (0..m - 1)
         .map(|j| {
@@ -324,7 +327,7 @@ fn interval_integrals(g: &[f64], h: f64) -> Vec<f64> {
 
 /// Node `j` of `n` radial nodes, `j = 0` being r = infinity and `j = n + 1`
 /// r = 0: `t_j = j pi / (n + 1)`, `r_j = R (1 + cos t) / (1 - cos t)`.
-fn radial_node(scale: f64, n: usize, j: usize) -> f64 {
+pub(super) fn radial_node(scale: f64, n: usize, j: usize) -> f64 {
     let h = std::f64::consts::PI / (n + 1) as f64;
     let t = j as f64 * h;
     scale * (1.0 + t.cos()) / (1.0 - t.cos())
@@ -335,7 +338,7 @@ fn radial_node(scale: f64, n: usize, j: usize) -> f64 {
 /// at the nodes `0..n+2` and the tail multipole `4 pi / (2l + 1) Q_lm`. Linear
 /// in `f`, which is what lets [`GridCoulomb::gradient_exact`] apply its
 /// transpose.
-fn radial_solve(l: usize, scale: f64, f: &[f64]) -> (Vec<f64>, f64) {
+pub(super) fn radial_solve(l: usize, scale: f64, f: &[f64]) -> (Vec<f64>, f64) {
     let n = f.len();
     let pi = std::f64::consts::PI;
     let h = pi / (n + 1) as f64;
@@ -375,6 +378,13 @@ impl GridCoulomb {
     /// `atoms` with their grid scales (`Problem::sizes`), the basis, and the
     /// grid the exchange-correlation is integrated on (its batches too).
     pub fn new(basis: &Basis, atoms: &[([f64; 3], f64)], egrid: Grid, spec: PoissonSpec) -> GridCoulomb {
+        GridCoulomb::with_share(basis, atoms, egrid, spec, &super::super::grid::becke_share)
+    }
+
+    /// As [`GridCoulomb::new`] with the Poisson grid split among the atoms by
+    /// `share` (`grid::stratmann_share` is the box's partition, which is what
+    /// a box no image reaches is compared against).
+    pub fn with_share(basis: &Basis, atoms: &[([f64; 3], f64)], egrid: Grid, spec: PoissonSpec, share: &dyn Fn(&[[f64; 3]], usize, [f64; 3]) -> f64) -> GridCoulomb {
         let positions: Vec<[f64; 3]> = atoms.iter().map(|a| a.0).collect();
         let (sph, sw) = sphere(spec.theta);
         let mut pgrid = Grid::default();
@@ -386,7 +396,7 @@ impl GridCoulomb {
             for (i, (r, wr)) in rr.iter().zip(&rw).enumerate() {
                 for (id, (d, wa)) in sph.iter().zip(&sw).enumerate() {
                     let p = [centre[0] + r * d[0], centre[1] + r * d[1], centre[2] + r * d[2]];
-                    let share = super::super::grid::becke_share(&positions, ia, p);
+                    let share = share(&positions, ia, p);
                     if share < 1e-14 {
                         continue;
                     }
@@ -922,7 +932,12 @@ const CHUNK: usize = 64;
 /// is no longer bit for bit that routine: the terms are grouped as
 /// `phi_m (w v phi_n)` rather than `w (phi_m c_n + c_m phi_n)`.
 pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
-    let n = basis.size;
+    potential_matrix_sized(basis, batches, v, basis.size)
+}
+
+/// [`potential_matrix`] onto an `n x n` matrix, for batches whose functions
+/// are named by the cell functions they stand for (`periodic::box_batches`).
+pub fn potential_matrix_sized(basis: &Basis, batches: &Batches, v: &[f64], n: usize) -> Matrix {
     let mut out = Matrix::zeros(n);
     let total = batches.batches.len();
     let mut start = 0;

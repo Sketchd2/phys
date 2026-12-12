@@ -216,6 +216,79 @@ pub(crate) fn overlap_kinetic_block(a: &Shell, b: &Shell) -> Vec<[f64; 2]> {
     block
 }
 
+/// One shell pair's attraction to point charges screened at range `1/omega`:
+/// `<a| -sum_C Z_C erfc(omega |r - C|) / |r - C| |b>`, row-major, `a`'s
+/// components by `b`'s (`nuclei` as `(Z, C)`). The point charge's potential
+/// less that of a Gaussian charge of exponent `omega^2`, which is the short
+/// half of the box's nuclear attraction (`linear::box_coulomb`): it vanishes
+/// a few `1/omega` from each nucleus, so a sum over images is finite.
+///
+/// The erf half is the full integral with the product's exponent `p` replaced
+/// by `p' = p omega^2 / (p + omega^2)` in the Hermite Coulomb table and an
+/// overall factor `sqrt(omega^2 / (p + omega^2))`: writing `erf(w r)/r` as
+/// `2/sqrt(pi) int_0^w exp(-t^2 r^2) dt` and substituting
+/// `u^2 = t^2 / (p + t^2)` turns it into the Boys function's integral cut at
+/// `u = w / sqrt(p + w^2)`. The rest is [`one_electron_where`]'s arithmetic.
+pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: f64) -> Vec<f64> {
+    let pi = std::f64::consts::PI;
+    let ca = components(a.l);
+    let cb = components(b.l);
+    let prs = pairs(a, b, 0);
+    let lsum = a.l + b.l;
+    let w = lsum + 1;
+    let w2 = omega * omega;
+    // Per primitive pair, per charge: the full table less the erf table.
+    let rs: Vec<Vec<Vec<f64>>> = prs
+        .iter()
+        .map(|pr| {
+            let ps = pr.p * w2 / (pr.p + w2);
+            let f = (w2 / (pr.p + w2)).sqrt();
+            nuclei
+                .iter()
+                .map(|(_, c)| {
+                    let pc = [pr.centre[0] - c[0], pr.centre[1] - c[1], pr.centre[2] - c[2]];
+                    let full = hermite_coulomb(lsum, pr.p, pc);
+                    let long = hermite_coulomb(lsum, ps, pc);
+                    full.iter().zip(&long).map(|(x, y)| x - f * y).collect()
+                })
+                .collect()
+        })
+        .collect();
+    let mut block = vec![0.0; ca.len() * cb.len()];
+    for (ka, ka3) in ca.iter().enumerate() {
+        for (kb, kb3) in cb.iter().enumerate() {
+            let scale = component_scale(a.l, *ka3) * component_scale(b.l, *kb3);
+            let mut vv = 0.0;
+            for (pi_, pr) in prs.iter().enumerate() {
+                let (i, j, k) = (ka3[0], ka3[1], ka3[2]);
+                let (l, m, nn) = (kb3[0], kb3[1], kb3[2]);
+                for (ci, (zc, _)) in nuclei.iter().enumerate() {
+                    let r = &rs[pi_][ci];
+                    let mut sum = 0.0;
+                    for tt_ in 0..=(i + l) {
+                        let etx = pr.hx.get(i, l, tt_);
+                        if etx == 0.0 {
+                            continue;
+                        }
+                        for u in 0..=(j + m) {
+                            let ety = pr.hy.get(j, m, u);
+                            if ety == 0.0 {
+                                continue;
+                            }
+                            for vv_ in 0..=(k + nn) {
+                                sum += etx * ety * pr.hz.get(k, nn, vv_) * r[(tt_ * w + u) * w + vv_];
+                            }
+                        }
+                    }
+                    vv -= zc * 2.0 * pi / pr.p * sum * pr.coef;
+                }
+            }
+            block[ka * cb.len() + kb] = vv * scale;
+        }
+    }
+    block
+}
+
 /// Overlap, kinetic and nuclear-attraction matrices. `nuclei` are
 /// `(charge, position)` in atomic units.
 pub fn one_electron(basis: &Basis, nuclei: &[(f64, [f64; 3])]) -> (Matrix, Matrix, Matrix) {
