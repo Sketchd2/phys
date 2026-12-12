@@ -18,8 +18,9 @@ fn main() {
         let v: Vec<usize> = a.split(':').map(|x| x.parse().unwrap()).collect();
         (v[0], v[1])
     }).collect();
-    let cell = Cell::cubic(9.0);
-    let c = [4.5, 4.5, 4.0];
+    let edge: f64 = std::env::var("EDGE").ok().map(|v| v.parse().unwrap()).unwrap_or(9.0);
+    let cell = Cell::cubic(edge);
+    let c = [0.5 * edge, 0.5 * edge, 0.5 * edge - 0.5];
     let at = |p: [f64; 3]| [p[0] + c[0], p[1] + c[1], p[2] + c[2]];
     let (o, h1, h2) = (at([0.0, 0.0, 0.0]), at([0.0, 1.43, 1.1]), at([0.0, -1.43, 1.1]));
     let mut sh = Vec::new();
