@@ -396,3 +396,56 @@ fn the_box_electrostatic_gradient_is_its_derivative() {
     println!("  worst {worst:.2e}, net {net:.2e}");
     assert!(worst < 5e-7 && net < 1e-8, "{worst:.2e} {net:.2e}");
 }
+
+/// The force in a box (`linear::gradient` with `Settings::periodic`) is the
+/// slope of the solved energy: a water in a 9 bohr box, one hydrogen moved
+/// with its functions by `2e-3` bohr each way and solved again. The net force
+/// on the cell is zero.
+#[test]
+fn the_force_in_a_box_is_the_slope_of_its_energy() {
+    use phys::electrons::functional::Functional;
+    use phys::electrons::linear::{gradient, solve, CoulombGradient, Periodic, Settings};
+    use phys::electrons::scf::Problem;
+    let problem = |shift: f64| {
+        let (mut basis, mut atoms) = water([4.5, 4.5, 4.0]);
+        for sh in basis.shells.iter_mut() {
+            if sh.centre == atoms[1].0 {
+                sh.centre[1] += shift;
+            }
+        }
+        atoms[1].0[1] += shift;
+        Problem {
+            basis,
+            nuclei: nuclei(&atoms),
+            sizes: atoms.iter().map(|a| a.1).collect(),
+            alpha: 5.0,
+            beta: 5.0,
+            functional: Functional::Pbe,
+            radial: 70,
+            theta: 12,
+            auxiliary: None,
+            prune: true,
+            guess: None,
+            nonlocal: None,
+        }
+    };
+    let settings = Settings {
+        grid_coulomb: Some(PoissonSpec { radial: 100, theta: 12, lmax: 6, matrix_radial: 70, skip: 0.0 }),
+        periodic: Some(Periodic { cell: Cell::cubic(9.0), width: 1.5 }),
+        ..Settings::default()
+    };
+    let p0 = problem(0.0);
+    let (s0, _) = solve(&p0, 60, 1e-11, &settings);
+    assert!(s0.converged);
+    let g = gradient(&p0, &s0, &settings, CoulombGradient::Exact);
+    let h = 2e-3;
+    let e = |x: f64| {
+        let (s, _) = solve(&problem(x), 60, 1e-11, &settings);
+        assert!(s.converged);
+        s.energy
+    };
+    let fd = (e(h) - e(-h)) / (2.0 * h);
+    let net: f64 = (0..3).map(|k| g.iter().map(|x| x[k]).sum::<f64>().abs()).fold(0.0, f64::max);
+    println!("  energy {:.10}; hydrogen 1 along y: analytic {:.8}, differences {fd:.8}, off {:.2e}; net {net:.2e}", s0.energy, g[1][1], g[1][1] - fd);
+    assert!((g[1][1] - fd).abs() < 2e-5 && net < 1e-6, "{:.2e} {net:.2e}", g[1][1] - fd);
+}
