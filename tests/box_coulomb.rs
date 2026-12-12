@@ -284,3 +284,54 @@ fn the_box_one_electron_and_repulsion_gradients_are_their_derivatives() {
     println!("  worst {worst:.2e}, net {net:.2e}");
     assert!(worst < 1e-6 && net < 1e-8, "{worst:.2e} {net:.2e}");
 }
+
+/// The exchange-correlation energy in a 9 bohr box differentiates to its
+/// analytic gradient (`periodic::xc_gradient`): functions and their images
+/// moving with their atoms, points with theirs, Stratmann's partition over
+/// every image. At a fixed density, the grid rebuilt at each displacement.
+#[test]
+fn the_box_exchange_correlation_gradient_is_its_derivative() {
+    use phys::electrons::functional::Functional;
+    use phys::electrons::linear::periodic::{box_basis, box_batches, extent, xc_gradient};
+    use phys::electrons::linear::xc::exchange_correlation_screened;
+    let cell = Cell::cubic(9.0);
+    let (basis, atoms) = water([4.5, 4.5, 4.0]);
+    let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
+    let sb = overlap_kinetic(&basis, &cell).0;
+    let mut half = density(&sb);
+    for x in half.a.iter_mut() {
+        *x *= 0.5;
+    }
+    let (radial, theta) = (40, 10);
+    let f = Functional::Pbe;
+    let energy = |b: &Basis, at: &[([f64; 3], f64)]| {
+        let g = grid(&cell, at, radial, theta, true);
+        let (lo, hi) = extent(&g);
+        let bb = box_basis(b, &cell, lo, hi);
+        exchange_correlation_screened(&bb.basis, &box_batches(&bb, &g), f, &half, &half, 0.0).0
+    };
+    let g = xc_gradient(&basis, &cell, &atoms, &owner, radial, theta, true, f, &half, &half);
+    let h = 1e-4;
+    let mut worst = 0.0f64;
+    for a in 0..3 {
+        for k in 0..3 {
+            let shifted = |s: f64| {
+                let mut b = basis.clone();
+                for (sh, o) in b.shells.iter_mut().zip(&owner) {
+                    if *o == a {
+                        sh.centre[k] += s;
+                    }
+                }
+                let mut at = atoms.clone();
+                at[a].0[k] += s;
+                energy(&b, &at)
+            };
+            let fd = (shifted(h) - shifted(-h)) / (2.0 * h);
+            println!("  atom {a} axis {k}: analytic {:.10}, differences {fd:.10}", g[a][k]);
+            worst = worst.max((fd - g[a][k]).abs());
+        }
+    }
+    let net: f64 = (0..3).map(|k| g.iter().map(|x| x[k]).sum::<f64>().abs()).fold(0.0, f64::max);
+    println!("  worst {worst:.2e}, net {net:.2e}");
+    assert!(worst < 1e-6, "{worst:.2e}");
+}

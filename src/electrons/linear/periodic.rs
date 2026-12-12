@@ -342,3 +342,70 @@ pub fn extent(grid: &Grid) -> ([f64; 3], [f64; 3]) {
     }
     (lo, hi)
 }
+
+/// How [`share`] at a point of atom `owner` (the point moving with it) changes
+/// as each atom moves, every image with it: by central differences, as the
+/// cluster's `grid::becke_share_gradient`, but only for the atoms that can
+/// compete at the point (within `q^2` times the nearest distance, beyond which
+/// Stratmann's cells are exactly one or zero), so the cost does not grow with
+/// the box. `atoms` are positions in the cell.
+pub fn share_gradient(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]) -> Vec<(usize, [f64; 3])> {
+    let q = STRATMANN_RATIO;
+    let r_min = atoms
+        .iter()
+        .map(|x| {
+            let mut d2 = 0.0;
+            for k in 0..3 {
+                let l = cell.lengths[k];
+                let mut u = (p[k] - x[k]).rem_euclid(l);
+                if u > 0.5 * l {
+                    u -= l;
+                }
+                d2 += u * u;
+            }
+            d2.sqrt()
+        })
+        .fold(f64::INFINITY, f64::min);
+    let mut near: Vec<usize> = atoms_near(cell, atoms, p, q * q * r_min * 1.01 + 1e-3).iter().map(|x| x.0).collect();
+    near.push(owner);
+    near.sort_unstable();
+    near.dedup();
+    let h = 1e-5;
+    let u = [p[0] - atoms[owner][0], p[1] - atoms[owner][1], p[2] - atoms[owner][2]];
+    near.into_iter()
+        .map(|c| {
+            let mut g = [0.0; 3];
+            for k in 0..3 {
+                let at = |s: f64| {
+                    let mut moved = atoms.to_vec();
+                    moved[c][k] += s;
+                    let o = moved[owner];
+                    share(cell, &moved, o, [o[0] + u[0], o[1] + u[1], o[2] + u[2]])
+                };
+                g[k] = (at(h) - at(-h)) / (2.0 * h);
+            }
+            (c, g)
+        })
+        .collect()
+}
+
+/// The exchange-correlation gradient in the box, hartree per bohr per atom:
+/// `gradient::xc_gradient_on` over the box's grid and batches (every image of
+/// every function moving with its atom) with [`share_gradient`]. `atoms` with
+/// their grid scales, `owner[shell]` the atom each shell sits on.
+#[allow(clippy::too_many_arguments)]
+pub fn xc_gradient(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)], owner: &[usize], radial: usize, theta: usize, prune: bool, f: super::super::functional::Functional, da: &Matrix, db: &Matrix) -> Vec<[f64; 3]> {
+    let g = grid(cell, atoms, radial, theta, prune);
+    let (lo, hi) = extent(&g);
+    let bb = box_basis(basis, cell, lo, hi);
+    let batches = box_batches(&bb, &g);
+    let mut fowner = vec![0usize; basis.size];
+    for (is, sh) in basis.shells.iter().enumerate() {
+        for k in 0..sh.size() {
+            fowner[basis.offsets[is] + k] = owner[is];
+        }
+    }
+    let positions: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
+    let sg = |own: usize, pt: [f64; 3]| share_gradient(cell, &positions, own, pt);
+    super::super::gradient::xc_gradient_on(&bb.basis, &batches, &g, atoms.len(), &fowner, f, da, db, &sg)
+}

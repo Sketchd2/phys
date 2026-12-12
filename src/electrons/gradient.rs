@@ -231,9 +231,6 @@ fn xc_gradient(problem: &Problem, owner: &[usize], solution: &Solution) -> Vec<[
     let atoms: Vec<([f64; 3], f64)> = nuc.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
     let grid = super::grid::molecular_pruned(&atoms, problem.radial, problem.theta, problem.prune);
     let batches = Batches::new(basis, &grid);
-    let f = problem.functional;
-    let grad = f.needs_gradient();
-    let (da, db) = (&solution.density_alpha, &solution.density_beta);
     // Function index -> owning nucleus.
     let mut fowner = vec![0usize; n];
     for (is, sh) in basis.shells.iter().enumerate() {
@@ -241,8 +238,23 @@ fn xc_gradient(problem: &Problem, owner: &[usize], solution: &Solution) -> Vec<[
             fowner[basis.offsets[is] + k] = owner[is];
         }
     }
-    let work = &batches.batches;
     let positions: Vec<[f64; 3]> = nuc.iter().map(|(_, p)| *p).collect();
+    let share = |own: usize, pt: [f64; 3]| super::grid::becke_share_gradient(&positions, own, pt).into_iter().enumerate().collect::<Vec<_>>();
+    xc_gradient_on(basis, &batches, &grid, nuc.len(), &fowner, problem.functional, &solution.density_alpha, &solution.density_beta, &share)
+}
+
+/// The exchange-correlation gradient on a given grid and its batches: the
+/// functions moving with their atoms, each point moving with its own atom,
+/// and the partition moving (`share_gradient(owner, point)` gives each atom's
+/// derivative of the point's share, the point moving with its owner). The
+/// batches name functions by `fowner`'s index and by the matrices' (a box's
+/// name the cell functions their images stand for, `linear::periodic`), and
+/// `basis` is the one their shells index.
+#[allow(clippy::too_many_arguments)]
+pub fn xc_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], f: super::functional::Functional, da: &Matrix, db: &Matrix, share_gradient: &(dyn Fn(usize, [f64; 3]) -> Vec<(usize, [f64; 3])> + Sync)) -> Vec<[f64; 3]> {
+    let n = da.n;
+    let grad = f.needs_gradient();
+    let work = &batches.batches;
     let same = da.a == db.a;
     let spins = if same { 1 } else { 2 };
     // hessian index of (e, dir)
@@ -255,7 +267,7 @@ fn xc_gradient(problem: &Problem, owner: &[usize], solution: &Solution) -> Vec<[
         _ => 5,
     };
     let job = |batch_ids: &mut dyn Iterator<Item = usize>| {
-        let mut g = vec![[0.0; 3]; nuc.len()];
+        let mut g = vec![[0.0; 3]; atoms];
         for b in batch_ids {
             let (pts, ws, funcs, shells) = &work[b];
             let idx = &batches.indices[b];
@@ -345,14 +357,14 @@ fn xc_gradient(problem: &Problem, owner: &[usize], solution: &Solution) -> Vec<[
                 }
                 // The point moving with its own atom: moving the point is moving
                 // every function the other way, so it is minus the sum above.
-                let own = batches_owner(&grid, gi);
+                let own = batches_owner(grid, gi);
                 for dir in 0..3 {
                     g[own][dir] -= moved[dir];
                 }
                 // The partition itself moving: Becke's share of this point
                 // changes as any atom moves.
-                let share_grad = super::grid::becke_share_gradient(&positions, own, *pt);
-                for (atom, sg) in share_grad.iter().enumerate() {
+                for (atom, sg) in share_gradient(own, *pt).iter() {
+                    let atom = *atom;
                     for dir in 0..3 {
                         g[atom][dir] += grid.raw[gi] * sg[dir] * e_here;
                     }
@@ -361,7 +373,7 @@ fn xc_gradient(problem: &Problem, owner: &[usize], solution: &Solution) -> Vec<[
         }
         g
     };
-    let mut g = vec![[0.0; 3]; nuc.len()];
+    let mut g = vec![[0.0; 3]; atoms];
     for part in parallel_interleaved(work.len(), &job) {
         for (a, b) in g.iter_mut().zip(&part) {
             for k in 0..3 {
