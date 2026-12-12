@@ -132,3 +132,21 @@ Two choices of mine inside it, stated rather than buried:
    atom by a lattice vector changes nothing; energy per molecule converges as the box grows; a small
    box against the same box doubled (a 2x2x2 supercell at Gamma samples the small box at eight
    k-points, so the two must agree only as the box grows, which is itself a check of Gamma-only).
+   *(done)* Measured:
+   - a box no image reaches: overlap, kinetic, grid and exchange-correlation the cluster's to the
+     last bit; the electrostatics the cluster's less the tin-foil dipole lattice energy, to
+     `8e-7 + 150 / L^5` at a fixed density (piece 3). Not to the last digit: a polar molecule in a
+     periodic box has that lattice energy, and Stratmann's partition is not Becke's (3.1e-5 of the
+     solved water's 3.4e-5 from the cluster).
+   - a lattice vector: overlap and kinetic 1e-14, the electrostatics 1.4e-14.
+   - energy per molecule as the box grows: a water solved in a 30 and a 40 bohr box, each less its
+     dipole's lattice energy, agree to 1.1e-6 (`tests/box_coulomb.rs`).
+   - a box against the same box doubled (`examples/box_supercell.rs`, a water at the default grids):
+     at 9 bohr the doubled cell is 8.1e-4 hartree per water lower (Gamma-only in the small cell);
+     at 12 bohr 2.9e-8. The liquid's boxes (23.5 bohr for 64 waters) are well past where Gamma-only
+     stops mattering for this basis.
+
+**The build is complete** (2026-12-12): every piece above done and tested against the cluster and a
+defect. Open for the owner: whether the nonlocal correlation (vdW-DF) gets a periodic form (a box
+solve with it set stops and says so), and the cost of the Poisson grid's setup, which is 100 s for an
+isolated water in a large box and has not been measured for a liquid's box.
