@@ -335,3 +335,59 @@ fn the_box_exchange_correlation_gradient_is_its_derivative() {
     println!("  worst {worst:.2e}, net {net:.2e}");
     assert!(worst < 1e-6, "{worst:.2e}");
 }
+
+/// The grid's electrostatic terms in a 9 bohr box, the Coulomb energy and the
+/// attraction to the nuclei's Gaussians, with the analytic one-electron terms
+/// beside them, differentiate to their analytic gradient
+/// (`BoxCoulomb::gradient` with `one_electron_gradient`): every atom moved
+/// with its functions, both grids and the Gaussians rebuilt, at a fixed
+/// density. Coarse grids keep it quick; the identity holds on any grid.
+#[test]
+fn the_box_electrostatic_gradient_is_its_derivative() {
+    let cell = Cell::cubic(9.0);
+    let (basis, atoms) = water([4.5, 4.5, 4.0]);
+    let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
+    let sb = overlap_kinetic(&basis, &cell).0;
+    let d = density(&sb);
+    let spec = BoxSpec { poisson: PoissonSpec { radial: 50, theta: 10, lmax: 6, matrix_radial: 50, skip: 0.0 }, width: 1.5 };
+    let build = |b: &Basis, at: &[([f64; 3], f64)]| {
+        let egrid = grid(&cell, at, 50, 10, true);
+        BoxCoulomb::new(b, cell, at, &CHARGES, egrid, spec)
+    };
+    let energy = |b: &Basis, at: &[([f64; 3], f64)]| {
+        let bc = build(b, at);
+        let t = overlap_kinetic(b, &cell).1;
+        t.dot(&d) + bc.nuclear(b).dot(&d) + bc.build(&d).1
+    };
+    let bc = build(&basis, &atoms);
+    let zero = Matrix::zeros(basis.size);
+    let mut g = bc.gradient(&basis, &d, &owner);
+    for (x, y) in g.iter_mut().zip(bc.one_electron_gradient(&basis, &owner, &d, &zero)) {
+        for k in 0..3 {
+            x[k] += y[k];
+        }
+    }
+    let h = 1e-4;
+    let mut worst = 0.0f64;
+    for a in 0..3 {
+        for k in 0..3 {
+            let shifted = |s: f64| {
+                let mut b = basis.clone();
+                for (sh, o) in b.shells.iter_mut().zip(&owner) {
+                    if *o == a {
+                        sh.centre[k] += s;
+                    }
+                }
+                let mut at = atoms.clone();
+                at[a].0[k] += s;
+                energy(&b, &at)
+            };
+            let fd = (shifted(h) - shifted(-h)) / (2.0 * h);
+            println!("  atom {a} axis {k}: analytic {:.10}, differences {fd:.10}", g[a][k]);
+            worst = worst.max((fd - g[a][k]).abs());
+        }
+    }
+    let net: f64 = (0..3).map(|k| g.iter().map(|x| x[k]).sum::<f64>().abs()).fold(0.0, f64::max);
+    println!("  worst {worst:.2e}, net {net:.2e}");
+    assert!(worst < 2e-6, "{worst:.2e}");
+}
