@@ -53,6 +53,30 @@ fn main() {
     for x in d.a.iter_mut() {
         *x *= 10.0 / cnt;
     }
+    if std::env::var_os("CLUSTER").is_some() {
+        use phys::electrons::grid::{molecular_pruned_with, stratmann_share};
+        use phys::electrons::linear::poisson::GridCoulomb;
+        let ps = PoissonSpec { radial, theta: 10, lmax, matrix_radial: radial, skip: 0.0 };
+        let gc = |b: &Basis, at: &[([f64; 3], f64)]| GridCoulomb::new(b, at, phys::electrons::grid::molecular_pruned(at, radial, 10, true), ps);
+        let fowner: Vec<usize> = (0..basis.shells.len()).flat_map(|i| std::iter::repeat_n(owner[i], basis.shells[i].size())).collect();
+        let g = gc(&basis, &atoms).gradient_exact(&basis, &d, &fowner);
+        for &(a, k) in &which {
+            let e = |s: f64| {
+                let mut b = basis.clone();
+                for (sh, o) in b.shells.iter_mut().zip(&owner) {
+                    if *o == a {
+                        sh.centre[k] += s;
+                    }
+                }
+                let mut at = atoms.clone();
+                at[a].0[k] += s;
+                gc(&b, &at).build(&b, &d).1
+            };
+            let fd = (e(h) - e(-h)) / (2.0 * h);
+            println!("cluster atom {a} axis {k}: exact {:.10}, differences {fd:.10}, off {:.2e}", g[a][k], g[a][k] - fd);
+        }
+        return;
+    }
     let spec = BoxSpec { poisson: PoissonSpec { radial, theta: 10, lmax, matrix_radial: radial, skip: 0.0 }, width: 1.5 };
     let build = |b: &Basis, at: &[([f64; 3], f64)]| BoxCoulomb::new(b, cell, at, &charges, grid(&cell, at, radial, 10, true), spec);
     let energy = |b: &Basis, at: &[([f64; 3], f64)]| {
