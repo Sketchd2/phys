@@ -456,8 +456,10 @@ pub enum CoulombGradient {
 /// whose Coulomb term reads the fit the solve returns (`coulomb` is then not
 /// read). The local fit and the exact four-index Coulomb have no gradient yet.
 pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings, coulomb: CoulombGradient) -> Vec<[f64; 3]> {
-    assert!(settings.periodic.is_none(), "forces in a box are the periodic build's next piece (runs/e8f/hogg/periodic.md)");
     use super::gradient::{function_owners, gradient as dense_gradient, gradient_with_coulomb};
+    if let Some(p) = settings.periodic {
+        return box_gradient(problem, solution, settings, p);
+    }
     match settings.grid_coulomb {
         Some(spec) => {
             let mut d = solution.density_alpha.clone();
@@ -492,6 +494,46 @@ fn coulomb_grids(problem: &Problem, spec: poisson::PoissonSpec) -> (Vec<([f64; 3
     let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
     let egrid = molecular_pruned(&atoms, spec.matrix_radial, problem.theta, problem.prune);
     (atoms, egrid)
+}
+
+/// The gradient in a box (`Settings::periodic`): every term of the box's
+/// energy differentiated in the box, the Coulomb by
+/// `box_coulomb::BoxCoulomb::gradient` (the exact form; `CoulombGradient` is
+/// not read). The one-electron terms with the energy-weighted density's
+/// overlap term (`BoxCoulomb::one_electron_gradient`), the grid
+/// electrostatics, exchange-correlation (`periodic::xc_gradient`) and the
+/// nuclei's Ewald repulsion, each checked against differences of its own
+/// energy in `tests/box_coulomb.rs`.
+fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: Periodic) -> Vec<[f64; 3]> {
+    assert!(problem.nonlocal.is_none(), "the nonlocal correlation has no periodic form yet");
+    let spec = settings.grid_coulomb.expect("a box needs the grid Coulomb's settings");
+    let basis = &problem.basis;
+    let n = basis.size;
+    let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, x), r)| (*x, *r)).collect();
+    let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
+    let owner: Vec<usize> = basis
+        .shells
+        .iter()
+        .map(|sh| problem.nuclei.iter().position(|(_, x)| *x == sh.centre).expect("every shell on a nucleus"))
+        .collect();
+    let mut d = solution.density_alpha.clone();
+    let mut w = solution.weighted_alpha.clone();
+    for k in 0..n * n {
+        d.a[k] += solution.density_beta.a[k];
+        w.a[k] += solution.weighted_beta.a[k];
+    }
+    let egrid = periodic::grid(&p.cell, &atoms, spec.matrix_radial, problem.theta, problem.prune);
+    let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width });
+    let mut g = c.one_electron_gradient(basis, &owner, &d, &w);
+    let xc = periodic::xc_gradient(basis, &p.cell, &atoms, &owner, problem.radial, problem.theta, problem.prune, problem.functional, &solution.density_alpha, &solution.density_beta);
+    for part in [c.gradient(basis, &d, &owner), xc, c.nuclear_repulsion_gradient()] {
+        for (a, b) in g.iter_mut().zip(&part) {
+            for k in 0..3 {
+                a[k] += b[k];
+            }
+        }
+    }
+    g
 }
 
 /// [`CoulombGradient::Differences`].
