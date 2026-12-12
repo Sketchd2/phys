@@ -225,3 +225,62 @@ fn a_water_solved_in_two_large_boxes_agrees_less_its_dipole_lattice_energy() {
     println!("  30 against 40: {gap:.3e}");
     assert!(gap.abs() < 5e-6, "{gap:.3e}");
 }
+
+/// The one-electron terms (overlap, kinetic and the screened attraction, over
+/// images) and the Ewald repulsion differentiate to their analytic gradients
+/// in a 9 bohr box, where every function and nucleus reaches its images: each
+/// atom moved with its functions by `1e-4` bohr each way, at a fixed density
+/// and energy-weighted density.
+#[test]
+fn the_box_one_electron_and_repulsion_gradients_are_their_derivatives() {
+    use phys::electrons::linear::box_coulomb::{one_electron_gradient_in, repulsion_in_box, screened_attraction_box};
+    let cell = Cell::cubic(9.0);
+    let sigma = 1.5;
+    let omega = 1.0 / (2.0f64.sqrt() * sigma);
+    let (basis, atoms) = water([4.5, 4.5, 4.0]);
+    let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
+    let sb = overlap_kinetic(&basis, &cell).0;
+    let d = density(&sb);
+    let n = basis.size;
+    let mut w = Matrix::zeros(n);
+    for i in 0..n {
+        for j in 0..n {
+            w.a[i * n + j] = 0.02 + 0.01 * ((i + j) % 3) as f64;
+        }
+    }
+    let energy = |b: &Basis, at: &[[f64; 3]]| {
+        let (s, t) = overlap_kinetic(b, &cell);
+        let v = screened_attraction_box(b, &cell, at, &CHARGES, omega);
+        t.dot(&d) + v.dot(&d) - s.dot(&w) + repulsion_in_box(&cell, at, &CHARGES, sigma).0
+    };
+    let positions: Vec<[f64; 3]> = atoms.iter().map(|a| a.0).collect();
+    let mut g = one_electron_gradient_in(&basis, &cell, &positions, &CHARGES, omega, &owner, &d, &w);
+    for (x, y) in g.iter_mut().zip(repulsion_in_box(&cell, &positions, &CHARGES, sigma).1) {
+        for k in 0..3 {
+            x[k] += y[k];
+        }
+    }
+    let h = 1e-4;
+    let mut worst = 0.0f64;
+    for a in 0..3 {
+        for k in 0..3 {
+            let shifted = |s: f64| {
+                let mut b = basis.clone();
+                for (sh, o) in b.shells.iter_mut().zip(&owner) {
+                    if *o == a {
+                        sh.centre[k] += s;
+                    }
+                }
+                let mut at = positions.clone();
+                at[a][k] += s;
+                energy(&b, &at)
+            };
+            let fd = (shifted(h) - shifted(-h)) / (2.0 * h);
+            println!("  atom {a} axis {k}: analytic {:.10}, differences {fd:.10}", g[a][k]);
+            worst = worst.max((fd - g[a][k]).abs());
+        }
+    }
+    let net: f64 = (0..3).map(|k| g.iter().map(|x| x[k]).sum::<f64>().abs()).fold(0.0, f64::max);
+    println!("  worst {worst:.2e}, net {net:.2e}");
+    assert!(worst < 1e-6 && net < 1e-8, "{worst:.2e} {net:.2e}");
+}
