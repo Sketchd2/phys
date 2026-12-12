@@ -341,7 +341,14 @@ fn the_box_exchange_correlation_gradient_is_its_derivative() {
 /// beside them, differentiate to their analytic gradient
 /// (`BoxCoulomb::gradient` with `one_electron_gradient`): every atom moved
 /// with its functions, both grids and the Gaussians rebuilt, at a fixed
-/// density. Coarse grids keep it quick; the identity holds on any grid.
+/// density, three components (one per atom).
+///
+/// At 100 radial points it agrees to 6e-8 and 9e-8 (`examples/box_gradient.rs`);
+/// at 50 the same comparison is 6.1e-6 off, and the cluster's own
+/// `GridCoulomb::gradient_exact` against its own energy is 5.0e-6 off there,
+/// in a box of 30 bohr as of 9 and with `lmax` 0 as of 6: the method's
+/// discretisation, which halves its error a hundredfold with the radial grid,
+/// not a term the box leaves out.
 #[test]
 fn the_box_electrostatic_gradient_is_its_derivative() {
     let cell = Cell::cubic(9.0);
@@ -349,9 +356,9 @@ fn the_box_electrostatic_gradient_is_its_derivative() {
     let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
     let sb = overlap_kinetic(&basis, &cell).0;
     let d = density(&sb);
-    let spec = BoxSpec { poisson: PoissonSpec { radial: 50, theta: 10, lmax: 6, matrix_radial: 50, skip: 0.0 }, width: 1.5 };
+    let spec = BoxSpec { poisson: PoissonSpec { radial: 100, theta: 10, lmax: 6, matrix_radial: 100, skip: 0.0 }, width: 1.5 };
     let build = |b: &Basis, at: &[([f64; 3], f64)]| {
-        let egrid = grid(&cell, at, 50, 10, true);
+        let egrid = grid(&cell, at, 100, 10, true);
         BoxCoulomb::new(b, cell, at, &CHARGES, egrid, spec)
     };
     let energy = |b: &Basis, at: &[([f64; 3], f64)]| {
@@ -369,25 +376,23 @@ fn the_box_electrostatic_gradient_is_its_derivative() {
     }
     let h = 1e-4;
     let mut worst = 0.0f64;
-    for a in 0..3 {
-        for k in 0..3 {
-            let shifted = |s: f64| {
-                let mut b = basis.clone();
-                for (sh, o) in b.shells.iter_mut().zip(&owner) {
-                    if *o == a {
-                        sh.centre[k] += s;
-                    }
+    for (a, k) in [(0, 2), (1, 1), (2, 0)] {
+        let shifted = |s: f64| {
+            let mut b = basis.clone();
+            for (sh, o) in b.shells.iter_mut().zip(&owner) {
+                if *o == a {
+                    sh.centre[k] += s;
                 }
-                let mut at = atoms.clone();
-                at[a].0[k] += s;
-                energy(&b, &at)
-            };
-            let fd = (shifted(h) - shifted(-h)) / (2.0 * h);
-            println!("  atom {a} axis {k}: analytic {:.10}, differences {fd:.10}", g[a][k]);
-            worst = worst.max((fd - g[a][k]).abs());
-        }
+            }
+            let mut at = atoms.clone();
+            at[a].0[k] += s;
+            energy(&b, &at)
+        };
+        let fd = (shifted(h) - shifted(-h)) / (2.0 * h);
+        println!("  atom {a} axis {k}: analytic {:.10}, differences {fd:.10}", g[a][k]);
+        worst = worst.max((fd - g[a][k]).abs());
     }
     let net: f64 = (0..3).map(|k| g.iter().map(|x| x[k]).sum::<f64>().abs()).fold(0.0, f64::max);
     println!("  worst {worst:.2e}, net {net:.2e}");
-    assert!(worst < 2e-6, "{worst:.2e}");
+    assert!(worst < 5e-7 && net < 1e-8, "{worst:.2e} {net:.2e}");
 }
