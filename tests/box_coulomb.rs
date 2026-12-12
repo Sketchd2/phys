@@ -401,6 +401,17 @@ fn the_box_electrostatic_gradient_is_its_derivative() {
 /// slope of the solved energy: a water in a 9 bohr box, one hydrogen moved
 /// with its functions by `2e-3` bohr each way and solved again. The net force
 /// on the cell is zero.
+///
+/// At the default grids it agrees to 4.2e-6 (3.5e-6 at a step of 1e-3, so
+/// about 3.3e-6 with no step), where the cluster through the same solver
+/// agrees to 9.8e-7 on this water and to 2.4e-6 at worst on the engine's
+/// (`runs/e8f/hogg/forces/w1-grid-exact.txt`); 200 radial Poisson points give
+/// 4.1e-6. Every term agrees with differences of its own energy at a fixed
+/// density (above), so what is left is the density's response: the solve is
+/// stationary for its Fock matrix, which is the energy's derivative to the
+/// grids' asymmetry (2.0e-5 along a perturbation in the box, 3.3e-5 in the
+/// cluster, `examples/box_symmetry.rs`). At Poisson 100, matrix 70, `lmax` 6
+/// and `theta` 12 the box and the cluster are both 1.9e-4 off.
 #[test]
 fn the_force_in_a_box_is_the_slope_of_its_energy() {
     use phys::electrons::functional::Functional;
@@ -421,8 +432,8 @@ fn the_force_in_a_box_is_the_slope_of_its_energy() {
             alpha: 5.0,
             beta: 5.0,
             functional: Functional::Pbe,
-            radial: 70,
-            theta: 12,
+            radial: 100,
+            theta: 16,
             auxiliary: None,
             prune: true,
             guess: None,
@@ -430,7 +441,7 @@ fn the_force_in_a_box_is_the_slope_of_its_energy() {
         }
     };
     let settings = Settings {
-        grid_coulomb: Some(PoissonSpec { radial: 100, theta: 12, lmax: 6, matrix_radial: 70, skip: 0.0 }),
+        grid_coulomb: Some(PoissonSpec::default()),
         periodic: Some(Periodic { cell: Cell::cubic(9.0), width: 1.5 }),
         ..Settings::default()
     };
@@ -447,5 +458,5 @@ fn the_force_in_a_box_is_the_slope_of_its_energy() {
     let fd = (e(h) - e(-h)) / (2.0 * h);
     let net: f64 = (0..3).map(|k| g.iter().map(|x| x[k]).sum::<f64>().abs()).fold(0.0, f64::max);
     println!("  energy {:.10}; hydrogen 1 along y: analytic {:.8}, differences {fd:.8}, off {:.2e}; net {net:.2e}", s0.energy, g[1][1], g[1][1] - fd);
-    assert!((g[1][1] - fd).abs() < 2e-5 && net < 1e-6, "{:.2e} {net:.2e}", g[1][1] - fd);
+    assert!((g[1][1] - fd).abs() < 1e-5 && net < 1e-8, "{:.2e} {net:.2e}", g[1][1] - fd);
 }

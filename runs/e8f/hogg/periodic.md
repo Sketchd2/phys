@@ -108,7 +108,26 @@ Two choices of mine inside it, stated rather than buried:
      and says so. **Owner's decision whether it joins this build.** Forces in a box stop likewise
      until piece 4. Cost: the Poisson grid's setup is 100 s for an isolated water in a 30-50 bohr
      box (Stratmann's share at far points sees many images); in a liquid the nearest atom is close.
-4. Forces in the box.
+4. Forces in the box. *(done)* `linear::gradient` with `Settings::periodic` (`box_gradient`): each
+   term of the box's energy differentiated in the box, each checked against central differences of
+   its own energy at a fixed density in a 9 bohr box (`tests/box_coulomb.rs`):
+   - one-electron (overlap, kinetic, screened attraction, over images and nucleus images;
+     `integrals::one_electron_pair_gradient`) and the Ewald repulsion: 8.2e-9, net 2.3e-14; the home
+     cell alone is 8.8e-4 off.
+   - exchange-correlation (`gradient::xc_gradient_on`, the cluster's code on the box's batches, with
+     `periodic::share_gradient` for Stratmann's partition over images): 1.5e-9; the owner's response
+     alone is 0.58 off.
+   - the grid electrostatics (`BoxCoulomb::gradient`, the cluster's `gradient_exact` carried into the
+     box with the compensation, reciprocal sum and second-moment constant in the adjoint chain):
+     9.7e-8 at 100 radial points, net 1.0e-10, where the cluster's own is 1.0e-7; at 50 points both
+     are about 5e-6 off (the method's discretisation, the same in a 30 bohr box and with `lmax` 0).
+     Without the compensating coefficients' adjoint, 9.0e-2.
+   - the whole force against differences of the solved energy, one hydrogen: 4.2e-6 at the default
+     grids (3.5e-6 at half the step), where the cluster through the same solver is 9.8e-7 on this
+     water and 2.4e-6 at worst on the engine's. Every term being exact at a fixed density, what is
+     left is the density's response to the grids' asymmetry (the Fock matrix as the energy's
+     derivative: 2.0e-5 along a perturbation in the box, 3.3e-5 in the cluster). At coarse grids
+     (Poisson 100, matrix 70, `lmax` 6, `theta` 12) box and cluster are both 1.9e-4 off.
 5. Validation: a box so large no image reaches reproduces the cluster to the last digit; moving an
    atom by a lattice vector changes nothing; energy per molecule converges as the box grows; a small
    box against the same box doubled (a 2x2x2 supercell at Gamma samples the small box at eight
