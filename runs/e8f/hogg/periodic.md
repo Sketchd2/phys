@@ -69,7 +69,16 @@ Two choices of mine inside it, stated rather than buried:
 
 1. Box geometry and image enumeration; overlap and kinetic over images. *(done)*
 2. The box's grids (Stratmann partition over atoms and images) and batches whose functions include
-   their images; exchange-correlation in the box. *(started)*
+   their images; exchange-correlation in the box. *(done)* The box basis is every image of every
+   function that reaches the grid's bounding box, mapped back to its cell function, so batches,
+   density and XC are the cluster's code unchanged. Measured on water in a 9 bohr box (33 cell
+   functions, 985 box functions): the density against explicit copies within 4.8e-14; its integral
+   4.29317679 against tr(DS) 4.29317618 in the box, where the cluster's tr(DS) is 4.29308231; XC
+   after a lattice shift equal to 12 digits (-5.868959129934); a box too large for any image
+   reproduces the cluster's XC bit for bit. With the images left out, the density is off by 1.0
+   and the test fails. **Scale:** each point sees every function within reach, so a 64-water box
+   puts about 20k functions near each point. This is the cost the reach measurement found, and a
+   cell list for building the grid is needed too.
 3. Electrostatics by the chosen route, with the nuclei.
 4. Forces in the box.
 5. Validation: a box so large no image reaches reproduces the cluster to the last digit; moving an
