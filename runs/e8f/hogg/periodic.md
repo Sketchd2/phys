@@ -79,7 +79,35 @@ Two choices of mine inside it, stated rather than buried:
    and the test fails. **Scale:** each point sees every function within reach, so a 64-water box
    puts about 20k functions near each point. This is the cost the reach measurement found, and a
    cell list for building the grid is needed too.
-3. Electrostatics by the chosen route, with the nuclei.
+3. Electrostatics by the chosen route, with the nuclei. *(done)* `linear::box_coulomb`: each
+   atom's Stratmann share compensated by Gaussian multipoles of width `sigma` (moment matched by the
+   radial solve's own quadrature, so the solved potential has no tail) and summed over the images in
+   reach; the compensating Gaussians and the nuclei as Gaussians by a reciprocal sum; each nucleus
+   less its Gaussian (`Z erfc / r`) analytic over images (`integrals::nuclear_screened_block`); the
+   repulsion by Ewald at the same split. Every term in the `G != 0` convention: a real-space sum of a
+   charge with no multipoles is its Fourier series less `(2 pi / 3 Omega) int r^2 rho`, and both
+   short sums carry that constant back. Wired into `linear::solve` as `Settings::periodic`
+   (`Periodic { cell, width }`, needs `grid_coulomb`). Measured (`tests/box_coulomb.rs`,
+   `examples/box_coulomb.rs`, `examples/box_solve.rs`):
+   - the screened attraction: `1e-15` range to the full attraction within 1.8e-14; against a fine
+     grid within 2.3e-6 on elements near 100 (the grid's own error at the nuclei).
+   - a water at a fixed density in a 30, 40, 50 bohr box against the cluster on the same partition
+     less the tin-foil dipole lattice energy `-2 pi mu^2 / (3 L^3)` (6.2e-4, 2.6e-4, 1.3e-4): left
+     7.0e-6, 2.3e-6, 1.3e-6, which is `8e-7 + 150 / L^5` (the fit from 30 and 50 predicts 40 exactly).
+   - the split width: in a 9 bohr box, `sigma` 1.0 against 1.5 within 1.7e-7 at 200 radial Poisson
+     points. At 100 it was 1.6e-5: the compensated potential is interpolated between radial nodes
+     where a Gaussian of width 1 varies on the nodes' own spacing. **200 radial Poisson points is
+     what the box wants**, not the cluster's 100.
+   - a lattice vector: 1.4e-14.
+   - solved: a water in a 30 and a 40 bohr box, less the lattice term, -74.5193094 and -74.5193105,
+     ten steps each; the cluster -74.5193443, 3.1e-5 of the difference being the partition
+     (Stratmann's grids against Becke's at the cluster density: Coulomb 3.0e-5, XC 1.0e-6).
+   - defects caught: either constant left out (0.54 and 1.08 hartree with `sigma`), the wrong phase
+     `i^l` (0.23), the home cell only (1.5e-4), the cluster's attraction in the solve (2.35).
+   - not yet: the nonlocal correlation (vdW-DF) has no periodic form; a box solve with it set stops
+     and says so. **Owner's decision whether it joins this build.** Forces in a box stop likewise
+     until piece 4. Cost: the Poisson grid's setup is 100 s for an isolated water in a 30-50 bohr
+     box (Stratmann's share at far points sees many images); in a liquid the nearest atom is close.
 4. Forces in the box.
 5. Validation: a box so large no image reaches reproduces the cluster to the last digit; moving an
    atom by a lattice vector changes nothing; energy per molecule converges as the box grows; a small

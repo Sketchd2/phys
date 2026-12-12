@@ -177,3 +177,51 @@ fn a_lattice_vector_changes_nothing_in_the_electrostatics() {
     println!("  moved by a lattice vector: {:.3e}", a - b);
     assert!((a - b).abs() < 1e-9, "{:.3e}", a - b);
 }
+
+/// The linear solver in a box (`Settings::periodic`): one water in a 30 and a
+/// 40 bohr box, each less the tin-foil energy of its own dipole's lattice,
+/// agree. Measured -74.5193094 and -74.5193105 (1.1e-6) against lattice terms
+/// of 3.5e-5 and 1.5e-5; the cluster is -74.5193443, of which 3.1e-5 is the
+/// partition (Stratmann's grids against Becke's at the cluster's density) and
+/// the rest the next lattice term. The nuclear attraction and repulsion of the
+/// cluster in place of the box's are each off by order `1/L` and fail this.
+#[test]
+fn a_water_solved_in_two_large_boxes_agrees_less_its_dipole_lattice_energy() {
+    use phys::electrons::functional::Functional;
+    use phys::electrons::linear::{solve, Periodic, Settings};
+    use phys::electrons::scf::Problem;
+    let spec = PoissonSpec { radial: 200, ..PoissonSpec::default() };
+    let mut corrected = Vec::new();
+    for edge in [30.0, 40.0] {
+        let c = 0.5 * edge;
+        let (basis, atoms) = water([c, c, c]);
+        let p = Problem {
+            basis,
+            nuclei: nuclei(&atoms),
+            sizes: atoms.iter().map(|a| a.1).collect(),
+            alpha: 5.0,
+            beta: 5.0,
+            functional: Functional::Pbe,
+            radial: 100,
+            theta: 16,
+            auxiliary: None,
+            prune: true,
+            guess: None,
+            nonlocal: None,
+        };
+        let (s, _) = solve(&p, 60, 1e-9, &Settings { grid_coulomb: Some(spec), periodic: Some(Periodic { cell: Cell::cubic(edge), width: 1.5 }), ..Settings::default() });
+        assert!(s.converged);
+        let mut d = s.density_alpha.clone();
+        for (x, y) in d.a.iter_mut().zip(&s.density_beta.a) {
+            *x += y;
+        }
+        let dm = dipole(&p.basis, [c, c, c]);
+        let mu2: f64 = (0..3).map(|k| (p.nuclei.iter().map(|(z, x)| z * (x[k] - c)).sum::<f64>() - dm[k].dot(&d)).powi(2)).sum();
+        let lattice = -2.0 * std::f64::consts::PI * mu2 / (3.0 * edge.powi(3));
+        println!("  edge {edge}: {:.10} in {} steps, lattice {lattice:.3e}, less it {:.10}", s.energy, s.iterations, s.energy - lattice);
+        corrected.push(s.energy - lattice);
+    }
+    let gap = corrected[0] - corrected[1];
+    println!("  30 against 40: {gap:.3e}");
+    assert!(gap.abs() < 5e-6, "{gap:.3e}");
+}
