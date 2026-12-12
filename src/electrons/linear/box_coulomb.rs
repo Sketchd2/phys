@@ -38,7 +38,8 @@
 use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
 use super::super::integrals::{nuclear_screened_block, one_electron_pair_gradient};
-use super::super::linalg::Matrix;
+use super::super::linalg::{product_nt, Matrix};
+use super::super::values::at_shells;
 use super::super::scf::{parallel_interleaved, Batches};
 use super::periodic::{self, BoxBasis, Cell};
 use super::poisson::{density_on, interval_integrals, potential_matrix_sized, radial_node, radial_solve, Harmonics, PoissonSpec};
@@ -287,6 +288,47 @@ impl BoxCoulomb {
         v
     }
 
+    /// The compensating Gaussian multipole of degree `l` on atom `a`'s radial
+    /// nodes, `r^l exp(-r^2 / 2 sigma^2)` (zero below [`GAUSSIAN_TAIL`] of its
+    /// largest), and its moment by the radial solve's own quadrature (the
+    /// solve's tail).
+    fn gaussian(&self, a: usize, l: usize) -> (Vec<f64>, f64) {
+        let n = self.spec.poisson.radial;
+        let sigma = self.spec.width;
+        let scale = self.sizes[a];
+        let raw: Vec<f64> = (0..n)
+            .map(|s| {
+                let r = radial_node(scale, n, s + 1);
+                r.powi(l as i32) * (-0.5 * r * r / (sigma * sigma)).exp()
+            })
+            .collect();
+        let top = raw.iter().cloned().fold(0.0, f64::max);
+        let g: Vec<f64> = raw.iter().map(|&x| if x < GAUSSIAN_TAIL * top { 0.0 } else { x }).collect();
+        let (_, tg) = radial_solve(l, scale, &g);
+        (g, tg)
+    }
+
+    /// `A_l(G) (-i)^l` for `l <= lmax`, as `(re, im)`: the radial part of the
+    /// transform of a unit Gaussian multipole, `4 pi sqrt(pi/2) sigma^(2l+3)
+    /// G^l exp(-G^2 sigma^2 / 2)` (see [`BoxCoulomb::compensation_transform`]).
+    fn transform_radial(&self, norm: f64) -> Vec<[f64; 2]> {
+        let lmax = self.spec.poisson.lmax;
+        let sigma = self.spec.width;
+        let pi = std::f64::consts::PI;
+        let damp = (-0.5 * norm * norm * sigma * sigma).exp();
+        (0..=lmax)
+            .map(|l| {
+                let r = 4.0 * pi * (0.5 * pi).sqrt() * sigma.powi(2 * l as i32 + 3) * norm.powi(l as i32) * damp;
+                match l % 4 {
+                    0 => [r, 0.0],
+                    1 => [0.0, -r],
+                    2 => [-r, 0.0],
+                    _ => [0.0, r],
+                }
+            })
+            .collect()
+    }
+
     /// Each atom's compensated short potential, the compensating Gaussians'
     /// coefficients `kappa[atom][lm]`, and the short charges' second moment
     /// summed over the atoms.
@@ -294,7 +336,6 @@ impl BoxCoulomb {
         let ps = self.spec.poisson;
         let nlm = (ps.lmax + 1) * (ps.lmax + 1);
         let n = ps.radial;
-        let sigma = self.spec.width;
         let (rho, _) = density_on(&self.images.basis, &self.pbatches, d, self.pgrid.points.len(), 0.0);
         let na = self.atoms.len();
         let solved = parallel_interleaved(na, &|it: &mut dyn Iterator<Item = usize>| {
@@ -317,15 +358,7 @@ impl BoxCoulomb {
                 let mut outermost = n;
                 let mut second = 0.0;
                 for l in 0..=ps.lmax {
-                    // The Gaussian multipole on the nodes, and its moment by
-                    // the solve's own quadrature.
-                    let raw: Vec<f64> = (0..n).map(|s| {
-                        let r = radial_node(scale, n, s + 1);
-                        r.powi(l as i32) * (-0.5 * r * r / (sigma * sigma)).exp()
-                    }).collect();
-                    let top = raw.iter().cloned().fold(0.0, f64::max);
-                    let g: Vec<f64> = raw.iter().map(|&x| if x < GAUSSIAN_TAIL * top { 0.0 } else { x }).collect();
-                    let (_, tg) = radial_solve(l, scale, &g);
+                    let (g, tg) = self.gaussian(a, l);
                     for m in 0..2 * l + 1 {
                         let lm = l * l + m;
                         let (_, tf) = radial_solve(l, scale, &proj[lm]);
@@ -531,6 +564,404 @@ impl BoxCoulomb {
     }
 }
 
+impl BoxCoulomb {
+    /// The gradient, hartree per bohr per atom, at a fixed density `d`, of the
+    /// grid's two electrostatic terms: the Coulomb energy `1/2 tr(D J)`
+    /// ([`BoxCoulomb::build`]) and the attraction to the nuclei's Gaussians
+    /// (the grid part of [`BoxCoulomb::nuclear`]). `basis` is the cell's and
+    /// `owner[shell]` the atom each shell sits on.
+    ///
+    /// [`GridCoulomb::gradient_exact`](super::poisson::GridCoulomb::gradient_exact)
+    /// carried into the box. Both terms are sums over the matrix grid,
+    /// `sum_e w_e rho_e (v_e / 2 - phi_e)`, `v` the electrons' potential and
+    /// `phi` the nuclei's Gaussians'. Everything that moves with an atom moves:
+    /// its functions and every image of them, its points on both grids, its
+    /// expansion centre and its Gaussians, and every point's Stratmann share.
+    /// `v` is linear in the Poisson grid's density, through the projection,
+    /// the compensation `f' = f - (tail(f) / tail(g)) g`, the radial solve, the
+    /// interpolation, the reciprocal sum of the compensating Gaussians and the
+    /// second-moment constant; the weights `w_e rho_e / 2` are carried back
+    /// through the transpose of that chain to an adjoint potential at each
+    /// Poisson point. The constant's overlap, `K / 2 tr(D S)`, moves with the
+    /// overlap's own derivative.
+    pub fn gradient(&self, basis: &Basis, d: &Matrix, owner: &[usize]) -> Vec<[f64; 3]> {
+        let n = d.n;
+        let na = self.atoms.len();
+        let ps = self.spec.poisson;
+        let lmax = ps.lmax;
+        let nlm = (lmax + 1) * (lmax + 1);
+        let nr = ps.radial;
+        let cell = self.cell;
+        let pi = std::f64::consts::PI;
+        let volume = self.volume();
+        let ib = &self.images.basis;
+        let mut fowner = vec![0usize; n];
+        for (is, sh) in basis.shells.iter().enumerate() {
+            for k in 0..sh.size() {
+                fowner[basis.offsets[is] + k] = owner[is];
+            }
+        }
+        let (shorts, kappa, second) = self.solve(d);
+        let mut v = self.short_potential(&shorts);
+        let smooth = self.reciprocal_potential(&self.compensation_transform(&kappa));
+        for (x, y) in v.iter_mut().zip(&smooth) {
+            *x += y;
+        }
+        // The nuclei's Gaussians' transform, as `new` made it.
+        let sigma = self.spec.width;
+        let nuclear: Vec<[f64; 2]> = self
+            .waves
+            .iter()
+            .map(|w| {
+                let damp = (-0.5 * w.norm * w.norm * sigma * sigma).exp();
+                let mut c = [0.0; 2];
+                for (z, r) in self.charges.iter().zip(&self.atoms) {
+                    let phase = -(w.g[0] * r[0] + w.g[1] * r[1] + w.g[2] * r[2]);
+                    c[0] += z * damp * phase.cos();
+                    c[1] += z * damp * phase.sin();
+                }
+                c
+            })
+            .collect();
+        // The smooth potential the matrix grid's weights a_e = w rho / 2 read:
+        // the electrons' Gaussians once and the nuclei's twice over, negated.
+        let comp = self.compensation_transform(&kappa);
+        let scale = 8.0 * pi / volume;
+        let total_coef: Vec<[f64; 2]> = self
+            .waves
+            .iter()
+            .zip(comp.iter().zip(&nuclear))
+            .map(|(w, (c, nu))| {
+                let f = scale / (w.norm * w.norm);
+                [(c[0] - 2.0 * nu[0]) * f, (c[1] - 2.0 * nu[1]) * f]
+            })
+            .collect();
+        let span = self.span;
+        let nw = self.waves.len();
+        let positions = self.atoms.clone();
+        let batch_fields = |bas: &Basis, pts: &[[f64; 3]], funcs: &[usize], shells: &[usize]| {
+            let k = funcs.len();
+            let np = pts.len();
+            let mut phi = vec![0.0; np * k];
+            let mut gr = [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]];
+            let mut g3 = vec![0.0; 3 * k];
+            for (p, pt) in pts.iter().enumerate() {
+                at_shells(bas, shells, *pt, &mut phi[p * k..(p + 1) * k], Some(&mut g3));
+                for i in 0..k {
+                    for e in 0..3 {
+                        gr[e][p * k + i] = g3[3 * i + e];
+                    }
+                }
+            }
+            let mut sub = vec![0.0; k * k];
+            for (i, &fi) in funcs.iter().enumerate() {
+                for (j, &fj) in funcs.iter().enumerate() {
+                    sub[i * k + j] = d.a[fi * n + fj];
+                }
+            }
+            let mut x = vec![0.0; np * k];
+            product_nt(&phi, &sub, np, k, k, &mut x);
+            (phi, gr, x)
+        };
+        let dstep = 1e-6;
+        let egrid = &self.egrid;
+        let eb = &self.ebatches;
+        // The matrix grid: the explicit terms, the adjoint sources at the
+        // short potentials' nodes, and the weights' structure factor.
+        let job = |idx: &mut dyn Iterator<Item = usize>| {
+            let mut g = vec![[0.0; 3]; na];
+            let mut src = vec![vec![vec![0.0; nr + 2]; nlm]; na];
+            let mut structure = vec![[0.0; 2]; nw];
+            let mut hb = Harmonics::new(lmax);
+            let mut yb = vec![0.0; nlm];
+            let mut tables: [Vec<[f64; 2]>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+            for bi in idx {
+                let (pts, _, funcs, shells) = &eb.batches[bi];
+                let k = funcs.len();
+                if k == 0 {
+                    continue;
+                }
+                let (phi, gr, x) = batch_fields(ib, pts, funcs, shells);
+                for (p, y) in pts.iter().enumerate() {
+                    let gi = eb.indices[bi][p];
+                    let (w, raw, own) = (egrid.weights[gi], egrid.raw[gi], egrid.owner[gi]);
+                    let r = p * k..(p + 1) * k;
+                    let rho: f64 = phi[r.clone()].iter().zip(&x[r.clone()]).map(|(a, b)| a * b).sum();
+                    let grho: [f64; 3] = [0, 1, 2].map(|e| 2.0 * gr[e][r.clone()].iter().zip(&x[r.clone()]).map(|(a, b)| a * b).sum::<f64>());
+                    let u = 0.5 * v[gi] - self.nuclear_smooth[gi];
+                    let b_e = w * u;
+                    let a_e = 0.5 * w * rho;
+                    for i in 0..k {
+                        let q = p * k + i;
+                        let atom = fowner[funcs[i]];
+                        for e in 0..3 {
+                            g[atom][e] -= 2.0 * b_e * gr[e][q] * x[q];
+                        }
+                    }
+                    for e in 0..3 {
+                        g[own][e] += b_e * grho[e];
+                    }
+                    for (c, sg) in periodic::share_gradient(&cell, &positions, own, *y) {
+                        for e in 0..3 {
+                            g[c][e] += raw * sg[e] * u * rho;
+                        }
+                    }
+                    if a_e == 0.0 {
+                        continue;
+                    }
+                    // The short potentials, every image in reach.
+                    for (b, sh) in shorts.iter().enumerate() {
+                        if sh.reach == 0.0 {
+                            continue;
+                        }
+                        let lo: Vec<i64> = (0..3).map(|e| ((y[e] - sh.reach - sh.centre[e]) / cell.lengths[e]).floor() as i64).collect();
+                        let hi: Vec<i64> = (0..3).map(|e| ((y[e] + sh.reach - sh.centre[e]) / cell.lengths[e]).ceil() as i64).collect();
+                        for i in lo[0]..=hi[0] {
+                            for j in lo[1]..=hi[1] {
+                                for kk in lo[2]..=hi[2] {
+                                    let c = [sh.centre[0] + i as f64 * cell.lengths[0], sh.centre[1] + j as f64 * cell.lengths[1], sh.centre[2] + kk as f64 * cell.lengths[2]];
+                                    let dv = [y[0] - c[0], y[1] - c[1], y[2] - c[2]];
+                                    let rr = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]).sqrt();
+                                    if rr > sh.reach {
+                                        continue;
+                                    }
+                                    // The expansion moving relative to the point
+                                    // (none for the point's own atom's images,
+                                    // which move with it).
+                                    if b != own {
+                                        let at = |yy: [f64; 3], hb: &mut Harmonics, yb: &mut [f64]| {
+                                            let dv = [yy[0] - c[0], yy[1] - c[1], yy[2] - c[2]];
+                                            let r = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]).sqrt();
+                                            if r > sh.reach {
+                                                return 0.0;
+                                            }
+                                            let dir = if r > 0.0 { [dv[0] / r, dv[1] / r, dv[2] / r] } else { [0.0, 0.0, 1.0] };
+                                            hb.at(dir, yb);
+                                            sh.at(r, yb)
+                                        };
+                                        for e in 0..3 {
+                                            let (mut yp, mut ym) = (*y, *y);
+                                            yp[e] += dstep;
+                                            ym[e] -= dstep;
+                                            let gv = (at(yp, &mut hb, &mut yb) - at(ym, &mut hb, &mut yb)) / (2.0 * dstep);
+                                            g[own][e] += a_e * gv;
+                                            g[b][e] -= a_e * gv;
+                                        }
+                                    }
+                                    // Where this point reads atom b's nodes.
+                                    let dir = if rr > 0.0 { [dv[0] / rr, dv[1] / rr, dv[2] / rr] } else { [0.0, 0.0, 1.0] };
+                                    hb.at(dir, &mut yb);
+                                    let xx = (rr - sh.scale) / (rr + sh.scale);
+                                    let t = xx.clamp(-1.0, 1.0).acos();
+                                    let h = pi / (sh.n + 1) as f64;
+                                    let sx = t / h;
+                                    let j0 = (sx.floor() as isize - 1).clamp(0, sh.n as isize + 2 - 4) as usize;
+                                    for a in 0..4 {
+                                        let wc: f64 = (0..4).filter(|&bb| bb != a).map(|bb| (sx - (j0 + bb) as f64) / (a as f64 - bb as f64)).product();
+                                        for lm in 0..nlm {
+                                            src[b][lm][j0 + a] += a_e * yb[lm] * wc;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // The smooth potential: the point moving, and the weights'
+                    // structure factor for the centres and the adjoint.
+                    for e in 0..3 {
+                        let nn = span[e];
+                        let ang = 2.0 * pi * y[e] / cell.lengths[e];
+                        tables[e] = (-nn..=nn).map(|m| [(m as f64 * ang).cos(), (m as f64 * ang).sin()]).collect();
+                    }
+                    let mut grad = [0.0; 3];
+                    for (wi, wv) in self.waves.iter().enumerate() {
+                        let tx = tables[0][(wv.index[0] + span[0]) as usize];
+                        let ty = tables[1][(wv.index[1] + span[1]) as usize];
+                        let tz = tables[2][(wv.index[2] + span[2]) as usize];
+                        let xy = [tx[0] * ty[0] - tx[1] * ty[1], tx[0] * ty[1] + tx[1] * ty[0]];
+                        let ph = [xy[0] * tz[0] - xy[1] * tz[1], xy[0] * tz[1] + xy[1] * tz[0]];
+                        structure[wi][0] += a_e * ph[0];
+                        structure[wi][1] += a_e * ph[1];
+                        let c = total_coef[wi];
+                        // d/dy Re[c e^{iGy}] = -G Im[c e^{iGy}].
+                        let im = c[0] * ph[1] + c[1] * ph[0];
+                        for e in 0..3 {
+                            grad[e] -= wv.g[e] * im;
+                        }
+                    }
+                    for e in 0..3 {
+                        g[own][e] += a_e * grad[e];
+                    }
+                }
+            }
+            (g, src, structure)
+        };
+        let mut g = vec![[0.0; 3]; na];
+        let mut src = vec![vec![vec![0.0; nr + 2]; nlm]; na];
+        let mut structure = vec![[0.0; 2]; nw];
+        for (pg, psrc, pst) in parallel_interleaved(eb.batches.len(), &job) {
+            for b in 0..na {
+                for e in 0..3 {
+                    g[b][e] += pg[b][e];
+                }
+                for lm in 0..nlm {
+                    for j in 0..nr + 2 {
+                        src[b][lm][j] += psrc[b][lm][j];
+                    }
+                }
+            }
+            for (x, y) in structure.iter_mut().zip(&pst) {
+                x[0] += y[0];
+                x[1] += y[1];
+            }
+        }
+        // The Gaussians' centres moving, and the adjoint of each compensating
+        // coefficient: E_s = sum_G (8 pi / Omega) Re[T(G) S(G)] / G^2.
+        let parts = parallel_interleaved(nw, &|it: &mut dyn Iterator<Item = usize>| {
+            let mut gr = vec![[0.0; 3]; na];
+            let mut adj = vec![vec![0.0; nlm]; na];
+            let mut h = Harmonics::new(lmax);
+            let mut y = vec![0.0; nlm];
+            for wi in it {
+                let w = &self.waves[wi];
+                h.at([w.g[0] / w.norm, w.g[1] / w.norm, w.g[2] / w.norm], &mut y);
+                let radial = self.transform_radial(w.norm);
+                let damp = (-0.5 * w.norm * w.norm * sigma * sigma).exp();
+                let f = scale / (w.norm * w.norm);
+                let st = structure[wi];
+                for b in 0..na {
+                    let r = self.atoms[b];
+                    let phase = -(w.g[0] * r[0] + w.g[1] * r[1] + w.g[2] * r[2]);
+                    let (sn, cs) = phase.sin_cos();
+                    // phase times S.
+                    let ps_ = [cs * st[0] - sn * st[1], cs * st[1] + sn * st[0]];
+                    let mut tb = [-2.0 * self.charges[b] * damp, 0.0];
+                    for l in 0..=lmax {
+                        for lm in l * l..(l + 1) * (l + 1) {
+                            let a = [radial[l][0] * y[lm], radial[l][1] * y[lm]];
+                            tb[0] += kappa[b][lm] * a[0];
+                            tb[1] += kappa[b][lm] * a[1];
+                            adj[b][lm] += f * (a[0] * ps_[0] - a[1] * ps_[1]);
+                        }
+                    }
+                    // d/dR_b Re[T_b e^{-iGR_b} S] = G Im[T_b e^{-iGR_b} S].
+                    let im = tb[0] * ps_[1] + tb[1] * ps_[0];
+                    for e in 0..3 {
+                        gr[b][e] += f * w.g[e] * im;
+                    }
+                }
+            }
+            (gr, adj)
+        });
+        let mut adj_kappa = vec![vec![0.0; nlm]; na];
+        for (pg, pa) in parts {
+            for b in 0..na {
+                for e in 0..3 {
+                    g[b][e] += pg[b][e];
+                }
+                for lm in 0..nlm {
+                    adj_kappa[b][lm] += pa[b][lm];
+                }
+            }
+        }
+        // The constant: 1/2 K tr(D S), K = (2 pi / 3 Omega) sum M2.
+        let count = d.dot(&self.overlap);
+        let k_constant = 2.0 * pi / (3.0 * volume) * second;
+        let moment_weight = 0.5 * count * 2.0 * pi / (3.0 * volume);
+        // The chain's transpose, atom by atom, to an adjoint on f[shell][lm].
+        let adj: Vec<Vec<Vec<f64>>> = (0..na)
+            .map(|b| {
+                let scale_b = self.sizes[b];
+                let mut out = vec![vec![0.0; nlm]; nr];
+                let unit = |col: usize| {
+                    let mut f = vec![0.0; nr];
+                    f[col] = 1.0;
+                    f
+                };
+                let second_row: Vec<f64> = (0..nr).map(|col| second_moment(scale_b, &unit(col))).collect();
+                for l in 0..=lmax {
+                    let (gl, tg) = self.gaussian(b, l);
+                    let columns: Vec<(Vec<f64>, f64)> = (0..nr).map(|col| radial_solve(l, scale_b, &unit(col))).collect();
+                    for lm in l * l..(l + 1) * (l + 1) {
+                        // Adjoint on f' (the solved charge).
+                        let mut af: Vec<f64> = columns.iter().map(|(u, _)| u.iter().zip(&src[b][lm]).map(|(a, s)| a * s).sum()).collect();
+                        if lm == 0 {
+                            for (x, w) in af.iter_mut().zip(&second_row) {
+                                *x += moment_weight * w;
+                            }
+                        }
+                        // f' = f - kappa(f) g, kappa = tail(f) / tg.
+                        let through: f64 = af.iter().zip(&gl).map(|(a, x)| a * x).sum();
+                        let ak = adj_kappa[b][lm] - through;
+                        for col in 0..nr {
+                            out[col][lm] = af[col] + ak * columns[col].1 / tg;
+                        }
+                    }
+                }
+                out
+            })
+            .collect();
+        // The Poisson grid: c_q d(share rho)(x_q), c_q = wa sum_lm adj Y_lm.
+        let pb = &self.pbatches;
+        let pjob = |idx: &mut dyn Iterator<Item = usize>| {
+            let mut g = vec![[0.0; 3]; na];
+            for bi in idx {
+                let (pts, _, funcs, shells) = &pb.batches[bi];
+                let k = funcs.len();
+                if k == 0 {
+                    continue;
+                }
+                let (phi, gr, x) = batch_fields(ib, pts, funcs, shells);
+                for (p, y) in pts.iter().enumerate() {
+                    let qi = pb.indices[bi][p];
+                    let (atom, shell, wa, dir, share) = self.layout[qi];
+                    let c: f64 = wa * adj[atom][shell].iter().zip(&self.harmonics[dir]).map(|(a, h)| a * h).sum::<f64>();
+                    if c == 0.0 {
+                        continue;
+                    }
+                    let r = p * k..(p + 1) * k;
+                    let rho: f64 = phi[r.clone()].iter().zip(&x[r.clone()]).map(|(a, b)| a * b).sum();
+                    for i in 0..k {
+                        let q = p * k + i;
+                        let o = fowner[funcs[i]];
+                        for e in 0..3 {
+                            let t = 2.0 * gr[e][q] * x[q];
+                            g[o][e] -= c * share * t;
+                            g[atom][e] += c * share * t;
+                        }
+                    }
+                    for (cc, sg) in periodic::share_gradient(&cell, &positions, atom, *y) {
+                        for e in 0..3 {
+                            g[cc][e] += c * rho * sg[e];
+                        }
+                    }
+                }
+            }
+            g
+        };
+        for part in parallel_interleaved(pb.batches.len(), &pjob) {
+            for (a, b) in g.iter_mut().zip(&part) {
+                for e in 0..3 {
+                    a[e] += b[e];
+                }
+            }
+        }
+        // The constant's overlap moving: + K/2 tr(D dS).
+        let zero = Matrix::zeros(n);
+        let mut w = d.clone();
+        for x in w.a.iter_mut() {
+            *x *= -0.5 * k_constant;
+        }
+        let gs = one_electron_gradient_in(basis, &cell, &[], &[], 1.0, owner, &zero, &w);
+        for (a, b) in g.iter_mut().zip(&gs) {
+            for e in 0..3 {
+                a[e] += b[e];
+            }
+        }
+        g
+    }
+}
+
 /// The reciprocal vectors of the half space a reciprocal sum of Gaussians of
 /// width `sigma` and multipoles up to `lmax` needs ([`RECIPROCAL_TAIL`]), and
 /// the largest index along each edge.
@@ -639,7 +1070,8 @@ pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], 
     let shells = &basis.shells;
     let pairs: Vec<(usize, usize)> = (0..shells.len()).flat_map(|a| (0..shells.len()).map(move |b| (a, b))).collect();
     let r_screen = ERFC_REACH / omega;
-    let na = atoms.len();
+    // With no charges (the overlap alone) the atoms are the shells' owners.
+    let na = atoms.len().max(owner.iter().max().map_or(0, |m| m + 1));
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         let mut g = vec![[0.0; 3]; na];
         for (ia, ib) in idx.map(|i| pairs[i]) {
