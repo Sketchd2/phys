@@ -77,6 +77,18 @@ pub struct Settings {
     /// solver's build unchanged, which is the default until the error and the
     /// saving have been measured on 1, 2 and 4 waters.
     pub xc_skip: f64,
+    /// `Some(periodic)`: the problem is one cell of a periodic box, solved at
+    /// the Gamma point (`periodic`, `box_coulomb`). Needs `grid_coulomb`, whose
+    /// Poisson settings the box's electrostatics use.
+    pub periodic: Option<Periodic>,
+}
+
+/// A periodic box: the cell and the width of the Gaussians that split its
+/// electrostatics between real and reciprocal space (`box_coulomb::BoxSpec`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Periodic {
+    pub cell: periodic::Cell,
+    pub width: f64,
 }
 
 /// How the overlap's inverse factor is found.
@@ -99,7 +111,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0 }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, periodic: None }
     }
 }
 
@@ -126,6 +138,7 @@ enum Coulomb {
     Fitted(Fitted),
     Local(coulomb::LocalCoulomb),
     Grid(poisson::GridCoulomb, super::basis::Basis),
+    Box(box_coulomb::BoxCoulomb),
 }
 
 impl Coulomb {
@@ -139,6 +152,7 @@ impl Coulomb {
             Coulomb::Fitted(f) => f.coulomb_and_energy(d),
             Coulomb::Local(l) => l.build(d),
             Coulomb::Grid(g, b) => g.build(b, d),
+            Coulomb::Box(c) => c.build(d),
         }
     }
 }
@@ -162,6 +176,11 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     // A screened exchange-correlation is appended only when set, so the keys of
     // breakpoints saved before it existed still match.
     let xc = if settings.xc_skip > 0.0 { format!(" xc_skip {:?}", settings.xc_skip.to_bits()) } else { String::new() };
+    // Likewise a box.
+    let xc = match settings.periodic {
+        Some(p) => xc + &format!(" box {:?} {:?}", p.cell.lengths.map(f64::to_bits), p.width.to_bits()),
+        None => xc,
+    };
     format!("{} {:?} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())), settings.grid_coulomb) + &xc
 }
 
@@ -177,7 +196,15 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     let layout = Layout::of_basis(basis);
     let mut timing = [0.0f64; 5];
     let clock = std::time::Instant::now();
-    let (s, t, v) = one_electron(basis, &problem.nuclei);
+    let (s, t, v) = match settings.periodic {
+        // In a box the attraction comes with the electrostatics, below.
+        Some(p) => {
+            assert!(problem.nonlocal.is_none(), "the nonlocal correlation has no periodic form yet");
+            let (s, t) = periodic::overlap_kinetic(basis, &p.cell);
+            (s, t, Matrix::zeros(n))
+        }
+        None => one_electron(basis, &problem.nuclei),
+    };
     let mut h = t.clone();
     for k in 0..n * n {
         h.a[k] += v.a[k];
@@ -196,10 +223,37 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     timing[0] = clock.elapsed().as_secs_f64();
     let clock = std::time::Instant::now();
     let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
-    let grid = molecular_pruned(&atoms, problem.radial, problem.theta, problem.prune);
-    let batches = Batches::new(basis, &grid);
+    let (grid, batches, images) = match settings.periodic {
+        Some(p) => {
+            let grid = periodic::grid(&p.cell, &atoms, problem.radial, problem.theta, problem.prune);
+            let (lo, hi) = periodic::extent(&grid);
+            let images = periodic::box_basis(basis, &p.cell, lo, hi);
+            let batches = periodic::box_batches(&images, &grid);
+            (grid, batches, Some(images.basis))
+        }
+        None => {
+            let grid = molecular_pruned(&atoms, problem.radial, problem.theta, problem.prune);
+            let batches = Batches::new(basis, &grid);
+            (grid, batches, None)
+        }
+    };
+    // The functions the exchange-correlation's batches name: the cell's and
+    // their images in a box.
+    let xc_basis = images.as_ref().unwrap_or(basis);
     let eri = match eri {
         Some(e) => e,
+        None if settings.periodic.is_some() => {
+            let p = settings.periodic.expect("set");
+            let spec = settings.grid_coulomb.expect("a box needs the grid Coulomb's settings");
+            let egrid = if spec.matrix_radial == problem.radial { grid.clone() } else { periodic::grid(&p.cell, &atoms, spec.matrix_radial, problem.theta, problem.prune) };
+            let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
+            let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width });
+            let v = c.nuclear(basis);
+            for k in 0..n * n {
+                h.a[k] += v.a[k];
+            }
+            Coulomb::Box(c)
+        }
         None => {
             let spec = settings.grid_coulomb.expect("set");
             let egrid = if spec.matrix_radial == problem.radial { grid.clone() } else { molecular_pruned(&atoms, spec.matrix_radial, problem.theta, problem.prune) };
@@ -213,7 +267,10 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     });
     timing[1] = clock.elapsed().as_secs_f64();
     let mut e_nn = 0.0;
-    for (i, (zi, pi)) in problem.nuclei.iter().enumerate() {
+    if let Coulomb::Box(c) = &eri {
+        e_nn = c.nuclear_repulsion();
+    }
+    for (i, (zi, pi)) in problem.nuclei.iter().enumerate().filter(|_| settings.periodic.is_none()) {
         for (zj, pj) in problem.nuclei.iter().take(i) {
             let r = ((pi[0] - pj[0]).powi(2) + (pi[1] - pj[1]).powi(2) + (pi[2] - pj[2]).powi(2)).sqrt();
             e_nn += zi * zj / r;
@@ -255,7 +312,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         let (j, ej) = eri.build(&dt);
         timing[2] += clock.elapsed().as_secs_f64();
         let clock = std::time::Instant::now();
-        let (exc, mut vxa, mut vxb, xd) = xc::exchange_correlation_screened(basis, &batches, problem.functional, &da, &db, settings.xc_skip);
+        let (exc, mut vxa, mut vxb, xd) = xc::exchange_correlation_screened(xc_basis, &batches, problem.functional, &da, &db, settings.xc_skip);
         if settings.xc_skip > 0.0 && std::env::var_os("PHYS_PROFILE").is_some() {
             eprintln!("  exchange-correlation: {:.3} of the density work kept", xd.fraction());
         }
@@ -338,7 +395,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             }
             f.coefficients(&dt)
         }
-        Coulomb::Exact(_) | Coulomb::Local(_) | Coulomb::Grid(..) => Vec::new(),
+        Coulomb::Exact(_) | Coulomb::Local(_) | Coulomb::Grid(..) | Coulomb::Box(_) => Vec::new(),
     };
     let fill = (z.fill(), Sparse::from_dense(&da, &layout, settings.filter).fill());
     let solution = Solution {
@@ -399,6 +456,7 @@ pub enum CoulombGradient {
 /// whose Coulomb term reads the fit the solve returns (`coulomb` is then not
 /// read). The local fit and the exact four-index Coulomb have no gradient yet.
 pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings, coulomb: CoulombGradient) -> Vec<[f64; 3]> {
+    assert!(settings.periodic.is_none(), "forces in a box are the periodic build's next piece (runs/e8f/hogg/periodic.md)");
     use super::gradient::{function_owners, gradient as dense_gradient, gradient_with_coulomb};
     match settings.grid_coulomb {
         Some(spec) => {
