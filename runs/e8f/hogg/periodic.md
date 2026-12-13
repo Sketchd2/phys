@@ -146,6 +146,18 @@ Two choices of mine inside it, stated rather than buried:
      at 12 bohr 2.9e-8. The liquid's boxes (23.5 bohr for 64 waters) are well past where Gamma-only
      stops mattering for this basis.
 
+6. **The non-local correlation in the box** *(done, owner's request of 2026-12-13; direct sum with
+   a tail by the owner's choice)*: `linear::box_vdw`. The cluster's double sum, each kept point against
+   every point and image within a cutoff (`CUTOFF`, 30 bohr), the pairs beyond by the kernel's
+   asymptote spread over the cell. Measured (`tests/box_vdw.rs`): a box no image reaches is the
+   cluster's sum on the same grid to the last bit; in a 9 bohr box 20, 30, 40 bohr give 0.0743826018,
+   0.0743822458, 0.0743822613 (without the tail 30 against 40 is 1.4e-6); the matrix is the energy's
+   derivative to 1.3e-9; the gradient its derivative to 1.0e-8 (images left out of the points'
+   motion: 1.1e-4); a lattice vector changes nothing. A water solved in a 9 bohr box with vdW-DF1:
+   the force on a hydrogen against differences of the solved energy 4.5e-6 off (4.2e-6 without),
+   net 1.1e-10. Open: the cutoff measured on a density whose smallest kept `q` is 1.21 (a liquid's
+   is lower between molecules), and the GPU row engine does not serve the box's rows (CPU only).
+
 **The build is complete** (2026-12-12): every piece above done and tested against the cluster and a
 defect. Open for the owner: whether the nonlocal correlation (vdW-DF) gets a periodic form (a box
 solve with it set stops and says so), and the cost of the Poisson grid's setup, which is 100 s for an
