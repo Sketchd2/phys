@@ -192,8 +192,14 @@ fn main() {
 
     // 1. The matrix / exchange-correlation grid.
     let t = Instant::now();
-    let egrid = grid(&cell, &atoms, ps.matrix_radial, 16, true);
-    println!("grid: periodic::grid({}, 16, prune) {:.2} s, {} points; peak {:.3} GB", ps.matrix_radial, t.elapsed().as_secs_f64(), egrid.points.len(), peak_gb());
+    // Skipped when only the cluster or the overlap is asked for.
+    let egrid = if stages.iter().any(|s| !matches!(*s, "cluster" | "ok")) {
+        let g = grid(&cell, &atoms, ps.matrix_radial, 16, true);
+        println!("grid: periodic::grid({}, 16, prune) {:.2} s, {} points; peak {:.3} GB", ps.matrix_radial, t.elapsed().as_secs_f64(), g.points.len(), peak_gb());
+        g
+    } else {
+        phys::electrons::grid::Grid::default()
+    };
 
     // The images the matrix grid alone sees (what the exchange-correlation
     // path builds), without the Poisson grid: cheap, for a basis whose box

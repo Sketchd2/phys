@@ -1,0 +1,13 @@
+waters 27 edge 17.631 bohr basis small functions 891 (33 per water) shells 486 basis_s 0.0; closest atoms of different waters 2.559, closest O-O 5.877; cores 4
+grid: periodic::grid(100, 16, prune) 1197.74 s, 1802406 points; peak 0.202 GB
+parts (radial 100): Poisson share 1172.21 s over 4147200 candidate points, 3129728 kept; extent [-4.3, -3.7, -3.9]..[21.6, 21.7, 21.4]; box_basis 0.04 s, 8742 functions (4426 shells); Poisson batches 6.44 s (32768 batches, 222 functions each, at most 528); matrix batches 3.65 s (16384 batches, 237 each, at most 562); overlap_kinetic 0.05 s; peak 0.939 GB
+new (radial 100, theta 16, lmax 12, width 1.5): 1180.29 s; points (3129728, 1802406, 10188); peak 1.250 GB
+nuclear: 13.52 s (tr V D -2721.257228); peak 1.276 GB
+build: 234.44 s (E_J 405.117868); peak 1.297 GB
+xc: images and batches 2.94 s (8742 box functions, 16384 batches, 237 functions each), exchange_correlation_screened 13.04 s (E_xc -193.410518); peak 1.296 GB
+overlap_kinetic: 0.03 s; peak 1.296 GB
+cluster (Becke): molecular_pruned 119.31 s (2234507 points), GridCoulomb::new 184.20 s, build 78.60 s (E_J 4470.762168); peak 1.469 GB
+
+real	70m6.912s
+user	256m7.027s
+sys	0m3.625s
