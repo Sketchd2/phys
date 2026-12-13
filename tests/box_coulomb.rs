@@ -1,5 +1,9 @@
 //! The periodic box's electrostatics (`electrons::linear::box_coulomb`),
 //! checked against the cluster they must reduce to and against themselves.
+//!
+//! Most take minutes, so they are `#[ignore]` by the owner's decision of
+//! 2026-12-13, like `tests/linear_slow.rs`: `cargo test --test box_coulomb --
+//! --ignored` runs them, about an hour in all. The two that take seconds stay.
 
 use phys::electrons::basis::{Basis, Shell};
 use phys::electrons::grid::{molecular_pruned, molecular_pruned_with, stratmann_share};
@@ -107,6 +111,7 @@ fn the_screened_attraction_is_the_attraction_to_a_point_less_a_gaussian() {
 /// next lattice term and a quadrature floor, against a dipole term of 6.2e-4,
 /// 2.6e-4 and 1.3e-4.
 #[test]
+#[ignore = "slow: a 30 bohr box, about 2 minutes; run with --ignored"]
 fn a_water_in_a_large_box_is_the_cluster_less_its_dipole_lattice_energy() {
     let edge = 30.0;
     let c = 0.5 * edge;
@@ -141,6 +146,7 @@ fn a_water_in_a_large_box_is_the_cluster_less_its_dipole_lattice_energy() {
 /// between the real-space and reciprocal sums. A constant left out of either
 /// short sum, or a reciprocal term of the wrong phase, moves with the width.
 #[test]
+#[ignore = "slow: two box builds at 200 radial points, about 4 minutes; run with --ignored"]
 fn the_box_electrostatics_do_not_depend_on_the_split() {
     let cell = Cell::cubic(9.0);
     let (basis, atoms) = water([4.5, 4.5, 4.0]);
@@ -155,6 +161,7 @@ fn the_box_electrostatics_do_not_depend_on_the_split() {
 
 /// Moving an atom and its functions by a lattice vector changes nothing.
 #[test]
+#[ignore = "slow: two box builds, about 3 minutes; run with --ignored"]
 fn a_lattice_vector_changes_nothing_in_the_electrostatics() {
     let edge = 9.0;
     let cell = Cell::cubic(edge);
@@ -186,6 +193,7 @@ fn a_lattice_vector_changes_nothing_in_the_electrostatics() {
 /// the rest the next lattice term. The nuclear attraction and repulsion of the
 /// cluster in place of the box's are each off by order `1/L` and fail this.
 #[test]
+#[ignore = "slow: two solves in 30 and 40 bohr boxes, about 7 minutes; run with --ignored"]
 fn a_water_solved_in_two_large_boxes_agrees_less_its_dipole_lattice_energy() {
     use phys::electrons::functional::Functional;
     use phys::electrons::linear::{solve, Periodic, Settings};
@@ -290,6 +298,7 @@ fn the_box_one_electron_and_repulsion_gradients_are_their_derivatives() {
 /// moving with their atoms, points with theirs, Stratmann's partition over
 /// every image. At a fixed density, the grid rebuilt at each displacement.
 #[test]
+#[ignore = "slow: nineteen box grids, about 4 minutes; run with --ignored"]
 fn the_box_exchange_correlation_gradient_is_its_derivative() {
     use phys::electrons::functional::Functional;
     use phys::electrons::linear::periodic::{box_basis, box_batches, extent, xc_gradient};
@@ -350,6 +359,7 @@ fn the_box_exchange_correlation_gradient_is_its_derivative() {
 /// discretisation, which halves its error a hundredfold with the radial grid,
 /// not a term the box leaves out.
 #[test]
+#[ignore = "slow: seven box builds at 100 radial points, about 10 minutes; run with --ignored"]
 fn the_box_electrostatic_gradient_is_its_derivative() {
     let cell = Cell::cubic(9.0);
     let (basis, atoms) = water([4.5, 4.5, 4.0]);
@@ -413,6 +423,7 @@ fn the_box_electrostatic_gradient_is_its_derivative() {
 /// cluster, `examples/box_symmetry.rs`). At Poisson 100, matrix 70, `lmax` 6
 /// and `theta` 12 the box and the cluster are both 1.9e-4 off.
 #[test]
+#[ignore = "slow: three solves in a 9 bohr box, about 28 minutes; run with --ignored"]
 fn the_force_in_a_box_is_the_slope_of_its_energy() {
     use phys::electrons::functional::Functional;
     use phys::electrons::linear::{gradient, solve, CoulombGradient, Periodic, Settings};
