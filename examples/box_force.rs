@@ -35,7 +35,7 @@ fn main() {
             }
             sh.push(Shell::primitive(x, 1, 0.7));
         }
-        Problem { basis: Basis::new(sh), nuclei: vec![(8.0, o), (1.0, h1), (1.0, h2)], sizes: vec![1.0, 0.6, 0.6], alpha: 5.0, beta: 5.0, functional: Functional::Pbe, radial: xr, theta, auxiliary: None, prune: true, guess: None, nonlocal: None }
+        Problem { basis: Basis::new(sh), nuclei: vec![(8.0, o), (1.0, h1), (1.0, h2)], sizes: vec![1.0, 0.6, 0.6], alpha: 5.0, beta: 5.0, functional: Functional::Pbe, radial: xr, theta, auxiliary: None, prune: true, guess: None, nonlocal: std::env::var_os("NONLOCAL").map(|_| phys::electrons::vdw::NonlocalSpec::in_the_field(phys::electrons::vdw::Z_AB_DF1)) }
     };
     let settings = Settings {
         grid_coulomb: Some(PoissonSpec { radial: pr, theta, lmax, matrix_radial: mr, skip: 0.0 }),
