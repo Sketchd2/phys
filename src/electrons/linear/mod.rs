@@ -30,6 +30,7 @@ pub mod poisson;
 pub mod inverse;
 pub mod purify;
 pub mod box_coulomb;
+pub mod box_vdw;
 pub mod periodic;
 pub mod sparse;
 pub mod xc;
@@ -199,7 +200,6 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     let (s, t, v) = match settings.periodic {
         // In a box the attraction comes with the electrostatics, below.
         Some(p) => {
-            assert!(problem.nonlocal.is_none(), "the nonlocal correlation has no periodic form yet");
             let (s, t) = periodic::overlap_kinetic(basis, &p.cell);
             (s, t, Matrix::zeros(n))
         }
@@ -260,11 +260,16 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, egrid, spec), basis.clone())
         }
     };
-    let nonlocal = problem.nonlocal.map(|spec| {
+    let nonlocal = problem.nonlocal.filter(|_| settings.periodic.is_none()).map(|spec| {
         let g = molecular_pruned(&atoms, spec.radial, spec.theta, false);
         let b = Batches::new(basis, &g);
         (spec, g, b)
     });
+    // In a box, its own grid with images (`box_vdw`).
+    let box_nonlocal = match (problem.nonlocal, settings.periodic) {
+        (Some(spec), Some(p)) => Some((spec, p.cell, box_vdw::BoxNonlocalGrid::new(basis, &p.cell, &atoms, &spec))),
+        _ => None,
+    };
     timing[1] = clock.elapsed().as_secs_f64();
     let mut e_nn = 0.0;
     if let Coulomb::Box(c) = &eri {
@@ -326,6 +331,14 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
                 vxb.a[k] += v.a[k];
             }
             enl = nl.energy;
+        }
+        if let Some((spec, cell, g)) = &box_nonlocal {
+            let (e, v) = g.energy_and_matrix(cell, spec, &dt);
+            for k in 0..n * n {
+                vxa.a[k] += v.a[k];
+                vxb.a[k] += v.a[k];
+            }
+            enl = e;
         }
         timing[3] += clock.elapsed().as_secs_f64();
         let clock = std::time::Instant::now();
@@ -505,7 +518,6 @@ fn coulomb_grids(problem: &Problem, spec: poisson::PoissonSpec) -> (Vec<([f64; 3
 /// nuclei's Ewald repulsion, each checked against differences of its own
 /// energy in `tests/box_coulomb.rs`.
 fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: Periodic) -> Vec<[f64; 3]> {
-    assert!(problem.nonlocal.is_none(), "the nonlocal correlation has no periodic form yet");
     let spec = settings.grid_coulomb.expect("a box needs the grid Coulomb's settings");
     let basis = &problem.basis;
     let n = basis.size;
@@ -526,7 +538,12 @@ fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: 
     let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width });
     let mut g = c.one_electron_gradient(basis, &owner, &d, &w);
     let xc = periodic::xc_gradient(basis, &p.cell, &atoms, &owner, problem.radial, problem.theta, problem.prune, problem.functional, &solution.density_alpha, &solution.density_beta);
-    for part in [c.gradient(basis, &d, &owner), xc, c.nuclear_repulsion_gradient()] {
+    let positions: Vec<[f64; 3]> = problem.nuclei.iter().map(|(_, x)| *x).collect();
+    let nl = match problem.nonlocal {
+        Some(spec) => box_vdw::BoxNonlocalGrid::new(basis, &p.cell, &atoms, &spec).gradient(basis, &p.cell, &positions, &owner, &spec, &d),
+        None => vec![[0.0; 3]; atoms.len()],
+    };
+    for part in [c.gradient(basis, &d, &owner), xc, c.nuclear_repulsion_gradient(), nl] {
         for (a, b) in g.iter_mut().zip(&part) {
             for k in 0..3 {
                 a[k] += b[k];

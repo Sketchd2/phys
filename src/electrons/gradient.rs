@@ -418,6 +418,18 @@ fn nonlocal_gradient(problem: &Problem, owner: &[usize], d: &Matrix) -> Vec<[f64
         }
     }
     let positions: Vec<[f64; 3]> = nuc.iter().map(|(_, p)| *p).collect();
+    let share = |own: usize, pt: [f64; 3]| super::grid::becke_share_gradient(&positions, own, pt).into_iter().enumerate().collect::<Vec<_>>();
+    nonlocal_gradient_on(basis, &batches, &grid, nuc.len(), &fowner, d, &dens, &forces, &share)
+}
+
+/// The non-local correlation's gradient on a given grid and its batches, from
+/// its density and what its forces need (`vdw::nonlocal_for_forces`, or the
+/// box's `linear::box_vdw::nonlocal_in_box`): as [`xc_gradient_on`], the
+/// batches naming functions by `fowner`'s index and `basis` the one their
+/// shells index, `share_gradient` the partition's.
+#[allow(clippy::too_many_arguments)]
+pub fn nonlocal_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], d: &Matrix, dens: &[(f64, [f64; 3])], forces: &super::vdw::NonlocalForces, share_gradient: &(dyn Fn(usize, [f64; 3]) -> Vec<(usize, [f64; 3])> + Sync)) -> Vec<[f64; 3]> {
+    let n = d.n;
     let hidx = |a: usize, b: usize| match (a.min(b), a.max(b)) {
         (0, 0) => 0,
         (1, 1) => 1,
@@ -428,7 +440,7 @@ fn nonlocal_gradient(problem: &Problem, owner: &[usize], d: &Matrix) -> Vec<[f64
     };
     let work = &batches.batches;
     let job = |batch_ids: &mut dyn Iterator<Item = usize>| {
-        let mut g = vec![[0.0; 3]; nuc.len()];
+        let mut g = vec![[0.0; 3]; atoms];
         for b in batch_ids {
             let (pts, ws, funcs, shells) = &work[b];
             let idx = &batches.indices[b];
@@ -453,8 +465,8 @@ fn nonlocal_gradient(problem: &Problem, owner: &[usize], d: &Matrix) -> Vec<[f64
                     g[own][dir] += forces.de_dr[gi][dir];
                 }
                 if forces.de_dw[gi] != 0.0 {
-                    let share = super::grid::becke_share_gradient(&positions, own, *pt);
-                    for (atom, sg) in share.iter().enumerate() {
+                    for (atom, sg) in share_gradient(own, *pt).iter() {
+                        let atom = *atom;
                         for dir in 0..3 {
                             g[atom][dir] += grid.raw[gi] * sg[dir] * forces.de_dw[gi];
                         }
@@ -493,7 +505,7 @@ fn nonlocal_gradient(problem: &Problem, owner: &[usize], d: &Matrix) -> Vec<[f64
         }
         g
     };
-    let mut g = vec![[0.0; 3]; nuc.len()];
+    let mut g = vec![[0.0; 3]; atoms];
     for part in parallel_interleaved(work.len(), &job) {
         for (a, b) in g.iter_mut().zip(&part) {
             for k in 0..3 {
