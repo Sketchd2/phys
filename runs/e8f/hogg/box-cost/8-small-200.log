@@ -1,0 +1,8 @@
+waters 8 edge 11.754 bohr basis small functions 264 (33 per water) shells 144 basis_s 0.0; closest atoms of different waters 2.914, closest O-O 5.877; cores 4
+grid: periodic::grid(100, 16, prune) 296.59 s, 530584 points; peak 0.080 GB
+new (radial 200, theta 16, lmax 12, width 1.5): 582.53 s; points (1844906, 530584, 3021); peak 0.610 GB
+build: 50.53 s (E_J 120.624934); peak 0.625 GB
+
+real	15m29.696s
+user	60m27.335s
+sys	0m0.777s
