@@ -1,0 +1,7 @@
+waters 64 edge 23.509 bohr basis small functions 2112 (33 per water) shells 1152 basis_s 0.0; closest atoms of different waters 2.763, closest O-O 5.877; cores 4
+overlap_kinetic: 0.11 s; peak 0.098 GB
+cluster (Becke): molecular_pruned 1729.14 s (5060463 points), GridCoulomb::new 2626.93 s, build 612.50 s (E_J 17710.714476); peak 3.054 GB
+
+real	82m49.289s
+user	112m3.143s
+sys	0m4.333s

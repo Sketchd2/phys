@@ -91,14 +91,18 @@ matrix grid's points (2.5 ms of one core per kept point at 8 waters) and is like
 
 | | 8 box | 8 cluster | 27 box | 27 cluster | 64 box | 64 cluster |
 |---|---|---|---|---|---|---|
-| matrix grid | 336.7 | 3.05 (722,963 points) | 1197.7 | 119.3 (2,234,507) | 3023.7 | CLUSTER64_GRID |
-| `new` | 305.5 | 5.95 | 1180.3 | 184.2 | 3290.7 | CLUSTER64_NEW |
-| one `build` | 49.1 | 6.05 | 234.4 | 78.6 | 785.4 | CLUSTER64_BUILD |
-| peak | 0.48 | 0.51 | 1.30 | 1.47 | 3.01 | CLUSTER64_PEAK |
+| matrix grid | 336.7 | 3.05 (722,963 points) | 1197.7 | 119.3 (2,234,507) | 3023.7 | 1729.1 (5,060,463) |
+| `new` | 305.5 | 5.95 | 1180.3 | 184.2 | 3290.7 | 2626.9 |
+| one `build` | 49.1 | 6.05 | 234.4 | 78.6 | 785.4 | 612.5 |
+| peak | 0.48 | 0.51 | 1.30 | 1.47 | 3.01 | 3.05 |
 
-The box's grids cost 110x and 51x the cluster's at 8 waters and 10x and 6.4x at 27; the box grows
-linearly and the cluster's Becke partition faster (N^3.0 and N^2.8 from 8 to 27), so the ratio
-closes with size. One build costs 8x the cluster's at 8 waters and 3x at 27. (The energies differ
+The box's grids cost 110x and 51x the cluster's at 8 waters, 10x and 6.4x at 27, and 1.75x and
+1.25x at 64: the box grows linearly and the cluster's Becke grid and `GridCoulomb::new` as N^3.0
+and N^2.8 from 8 to 27 and N^3.1 from 27 to 64, so the ratio closes with size and would cross
+somewhere beyond 64. One build costs 8x the cluster's at 8 waters, 3x at 27 and 1.3x at 64 (the
+cluster's build grows as N^2.4 from 27 to 64, the box's as N^1.4). The cluster's 64-water run used
+112 min of CPU in 83 min of wall time on 4 cores, so most of its time is serial; the box's stages
+used 3.9 of the 4 cores (458 min of CPU in 118 min). (The energies differ
 by construction: the box is in the `G != 0` convention.)
 
 ## Engine basis (214 functions per water)
