@@ -6,3 +6,4 @@ nuclear: 3.71 s (tr V D -809.105278); peak 0.475 GB
 build: 49.11 s (E_J 120.626939); peak 0.475 GB
 xc: images and batches 0.64 s (4865 box functions, 8192 batches, 232 functions each), exchange_correlation_screened 3.64 s (E_xc -57.385332); peak 0.475 GB
 overlap_kinetic: 0.01 s; peak 0.475 GB
+cluster (Becke): molecular_pruned 3.05 s (722963 points), GridCoulomb::new 5.95 s, build 6.05 s (E_J 687.708519); peak 0.510 GB
