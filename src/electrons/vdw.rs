@@ -278,7 +278,9 @@ pub fn density_on(basis: &super::basis::Basis, batches: &super::scf::Batches, d_
 
 /// The total density and its gradient vector at every point of a grid.
 pub fn density_and_gradient_on(basis: &super::basis::Basis, batches: &super::scf::Batches, d_total: &super::linalg::Matrix, points: usize) -> Vec<(f64, [f64; 3])> {
-    let n = basis.size;
+    // The matrix's size: a box's batches name cell functions
+    // (`linear::periodic::box_batches`).
+    let n = d_total.n;
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         let mut out: Vec<(usize, f64, [f64; 3])> = Vec::new();
         for bi in idx {
@@ -457,7 +459,12 @@ pub fn nonlocal_using(engine: &dyn RowEngine, grid: &super::grid::Grid, density:
 /// `V_mn = sum_p w_p [v_n phi_m phi_n + 2 v_g2 grad n . grad(phi_m phi_n)]`.
 /// Batches run on any thread and are added in batch order.
 pub fn nonlocal_matrix(basis: &super::basis::Basis, batches: &super::scf::Batches, density: &[(f64, [f64; 3])], nl: &Nonlocal) -> super::linalg::Matrix {
-    let n = basis.size;
+    nonlocal_matrix_sized(basis, batches, density, nl, basis.size)
+}
+
+/// [`nonlocal_matrix`] onto an `n x n` matrix, for batches that name cell
+/// functions (`linear::periodic::box_batches`).
+pub fn nonlocal_matrix_sized(basis: &super::basis::Basis, batches: &super::scf::Batches, density: &[(f64, [f64; 3])], nl: &Nonlocal, n: usize) -> super::linalg::Matrix {
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         idx.map(|bi| {
             let (pts, ws, funcs, shells) = &batches.batches[bi];
