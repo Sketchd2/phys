@@ -1,2 +1,3 @@
 waters 8 edge 11.754 bohr basis small functions 264 (33 per water) shells 144 basis_s 0.0; closest atoms of different waters 2.914, closest O-O 5.877; cores 4
 grid: periodic::grid(100, 16, prune) 336.73 s, 530584 points; peak 0.080 GB
+parts (radial 100): Poisson share 310.63 s over 1228800 candidate points, 924008 kept; extent [-3.9, -3.7, -3.8]..[15.0, 15.3, 15.5]; box_basis 0.01 s, 4865 functions (2489 shells); Poisson batches 0.90 s (8192 batches, 227 functions each, at most 486); matrix batches 0.67 s (8192 batches, 232 each, at most 510); overlap_kinetic 0.01 s; peak 0.295 GB
