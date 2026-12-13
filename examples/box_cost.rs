@@ -195,6 +195,34 @@ fn main() {
     let egrid = grid(&cell, &atoms, ps.matrix_radial, 16, true);
     println!("grid: periodic::grid({}, 16, prune) {:.2} s, {} points; peak {:.3} GB", ps.matrix_radial, t.elapsed().as_secs_f64(), egrid.points.len(), peak_gb());
 
+    // The images the matrix grid alone sees (what the exchange-correlation
+    // path builds), without the Poisson grid: cheap, for a basis whose box
+    // build does not fit in memory.
+    if has("images") {
+        let t = Instant::now();
+        let (lo, hi) = extent(&egrid);
+        let images = box_basis(&basis, &cell, lo, hi);
+        let t_i = t.elapsed().as_secs_f64();
+        let t = Instant::now();
+        let eb = box_batches(&images, &egrid);
+        let nb = eb.batches.len();
+        let tot: usize = eb.batches.iter().map(|x| x.2.len()).sum();
+        let pts: usize = eb.batches.iter().map(|x| x.0.len()).sum();
+        let mx = eb.batches.iter().map(|x| x.2.len()).max().unwrap_or(0);
+        // Values of every kept function at every point of its batch, 8 bytes each.
+        let values: f64 = eb.batches.iter().map(|x| (x.0.len() * x.2.len()) as f64).sum::<f64>() * 8.0 / 1e9;
+        println!(
+            "images: box_basis {t_i:.2} s, {} functions ({} shells) for {} in the cell; matrix batches {:.2} s, {nb} batches of {:.0} points, {:.0} functions each, at most {mx}; one value per function per point {values:.2} GB; peak {:.3} GB",
+            images.basis.size,
+            images.basis.shells.len(),
+            basis.size,
+            t.elapsed().as_secs_f64(),
+            pts as f64 / nb as f64,
+            tot as f64 / nb as f64,
+            peak_gb()
+        );
+    }
+
     // The stages of BoxCoulomb::new, re-run from outside with the functions it
     // calls, in its order.
     if has("parts") {
