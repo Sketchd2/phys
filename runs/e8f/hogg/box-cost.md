@@ -1,0 +1,143 @@
+# What a periodic water box costs at liquid density
+
+Asked for before the 64-water box is attempted (`periodic.md`, pieces 1-5): the isolated water in a
+30-50 bohr box took about 100 s to build its Poisson grid, and the question is what the box's
+stages cost when the box is a liquid. Measurement only: nothing in `src/` was changed or
+instrumented.
+
+**Machine:** `nproc` 4 (Intel Xeon @ 2.10 GHz), 15.7 GB, no swap. Each configuration ran in its own
+process, one at a time, so `VmHWM` ("peak") is that run's own. `/usr/bin/time` is not installed;
+peak is read from `/proc/self/status` after each stage. Run to run the same stage varied by about
+10% (the 8-water grid took 336.7, 296.6, 299.6 and 304.4 s in four runs); a one-minute `cargo build`
+overlapped the start of the 27-water grid and the start of the 64-water grid.
+
+**Program:** `examples/box_cost.rs` (`cargo run --release --example box_cost -- SIDE BASIS RADIAL
+STAGES`). Logs: `box-cost/*.log`.
+
+**Waters:** oxygens on a simple cubic lattice, spacing 203^(1/3) = 5.877 bohr (one water per 203
+bohr^3), offset half a spacing from the cell's corner, so the edges are 11.754, 17.631 and 23.509
+bohr for 2^3, 3^3 and 4^3 waters. Each water has `tests/box_coulomb.rs`'s shape (O-H 1.804 bohr,
+O at the origin, H at (0, +-1.43, 1.1)), turned about its oxygen by a uniform random rotation
+(Shoemake's quaternion from an xorshift generator seeded `0x9E3779B97F4A7C15`, drawn in lattice
+order). O-O is 5.877 bohr everywhere; the closest atoms of different waters, by minimum image,
+are 2.914, 2.559 and 2.763 bohr apart.
+
+**Bases:** *small* is `tests/box_coulomb.rs`'s `water()` (exponents from 0.3, a d on O, a p on each
+H): 33 functions per water, grid scales 1.0 (O) and 0.6 (H). *engine* is
+`Molecule::problem(Functional::Pbe)`: 214 functions per water, and its own grid scales.
+
+**Settings:** matrix grid `periodic::grid(radial 100, theta 16, prune)`; `BoxSpec { poisson:
+PoissonSpec { radial, ..PoissonSpec::default() }, width: 1.5 }`, which is theta 16, lmax 12,
+matrix_radial 100. "Radial 200" means only `radial` changed, as `tests/box_coulomb.rs` does, not
+the (200, 24, 20) set of `examples/local_coulomb.rs`. Density for `build` and the
+exchange-correlation: 0.11 on the diagonal and 0.01 within each water's own block, scaled to
+tr(D S) = 10 per water with the box's overlap; exchange-correlation is PBE, closed shell, `skip`
+0. The cluster comparison is the same waters with no images: `molecular_pruned(100, 16, prune)`
+(Becke) and `GridCoulomb::new` / `build` at the same `PoissonSpec`, with the same density pattern
+scaled by the cluster's overlap.
+
+## Measured, small basis
+
+Seconds; peak in GB is the largest after that stage.
+
+| stage | 8 waters | 27 waters | 64 waters | 8 to 27 | 27 to 64 |
+|---|---|---|---|---|---|
+| cell functions | 264 | 891 | 2112 | | |
+| `periodic::grid` (matrix / XC grid) | 336.7 (296.6-336.7) | 1197.7 | 3023.7 | N^1.04-1.15 | N^1.07 |
+| its points | 530,584 | 1,802,406 | 4,286,084 | linear | linear |
+| `BoxCoulomb::new`, radial 100 | 305.5 | 1180.3 | 3290.7 | N^1.11 | N^1.19 |
+| its Poisson points | 924,008 | 3,129,728 | 7,432,237 | linear | linear |
+| its reciprocal vectors (half space) | 3021 | 10,188 | 24,250 | linear (volume) | linear |
+| `BoxCoulomb::nuclear` | 3.71 | 13.52 | not run | N^1.06 | |
+| one `BoxCoulomb::build` | 49.1 | 234.4 | 785.4 | N^1.28 | N^1.40 |
+| one `exchange_correlation_screened` | 3.64 | 13.04 | not run | N^1.05 | |
+| its images and batches | 0.64 | 2.94 | not run | | |
+| `periodic::overlap_kinetic` | 0.01 | 0.03-0.05 | 0.11 | | |
+| peak | 0.51 | 1.47 | 3.01 | | |
+
+At radial 200 (8 waters): `BoxCoulomb::new` 582.5 s for 1,844,906 Poisson points (1.91x radial
+100 for 2.00x the points), peak 0.63 GB; one `build` 50.5 s against 49.1 at radial 100.
+
+The 64-water run did the grid, `new` and one `build` only, and finished in 118 min 20 s, inside the
+two-hour limit by 100 s; `nuclear` and the exchange-correlation were not attempted at 64 for that
+reason.
+
+### `BoxCoulomb::new`, split from outside
+
+`new` was not instrumented. Its stages were re-run separately, in its order, with the public
+functions it calls (`periodic::share` over every atom's radial shells times its sphere,
+`box_basis`, `box_batches` for each grid, `overlap_kinetic`); what is left of `new` after them is
+the harmonics, the reciprocal vectors and one reciprocal sum (the nuclei's smooth potential at the
+matrix grid).
+
+| part of `new` (radial 100) | 8 waters | 27 waters |
+|---|---|---|
+| Stratmann share at the Poisson grid's candidate points | **310.6** (1,228,800 candidates) | **1172.2** (4,147,200) |
+| `box_basis` | 0.01 (4865 functions, 2489 shells) | 0.04 (8742, 4426) |
+| `box_batches`, Poisson grid | 0.90 (8192 batches, 227 functions each, at most 486) | 6.44 (32,768; 222; 528) |
+| `box_batches`, matrix grid | 0.67 (8192; 232; 510) | 3.65 (16,384; 237; 562) |
+| `overlap_kinetic` | 0.01 | 0.05 |
+| sum | 312.2 | 1182.4 |
+| `new` whole | 305.5 | 1180.3 |
+
+The parts add up to `new` to within the run-to-run spread, so the rest (reciprocal vectors and one
+reciprocal sum over the matrix grid) is a few seconds at most at 27 waters. **The share is 99% of
+`new`.** Per candidate point it costs 1.01 ms of one core at 8 waters and 1.13 ms at 27: constant,
+so `new` grows with the number of points, which is linear in N, with the constant set by how many
+atoms and images each point's share has to look at. `periodic::grid` is the same function at the
+matrix grid's points (2.5 ms of one core per kept point at 8 waters) and is likewise all share.
+
+### Against the cluster (Becke)
+
+| | 8 box | 8 cluster | 27 box | 27 cluster | 64 box | 64 cluster |
+|---|---|---|---|---|---|---|
+| matrix grid | 336.7 | 3.05 (722,963 points) | 1197.7 | 119.3 (2,234,507) | 3023.7 | 1729.1 (5,060,463) |
+| `new` | 305.5 | 5.95 | 1180.3 | 184.2 | 3290.7 | 2626.9 |
+| one `build` | 49.1 | 6.05 | 234.4 | 78.6 | 785.4 | 612.5 |
+| peak | 0.48 | 0.51 | 1.30 | 1.47 | 3.01 | 3.05 |
+
+The box's grids cost 110x and 51x the cluster's at 8 waters, 10x and 6.4x at 27, and 1.75x and
+1.25x at 64: the box grows linearly and the cluster's Becke grid and `GridCoulomb::new` as N^3.0
+and N^2.8 from 8 to 27 and N^3.1 from 27 to 64, so the ratio closes with size and would cross
+somewhere beyond 64. One build costs 8x the cluster's at 8 waters, 3x at 27 and 1.3x at 64 (the
+cluster's build grows as N^2.4 from 27 to 64, the box's as N^1.4). The cluster's 64-water run used
+112 min of CPU in 83 min of wall time on 4 cores, so most of its time is serial; the box's stages
+used 3.9 of the 4 cores (458 min of CPU in 118 min). (The energies differ
+by construction: the box is in the `G != 0` convention.)
+
+## Engine basis (214 functions per water)
+
+| 8 waters, engine basis | |
+|---|---|
+| `periodic::grid` | 299.6 and 304.4 s, 521,077 points, 0.09 GB (the same as the small basis: the share does not see the basis) |
+| `BoxCoulomb::new`, radial 100 | 392.0 s, points (914,299, 521,077, 3021), **peak 12.42 GB** |
+| `BoxCoulomb::nuclear` | **killed** by the kernel (out of memory, 15.7 GB) before it printed |
+| box functions the matrix grid sees | **299,676** (61,047 shells) for 1712 in the cell, against 4865 for 264 with the small basis |
+| matrix batches | 17.4 s; 4096 batches of 127 points, **110,287 functions each** (at most 133,477), against 232 with the small basis |
+| one value per kept function per point | 460 GB |
+
+The engine basis's diffuse primitives reach far enough (`shell_reach` at the batches' 1e-12 screen)
+that each of its shells has on average 141 images within reach of the grid, against 17 for the
+small basis, and every point's batch carries 110 thousand functions. Nothing past `new` fits in
+this machine's memory at 8 waters, so the engine basis was not tried at 27 or 64.
+
+## Where the time goes
+
+- **Setup: Stratmann's share, in both grids.** It is 99% of `BoxCoulomb::new` and all of
+  `periodic::grid`, at about 1 ms of one core per candidate point, measured. Why, from reading `periodic::share`
+  rather than measured: each point enumerates every atom and image within `q^2` times its nearest
+  atom's distance (`q` = 4.56, so about 20 times), and for each competing atom loops over that
+  whole list; at liquid density the nearest atom is close, but the number of atoms and images in
+  that sphere is set by the density, not by the box. So both stages are linear in N
+  with a large constant: 64 waters spent 50 min on the matrix grid and 55 min on the Poisson grid
+  on 4 cores.
+- **Per step: the Coulomb build.** 49, 234 and 785 s for 8, 27 and 64 waters, rising as N^1.3 to
+  N^1.4, and the same at radial 100 and 200 (49.1 and 50.5 s at 8 waters), so it is not the Poisson
+  grid's point count. It was timed whole; which of its parts (the radial solves, the short
+  potential summed over images at the matrix grid, the reciprocal sum, the matrix) grows faster than
+  linearly was not separable from outside. One reciprocal sum over the matrix grid is a few seconds
+  at 27 waters (from `new`'s remainder), so it is not that one.
+- **The rest is small** with the small basis: `nuclear` 3.7 and 13.5 s, exchange-correlation 3.6
+  and 13.0 s, `overlap_kinetic` and the batches under 10 s, all linear.
+- **Memory** is modest with the small basis (3.0 GB at 64 waters) and does not fit with the engine
+  basis at 8 waters, because of the number of image functions per point.
