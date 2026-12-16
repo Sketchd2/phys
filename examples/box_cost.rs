@@ -8,7 +8,8 @@
 //! #   SIDE: waters per edge (2, 3, 4 -> 8, 27, 64 waters, edge SIDE * 203^(1/3) bohr)
 //! #   BASIS: small (tests/box_coulomb.rs's water()) | engine (Molecule::problem, PBE)
 //! #   RADIAL: the Poisson grid's radial points (100 = PoissonSpec::default(), 200)
-//! #   STAGES: comma list of grid, parts, new, nuclear, build, xc, ok, cluster
+//! #   STAGES: comma list of grid, parts, new, nuclear, build, xc, ok, cluster, images
+//! # CUT=0.05 leaves out primitives with exponents below 0.05 (`Basis::without_below`).
 //! ```
 //!
 //! Waters: oxygens on a simple cubic lattice of spacing `203^(1/3)` = 5.877
@@ -165,6 +166,11 @@ fn main() {
             (p.basis, p.sizes)
         }
         b => panic!("basis {b}"),
+    };
+    // CUT: leave out primitives with exponents below it (`Basis::without_below`).
+    let basis = match std::env::var("CUT").ok().and_then(|v| v.parse::<f64>().ok()) {
+        Some(c) if c > 0.0 => basis.without_below(c),
+        _ => basis,
     };
     let t_basis = t.elapsed().as_secs_f64();
     let atoms: Vec<([f64; 3], f64)> = positions.iter().zip(&sizes).map(|(p, s)| (*p, *s)).collect();
