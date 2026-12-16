@@ -53,12 +53,12 @@ pub(super) fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: u
         let mut out: Vec<(usize, f64)> = Vec::new();
         let mut work = Work::default();
         for bi in idx {
-            let (pts, _, funcs, shells) = &batches.batches[bi];
+            let (pts, _, funcs, _) = &batches.batches[bi];
             let k = funcs.len();
             let np = pts.len();
             let mut phi = vec![0.0; np * k];
             for (p, pt) in pts.iter().enumerate() {
-                at_shells(basis, shells, *pt, &mut phi[p * k..(p + 1) * k], None);
+                batches.values(basis, bi, *pt, &mut phi[p * k..(p + 1) * k], None);
             }
             let keep = if skip > 0.0 { density_keep(&phi, np, k, funcs, d, n, skip) } else { (0..k).collect() };
             let kk = keep.len();
@@ -946,7 +946,7 @@ pub fn potential_matrix_sized(basis: &Basis, batches: &Batches, v: &[f64], n: us
         let job = |idx: &mut dyn Iterator<Item = usize>| {
             idx.map(|i| {
                 let bi = start + i;
-                let (pts, ws, funcs, shells) = &batches.batches[bi];
+                let (pts, ws, funcs, _) = &batches.batches[bi];
                 let k = funcs.len();
                 let np = pts.len();
                 // By function: phi_t[m][p] = phi_m(p), wv_t[m][p] = w_p v(p) phi_m(p).
@@ -958,7 +958,7 @@ pub fn potential_matrix_sized(basis: &Basis, batches: &Batches, v: &[f64], n: us
                     if wv == 0.0 {
                         continue;
                     }
-                    at_shells(basis, shells, *pt, &mut phi, None);
+                    batches.values(basis, bi, *pt, &mut phi, None);
                     for m in 0..k {
                         phi_t[m * np + p] = phi[m];
                         wv_t[m * np + p] = wv * phi[m];

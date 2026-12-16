@@ -269,7 +269,7 @@ pub fn xc_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid
     let job = |batch_ids: &mut dyn Iterator<Item = usize>| {
         let mut g = vec![[0.0; 3]; atoms];
         for b in batch_ids {
-            let (pts, ws, funcs, shells) = &work[b];
+            let (pts, ws, funcs, _) = &work[b];
             let idx = &batches.indices[b];
             let k = funcs.len();
             let np = pts.len();
@@ -284,7 +284,7 @@ pub fn xc_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid
             let mut he: Vec<Vec<f64>> = vec![vec![0.0; np * k]; 6];
             let (mut v1, mut g1, mut h1) = (vec![0.0; k], vec![0.0; 3 * k], vec![0.0; 6 * k]);
             for (q, pt) in pts.iter().enumerate() {
-                super::values::at_shells_hessian(basis, shells, *pt, &mut v1, &mut g1, &mut h1);
+                batches.values_hessian(basis, b, *pt, &mut v1, &mut g1, &mut h1);
                 for i in 0..k {
                     val[q * k + i] = v1[i];
                     for e in 0..3 {
@@ -442,7 +442,7 @@ pub fn nonlocal_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid
     let job = |batch_ids: &mut dyn Iterator<Item = usize>| {
         let mut g = vec![[0.0; 3]; atoms];
         for b in batch_ids {
-            let (pts, ws, funcs, shells) = &work[b];
+            let (pts, ws, funcs, _) = &work[b];
             let idx = &batches.indices[b];
             let k = funcs.len();
             if k == 0 {
@@ -475,7 +475,7 @@ pub fn nonlocal_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid
                 if vn == 0.0 && vg == 0.0 {
                     continue;
                 }
-                super::values::at_shells_hessian(basis, shells, *pt, &mut v1, &mut g1, &mut h1);
+                batches.values_hessian(basis, b, *pt, &mut v1, &mut g1, &mut h1);
                 for i in 0..k {
                     x[i] = (0..k).map(|j| sub[i * k + j] * v1[j]).sum();
                     for e in 0..3 {

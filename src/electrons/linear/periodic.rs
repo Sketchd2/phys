@@ -322,11 +322,27 @@ pub fn box_basis(basis: &Basis, cell: &Cell, lo: [f64; 3], hi: [f64; 3]) -> BoxB
 /// and density code read (`linear::xc`).
 pub fn box_batches(bb: &BoxBasis, grid: &Grid) -> Batches {
     let mut b = Batches::new(&bb.basis, grid);
+    let mut folds = Vec::with_capacity(b.batches.len());
     for batch in b.batches.iter_mut() {
-        for f in batch.2.iter_mut() {
-            *f = bb.cell_function[*f];
+        // Each image shell's cell functions are consecutive (a cell shell's
+        // components), so a slot per cell shell, in order of first sight.
+        let mut slot_of: std::collections::HashMap<usize, u32> = std::collections::HashMap::new();
+        let mut funcs = Vec::new();
+        let mut fold = Vec::with_capacity(batch.3.len());
+        for &is in &batch.3 {
+            let first = bb.cell_function[bb.basis.offsets[is]];
+            let size = bb.basis.shells[is].size();
+            let slot = *slot_of.entry(first).or_insert_with(|| {
+                let s = funcs.len() as u32;
+                funcs.extend(first..first + size);
+                s
+            });
+            fold.push(slot);
         }
+        batch.2 = funcs;
+        folds.push(fold);
     }
+    b.folds = Some(folds);
     b
 }
 

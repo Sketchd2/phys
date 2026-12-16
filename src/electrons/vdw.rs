@@ -284,7 +284,7 @@ pub fn density_and_gradient_on(basis: &super::basis::Basis, batches: &super::scf
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         let mut out: Vec<(usize, f64, [f64; 3])> = Vec::new();
         for bi in idx {
-            let (pts, _, funcs, shells) = &batches.batches[bi];
+            let (pts, _, funcs, _) = &batches.batches[bi];
             let k = funcs.len();
             let mut sub = vec![0.0; k * k];
             for (i, &fi) in funcs.iter().enumerate() {
@@ -296,7 +296,7 @@ pub fn density_and_gradient_on(basis: &super::basis::Basis, batches: &super::scf
             let mut g3 = vec![0.0; 3 * k];
             let mut x = vec![0.0; k];
             for (p, pt) in pts.iter().enumerate() {
-                super::values::at_shells(basis, shells, *pt, &mut phi, Some(&mut g3));
+                batches.values(basis, bi, *pt, &mut phi, Some(&mut g3));
                 for i in 0..k {
                     x[i] = (0..k).map(|j| sub[i * k + j] * phi[j]).sum();
                 }
@@ -467,7 +467,7 @@ pub fn nonlocal_matrix(basis: &super::basis::Basis, batches: &super::scf::Batche
 pub fn nonlocal_matrix_sized(basis: &super::basis::Basis, batches: &super::scf::Batches, density: &[(f64, [f64; 3])], nl: &Nonlocal, n: usize) -> super::linalg::Matrix {
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         idx.map(|bi| {
-            let (pts, ws, funcs, shells) = &batches.batches[bi];
+            let (pts, ws, funcs, _) = &batches.batches[bi];
             let k = funcs.len();
             let mut block = vec![0.0; k * k];
             let mut phi = vec![0.0; k];
@@ -480,7 +480,7 @@ pub fn nonlocal_matrix_sized(basis: &super::basis::Basis, batches: &super::scf::
                     continue;
                 }
                 let gn = density[at].1;
-                super::values::at_shells(basis, shells, *pt, &mut phi, Some(&mut g3));
+                batches.values(basis, bi, *pt, &mut phi, Some(&mut g3));
                 // V = sum_p w_p (phi_m c_n + c_m phi_n), c = v_n phi / 2 + 2 v_g2 grad n . grad phi.
                 for m in 0..k {
                     c[m] = 0.5 * vn * phi[m] + 2.0 * vg * (gn[0] * g3[3 * m] + gn[1] * g3[3 * m + 1] + gn[2] * g3[3 * m + 2]);

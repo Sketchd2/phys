@@ -1095,6 +1095,18 @@ pub struct Batches {
     pub batches: Vec<(Vec<[f64; 3]>, Vec<f64>, Vec<usize>, Vec<usize>)>,
     /// For each batch, its points' indices in the grid it was built from.
     pub(crate) indices: Vec<Vec<usize>>,
+    /// `Some` for a periodic box's batches (`linear::periodic::box_batches`):
+    /// for each batch and each of its shells, the slot in the batch's
+    /// functions its first component adds into. A box's shells are images,
+    /// and at the Gamma point a cell function is the sum of itself and its
+    /// images, so each batch's functions are the distinct cell functions its
+    /// images stand for and [`Batches::values`] folds the images into them.
+    pub(crate) folds: Option<Vec<Vec<u32>>>,
+}
+
+thread_local! {
+    /// The images' own values before they are folded, reused between calls.
+    static UNFOLDED: std::cell::RefCell<(Vec<f64>, Vec<f64>, Vec<f64>)> = const { std::cell::RefCell::new((Vec::new(), Vec::new(), Vec::new())) };
 }
 
 /// Below this a function's (or its gradient's) magnitude is taken as zero.
@@ -1180,7 +1192,80 @@ impl Batches {
             batches.push((pts, ws, funcs, shell_list));
             indices.push(group);
         }
-        Batches { batches, indices }
+        Batches { batches, indices, folds: None }
+    }
+
+    /// The values (and gradients, `3 k` of them) of batch `bi`'s functions at
+    /// `p`: `values::at_shells` over its shells, or for a box's batches the
+    /// images evaluated and added into the cell functions they stand for.
+    pub fn values(&self, basis: &Basis, bi: usize, p: [f64; 3], out: &mut [f64], grad: Option<&mut [f64]>) {
+        let shells = &self.batches[bi].3;
+        let folds = match &self.folds {
+            None => return super::values::at_shells(basis, shells, p, out, grad),
+            Some(f) => &f[bi],
+        };
+        UNFOLDED.with(|cell| {
+            let (v, g, _) = &mut *cell.borrow_mut();
+            let m: usize = shells.iter().map(|&s| basis.shells[s].size()).sum();
+            v.resize(m, 0.0);
+            let with_grad = grad.is_some();
+            if with_grad {
+                g.resize(3 * m, 0.0);
+            }
+            super::values::at_shells(basis, shells, p, v, if with_grad { Some(&mut g[..]) } else { None });
+            out.iter_mut().for_each(|x| *x = 0.0);
+            let mut gout = grad;
+            if let Some(go) = gout.as_deref_mut() {
+                go.iter_mut().for_each(|x| *x = 0.0);
+            }
+            let mut o = 0;
+            for (&s, &slot) in shells.iter().zip(folds) {
+                let slot = slot as usize;
+                for c in 0..basis.shells[s].size() {
+                    out[slot + c] += v[o + c];
+                    if let Some(go) = gout.as_deref_mut() {
+                        for e in 0..3 {
+                            go[3 * (slot + c) + e] += g[3 * (o + c) + e];
+                        }
+                    }
+                }
+                o += basis.shells[s].size();
+            }
+        });
+    }
+
+    /// [`Batches::values`] with second derivatives (`values::at_shells_hessian`).
+    pub fn values_hessian(&self, basis: &Basis, bi: usize, p: [f64; 3], val: &mut [f64], grad: &mut [f64], hess: &mut [f64]) {
+        let shells = &self.batches[bi].3;
+        let folds = match &self.folds {
+            None => return super::values::at_shells_hessian(basis, shells, p, val, grad, hess),
+            Some(f) => &f[bi],
+        };
+        UNFOLDED.with(|cell| {
+            let (v, g, h) = &mut *cell.borrow_mut();
+            let m: usize = shells.iter().map(|&s| basis.shells[s].size()).sum();
+            v.resize(m, 0.0);
+            g.resize(3 * m, 0.0);
+            h.resize(6 * m, 0.0);
+            super::values::at_shells_hessian(basis, shells, p, v, g, h);
+            val.iter_mut().for_each(|x| *x = 0.0);
+            grad.iter_mut().for_each(|x| *x = 0.0);
+            hess.iter_mut().for_each(|x| *x = 0.0);
+            let mut o = 0;
+            for (&s, &slot) in shells.iter().zip(folds) {
+                let slot = slot as usize;
+                for c in 0..basis.shells[s].size() {
+                    val[slot + c] += v[o + c];
+                    for e in 0..3 {
+                        grad[3 * (slot + c) + e] += g[3 * (o + c) + e];
+                    }
+                    for e in 0..6 {
+                        hess[6 * (slot + c) + e] += h[6 * (o + c) + e];
+                    }
+                }
+                o += basis.shells[s].size();
+            }
+        });
     }
 
     /// Mean number of functions a point sees, against the basis size.
