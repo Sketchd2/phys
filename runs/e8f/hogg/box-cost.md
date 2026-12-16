@@ -141,3 +141,22 @@ this machine's memory at 8 waters, so the engine basis was not tried at 27 or 64
   and 13.0 s, `overlap_kinetic` and the batches under 10 s, all linear.
 - **Memory** is modest with the small basis (3.0 GB at 64 waters) and does not fit with the engine
   basis at 8 waters, because of the number of image functions per point.
+
+## The engine basis after folding and per-primitive screening (2026-12-16)
+
+Two changes since the table above, both exact: each box batch folds its images into the cell
+functions they stand for (`Batches::values`), and the short-range nuclear attraction screens each
+primitive pair by its own product. 8 waters, engine basis, matrix grid radial 100.
+
+| | uncut | cut 0.05 | cut 0.1 |
+|---|---|---|---|
+| functions per water | 214 | 165 | 137 |
+| image functions a batch sees | 110,287 | 16,470 | 6,898 |
+| functions a batch carries, folded | 1,647 (at most 1,710) | not run | not run |
+| `BoxCoulomb::new`, folded | 468 s, peak 9.2 GB (out of memory before) | not run | not run |
+| screened attraction, (primitive pair, image, nucleus) before | not finished in 20 min of counting | 2.7e11 | 3.4e10 |
+| the same, screened by each primitive pair's own product | | 5.7e9 (47x fewer) | 1.3e9 (26x fewer) |
+| screened attraction, time (per-primitive) | not finished | 2008 s | 368 s |
+
+Before the per-primitive screen, the uncut nuclear matrix ran 70 minutes without finishing, and the
+0.1 cut's screened attraction more than 40. Logs: `box-cost/8-engine-*`.
