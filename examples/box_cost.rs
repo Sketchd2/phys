@@ -8,7 +8,7 @@
 //! #   SIDE: waters per edge (2, 3, 4 -> 8, 27, 64 waters, edge SIDE * 203^(1/3) bohr)
 //! #   BASIS: small (tests/box_coulomb.rs's water()) | engine (Molecule::problem, PBE)
 //! #   RADIAL: the Poisson grid's radial points (100 = PoissonSpec::default(), 200)
-//! #   STAGES: comma list of grid, parts, new, nuclear, build, xc, ok, cluster, images, screened
+//! #   STAGES: comma list of grid, parts, new, nuclear, build, xc, ok, cluster, images, screened, count
 //! # CUT=0.05 leaves out primitives with exponents below 0.05 (`Basis::without_below`).
 //! ```
 //!
@@ -206,6 +206,52 @@ fn main() {
     } else {
         phys::electrons::grid::Grid::default()
     };
+
+    // How many (primitive pair, image, nucleus) the screened attraction
+    // evaluates: as it screens now (each shell pair's most diffuse product
+    // sets the reach for all its primitives), and with each primitive pair
+    // screened by its own product.
+    if has("count") {
+        let wrapped: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
+        let omega = 1.0 / (2.0f64.sqrt() * 1.5);
+        let r_screen = 5.9 / omega;
+        let near = |c: [f64; 3], r: f64| -> usize { wrapped.iter().map(|x| cell.images_within([x[0] - c[0], x[1] - c[1], x[2] - c[2]], r).len()).sum() };
+        let shells = &basis.shells;
+        let pairs: Vec<(usize, usize)> = (0..shells.len()).flat_map(|a| (0..=a).map(move |b| (a, b))).collect();
+        let t = Instant::now();
+        let counts = parallel_interleaved(pairs.len(), &|idx: &mut dyn Iterator<Item = usize>| {
+            let (mut now, mut own) = (0f64, 0f64);
+            for (ia, ib) in idx.map(|i| pairs[i]) {
+                let (a, b) = (&shells[ia], &shells[ib]);
+                let d = [b.centre[0] - a.centre[0], b.centre[1] - a.centre[1], b.centre[2] - a.centre[2]];
+                let ea = a.exponents.iter().cloned().fold(f64::INFINITY, f64::min);
+                let eb = b.exponents.iter().cloned().fold(f64::INFINITY, f64::min);
+                let reach = (36.0 * (ea + eb) / (ea * eb)).sqrt();
+                let extent = (36.0 / (ea + eb)).sqrt();
+                let np = (a.exponents.len() * b.exponents.len()) as f64;
+                for t in cell.images_within(d, reach) {
+                    let bc = [b.centre[0] + t[0], b.centre[1] + t[1], b.centre[2] + t[2]];
+                    let mid = [0.5 * (a.centre[0] + bc[0]), 0.5 * (a.centre[1] + bc[1]), 0.5 * (a.centre[2] + bc[2])];
+                    let half = 0.5 * ((d[0] + t[0]).powi(2) + (d[1] + t[1]).powi(2) + (d[2] + t[2]).powi(2)).sqrt();
+                    now += np * near(mid, r_screen + half + extent) as f64;
+                    let ab2 = (d[0] + t[0]).powi(2) + (d[1] + t[1]).powi(2) + (d[2] + t[2]).powi(2);
+                    for &al in &a.exponents {
+                        for &be in &b.exponents {
+                            let p = al + be;
+                            if al * be / p * ab2 > 36.0 {
+                                continue;
+                            }
+                            let pc = [(al * a.centre[0] + be * bc[0]) / p, (al * a.centre[1] + be * bc[1]) / p, (al * a.centre[2] + be * bc[2]) / p];
+                            own += near(pc, r_screen + (36.0 / p).sqrt()) as f64;
+                        }
+                    }
+                }
+            }
+            (now, own)
+        });
+        let (now, own) = counts.iter().fold((0.0, 0.0), |x, y| (x.0 + y.0, x.1 + y.1));
+        println!("count: screened attraction (primitive pair, image, nucleus) as screened now {now:.3e}, by each primitive pair's own product {own:.3e} ({:.1}x fewer); {:.1} s", now / own, t.elapsed().as_secs_f64());
+    }
 
     // The nuclear attraction's analytic short part alone (erfc over images),
     // which needs no grid.

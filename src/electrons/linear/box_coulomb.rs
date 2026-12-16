@@ -1106,7 +1106,7 @@ pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], 
                         which.push(c);
                     }
                 }
-                let (bra, pull) = one_electron_pair_gradient(a, &moved, &nuclei, Some(omega), &db, &wb, true);
+                let (bra, pull) = one_electron_pair_gradient(a, &moved, &nuclei, Some(omega), r_screen, &db, &wb, true);
                 for k in 0..3 {
                     g[owner[ia]][k] += bra[k];
                 }
@@ -1168,7 +1168,7 @@ pub fn screened_attraction(basis: &Basis, nuclei: &[(f64, [f64; 3])], omega: f64
     let mut v = Matrix::zeros(n);
     for (ia, a) in basis.shells.iter().enumerate() {
         for (ib, b) in basis.shells.iter().enumerate().take(ia + 1) {
-            let block = nuclear_screened_block(a, b, nuclei, omega);
+            let block = nuclear_screened_block(a, b, nuclei, omega, f64::INFINITY);
             let nb = b.size();
             for ka in 0..a.size() {
                 for kb in 0..nb {
@@ -1213,7 +1213,7 @@ fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charge
                         nuclei.push((*z, [x[0] + s[0], x[1] + s[1], x[2] + s[2]]));
                     }
                 }
-                let block = nuclear_screened_block(a, &moved, &nuclei, omega);
+                let block = nuclear_screened_block(a, &moved, &nuclei, omega, r_screen);
                 sum = Some(match sum {
                     None => block,
                     Some(mut s) => {
