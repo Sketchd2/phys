@@ -8,7 +8,7 @@
 //! #   SIDE: waters per edge (2, 3, 4 -> 8, 27, 64 waters, edge SIDE * 203^(1/3) bohr)
 //! #   BASIS: small (tests/box_coulomb.rs's water()) | engine (Molecule::problem, PBE)
 //! #   RADIAL: the Poisson grid's radial points (100 = PoissonSpec::default(), 200)
-//! #   STAGES: comma list of grid, parts, new, nuclear, build, xc, ok, cluster, images
+//! #   STAGES: comma list of grid, parts, new, nuclear, build, xc, ok, cluster, images, screened
 //! # CUT=0.05 leaves out primitives with exponents below 0.05 (`Basis::without_below`).
 //! ```
 //!
@@ -206,6 +206,15 @@ fn main() {
     } else {
         phys::electrons::grid::Grid::default()
     };
+
+    // The nuclear attraction's analytic short part alone (erfc over images),
+    // which needs no grid.
+    if has("screened") {
+        let wrapped: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
+        let t = Instant::now();
+        let v = phys::electrons::linear::box_coulomb::screened_attraction_box(&basis, &cell, &wrapped, &charges, 1.0 / (2.0f64.sqrt() * 1.5));
+        println!("screened: {:.2} s (trace {:.6}); peak {:.3} GB", t.elapsed().as_secs_f64(), (0..basis.size).map(|i| v.a[i * basis.size + i]).sum::<f64>(), peak_gb());
+    }
 
     // The images the matrix grid alone sees (what the exchange-correlation
     // path builds), without the Poisson grid: cheap, for a basis whose box
