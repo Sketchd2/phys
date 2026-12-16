@@ -1,0 +1,3 @@
+waters 8 edge 11.754 bohr basis engine functions 1096 (137 per water) shells 304 basis_s 5.4; closest atoms of different waters 2.914, closest O-O 5.877; cores 4
+grid: periodic::grid(100, 16, prune) 350.08 s, 521077 points; peak 0.093 GB
+images: box_basis 0.01 s, 51029 functions (13652 shells) for 1096 in the cell; matrix batches 4.12 s, 4096 batches of 127 points, 6898 functions each, at most 10695; one value per function per point 28.76 GB; peak 0.404 GB
