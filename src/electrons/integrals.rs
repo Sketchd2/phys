@@ -229,7 +229,13 @@ pub(crate) fn overlap_kinetic_block(a: &Shell, b: &Shell) -> Vec<[f64; 2]> {
 /// `2/sqrt(pi) int_0^w exp(-t^2 r^2) dt` and substituting
 /// `u^2 = t^2 / (p + t^2)` turns it into the Boys function's integral cut at
 /// `u = w / sqrt(p + w^2)`. The rest is [`one_electron_where`]'s arithmetic.
-pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: f64) -> Vec<f64> {
+///
+/// A charge whose screened potential cannot reach a primitive pair's product
+/// is skipped for that pair: beyond `reach` of the charge the screened
+/// potential is negligible, and beyond `sqrt(36 / p)` of its centre the
+/// product is (`exp(-36)`), so a charge further than their sum from the
+/// product's centre is left out. `f64::INFINITY` keeps every charge.
+pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: f64, reach: f64) -> Vec<f64> {
     let pi = std::f64::consts::PI;
     let ca = components(a.l);
     let cb = components(b.l);
@@ -237,19 +243,29 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
     let lsum = a.l + b.l;
     let w = lsum + 1;
     let w2 = omega * omega;
-    // Per primitive pair, per charge: the full table less the erf table.
-    let rs: Vec<Vec<Vec<f64>>> = prs
+    // Per primitive pair, per charge: the full table less the erf table, or
+    // nothing for a charge out of the pair's reach.
+    let rs: Vec<Vec<Option<Vec<f64>>>> = prs
         .iter()
         .map(|pr| {
             let ps = pr.p * w2 / (pr.p + w2);
             let f = (w2 / (pr.p + w2)).sqrt();
+            let limit = reach + (36.0 / pr.p).sqrt();
+            // A primitive pair whose own overlap is below exp(-36) has no
+            // product to attract (with a finite reach only, so the cluster's
+            // check keeps every term).
+            let ab2 = (a.centre[0] - b.centre[0]).powi(2) + (a.centre[1] - b.centre[1]).powi(2) + (a.centre[2] - b.centre[2]).powi(2);
+            let empty = reach.is_finite() && pr.alpha * pr.beta / pr.p * ab2 > 36.0;
             nuclei
                 .iter()
                 .map(|(_, c)| {
                     let pc = [pr.centre[0] - c[0], pr.centre[1] - c[1], pr.centre[2] - c[2]];
+                    if empty || pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit {
+                        return None;
+                    }
                     let full = hermite_coulomb(lsum, pr.p, pc);
                     let long = hermite_coulomb(lsum, ps, pc);
-                    full.iter().zip(&long).map(|(x, y)| x - f * y).collect()
+                    Some(full.iter().zip(&long).map(|(x, y)| x - f * y).collect())
                 })
                 .collect()
         })
@@ -263,7 +279,7 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
                 let (i, j, k) = (ka3[0], ka3[1], ka3[2]);
                 let (l, m, nn) = (kb3[0], kb3[1], kb3[2]);
                 for (ci, (zc, _)) in nuclei.iter().enumerate() {
-                    let r = &rs[pi_][ci];
+                    let Some(r) = &rs[pi_][ci] else { continue };
                     let mut sum = 0.0;
                     for tt_ in 0..=(i + l) {
                         let etx = pr.hx.get(i, l, tt_);
@@ -968,7 +984,10 @@ pub fn eri_three_gradient_block(a: &Shell, b: &Shell, aux: &Shell, d: &[f64], c:
 /// (`erfc(omega r) / r`, as [`nuclear_screened_block`]) when it is `Some`,
 /// and the overlap and kinetic terms are left out when `with_overlap_kinetic`
 /// is false. [`one_electron_gradient`]'s arithmetic, pair by pair.
-pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: Option<f64>, d: &[f64], w: &[f64], with_overlap_kinetic: bool) -> ([f64; 3], Vec<[f64; 3]>) {
+/// With `omega`, a charge out of a primitive pair's reach is skipped for it
+/// as [`nuclear_screened_block`] skips it (`reach`, `f64::INFINITY` for none).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: Option<f64>, reach: f64, d: &[f64], w: &[f64], with_overlap_kinetic: bool) -> ([f64; 3], Vec<[f64; 3]>) {
     let pi = std::f64::consts::PI;
     let ca = components(a.l);
     let cb = components(b.l);
@@ -978,18 +997,22 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
     let mut pull = vec![[0.0; 3]; nuclei.len()];
     for pr in &prs {
         let norm = (pi / pr.p).powf(1.5);
-        let tables: Vec<Vec<f64>> = nuclei
+        let limit = reach + (36.0 / pr.p).sqrt();
+        let tables: Vec<Option<Vec<f64>>> = nuclei
             .iter()
             .map(|(_, cpos)| {
                 let pc = [pr.centre[0] - cpos[0], pr.centre[1] - cpos[1], pr.centre[2] - cpos[2]];
+                if omega.is_some() && pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit {
+                    return None;
+                }
                 let full = hermite_coulomb(lsum + 1, pr.p, pc);
                 match omega {
-                    None => full,
+                    None => Some(full),
                     Some(om) => {
                         let w2 = om * om;
                         let f = (w2 / (pr.p + w2)).sqrt();
                         let long = hermite_coulomb(lsum + 1, pr.p * w2 / (pr.p + w2), pc);
-                        full.iter().zip(&long).map(|(x, y)| x - f * y).collect()
+                        Some(full.iter().zip(&long).map(|(x, y)| x - f * y).collect())
                     }
                 }
             })
@@ -1043,7 +1066,9 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                     dt *= 2.0 * pr.alpha;
                     let mut dv = 0.0;
                     for (k, (z, _)) in nuclei.iter().enumerate() {
-                        dv -= z * 2.0 * pi / pr.p * 2.0 * pr.alpha * vn(up, &tables[k]);
+                        if let Some(t) = &tables[k] {
+                            dv -= z * 2.0 * pi / pr.p * 2.0 * pr.alpha * vn(up, t);
+                        }
                     }
                     if x[dir] > 0 {
                         let mut down = *x;
@@ -1054,12 +1079,15 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                             dt -= x[dir] as f64 * t0;
                         }
                         for (k, (z, _)) in nuclei.iter().enumerate() {
-                            dv += z * 2.0 * pi / pr.p * x[dir] as f64 * vn(down, &tables[k]);
+                            if let Some(t) = &tables[k] {
+                                dv += z * 2.0 * pi / pr.p * x[dir] as f64 * vn(down, t);
+                            }
                         }
                     }
                     bra[dir] += 2.0 * pr.coef * sc * (dmn * (dt + dv) - wmn * ds);
                 }
                 for (k, (z, _)) in nuclei.iter().enumerate() {
+                    let Some(table) = &tables[k] else { continue };
                     for dir in 0..3 {
                         let mut sum = 0.0;
                         for t in 0..=(x[0] + y[0]) {
@@ -1079,7 +1107,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                                         1 => (t, u + 1, v),
                                         _ => (t, u, v + 1),
                                     };
-                                    sum += ex * ey * ez * tables[k][(tt * wd + uu) * wd + vv];
+                                    sum += ex * ey * ez * table[(tt * wd + uu) * wd + vv];
                                 }
                             }
                         }
