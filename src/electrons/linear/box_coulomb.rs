@@ -39,7 +39,6 @@ use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
 use super::super::integrals::{nuclear_screened_block, one_electron_pair_gradient};
 use super::super::linalg::{product_nt, Matrix};
-use super::super::values::at_shells;
 use super::super::scf::{parallel_interleaved, Batches};
 use super::periodic::{self, BoxBasis, Cell};
 use super::poisson::{density_on, interval_integrals, potential_matrix_sized, radial_node, radial_solve, Harmonics, PoissonSpec};
@@ -639,14 +638,15 @@ impl BoxCoulomb {
         let span = self.span;
         let nw = self.waves.len();
         let positions = self.atoms.clone();
-        let batch_fields = |bas: &Basis, pts: &[[f64; 3]], funcs: &[usize], shells: &[usize]| {
+        let batch_fields = |batches: &Batches, bi: usize| {
+            let (pts, _, funcs, _) = &batches.batches[bi];
             let k = funcs.len();
             let np = pts.len();
             let mut phi = vec![0.0; np * k];
             let mut gr = [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]];
             let mut g3 = vec![0.0; 3 * k];
             for (p, pt) in pts.iter().enumerate() {
-                at_shells(bas, shells, *pt, &mut phi[p * k..(p + 1) * k], Some(&mut g3));
+                batches.values(ib, bi, *pt, &mut phi[p * k..(p + 1) * k], Some(&mut g3));
                 for i in 0..k {
                     for e in 0..3 {
                         gr[e][p * k + i] = g3[3 * i + e];
@@ -676,12 +676,12 @@ impl BoxCoulomb {
             let mut yb = vec![0.0; nlm];
             let mut tables: [Vec<[f64; 2]>; 3] = [Vec::new(), Vec::new(), Vec::new()];
             for bi in idx {
-                let (pts, _, funcs, shells) = &eb.batches[bi];
+                let (pts, _, funcs, _) = &eb.batches[bi];
                 let k = funcs.len();
                 if k == 0 {
                     continue;
                 }
-                let (phi, gr, x) = batch_fields(ib, pts, funcs, shells);
+                let (phi, gr, x) = batch_fields(eb, bi);
                 for (p, y) in pts.iter().enumerate() {
                     let gi = eb.indices[bi][p];
                     let (w, raw, own) = (egrid.weights[gi], egrid.raw[gi], egrid.owner[gi]);
@@ -906,12 +906,12 @@ impl BoxCoulomb {
         let pjob = |idx: &mut dyn Iterator<Item = usize>| {
             let mut g = vec![[0.0; 3]; na];
             for bi in idx {
-                let (pts, _, funcs, shells) = &pb.batches[bi];
+                let (pts, _, funcs, _) = &pb.batches[bi];
                 let k = funcs.len();
                 if k == 0 {
                     continue;
                 }
-                let (phi, gr, x) = batch_fields(ib, pts, funcs, shells);
+                let (phi, gr, x) = batch_fields(pb, bi);
                 for (p, y) in pts.iter().enumerate() {
                     let qi = pb.indices[bi][p];
                     let (atom, shell, wa, dir, share) = self.layout[qi];

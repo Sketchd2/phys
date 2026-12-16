@@ -50,7 +50,6 @@ use super::super::basis::Basis;
 use super::super::functional::{evaluate, Functional};
 use super::super::linalg::{product_nt, transpose, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
-use super::super::values::at_shells;
 use super::poisson::Work;
 
 /// Below this total density a point is left out, as in the dense build.
@@ -63,13 +62,14 @@ struct Values {
     g: [Vec<f64>; 3],
 }
 
-fn values(basis: &Basis, pts: &[[f64; 3]], k: usize, shells: &[usize], grad: bool) -> Values {
+fn values(basis: &Basis, batches: &Batches, bi: usize, k: usize, grad: bool) -> Values {
+    let pts = &batches.batches[bi].0;
     let b = pts.len();
     let mut phi = vec![0.0; b * k];
     let mut g = [vec![0.0; b * k], vec![0.0; b * k], vec![0.0; b * k]];
     let mut g3 = vec![0.0; 3 * k];
     for (p, pt) in pts.iter().enumerate() {
-        at_shells(basis, shells, *pt, &mut phi[p * k..p * k + k], if grad { Some(&mut g3) } else { None });
+        batches.values(basis, bi, *pt, &mut phi[p * k..p * k + k], if grad { Some(&mut g3) } else { None });
         if grad {
             for i in 0..k {
                 for d in 0..3 {
@@ -178,7 +178,9 @@ fn batch_matrix(phi: &[f64], a: &[f64], np: usize, k: usize, keep: &[usize]) -> 
 
 /// One batch: its energy, the two spins' blocks over all its functions, and
 /// how many functions the density sums kept of how many.
-fn batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, pts: &[[f64; 3]], ws: &[f64], funcs: &[usize], shells: &[usize], skip: f64) -> (f64, [Vec<f64>; 2], (usize, usize)) {
+#[allow(clippy::too_many_arguments)]
+fn batch(basis: &Basis, batches: &Batches, bi: usize, f: Functional, da: &Matrix, db: &Matrix, same: bool, skip: f64) -> (f64, [Vec<f64>; 2], (usize, usize)) {
+    let (pts, ws, funcs, _) = &batches.batches[bi];
     // The density matrix's own size: in a periodic box the values come from an
     // extended basis of images (`linear::periodic::BoxBasis`) whose functions
     // map back onto the cell's, so `basis.size` is larger than the matrices.
@@ -187,7 +189,7 @@ fn batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, pts
     let np = pts.len();
     let grad = f.needs_gradient();
     let spins = if same { 1 } else { 2 };
-    let v = values(basis, pts, k, shells, grad);
+    let v = values(basis, batches, bi, k, grad);
     let dkeep = if skip > 0.0 { density_keep(&v, np, k, funcs, da, db, n, grad, skip) } else { (0..k).collect() };
     let dens = batch_density(&v, np, k, funcs, [da, db], spins, n, grad, &dkeep);
     let mut exc = 0.0;
@@ -237,11 +239,11 @@ pub fn exchange_correlation_screened(basis: &Basis, batches: &Batches, f: Functi
         let mut exc = 0.0;
         let mut dw = Work::default();
         for bi in indices {
-            let (pts, ws, funcs, shells) = &work[bi];
+            let funcs = &work[bi].2;
             if funcs.is_empty() {
                 continue;
             }
-            let (e, [a, b], (k, kd)) = batch(basis, f, da, db, same, pts, ws, funcs, shells, skip);
+            let (e, [a, b], (k, kd)) = batch(basis, batches, bi, f, da, db, same, skip);
             exc += e;
             dw.full += (k * k) as f64;
             dw.kept += (kd * kd) as f64;
@@ -282,10 +284,10 @@ pub fn density_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Ma
     let n = da.n;
     let grad = f.needs_gradient();
     let mut out = vec![[(0.0, [0.0; 3]); 2]; points];
-    for (bi, (pts, _, funcs, shells)) in batches.batches.iter().enumerate() {
+    for (bi, (pts, _, funcs, _)) in batches.batches.iter().enumerate() {
         let k = funcs.len();
         let np = pts.len();
-        let v = values(basis, pts, k, shells, grad);
+        let v = values(basis, batches, bi, k, grad);
         let keep = if skip > 0.0 { density_keep(&v, np, k, funcs, da, db, n, grad, skip) } else { (0..k).collect() };
         let dens = batch_density(&v, np, k, funcs, [da, db], 2, n, grad, &keep);
         for (p, d) in dens.into_iter().enumerate() {
