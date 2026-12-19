@@ -3,3 +3,4 @@ split: compensating width 1.5, nuclear width 0.75, grid below 0
 grid: periodic::grid(100, 16, prune) 275.20 s, 521077 points; peak 0.097 GB
 new (radial 100, theta 16, lmax 12, width 1.5): 275.60 s; points (914299, 521077, 3021); peak 0.949 GB
 forces: one-electron 257.15 s, grid electrostatics 771.93 s (net 3.54e-12, first atom -1.516374 -0.125831 -0.909068); peak 1.033 GB
+xc: images and batches 2.96 s (51029 box functions, 4096 batches, 1031 functions each), exchange_correlation_screened 80.89 s (E_xc -28.659112); peak 1.077 GB

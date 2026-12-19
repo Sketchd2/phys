@@ -32,3 +32,24 @@ the fixed box forces at commit `10d546eb` (`claude/e8f-orchestrator`). The fix a
 primitive-pair screen to the one-electron gradient and replaces the partition gradient's
 numerical differences with an analytic one. The grid-to-build numbers above stand. The rerun's
 log is `narrow-cut0.1-forces.log`, and its results are in the section below.
+
+## Forces and xc, rerun at `10d546eb`
+
+The binary was built in a separate worktree at `10d546eb` and run from this repository with the
+same environment (`CUT=0.1 NUCLEAR_WIDTH=0.75`, GRID_BELOW unset) and the same arguments
+`2 engine 100`, with stages `grid,new,forces,xc`. It ran from 14:03 to about 14:33 UTC. The split
+line is again `compensating width 1.5, nuclear width 0.75, grid below 0`. Log:
+`narrow-cut0.1-forces.log`.
+
+| stage | time (s) | peak (GB) | printed |
+|---|---|---|---|
+| `periodic::grid(100, 16, prune)` | 275.20 | 0.097 | 521,077 points |
+| `BoxCoulomb::new` | 275.60 | 0.949 | points (914,299, 521,077, 3021) |
+| forces: one-electron | 257.15 | | |
+| forces: grid electrostatics | 771.93 | 1.033 (after both halves) | net 3.54e-12; first atom (-1.516374, -0.125831, -0.909068) |
+| xc: images and batches | 2.96 | | 51,029 box functions, 4096 batches, 1031 functions each |
+| xc: `exchange_correlation_screened` | 80.89 | 1.077 | E_xc = -28.659112 |
+
+Forces in total took 1029.08 s (17.2 min). At the old commit the same stage had printed nothing
+after 6 h 10 min. Grid and `new` came out 9% and 2% slower than in the first run, which is inside
+the roughly 10% run-to-run spread `box-cost.md` records.
