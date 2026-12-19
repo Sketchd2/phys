@@ -59,8 +59,8 @@ again `compensating width 1.5, nuclear width 1.5, grid below 1`.
 | `exchange_correlation_screened` | **552.74** | 9.799 | E_xc **-26.040327** |
 
 Nothing went wrong in run 2. The one-electron half of the forces (8955 s) is about half of run 1's
-`nuclear` (17,315 s), which is the same hybrid attraction's energy; with the small basis `nuclear`
-was 3.71 s, so the analytic part above exponent 1.0 for the engine basis at cut 0 dominates both.
+`nuclear` (17,315 s); with the small basis `nuclear` was 3.71 s. Which part of the hybrid
+attraction (grid below 1.0 or analytic above) those hours go to was not measured.
 
 ## Summary
 
