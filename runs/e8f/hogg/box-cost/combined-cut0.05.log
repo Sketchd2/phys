@@ -1,0 +1,9 @@
+waters 8 edge 11.754 bohr basis engine functions 1320 (165 per water) shells 360 basis_s 5.4; closest atoms of different waters 2.914, closest O-O 5.877; cores 4
+split: compensating width 1.5, nuclear width 0.75, grid below 1
+grid: periodic::grid(100, 16, prune) 362.66 s, 521077 points; peak 0.093 GB
+images: box_basis 0.01 s, 86109 functions (23279 shells) for 1320 in the cell; matrix batches 8.91 s, 4096 batches of 127 points, 1255 functions each, at most 1318; one value per function per point 5.23 GB; peak 0.788 GB
+new (radial 100, theta 16, lmax 12, width 1.5): 445.97 s; points (914299, 521077, 3021); peak 2.275 GB
+nuclear: 637.79 s (tr V D -64.952227); peak 3.075 GB
+build: 374.61 s (E_J 8.344319); peak 3.075 GB
+forces: one-electron 750.60 s, grid electrostatics 1473.80 s (net 3.75e-12, first atom -1.246935 -0.203298 -0.571050); peak 3.075 GB
+xc: images and batches 7.19 s (86109 box functions, 4096 batches, 1255 functions each), exchange_correlation_screened 167.05 s (E_xc -27.438740); peak 3.075 GB
