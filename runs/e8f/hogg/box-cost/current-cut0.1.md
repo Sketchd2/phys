@@ -35,3 +35,22 @@ was fixed and forces and xc were rerun on their own at commit 10d546e: an analyt
 gradient, and the gradient's primitive-pair screen. The old run was meant to be killed. When the
 session got back to it, it was already gone: the container had been restarted. Its log is kept as
 it stands, and its grid-to-build numbers stand. The rerun is `current-cut0.1-forces.log`.
+
+## Forces and xc, rerun at 10d546e
+
+`CUT=0.1 /tmp/fix/target/release/examples/box_cost 2 engine 100 grid,new,forces,xc`, built from
+commit 10d546e in a separate worktree. No `NUCLEAR_WIDTH` or `GRID_BELOW` was set, either here or
+in the first run; the log prints the split as compensating width 1.5, nuclear width 1.5, grid below
+0. Same machine, run alone, started 21:10:48 UTC. Log: `current-cut0.1-forces.log`.
+
+| stage | time (s) | peak (GB) | |
+|---|---|---|---|
+| `periodic::grid` | 249.47 | 0.097 | 521,077 points (264.86 s in the first run) |
+| `BoxCoulomb::new` | 260.52 | 0.949 | points (914,299, 521,077, 3021) (280.46 s in the first run) |
+| forces, one-electron | 645.93 | | |
+| forces, grid electrostatics | 693.88 | 1.031 | net 3.49e-13; first atom (-1.515618, -0.126713, -0.909289) |
+| xc, images and batches | 2.83 | | 51,029 box functions, 4096 batches, 1031 functions each |
+| `exchange_correlation_screened` | 68.44 | 1.077 | E_xc -28.659112 |
+
+forces took 1339.8 s (22.3 min) in all, against more than 8 h 57 min unfinished in the first run.
+The whole rerun took about 32 min.
