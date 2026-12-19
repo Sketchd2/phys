@@ -206,6 +206,20 @@ pub fn stratmann_s(mu: f64) -> f64 {
     }
 }
 
+/// The slope of [`stratmann_s`] in `mu`: zero beyond `|mu| = a`, where the
+/// function is exactly one or zero.
+pub fn stratmann_slope(mu: f64) -> f64 {
+    const A: f64 = 0.64;
+    if mu <= -A || mu >= A {
+        0.0
+    } else {
+        let x = mu / A;
+        let x2 = x * x;
+        let dg = (35.0 - 105.0 * x2 + 105.0 * x2 * x2 - 35.0 * x2 * x2 * x2) / 16.0 / A;
+        -0.5 * dg
+    }
+}
+
 /// `(1 + a) / (1 - a)` for Stratmann's `a = 0.64`: an atom at least this many
 /// times further from a point than another atom gives a factor of exactly one
 /// to the nearer one's cell function, and has a cell function of exactly zero.

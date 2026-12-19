@@ -345,3 +345,55 @@ fn the_box_density_is_the_sum_over_images() {
     println!("  exchange-correlation {e:.12}, with an atom moved by a lattice vector {em:.12}");
     assert!((e - em).abs() < 1e-10);
 }
+
+/// The box partition's analytic gradient (`periodic::share_gradient`) is the
+/// central difference of the share it differentiates
+/// (`share_gradient_by_differences`), atom by atom, with every image moving
+/// with its atom and the point moving with its owner. Two waters in a 9-bohr
+/// cell, so a point's share competes with images of both; 200 points, each
+/// 0.2 to 4 bohr from an owner drawn at random, which is where the cells'
+/// edges are. Differences at `h = 1e-5` are good to about 1e-9 here, and the
+/// largest gradient is order one, so a factor dropped from the chain rule
+/// cannot hide under the tolerance; the test also asserts that it saw one.
+#[test]
+fn the_box_partition_gradient_is_its_derivative() {
+    use phys::electrons::linear::periodic::{share_gradient, share_gradient_by_differences};
+    let edge = 9.0;
+    let cell = Cell::cubic(edge);
+    let mut atoms: Vec<[f64; 3]> = water_atoms([2.0, 3.0, 4.0]).iter().map(|a| cell.wrap(a.0)).collect();
+    atoms.extend(water_atoms([6.5, 7.0, 1.5]).iter().map(|a| cell.wrap(a.0)));
+    let na = atoms.len();
+    let mut seed: u64 = 987654321;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let dense = |v: Vec<(usize, [f64; 3])>| {
+        let mut g = vec![[0.0; 3]; na];
+        for (c, x) in v {
+            for k in 0..3 {
+                g[c][k] += x[k];
+            }
+        }
+        g
+    };
+    let (mut worst, mut largest): (f64, f64) = (0.0, 0.0);
+    for _ in 0..200 {
+        let owner = ((next() * na as f64) as usize).min(na - 1);
+        let (r, ct, ph) = (0.2 + 3.8 * next(), 2.0 * next() - 1.0, 2.0 * std::f64::consts::PI * next());
+        let st = (1.0 - ct * ct).sqrt();
+        let o = atoms[owner];
+        let p = [o[0] + r * st * ph.cos(), o[1] + r * st * ph.sin(), o[2] + r * ct];
+        let a = dense(share_gradient(&cell, &atoms, owner, p));
+        let b = dense(share_gradient_by_differences(&cell, &atoms, owner, p));
+        for (x, y) in a.iter().zip(&b) {
+            for k in 0..3 {
+                worst = worst.max((x[k] - y[k]).abs());
+                largest = largest.max(y[k].abs());
+            }
+        }
+    }
+    println!("  200 points: analytic against differences within {worst:.1e}, largest component {largest:.3}");
+    assert!(largest > 0.1, "no point tested a gradient: largest {largest:.1e}");
+    assert!(worst < 1e-7, "the partition's gradient is not its derivative: {worst:.1e}");
+}
