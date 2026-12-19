@@ -33,3 +33,25 @@ the one-electron gradient lacked the energy's primitive-pair screen, and the par
 was taken by numerical differences. Both are fixed at 10d546eb18ec760fd1d8ccfce70c9c6eb6b263a5
 (`claude/e8f-orchestrator`). The old process was killed at 14:01 UTC. Its grid-to-build numbers
 above are kept.
+
+## Forces and exchange-correlation, rerun at 10d546eb
+
+`CUT=0.05 /tmp/fix/target/release/examples/box_cost 2 engine 100 grid,new,forces,xc`, run from
+this repository with the probe built at 10d546eb18ec760fd1d8ccfce70c9c6eb6b263a5 in a separate
+worktree. The configuration and environment are the same as the first run, and the same machine
+was used. The probe now prints its split: compensating width 1.5, nuclear width 1.5, grid below 0.
+These are the defaults, since `NUCLEAR_WIDTH` and `GRID_BELOW` were unset. It ran from 14:03 to
+about 16:09 UTC, and nothing went wrong. Log: `current-cut0.05-forces.log`.
+
+| stage | time (s) | peak (GB) | notes |
+|---|---|---|---|
+| `periodic::grid` | 405.78 | 0.097 | 521,077 points (346.22 s in the first run) |
+| `BoxCoulomb::new` | 414.23 | 1.817 | points (914,299; 521,077; 3021) |
+| forces: one-electron gradient | 4632.90 | | |
+| forces: grid electrostatic gradient | 1313.42 | | |
+| forces, total | 5946.32 | 1.950 | net 1.05e-12; first atom (-1.244793, -0.204941, -0.570327) |
+| xc: images and batches | 6.68 | | 86,109 box functions, 4096 batches, 1255 functions each |
+| xc: `exchange_correlation_screened` | 162.00 | 2.152 | E_xc = -27.438740 |
+
+At the old commit the forces stage had run about 6 h 2 min without finishing. At 10d546eb it
+takes 1 h 39 min, and 78% of that is the one-electron half.
