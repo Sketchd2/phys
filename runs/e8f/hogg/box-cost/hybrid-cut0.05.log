@@ -4,3 +4,4 @@ grid: periodic::grid(100, 16, prune) 288.58 s, 521077 points; peak 0.093 GB
 images: box_basis 0.01 s, 86109 functions (23279 shells) for 1320 in the cell; matrix batches 6.19 s, 4096 batches of 127 points, 1255 functions each, at most 1318; one value per function per point 5.23 GB; peak 0.788 GB
 new (radial 100, theta 16, lmax 12, width 1.5): 320.15 s; points (914299, 521077, 3021); peak 2.272 GB
 nuclear: 832.61 s (tr V D -64.948397); peak 3.052 GB
+build: 270.43 s (E_J 8.344319); peak 3.053 GB
