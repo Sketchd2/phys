@@ -542,23 +542,29 @@ fn the_hybrid_attraction_is_the_analytic_one() {
     assert!((hybrid.dot(&d) - all.dot(&d)).abs() < 1e-5 && worst < 1e-5, "{:.2e} {worst:.2e}", hybrid.dot(&d) - all.dot(&d));
 }
 
-/// With the hybrid attraction, the one-electron gradient
-/// (`BoxCoulomb::one_electron_gradient`, its analytic and grid parts) is the
-/// derivative of `tr(D (T + V))` with `V` the box's nuclear attraction: every
-/// atom moved with its functions, the grid and the box rebuilt, at a fixed
-/// density, split at exponent 1.0 as above.
+/// With the hybrid attraction, what the hybrid changes in the one-electron
+/// gradient (`BoxCoulomb::one_electron_gradient`, its analytic part without
+/// the diffuse pairs and its grid part) is the derivative of what it changes
+/// in the energy: `tr(D V_hybrid) - tr(D V_analytic)` on the same grids, the
+/// kinetic, smooth and constant terms cancelling, every atom moved with its
+/// functions, the grid and both boxes rebuilt, at a fixed density, split at
+/// exponent 1.0 as above.
 #[test]
-#[ignore = "slow: nineteen box builds, about 6 minutes; run with --ignored"]
+#[ignore = "slow: thirty-eight box builds, about 8 minutes; run with --ignored"]
 fn the_hybrid_one_electron_gradient_is_its_derivative() {
     let cell = Cell::cubic(9.0);
     let (basis, atoms) = water_contracted([4.5, 4.5, 4.0]);
     let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
     let d = density(&overlap_kinetic(&basis, &cell).0);
-    let spec = BoxSpec { grid_below: 1.0, ..BoxSpec::new(PoissonSpec { radial: 30, theta: 8, lmax: 2, matrix_radial: 70, skip: 0.0 }, 1.5) };
-    let build = |b: &Basis, at: &[([f64; 3], f64)]| BoxCoulomb::new(b, cell, at, &CHARGES, grid(&cell, at, 70, 12, true), spec);
-    let energy = |b: &Basis, at: &[([f64; 3], f64)]| overlap_kinetic(b, &cell).1.dot(&d) + build(b, at).nuclear(b).dot(&d);
+    let analytic = BoxSpec::new(PoissonSpec { radial: 30, theta: 8, lmax: 2, matrix_radial: 70, skip: 0.0 }, 1.5);
+    let hybrid = BoxSpec { grid_below: 1.0, ..analytic };
+    let build = |b: &Basis, at: &[([f64; 3], f64)], spec: BoxSpec| BoxCoulomb::new(b, cell, at, &CHARGES, grid(&cell, at, 70, 12, true), spec);
+    let change = |b: &Basis, at: &[([f64; 3], f64)]| build(b, at, hybrid).nuclear(b).dot(&d) - build(b, at, analytic).nuclear(b).dot(&d);
     let zero = Matrix::zeros(basis.size);
-    let g = build(&basis, &atoms).one_electron_gradient(&basis, &owner, &d, &zero);
+    let gh = build(&basis, &atoms, hybrid).one_electron_gradient(&basis, &owner, &d, &zero);
+    let ga = build(&basis, &atoms, analytic).one_electron_gradient(&basis, &owner, &d, &zero);
+    let g: Vec<[f64; 3]> = gh.iter().zip(&ga).map(|(x, y)| [x[0] - y[0], x[1] - y[1], x[2] - y[2]]).collect();
+    println!("  the hybrid's change in the energy {:.3e}", change(&basis, &atoms));
     let h = 1e-4;
     let mut worst = 0.0f64;
     for a in 0..3 {
@@ -572,14 +578,14 @@ fn the_hybrid_one_electron_gradient_is_its_derivative() {
                 }
                 let mut at = atoms.clone();
                 at[a].0[k] += s;
-                energy(&b, &at)
+                change(&b, &at)
             };
             let fd = (shifted(h) - shifted(-h)) / (2.0 * h);
-            println!("  atom {a} axis {k}: analytic {:.10}, differences {fd:.10}", g[a][k]);
+            println!("  atom {a} axis {k}: analytic {:.3e}, differences {fd:.3e}", g[a][k]);
             worst = worst.max((fd - g[a][k]).abs());
         }
     }
     let net: f64 = (0..3).map(|k| g.iter().map(|x| x[k]).sum::<f64>().abs()).fold(0.0, f64::max);
     println!("  worst {worst:.2e}, net {net:.2e}");
-    assert!(worst < 1e-6, "{worst:.2e}");
+    assert!(worst < 1e-7, "{worst:.2e}");
 }
