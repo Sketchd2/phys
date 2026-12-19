@@ -8,7 +8,7 @@
 //! #   SIDE: waters per edge (2, 3, 4 -> 8, 27, 64 waters, edge SIDE * 203^(1/3) bohr)
 //! #   BASIS: small (tests/box_coulomb.rs's water()) | engine (Molecule::problem, PBE)
 //! #   RADIAL: the Poisson grid's radial points (100 = PoissonSpec::default(), 200)
-//! #   STAGES: comma list of grid, parts, new, nuclear, build, xc, ok, cluster, images, screened, count
+//! #   STAGES: comma list of grid, parts, new, nuclear, build, xc, ok, cluster, images, screened, count, forces
 //! # CUT=0.05 leaves out primitives with exponents below 0.05 (`Basis::without_below`).
 //! ```
 //!
@@ -363,7 +363,7 @@ fn main() {
         );
     }
 
-    if has("new") || has("nuclear") || has("build") || has("xc") {
+    if has("new") || has("nuclear") || has("build") || has("xc") || has("forces") {
         let t = Instant::now();
         let bc = BoxCoulomb::new(&basis, cell, &atoms, &charges, egrid.clone(), spec);
         println!("new (radial {}, theta {}, lmax {}, width {}): {:.2} s; points {:?}; peak {:.3} GB", ps.radial, ps.theta, ps.lmax, spec.width, t.elapsed().as_secs_f64(), bc.points(), peak_gb());
@@ -378,6 +378,21 @@ fn main() {
             let t = Instant::now();
             let (_, ej) = bc.build(&d);
             println!("build: {:.2} s (E_J {ej:.6}); peak {:.3} GB", t.elapsed().as_secs_f64(), peak_gb());
+        }
+        // The electrostatic forces at the same density: the one-electron
+        // terms (overlap and kinetic with W = 0, the screened attraction and
+        // its constant) and the grid's (Coulomb and the nuclei's Gaussians).
+        if has("forces") {
+            let shell_owner: Vec<usize> = basis.shells.iter().map(|sh| positions.iter().position(|p| *p == sh.centre).expect("a shell on an atom")).collect();
+            let zero = Matrix::zeros(basis.size);
+            let t = Instant::now();
+            let g1 = bc.one_electron_gradient(&basis, &shell_owner, &d, &zero);
+            let t1 = t.elapsed().as_secs_f64();
+            let t = Instant::now();
+            let g2 = bc.gradient(&basis, &d, &shell_owner);
+            let t2 = t.elapsed().as_secs_f64();
+            let net: f64 = (0..3).map(|k| g1.iter().zip(&g2).map(|(a, b)| a[k] + b[k]).sum::<f64>().abs()).fold(0.0, f64::max);
+            println!("forces: one-electron {t1:.2} s, grid electrostatics {t2:.2} s (net {net:.2e}, first atom {:.6} {:.6} {:.6}); peak {:.3} GB", g1[0][0] + g2[0][0], g1[0][1] + g2[0][1], g1[0][2] + g2[0][2], peak_gb());
         }
         drop(bc);
         if has("xc") {
