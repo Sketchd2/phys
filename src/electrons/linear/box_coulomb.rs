@@ -51,6 +51,47 @@ use super::poisson::{density_on, interval_integrals, potential_matrix_sized, rad
 pub struct BoxSpec {
     pub poisson: PoissonSpec,
     pub width: f64,
+    /// The width of the nuclei's Gaussians, bohr: the nucleus less its
+    /// Gaussian, `Z erfc(r / sqrt(2) nuclear_width) / r`, is the analytic
+    /// short-range part, and the Gaussians the reciprocal sum's. The plan's
+    /// choice is `width` (the same as the compensating Gaussians'); narrower
+    /// shortens the analytic part's reach at the cost of more reciprocal
+    /// vectors for the nuclei (owner's request of 2026-12-19, to be measured).
+    pub nuclear_width: f64,
+    /// The hybrid short-range attraction (owner's request of 2026-12-19, to be
+    /// measured): each function is split into the primitives of exponent at
+    /// least this (its tight part) and below (its diffuse part), and the
+    /// attraction between two diffuse parts, `<phi_d| -sum Z erfc(w r)/r
+    /// |phi_d>`, is integrated on the matrix grid instead of analytically.
+    /// A diffuse product is smooth where the screened potential is singular,
+    /// which is what lets the grid take it; it is also what spreads it over
+    /// thousands of nucleus images. 0 is analytic throughout, the plan's.
+    pub grid_below: f64,
+}
+
+impl BoxSpec {
+    /// The plan's split: the nuclei's Gaussians as wide as the compensating
+    /// ones, and every short-range attraction analytic.
+    pub fn new(poisson: PoissonSpec, width: f64) -> BoxSpec {
+        BoxSpec { poisson, width, nuclear_width: width, grid_below: 0.0 }
+    }
+}
+
+/// The diffuse parts of a basis, for the hybrid attraction: each shell keeps
+/// only its primitives of exponent below `below`, with their coefficients as
+/// they are (not renormalised: `phi = phi_tight + phi_diffuse` exactly), and a
+/// shell with none keeps its place, empty, so that its functions keep their
+/// numbers.
+pub fn diffuse_parts(basis: &Basis, below: f64) -> Basis {
+    let shells = basis
+        .shells
+        .iter()
+        .map(|sh| {
+            let (exponents, coefficients): (Vec<f64>, Vec<f64>) = sh.exponents.iter().zip(&sh.coefficients).filter(|(a, _)| **a < below).map(|(a, c)| (*a, *c)).unzip();
+            super::super::basis::Shell { centre: sh.centre, l: sh.l, exponents, coefficients }
+        })
+        .collect();
+    Basis::new(shells)
 }
 
 /// A Gaussian of the reciprocal sum is kept to where `x^l exp(-x^2/2) /
@@ -125,8 +166,15 @@ pub struct BoxCoulomb {
     waves: Vec<Wave>,
     /// `max |index|` along each edge, for the phase tables.
     span: [i64; 3],
+    /// The nuclei's own reciprocal vectors (`l = 0`, `nuclear_width`).
+    nuclear_waves: Vec<Wave>,
+    nuclear_span: [i64; 3],
     /// The nuclei's Gaussians' potential (reciprocal sum) at the matrix grid.
     nuclear_smooth: Vec<f64>,
+    /// For the hybrid attraction: the diffuse parts' images and their folded
+    /// batches on the matrix grid, and the screened potential of every nucleus
+    /// image at the matrix grid's points.
+    diffuse: Option<(BoxBasis, Batches, Vec<f64>)>,
 }
 
 fn double_factorial(n: usize) -> f64 {
@@ -200,6 +248,8 @@ impl BoxCoulomb {
         let overlap = periodic::overlap_kinetic(basis, &cell).0;
         let sigma = spec.width;
         let (waves, span) = reciprocal_vectors(&cell, sigma, ps.lmax);
+        let sigma_n = spec.nuclear_width;
+        let (nuclear_waves, nuclear_span) = reciprocal_vectors(&cell, sigma_n, 0);
         let mut out = BoxCoulomb {
             cell,
             spec,
@@ -217,10 +267,13 @@ impl BoxCoulomb {
             ebatches,
             waves,
             span,
+            nuclear_waves,
+            nuclear_span,
             nuclear_smooth: Vec::new(),
+            diffuse: None,
         };
-        let nuclear: Vec<[f64; 2]> = out.waves.iter().map(|w| {
-            let damp = (-0.5 * w.norm * w.norm * sigma * sigma).exp();
+        let nuclear: Vec<[f64; 2]> = out.nuclear_waves.iter().map(|w| {
+            let damp = (-0.5 * w.norm * w.norm * sigma_n * sigma_n).exp();
             let mut c = [0.0; 2];
             for (z, r) in out.charges.iter().zip(&out.atoms) {
                 let phase = -(w.g[0] * r[0] + w.g[1] * r[1] + w.g[2] * r[2]);
@@ -229,7 +282,16 @@ impl BoxCoulomb {
             }
             c
         }).collect();
-        out.nuclear_smooth = out.reciprocal_potential(&nuclear);
+        out.nuclear_smooth = out.reciprocal_potential(&out.nuclear_waves, out.nuclear_span, &nuclear);
+        if spec.grid_below > 0.0 {
+            let dbasis = diffuse_parts(basis, spec.grid_below);
+            let (lo, hi) = periodic::extent(&out.egrid);
+            let dimages = periodic::box_basis(&dbasis, &cell, lo, hi);
+            let dbatches = periodic::box_batches(&dimages, &out.egrid);
+            let omega = 1.0 / (2.0f64.sqrt() * sigma_n);
+            let u = screened_potential_at(&out.egrid.points, &cell, &out.atoms, &out.charges, omega);
+            out.diffuse = Some((dimages, dbatches, u));
+        }
         out
     }
 
@@ -246,13 +308,12 @@ impl BoxCoulomb {
     /// `(8 pi / Omega) sum_G Re[c(G) e^{iG.p}] / G^2` at every matrix grid
     /// point, for transform `c` over the half space: the `G != 0` potential of
     /// a real charge whose transform is `c`.
-    fn reciprocal_potential(&self, c: &[[f64; 2]]) -> Vec<f64> {
+    fn reciprocal_potential(&self, waves: &[Wave], span: [i64; 3], c: &[[f64; 2]]) -> Vec<f64> {
         let scale = 8.0 * std::f64::consts::PI / self.volume();
-        let coef: Vec<[f64; 2]> = self.waves.iter().zip(c).map(|(w, c)| {
+        let coef: Vec<[f64; 2]> = waves.iter().zip(c).map(|(w, c)| {
             let f = scale / (w.norm * w.norm);
             [c[0] * f, c[1] * f]
         }).collect();
-        let span = self.span;
         let lengths = self.cell.lengths;
         let pts = &self.egrid.points;
         let parts = parallel_interleaved(pts.len(), &|it: &mut dyn Iterator<Item = usize>| {
@@ -266,7 +327,7 @@ impl BoxCoulomb {
                     tables[k] = (-n..=n).map(|m| [(m as f64 * a).cos(), (m as f64 * a).sin()]).collect();
                 }
                 let mut v = 0.0;
-                for (w, c) in self.waves.iter().zip(&coef) {
+                for (w, c) in waves.iter().zip(&coef) {
                     let x = tables[0][(w.index[0] + span[0]) as usize];
                     let y = tables[1][(w.index[1] + span[1]) as usize];
                     let z = tables[2][(w.index[2] + span[2]) as usize];
@@ -504,7 +565,7 @@ impl BoxCoulomb {
     pub fn build(&self, d: &Matrix) -> (Matrix, f64) {
         let (shorts, kappa, second) = self.solve(d);
         let mut v = self.short_potential(&shorts);
-        let smooth = self.reciprocal_potential(&self.compensation_transform(&kappa));
+        let smooth = self.reciprocal_potential(&self.waves, self.span, &self.compensation_transform(&kappa));
         // The short charges' real-space sum back into the G != 0 convention.
         let constant = 2.0 * std::f64::consts::PI / (3.0 * self.volume()) * second;
         for (x, y) in v.iter_mut().zip(&smooth) {
@@ -522,8 +583,14 @@ impl BoxCoulomb {
     /// (`basis` is the cell's), the nuclei's Gaussians on the matrix grid, and
     /// the short part's constant.
     pub fn nuclear(&self, basis: &Basis) -> Matrix {
-        let sigma = self.spec.width;
-        let mut v = screened_attraction_in(basis, &self.cell, &self.atoms, &self.charges, 1.0 / (2.0f64.sqrt() * sigma));
+        let sigma = self.spec.nuclear_width;
+        let mut v = screened_attraction_in(basis, &self.cell, &self.atoms, &self.charges, 1.0 / (2.0f64.sqrt() * sigma), self.spec.grid_below);
+        if let Some((dimages, dbatches, u)) = &self.diffuse {
+            let g = potential_matrix_sized(&dimages.basis, dbatches, u, basis.size);
+            for (x, y) in v.a.iter_mut().zip(&g.a) {
+                *x += y;
+            }
+        }
         let smooth = potential_matrix_sized(&self.images.basis, &self.ebatches, &self.nuclear_smooth, basis.size);
         let total: f64 = self.charges.iter().sum();
         let constant = 2.0 * std::f64::consts::PI * sigma * sigma * total / self.volume();
@@ -535,14 +602,14 @@ impl BoxCoulomb {
 
     /// The nuclei's repulsion in the box, by Ewald at the same split.
     pub fn nuclear_repulsion(&self) -> f64 {
-        ewald_repulsion(&self.cell, &self.atoms, &self.charges, self.spec.width, &self.waves).0
+        ewald_repulsion(&self.cell, &self.atoms, &self.charges, self.spec.nuclear_width, &self.nuclear_waves).0
     }
 }
 
 impl BoxCoulomb {
     /// The nuclear repulsion's gradient, hartree per bohr, one vector per atom.
     pub fn nuclear_repulsion_gradient(&self) -> Vec<[f64; 3]> {
-        ewald_repulsion(&self.cell, &self.atoms, &self.charges, self.spec.width, &self.waves).1
+        ewald_repulsion(&self.cell, &self.atoms, &self.charges, self.spec.nuclear_width, &self.nuclear_waves).1
     }
 
     /// The one-electron terms' gradient in the box, with every function's
@@ -552,14 +619,120 @@ impl BoxCoulomb {
     /// a shell sits on; `d` and `w` the density and energy-weighted density.
     /// The nuclei's Gaussians, which are integrated on the grid, are not here.
     pub fn one_electron_gradient(&self, basis: &Basis, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
-        let sigma = self.spec.width;
+        let sigma = self.spec.nuclear_width;
         let total: f64 = self.charges.iter().sum();
         let constant = 2.0 * std::f64::consts::PI * sigma * sigma * total / self.volume();
         let mut weighted = w.clone();
         for (x, y) in weighted.a.iter_mut().zip(&d.a) {
             *x -= constant * y;
         }
-        one_electron_gradient_in(basis, &self.cell, &self.atoms, &self.charges, 1.0 / (2.0f64.sqrt() * sigma), owner, d, &weighted)
+        let omega = 1.0 / (2.0f64.sqrt() * sigma);
+        let mut g = one_electron_gradient_in(basis, &self.cell, &self.atoms, &self.charges, omega, self.spec.grid_below, owner, d, &weighted);
+        if let Some((dimages, dbatches, u)) = &self.diffuse {
+            let gd = self.diffuse_attraction_gradient(basis, dimages, dbatches, u, owner, d, omega);
+            for (a, b) in g.iter_mut().zip(&gd) {
+                for k in 0..3 {
+                    a[k] += b[k];
+                }
+            }
+        }
+        g
+    }
+
+    /// The hybrid attraction's grid part's gradient: `E = sum_p w_p u(y_p)
+    /// rho_d(y_p)`, `rho_d` the density of the diffuse parts (folded), `u` the
+    /// nuclei images' screened potential. Its functions move with their atoms,
+    /// its points with theirs (the density and `u` read further on), the
+    /// partition moves, and each nucleus moves its own term of `u`.
+    #[allow(clippy::too_many_arguments)]
+    fn diffuse_attraction_gradient(&self, basis: &Basis, dimages: &BoxBasis, dbatches: &Batches, u: &[f64], owner: &[usize], d: &Matrix, omega: f64) -> Vec<[f64; 3]> {
+        let n = d.n;
+        let na = self.atoms.len();
+        let mut fowner = vec![0usize; n];
+        for (is, sh) in basis.shells.iter().enumerate() {
+            for k in 0..sh.size() {
+                fowner[basis.offsets[is] + k] = owner[is];
+            }
+        }
+        let cell = self.cell;
+        let egrid = &self.egrid;
+        let reach = ERFC_REACH / omega;
+        let sqpi = std::f64::consts::PI.sqrt();
+        let job = |idx: &mut dyn Iterator<Item = usize>| {
+            let mut g = vec![[0.0; 3]; na];
+            for bi in idx {
+                let (pts, _, funcs, _) = &dbatches.batches[bi];
+                let k = funcs.len();
+                if k == 0 {
+                    continue;
+                }
+                let mut sub = vec![0.0; k * k];
+                for (i, &fi) in funcs.iter().enumerate() {
+                    for (j, &fj) in funcs.iter().enumerate() {
+                        sub[i * k + j] = d.a[fi * n + fj];
+                    }
+                }
+                let mut phi = vec![0.0; k];
+                let mut g3 = vec![0.0; 3 * k];
+                let mut x = vec![0.0; k];
+                for (p, y) in pts.iter().enumerate() {
+                    let gi = dbatches.indices[bi][p];
+                    let (w, raw, own) = (egrid.weights[gi], egrid.raw[gi], egrid.owner[gi]);
+                    dbatches.values(&dimages.basis, bi, *y, &mut phi, Some(&mut g3));
+                    for i in 0..k {
+                        x[i] = (0..k).map(|j| sub[i * k + j] * phi[j]).sum();
+                    }
+                    let rho: f64 = (0..k).map(|i| phi[i] * x[i]).sum();
+                    let grho: [f64; 3] = [0, 1, 2].map(|e| 2.0 * (0..k).map(|i| g3[3 * i + e] * x[i]).sum::<f64>());
+                    let uu = u[gi];
+                    for i in 0..k {
+                        let atom = fowner[funcs[i]];
+                        for e in 0..3 {
+                            g[atom][e] -= 2.0 * w * uu * g3[3 * i + e] * x[i];
+                        }
+                    }
+                    for e in 0..3 {
+                        g[own][e] += w * uu * grho[e];
+                    }
+                    for (c, sg) in periodic::share_gradient(&cell, &self.atoms, own, *y) {
+                        for e in 0..3 {
+                            g[c][e] += raw * sg[e] * uu * rho;
+                        }
+                    }
+                    if rho == 0.0 {
+                        continue;
+                    }
+                    // u = -sum Z f(|y - C|), f = erfc(w r) / r: the point moves
+                    // with its atom, each nucleus with its own.
+                    for (c, (z, x0)) in self.charges.iter().zip(&self.atoms).enumerate() {
+                        let dd = [y[0] - x0[0], y[1] - x0[1], y[2] - x0[2]];
+                        for t in cell.images_within(dd, reach) {
+                            let v = [dd[0] + t[0], dd[1] + t[1], dd[2] + t[2]];
+                            let r = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+                            if r == 0.0 {
+                                continue;
+                            }
+                            let fp = -erfc(omega * r) / (r * r) - 2.0 * omega / sqpi * (-omega * omega * r * r).exp() / r;
+                            for e in 0..3 {
+                                let du = -z * fp * v[e] / r;
+                                g[own][e] += w * rho * du;
+                                g[c][e] -= w * rho * du;
+                            }
+                        }
+                    }
+                }
+            }
+            g
+        };
+        let mut g = vec![[0.0; 3]; na];
+        for part in parallel_interleaved(dbatches.batches.len(), &job) {
+            for (a, b) in g.iter_mut().zip(&part) {
+                for e in 0..3 {
+                    a[e] += b[e];
+                }
+            }
+        }
+        g
     }
 }
 
@@ -602,17 +775,18 @@ impl BoxCoulomb {
         }
         let (shorts, kappa, second) = self.solve(d);
         let mut v = self.short_potential(&shorts);
-        let smooth = self.reciprocal_potential(&self.compensation_transform(&kappa));
+        let smooth = self.reciprocal_potential(&self.waves, self.span, &self.compensation_transform(&kappa));
         for (x, y) in v.iter_mut().zip(&smooth) {
             *x += y;
         }
-        // The nuclei's Gaussians' transform, as `new` made it.
-        let sigma = self.spec.width;
+        // The nuclei's Gaussians' transform, as `new` made it, on their own
+        // reciprocal vectors.
+        let sigma_n = self.spec.nuclear_width;
         let nuclear: Vec<[f64; 2]> = self
-            .waves
+            .nuclear_waves
             .iter()
             .map(|w| {
-                let damp = (-0.5 * w.norm * w.norm * sigma * sigma).exp();
+                let damp = (-0.5 * w.norm * w.norm * sigma_n * sigma_n).exp();
                 let mut c = [0.0; 2];
                 for (z, r) in self.charges.iter().zip(&self.atoms) {
                     let phase = -(w.g[0] * r[0] + w.g[1] * r[1] + w.g[2] * r[2]);
@@ -622,21 +796,33 @@ impl BoxCoulomb {
                 c
             })
             .collect();
-        // The smooth potential the matrix grid's weights a_e = w rho / 2 read:
-        // the electrons' Gaussians once and the nuclei's twice over, negated.
+        // The smooth potentials the matrix grid's weights a_e = w rho / 2 read:
+        // the electrons' Gaussians once and the nuclei's twice over, negated,
+        // each on its own reciprocal vectors.
         let comp = self.compensation_transform(&kappa);
         let scale = 8.0 * pi / volume;
         let total_coef: Vec<[f64; 2]> = self
             .waves
             .iter()
-            .zip(comp.iter().zip(&nuclear))
-            .map(|(w, (c, nu))| {
+            .zip(&comp)
+            .map(|(w, c)| {
                 let f = scale / (w.norm * w.norm);
-                [(c[0] - 2.0 * nu[0]) * f, (c[1] - 2.0 * nu[1]) * f]
+                [c[0] * f, c[1] * f]
+            })
+            .collect();
+        let nuclear_coef: Vec<[f64; 2]> = self
+            .nuclear_waves
+            .iter()
+            .zip(&nuclear)
+            .map(|(w, nu)| {
+                let f = scale / (w.norm * w.norm);
+                [-2.0 * nu[0] * f, -2.0 * nu[1] * f]
             })
             .collect();
         let span = self.span;
+        let nspan = self.nuclear_span;
         let nw = self.waves.len();
+        let nnw = self.nuclear_waves.len();
         let positions = self.atoms.clone();
         let batch_fields = |batches: &Batches, bi: usize| {
             let (pts, _, funcs, _) = &batches.batches[bi];
@@ -672,6 +858,7 @@ impl BoxCoulomb {
             let mut g = vec![[0.0; 3]; na];
             let mut src = vec![vec![vec![0.0; nr + 2]; nlm]; na];
             let mut structure = vec![[0.0; 2]; nw];
+            let mut nstructure = vec![[0.0; 2]; nnw];
             let mut hb = Harmonics::new(lmax);
             let mut yb = vec![0.0; nlm];
             let mut tables: [Vec<[f64; 2]>; 3] = [Vec::new(), Vec::new(), Vec::new()];
@@ -768,25 +955,28 @@ impl BoxCoulomb {
                     }
                     // The smooth potential: the point moving, and the weights'
                     // structure factor for the centres and the adjoint.
-                    for e in 0..3 {
-                        let nn = span[e];
-                        let ang = 2.0 * pi * y[e] / cell.lengths[e];
-                        tables[e] = (-nn..=nn).map(|m| [(m as f64 * ang).cos(), (m as f64 * ang).sin()]).collect();
-                    }
                     let mut grad = [0.0; 3];
-                    for (wi, wv) in self.waves.iter().enumerate() {
-                        let tx = tables[0][(wv.index[0] + span[0]) as usize];
-                        let ty = tables[1][(wv.index[1] + span[1]) as usize];
-                        let tz = tables[2][(wv.index[2] + span[2]) as usize];
-                        let xy = [tx[0] * ty[0] - tx[1] * ty[1], tx[0] * ty[1] + tx[1] * ty[0]];
-                        let ph = [xy[0] * tz[0] - xy[1] * tz[1], xy[0] * tz[1] + xy[1] * tz[0]];
-                        structure[wi][0] += a_e * ph[0];
-                        structure[wi][1] += a_e * ph[1];
-                        let c = total_coef[wi];
-                        // d/dy Re[c e^{iGy}] = -G Im[c e^{iGy}].
-                        let im = c[0] * ph[1] + c[1] * ph[0];
+                    for (ws, sp, coef, st) in [(&self.waves, span, &total_coef, &mut structure), (&self.nuclear_waves, nspan, &nuclear_coef, &mut nstructure)] {
                         for e in 0..3 {
-                            grad[e] -= wv.g[e] * im;
+                            let nn = sp[e].max(span[e]).max(nspan[e]);
+                            let ang = 2.0 * pi * y[e] / cell.lengths[e];
+                            tables[e] = (-nn..=nn).map(|m| [(m as f64 * ang).cos(), (m as f64 * ang).sin()]).collect();
+                        }
+                        let off: [i64; 3] = [0, 1, 2].map(|e| sp[e].max(span[e]).max(nspan[e]));
+                        for (wi, wv) in ws.iter().enumerate() {
+                            let tx = tables[0][(wv.index[0] + off[0]) as usize];
+                            let ty = tables[1][(wv.index[1] + off[1]) as usize];
+                            let tz = tables[2][(wv.index[2] + off[2]) as usize];
+                            let xy = [tx[0] * ty[0] - tx[1] * ty[1], tx[0] * ty[1] + tx[1] * ty[0]];
+                            let ph = [xy[0] * tz[0] - xy[1] * tz[1], xy[0] * tz[1] + xy[1] * tz[0]];
+                            st[wi][0] += a_e * ph[0];
+                            st[wi][1] += a_e * ph[1];
+                            let c = coef[wi];
+                            // d/dy Re[c e^{iGy}] = -G Im[c e^{iGy}].
+                            let im = c[0] * ph[1] + c[1] * ph[0];
+                            for e in 0..3 {
+                                grad[e] -= wv.g[e] * im;
+                            }
                         }
                     }
                     for e in 0..3 {
@@ -794,12 +984,13 @@ impl BoxCoulomb {
                     }
                 }
             }
-            (g, src, structure)
+            (g, src, structure, nstructure)
         };
         let mut g = vec![[0.0; 3]; na];
         let mut src = vec![vec![vec![0.0; nr + 2]; nlm]; na];
         let mut structure = vec![[0.0; 2]; nw];
-        for (pg, psrc, pst) in parallel_interleaved(eb.batches.len(), &job) {
+        let mut nstructure = vec![[0.0; 2]; nnw];
+        for (pg, psrc, pst, pnst) in parallel_interleaved(eb.batches.len(), &job) {
             for b in 0..na {
                 for e in 0..3 {
                     g[b][e] += pg[b][e];
@@ -814,6 +1005,26 @@ impl BoxCoulomb {
                 x[0] += y[0];
                 x[1] += y[1];
             }
+            for (x, y) in nstructure.iter_mut().zip(&pnst) {
+                x[0] += y[0];
+                x[1] += y[1];
+            }
+        }
+        // The nuclei's Gaussians' centres moving: their transform is
+        // -2 Z_b exp(-G^2 s_n^2 / 2) e^{-iGR_b} against the weights' S(G).
+        for (w, st) in self.nuclear_waves.iter().zip(&nstructure) {
+            let damp = (-0.5 * w.norm * w.norm * sigma_n * sigma_n).exp();
+            let f = scale / (w.norm * w.norm);
+            for b in 0..na {
+                let r = self.atoms[b];
+                let phase = -(w.g[0] * r[0] + w.g[1] * r[1] + w.g[2] * r[2]);
+                let (sn, cs) = phase.sin_cos();
+                let ps_ = [cs * st[0] - sn * st[1], cs * st[1] + sn * st[0]];
+                let tb = -2.0 * self.charges[b] * damp;
+                for e in 0..3 {
+                    g[b][e] += f * w.g[e] * tb * ps_[1];
+                }
+            }
         }
         // The Gaussians' centres moving, and the adjoint of each compensating
         // coefficient: E_s = sum_G (8 pi / Omega) Re[T(G) S(G)] / G^2.
@@ -826,7 +1037,6 @@ impl BoxCoulomb {
                 let w = &self.waves[wi];
                 h.at([w.g[0] / w.norm, w.g[1] / w.norm, w.g[2] / w.norm], &mut y);
                 let radial = self.transform_radial(w.norm);
-                let damp = (-0.5 * w.norm * w.norm * sigma * sigma).exp();
                 let f = scale / (w.norm * w.norm);
                 let st = structure[wi];
                 for b in 0..na {
@@ -835,7 +1045,7 @@ impl BoxCoulomb {
                     let (sn, cs) = phase.sin_cos();
                     // phase times S.
                     let ps_ = [cs * st[0] - sn * st[1], cs * st[1] + sn * st[0]];
-                    let mut tb = [-2.0 * self.charges[b] * damp, 0.0];
+                    let mut tb = [0.0, 0.0];
                     for l in 0..=lmax {
                         for lm in l * l..(l + 1) * (l + 1) {
                             let a = [radial[l][0] * y[lm], radial[l][1] * y[lm]];
@@ -952,7 +1162,7 @@ impl BoxCoulomb {
         for x in w.a.iter_mut() {
             *x *= -0.5 * k_constant;
         }
-        let gs = one_electron_gradient_in(basis, &cell, &[], &[], 1.0, owner, &zero, &w);
+        let gs = one_electron_gradient_in(basis, &cell, &[], &[], 1.0, 0.0, owner, &zero, &w);
         for (a, b) in g.iter_mut().zip(&gs) {
             for e in 0..3 {
                 a[e] += b[e];
@@ -1065,7 +1275,7 @@ pub fn repulsion_in_box(cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], sigma:
 /// (the pair `(b, a)` at the opposite image is its ket's), the nuclei's pull
 /// once.
 #[allow(clippy::too_many_arguments)]
-pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
+pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
     let n = basis.size;
     let shells = &basis.shells;
     let pairs: Vec<(usize, usize)> = (0..shells.len()).flat_map(|a| (0..shells.len()).map(move |b| (a, b))).collect();
@@ -1106,7 +1316,7 @@ pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], 
                         which.push(c);
                     }
                 }
-                let (bra, pull) = one_electron_pair_gradient(a, &moved, &nuclei, Some(omega), r_screen, &db, &wb, true);
+                let (bra, pull) = one_electron_pair_gradient(a, &moved, &nuclei, Some(omega), r_screen, skip_below, &db, &wb, true);
                 for k in 0..3 {
                     g[owner[ia]][k] += bra[k];
                 }
@@ -1133,7 +1343,7 @@ pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], 
 /// The screened attraction in the box, exposed for checking:
 /// [`screened_attraction_in`].
 pub fn screened_attraction_box(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64) -> Matrix {
-    screened_attraction_in(basis, cell, atoms, charges, omega)
+    screened_attraction_in(basis, cell, atoms, charges, omega, 0.0)
 }
 
 /// `int r^2 f(r) dr` by the radial solve's quadrature in `t`, times
@@ -1168,7 +1378,7 @@ pub fn screened_attraction(basis: &Basis, nuclei: &[(f64, [f64; 3])], omega: f64
     let mut v = Matrix::zeros(n);
     for (ia, a) in basis.shells.iter().enumerate() {
         for (ib, b) in basis.shells.iter().enumerate().take(ia + 1) {
-            let block = nuclear_screened_block(a, b, nuclei, omega, f64::INFINITY);
+            let block = nuclear_screened_block(a, b, nuclei, omega, f64::INFINITY, 0.0);
             let nb = b.size();
             for ka in 0..a.size() {
                 for kb in 0..nb {
@@ -1185,7 +1395,7 @@ pub fn screened_attraction(basis: &Basis, nuclei: &[(f64, [f64; 3])], omega: f64
 /// The screened attraction in the box: each shell pair over every image of
 /// its second shell that overlaps the first, against every nucleus image whose
 /// screened potential can reach their product.
-fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64) -> Matrix {
+fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64) -> Matrix {
     let n = basis.size;
     let shells = &basis.shells;
     let pairs: Vec<(usize, usize)> = (0..shells.len()).flat_map(|a| (0..=a).map(move |b| (a, b))).collect();
@@ -1213,7 +1423,7 @@ fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charge
                         nuclei.push((*z, [x[0] + s[0], x[1] + s[1], x[2] + s[2]]));
                     }
                 }
-                let block = nuclear_screened_block(a, &moved, &nuclei, omega, r_screen);
+                let block = nuclear_screened_block(a, &moved, &nuclei, omega, r_screen, skip_below);
                 sum = Some(match sum {
                     None => block,
                     Some(mut s) => {
@@ -1244,4 +1454,51 @@ fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charge
         }
     }
     v
+}
+
+/// The screened potential of every nucleus image, `-sum Z erfc(w r) / r`, at
+/// each of `points`: the images within the screen's reach of each.
+fn screened_potential_at(points: &[[f64; 3]], cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64) -> Vec<f64> {
+    let reach = ERFC_REACH / omega;
+    let parts = parallel_interleaved(points.len(), &|it: &mut dyn Iterator<Item = usize>| {
+        let mut out = Vec::new();
+        for k in it {
+            let p = points[k];
+            let mut v = 0.0;
+            for (z, x) in charges.iter().zip(atoms) {
+                let d = [p[0] - x[0], p[1] - x[1], p[2] - x[2]];
+                for t in cell.images_within(d, reach) {
+                    let r = ((d[0] + t[0]).powi(2) + (d[1] + t[1]).powi(2) + (d[2] + t[2]).powi(2)).sqrt();
+                    if r > 0.0 {
+                        v -= z * erfc(omega * r) / r;
+                    }
+                }
+            }
+            out.push((k, v));
+        }
+        out
+    });
+    let mut v = vec![0.0; points.len()];
+    for part in parts {
+        for (k, x) in part {
+            v[k] = x;
+        }
+    }
+    v
+}
+
+/// The hybrid's analytic part and grid part of the screened attraction in a
+/// box, separately, for checking: `(analytic without the diffuse pairs,
+/// grid of the diffuse pairs, analytic of everything)`.
+pub fn screened_attraction_parts(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, below: f64, egrid: &Grid) -> (Matrix, Matrix, Matrix) {
+    let wrapped: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(*a)).collect();
+    let tight = screened_attraction_in(basis, cell, &wrapped, charges, omega, below);
+    let all = screened_attraction_in(basis, cell, &wrapped, charges, omega, 0.0);
+    let dbasis = diffuse_parts(basis, below);
+    let (lo, hi) = periodic::extent(egrid);
+    let dimages = periodic::box_basis(&dbasis, cell, lo, hi);
+    let dbatches = periodic::box_batches(&dimages, egrid);
+    let u = screened_potential_at(&egrid.points, cell, &wrapped, charges, omega);
+    let grid = potential_matrix_sized(&dimages.basis, &dbatches, &u, basis.size);
+    (tight, grid, all)
 }

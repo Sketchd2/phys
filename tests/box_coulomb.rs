@@ -36,6 +36,16 @@ fn water(shift: [f64; 3]) -> (Basis, Vec<([f64; 3], f64)>) {
     (Basis::new(sh), vec![(o, 1.0), (h1, 0.6), (h2, 0.6)])
 }
 
+/// [`water`] with one contracted shell besides, an s on the oxygen of
+/// exponents 0.4, 1.5 and 6.0: what the hybrid's split must keep as one
+/// function across its tight and diffuse parts.
+fn water_contracted(shift: [f64; 3]) -> (Basis, Vec<([f64; 3], f64)>) {
+    let (basis, atoms) = water(shift);
+    let mut shells = basis.shells.clone();
+    shells.push(Shell::contracted(atoms[0].0, 0, vec![0.4, 1.5, 6.0], vec![0.3, 0.5, 0.4]));
+    (Basis::new(shells), atoms)
+}
+
 const CHARGES: [f64; 3] = [8.0, 1.0, 1.0];
 
 fn nuclei(atoms: &[([f64; 3], f64)]) -> Vec<(f64, [f64; 3])> {
@@ -135,7 +145,7 @@ fn a_water_in_a_large_box_is_the_cluster_less_its_dipole_lattice_energy() {
     let dm = dipole(&basis, [c, c, c]);
     let mu2: f64 = (0..3).map(|k| (nuc.iter().map(|(z, x)| z * (x[k] - c)).sum::<f64>() - dm[k].dot(&d)).powi(2)).sum();
     let lattice = -2.0 * std::f64::consts::PI * mu2 / (3.0 * edge.powi(3));
-    let total = box_energy(&basis, &atoms, cell, &d, BoxSpec { poisson: spec, width: 1.5 }, spec.matrix_radial);
+    let total = box_energy(&basis, &atoms, cell, &d, BoxSpec::new(spec, 1.5), spec.matrix_radial);
     let left = total - cluster - lattice;
     println!("  cluster {cluster:.10}; box - cluster {:.3e}, dipole lattice {lattice:.3e}, left {left:.3e}", total - cluster);
     assert!(left.abs() < 1.5e-5, "{left:.3e}");
@@ -153,8 +163,8 @@ fn the_box_electrostatics_do_not_depend_on_the_split() {
     let sb = overlap_kinetic(&basis, &cell).0;
     let d = density(&sb);
     let spec = PoissonSpec { radial: 200, ..PoissonSpec::default() };
-    let a = box_energy(&basis, &atoms, cell, &d, BoxSpec { poisson: spec, width: 1.0 }, 100);
-    let b = box_energy(&basis, &atoms, cell, &d, BoxSpec { poisson: spec, width: 1.5 }, 100);
+    let a = box_energy(&basis, &atoms, cell, &d, BoxSpec::new(spec, 1.0), 100);
+    let b = box_energy(&basis, &atoms, cell, &d, BoxSpec::new(spec, 1.5), 100);
     println!("  width 1.0 against 1.5: {:.3e}", a - b);
     assert!((a - b).abs() < 3e-6, "{:.3e}", a - b);
 }
@@ -179,8 +189,8 @@ fn a_lattice_vector_changes_nothing_in_the_electrostatics() {
     let sb = overlap_kinetic(&basis, &cell).0;
     let d = density(&sb);
     let spec = PoissonSpec::default();
-    let a = box_energy(&basis, &atoms, cell, &d, BoxSpec { poisson: spec, width: 1.5 }, 100);
-    let b = box_energy(&moved, &moved_atoms, cell, &d, BoxSpec { poisson: spec, width: 1.5 }, 100);
+    let a = box_energy(&basis, &atoms, cell, &d, BoxSpec::new(spec, 1.5), 100);
+    let b = box_energy(&moved, &moved_atoms, cell, &d, BoxSpec::new(spec, 1.5), 100);
     println!("  moved by a lattice vector: {:.3e}", a - b);
     assert!((a - b).abs() < 1e-9, "{:.3e}", a - b);
 }
@@ -217,7 +227,7 @@ fn a_water_solved_in_two_large_boxes_agrees_less_its_dipole_lattice_energy() {
             guess: None,
             nonlocal: None,
         };
-        let (s, _) = solve(&p, 60, 1e-9, &Settings { grid_coulomb: Some(spec), periodic: Some(Periodic { cell: Cell::cubic(edge), width: 1.5 }), ..Settings::default() });
+        let (s, _) = solve(&p, 60, 1e-9, &Settings { grid_coulomb: Some(spec), periodic: Some(Periodic::new(Cell::cubic(edge), 1.5)), ..Settings::default() });
         assert!(s.converged);
         let mut d = s.density_alpha.clone();
         for (x, y) in d.a.iter_mut().zip(&s.density_beta.a) {
@@ -262,7 +272,7 @@ fn the_box_one_electron_and_repulsion_gradients_are_their_derivatives() {
         t.dot(&d) + v.dot(&d) - s.dot(&w) + repulsion_in_box(&cell, at, &CHARGES, sigma).0
     };
     let positions: Vec<[f64; 3]> = atoms.iter().map(|a| a.0).collect();
-    let mut g = one_electron_gradient_in(&basis, &cell, &positions, &CHARGES, omega, &owner, &d, &w);
+    let mut g = one_electron_gradient_in(&basis, &cell, &positions, &CHARGES, omega, 0.0, &owner, &d, &w);
     for (x, y) in g.iter_mut().zip(repulsion_in_box(&cell, &positions, &CHARGES, sigma).1) {
         for k in 0..3 {
             x[k] += y[k];
@@ -361,12 +371,25 @@ fn the_box_exchange_correlation_gradient_is_its_derivative() {
 #[test]
 #[ignore = "slow: seven box builds at 100 radial points, about 10 minutes; run with --ignored"]
 fn the_box_electrostatic_gradient_is_its_derivative() {
+    electrostatic_gradient_against_differences(1.5);
+}
+
+/// The same with the nuclei's Gaussians narrower than the compensating ones
+/// (`BoxSpec::nuclear_width` 0.75 against `width` 1.5), so that the nuclei's
+/// reciprocal sum runs on vectors of its own.
+#[test]
+#[ignore = "slow: seven box builds at 100 radial points, about 10 minutes; run with --ignored"]
+fn the_box_electrostatic_gradient_with_narrower_nuclei_is_its_derivative() {
+    electrostatic_gradient_against_differences(0.75);
+}
+
+fn electrostatic_gradient_against_differences(nuclear_width: f64) {
     let cell = Cell::cubic(9.0);
     let (basis, atoms) = water([4.5, 4.5, 4.0]);
     let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
     let sb = overlap_kinetic(&basis, &cell).0;
     let d = density(&sb);
-    let spec = BoxSpec { poisson: PoissonSpec { radial: 100, theta: 10, lmax: 6, matrix_radial: 100, skip: 0.0 }, width: 1.5 };
+    let spec = BoxSpec { nuclear_width, ..BoxSpec::new(PoissonSpec { radial: 100, theta: 10, lmax: 6, matrix_radial: 100, skip: 0.0 }, 1.5) };
     let build = |b: &Basis, at: &[([f64; 3], f64)]| {
         let egrid = grid(&cell, at, 100, 10, true);
         BoxCoulomb::new(b, cell, at, &CHARGES, egrid, spec)
@@ -453,7 +476,7 @@ fn the_force_in_a_box_is_the_slope_of_its_energy() {
     };
     let settings = Settings {
         grid_coulomb: Some(PoissonSpec::default()),
-        periodic: Some(Periodic { cell: Cell::cubic(9.0), width: 1.5 }),
+        periodic: Some(Periodic::new(Cell::cubic(9.0), 1.5)),
         ..Settings::default()
     };
     let p0 = problem(0.0);
@@ -470,4 +493,93 @@ fn the_force_in_a_box_is_the_slope_of_its_energy() {
     let net: f64 = (0..3).map(|k| g.iter().map(|x| x[k]).sum::<f64>().abs()).fold(0.0, f64::max);
     println!("  energy {:.10}; hydrogen 1 along y: analytic {:.8}, differences {fd:.8}, off {:.2e}; net {net:.2e}", s0.energy, g[1][1], g[1][1] - fd);
     assert!((g[1][1] - fd).abs() < 1e-5 && net < 1e-8, "{:.2e} {net:.2e}", g[1][1] - fd);
+}
+
+/// The total does not depend on how wide the nuclei's Gaussians are either:
+/// in the 9 bohr box, `nuclear_width` 0.75 against 1.5 at the same density.
+/// A constant left at the compensating width, or the nuclei's reciprocal sum
+/// on the wrong vectors, moves with it.
+#[test]
+#[ignore = "slow: two box builds at 200 radial points, about 4 minutes; run with --ignored"]
+fn the_box_electrostatics_do_not_depend_on_the_nuclei_width() {
+    let cell = Cell::cubic(9.0);
+    let (basis, atoms) = water([4.5, 4.5, 4.0]);
+    let sb = overlap_kinetic(&basis, &cell).0;
+    let d = density(&sb);
+    let spec = PoissonSpec { radial: 200, ..PoissonSpec::default() };
+    let a = box_energy(&basis, &atoms, cell, &d, BoxSpec::new(spec, 1.5), 100);
+    let b = box_energy(&basis, &atoms, cell, &d, BoxSpec { nuclear_width: 0.75, ..BoxSpec::new(spec, 1.5) }, 100);
+    println!("  nuclear width 1.5 against 0.75: {:.3e}", a - b);
+    assert!((a - b).abs() < 3e-6, "{:.3e}", a - b);
+}
+
+/// The hybrid short-range attraction (`BoxSpec::grid_below`) is the analytic
+/// one to the grid's quadrature: in the 9 bohr box, each function split at
+/// exponent 1.0 (the test basis's diffuse parts are its 0.3, 0.9, 0.4, 0.7
+/// and 0.8 primitives), the attraction between diffuse parts on the matrix
+/// grid and the rest analytic, against every pair analytic. The basis has
+/// one contracted shell (an s on the oxygen of exponents 0.4, 1.5 and 6.0),
+/// whose diffuse part keeps its coefficient as it stands in the contraction:
+/// renormalised on its own it is a different function and fails this.
+#[test]
+fn the_hybrid_attraction_is_the_analytic_one() {
+    use phys::electrons::linear::box_coulomb::screened_attraction_parts;
+    let cell = Cell::cubic(9.0);
+    let (basis, atoms) = water_contracted([4.5, 4.5, 4.0]);
+    let d = density(&overlap_kinetic(&basis, &cell).0);
+    let positions: Vec<[f64; 3]> = atoms.iter().map(|a| a.0).collect();
+    let omega = 1.0 / (2.0f64.sqrt() * 1.5);
+    let egrid = grid(&cell, &atoms, 100, 16, true);
+    let (tight, on_grid, all) = screened_attraction_parts(&basis, &cell, &positions, &CHARGES, omega, 1.0, &egrid);
+    let mut hybrid = tight.clone();
+    for (x, y) in hybrid.a.iter_mut().zip(&on_grid.a) {
+        *x += y;
+    }
+    let worst = hybrid.a.iter().zip(&all.a).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+    let grid_part = on_grid.dot(&d);
+    println!("  tr(V D): hybrid {:.10}, analytic {:.10} ({:.2e}); of which on the grid {grid_part:.6}; worst element {worst:.2e}", hybrid.dot(&d), all.dot(&d), hybrid.dot(&d) - all.dot(&d));
+    assert!(grid_part.abs() > 1.0, "the grid takes a real share");
+    assert!((hybrid.dot(&d) - all.dot(&d)).abs() < 1e-5 && worst < 1e-5, "{:.2e} {worst:.2e}", hybrid.dot(&d) - all.dot(&d));
+}
+
+/// With the hybrid attraction, the one-electron gradient
+/// (`BoxCoulomb::one_electron_gradient`, its analytic and grid parts) is the
+/// derivative of `tr(D (T + V))` with `V` the box's nuclear attraction: every
+/// atom moved with its functions, the grid and the box rebuilt, at a fixed
+/// density, split at exponent 1.0 as above.
+#[test]
+#[ignore = "slow: nineteen box builds, about 6 minutes; run with --ignored"]
+fn the_hybrid_one_electron_gradient_is_its_derivative() {
+    let cell = Cell::cubic(9.0);
+    let (basis, atoms) = water_contracted([4.5, 4.5, 4.0]);
+    let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
+    let d = density(&overlap_kinetic(&basis, &cell).0);
+    let spec = BoxSpec { grid_below: 1.0, ..BoxSpec::new(PoissonSpec { radial: 30, theta: 8, lmax: 2, matrix_radial: 70, skip: 0.0 }, 1.5) };
+    let build = |b: &Basis, at: &[([f64; 3], f64)]| BoxCoulomb::new(b, cell, at, &CHARGES, grid(&cell, at, 70, 12, true), spec);
+    let energy = |b: &Basis, at: &[([f64; 3], f64)]| overlap_kinetic(b, &cell).1.dot(&d) + build(b, at).nuclear(b).dot(&d);
+    let zero = Matrix::zeros(basis.size);
+    let g = build(&basis, &atoms).one_electron_gradient(&basis, &owner, &d, &zero);
+    let h = 1e-4;
+    let mut worst = 0.0f64;
+    for a in 0..3 {
+        for k in 0..3 {
+            let shifted = |s: f64| {
+                let mut b = basis.clone();
+                for (sh, o) in b.shells.iter_mut().zip(&owner) {
+                    if *o == a {
+                        sh.centre[k] += s;
+                    }
+                }
+                let mut at = atoms.clone();
+                at[a].0[k] += s;
+                energy(&b, &at)
+            };
+            let fd = (shifted(h) - shifted(-h)) / (2.0 * h);
+            println!("  atom {a} axis {k}: analytic {:.10}, differences {fd:.10}", g[a][k]);
+            worst = worst.max((fd - g[a][k]).abs());
+        }
+    }
+    let net: f64 = (0..3).map(|k| g.iter().map(|x| x[k]).sum::<f64>().abs()).fold(0.0, f64::max);
+    println!("  worst {worst:.2e}, net {net:.2e}");
+    assert!(worst < 1e-6, "{worst:.2e}");
 }

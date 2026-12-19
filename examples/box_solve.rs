@@ -36,7 +36,7 @@ fn main() {
     let spec = PoissonSpec { radial, ..PoissonSpec::default() };
     for &edge in &edges {
         let p = water(0.5 * edge);
-        let periodic = if edge > 0.0 { Some(Periodic { cell: Cell::cubic(edge), width: 1.5 }) } else { None };
+        let periodic = if edge > 0.0 { Some(Periodic::new(Cell::cubic(edge), 1.5)) } else { None };
         let clock = std::time::Instant::now();
         let (s, _) = solve(&p, 60, 1e-9, &Settings { grid_coulomb: Some(spec), periodic, ..Settings::default() });
         let c = 0.5 * edge;

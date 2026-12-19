@@ -77,7 +77,7 @@ fn main() {
         }
         return;
     }
-    let spec = BoxSpec { poisson: PoissonSpec { radial, theta: 10, lmax, matrix_radial: radial, skip: 0.0 }, width: 1.5 };
+    let spec = BoxSpec::new(PoissonSpec { radial, theta: 10, lmax, matrix_radial: radial, skip: 0.0 }, 1.5);
     let build = |b: &Basis, at: &[([f64; 3], f64)]| BoxCoulomb::new(b, cell, at, &charges, grid(&cell, at, radial, 10, true), spec);
     let energy = |b: &Basis, at: &[([f64; 3], f64)]| {
         let bc = build(b, at);

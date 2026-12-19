@@ -90,6 +90,20 @@ pub struct Settings {
 pub struct Periodic {
     pub cell: periodic::Cell,
     pub width: f64,
+    /// The nuclei's Gaussians' width (`box_coulomb::BoxSpec::nuclear_width`);
+    /// the plan's is `width`.
+    pub nuclear_width: f64,
+    /// The hybrid attraction's exponent (`box_coulomb::BoxSpec::grid_below`);
+    /// 0, the plan's, is analytic throughout.
+    pub grid_below: f64,
+}
+
+impl Periodic {
+    /// The plan's split: the nuclei's Gaussians as wide as the compensating
+    /// ones, every short-range attraction analytic.
+    pub fn new(cell: periodic::Cell, width: f64) -> Periodic {
+        Periodic { cell, width, nuclear_width: width, grid_below: 0.0 }
+    }
 }
 
 /// How the overlap's inverse factor is found.
@@ -247,7 +261,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             let spec = settings.grid_coulomb.expect("a box needs the grid Coulomb's settings");
             let egrid = if spec.matrix_radial == problem.radial { grid.clone() } else { periodic::grid(&p.cell, &atoms, spec.matrix_radial, problem.theta, problem.prune) };
             let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
-            let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width });
+            let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: p.grid_below });
             let v = c.nuclear(basis);
             for k in 0..n * n {
                 h.a[k] += v.a[k];
@@ -535,7 +549,7 @@ fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: 
         w.a[k] += solution.weighted_beta.a[k];
     }
     let egrid = periodic::grid(&p.cell, &atoms, spec.matrix_radial, problem.theta, problem.prune);
-    let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width });
+    let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: p.grid_below });
     let mut g = c.one_electron_gradient(basis, &owner, &d, &w);
     let xc = periodic::xc_gradient(basis, &p.cell, &atoms, &owner, problem.radial, problem.theta, problem.prune, problem.functional, &solution.density_alpha, &solution.density_beta);
     let positions: Vec<[f64; 3]> = problem.nuclei.iter().map(|(_, x)| *x).collect();
