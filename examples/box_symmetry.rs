@@ -53,7 +53,7 @@ fn main() {
         }
         m
     };
-    let bc = BoxCoulomb::new(&basis, cell, &atoms, &[8.0, 1.0, 1.0], grid(&cell, &atoms, 70, 12, true), BoxSpec { poisson: ps, width: 1.5 });
+    let bc = BoxCoulomb::new(&basis, cell, &atoms, &[8.0, 1.0, 1.0], grid(&cell, &atoms, 70, 12, true), BoxSpec::new(ps, 1.5));
     let (j, _) = bc.build(&d);
     let fd = (bc.build(&shift(eps)).1 - bc.build(&shift(-eps)).1) / (2.0 * eps);
     println!("box:     tr(J delta) {:.10}, dE {fd:.10}, off {:.2e}", j.dot(&delta), j.dot(&delta) - fd);

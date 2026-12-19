@@ -50,7 +50,7 @@ fn main() {
     for copies in [1usize, 2] {
         let l = edge * copies as f64;
         let clock = std::time::Instant::now();
-        let settings = Settings { grid_coulomb: Some(PoissonSpec::default()), periodic: Some(Periodic { cell: Cell::cubic(l), width: 1.5 }), ..Settings::default() };
+        let settings = Settings { grid_coulomb: Some(PoissonSpec::default()), periodic: Some(Periodic::new(Cell::cubic(l), 1.5)), ..Settings::default() };
         let (s, _) = solve(&waters(edge, copies), 80, 1e-10, &settings);
         let w = (copies * copies * copies) as f64;
         println!("cell {l}: {} waters, energy {:.10} ({} steps, converged {}), per water {:.10}; {:.0} s", w, s.energy, s.iterations, s.converged, s.energy / w, clock.elapsed().as_secs_f64());

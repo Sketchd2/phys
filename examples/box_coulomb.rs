@@ -110,7 +110,7 @@ fn main() {
     println!("box {edge}: tr(D S) {:.12} (cluster 10)", d.dot(&sb));
     for sigma in sigmas {
         let clock = std::time::Instant::now();
-        let spec = BoxSpec { poisson: PoissonSpec { radial, ..PoissonSpec::default() }, width: sigma };
+        let spec = BoxSpec::new(PoissonSpec { radial, ..PoissonSpec::default() }, sigma);
         let egrid = grid(&cell, &atoms, spec.poisson.matrix_radial, 16, true);
         let bc = BoxCoulomb::new(&basis, cell, &atoms, &charges, egrid, spec);
         let t0 = clock.elapsed().as_secs_f64();

@@ -235,7 +235,10 @@ pub(crate) fn overlap_kinetic_block(a: &Shell, b: &Shell) -> Vec<[f64; 2]> {
 /// potential is negligible, and beyond `sqrt(36 / p)` of its centre the
 /// product is (`exp(-36)`), so a charge further than their sum from the
 /// product's centre is left out. `f64::INFINITY` keeps every charge.
-pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: f64, reach: f64) -> Vec<f64> {
+///
+/// A primitive pair whose exponents are both below `skip_below` is left out
+/// (the box's hybrid puts those on the grid); 0 keeps every pair.
+pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: f64, reach: f64, skip_below: f64) -> Vec<f64> {
     let pi = std::f64::consts::PI;
     let ca = components(a.l);
     let cb = components(b.l);
@@ -255,7 +258,7 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
             // product to attract (with a finite reach only, so the cluster's
             // check keeps every term).
             let ab2 = (a.centre[0] - b.centre[0]).powi(2) + (a.centre[1] - b.centre[1]).powi(2) + (a.centre[2] - b.centre[2]).powi(2);
-            let empty = reach.is_finite() && pr.alpha * pr.beta / pr.p * ab2 > 36.0;
+            let empty = (reach.is_finite() && pr.alpha * pr.beta / pr.p * ab2 > 36.0) || (pr.alpha < skip_below && pr.beta < skip_below);
             nuclei
                 .iter()
                 .map(|(_, c)| {
@@ -987,7 +990,9 @@ pub fn eri_three_gradient_block(a: &Shell, b: &Shell, aux: &Shell, d: &[f64], c:
 /// With `omega`, a charge out of a primitive pair's reach is skipped for it
 /// as [`nuclear_screened_block`] skips it (`reach`, `f64::INFINITY` for none).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: Option<f64>, reach: f64, d: &[f64], w: &[f64], with_overlap_kinetic: bool) -> ([f64; 3], Vec<[f64; 3]>) {
+/// Primitive pairs with both exponents below `skip_below` are left out of the
+/// attraction, as [`nuclear_screened_block`] leaves them out.
+pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: Option<f64>, reach: f64, skip_below: f64, d: &[f64], w: &[f64], with_overlap_kinetic: bool) -> ([f64; 3], Vec<[f64; 3]>) {
     let pi = std::f64::consts::PI;
     let ca = components(a.l);
     let cb = components(b.l);
@@ -1002,7 +1007,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
             .iter()
             .map(|(_, cpos)| {
                 let pc = [pr.centre[0] - cpos[0], pr.centre[1] - cpos[1], pr.centre[2] - cpos[2]];
-                if omega.is_some() && pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit {
+                if omega.is_some() && (pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit || (pr.alpha < skip_below && pr.beta < skip_below)) {
                     return None;
                 }
                 let full = hermite_coulomb(lsum + 1, pr.p, pc);

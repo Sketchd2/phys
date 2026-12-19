@@ -10,6 +10,8 @@
 //! #   RADIAL: the Poisson grid's radial points (100 = PoissonSpec::default(), 200)
 //! #   STAGES: comma list of grid, parts, new, nuclear, build, xc, ok, cluster, images, screened, count, forces
 //! # CUT=0.05 leaves out primitives with exponents below 0.05 (`Basis::without_below`).
+//! # NUCLEAR_WIDTH=0.75 narrows the nuclei's Gaussians; GRID_BELOW=0.3 puts the attraction
+//! # between parts of exponent below 0.3 on the grid (`BoxSpec`).
 //! ```
 //!
 //! Waters: oxygens on a simple cubic lattice of spacing `203^(1/3)` = 5.877
@@ -193,7 +195,12 @@ fn main() {
         std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
     );
 
-    let spec = BoxSpec { poisson: PoissonSpec { radial: pradial, ..PoissonSpec::default() }, width: 1.5 };
+    // NUCLEAR_WIDTH: the nuclei's Gaussians' width (default the compensating
+    // width, 1.5); GRID_BELOW: the hybrid attraction's exponent (default 0,
+    // analytic throughout).
+    let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(d);
+    let spec = BoxSpec { nuclear_width: env("NUCLEAR_WIDTH", 1.5), grid_below: env("GRID_BELOW", 0.0), ..BoxSpec::new(PoissonSpec { radial: pradial, ..PoissonSpec::default() }, 1.5) };
+    println!("split: compensating width {}, nuclear width {}, grid below {}", spec.width, spec.nuclear_width, spec.grid_below);
     let ps = spec.poisson;
 
     // 1. The matrix / exchange-correlation grid.

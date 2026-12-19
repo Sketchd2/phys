@@ -39,7 +39,7 @@ fn main() {
     };
     let settings = Settings {
         grid_coulomb: Some(PoissonSpec { radial: pr, theta, lmax, matrix_radial: mr, skip: 0.0 }),
-        periodic: if periodic { Some(Periodic { cell: Cell::cubic(9.0), width: 1.5 }) } else { None },
+        periodic: if periodic { Some(Periodic::new(Cell::cubic(9.0), 1.5)) } else { None },
         ..Settings::default()
     };
     let p0 = problem(0.0);
