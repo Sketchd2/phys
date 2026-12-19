@@ -1000,7 +1000,15 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
     let lsum = a.l + 1 + b.l;
     let mut bra = [0.0; 3];
     let mut pull = vec![[0.0; 3]; nuclei.len()];
+    let ab2 = (a.centre[0] - b.centre[0]).powi(2) + (a.centre[1] - b.centre[1]).powi(2) + (a.centre[2] - b.centre[2]).powi(2);
     for pr in &prs {
+        // A primitive pair whose own overlap is below exp(-36) contributes
+        // nothing to the overlap, the kinetic energy or the attraction, as in
+        // `nuclear_screened_block` (with a finite reach only, so the cluster's
+        // gradient keeps every term).
+        if omega.is_some() && reach.is_finite() && pr.alpha * pr.beta / pr.p * ab2 > 36.0 {
+            continue;
+        }
         let norm = (pi / pr.p).powf(1.5);
         let limit = reach + (36.0 / pr.p).sqrt();
         let tables: Vec<Option<Vec<f64>>> = nuclei

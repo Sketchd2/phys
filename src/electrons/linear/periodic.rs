@@ -12,7 +12,7 @@
 //! electrostatics (option 1 of `periodic.md`, the owner's choice) are not yet.
 
 use super::super::basis::Basis;
-use super::super::grid::{pruned_theta, radial, sphere, stratmann_s, Grid, STRATMANN_RATIO};
+use super::super::grid::{pruned_theta, radial, sphere, stratmann_s, stratmann_slope, Grid, STRATMANN_RATIO};
 use super::super::integrals::overlap_kinetic_block;
 use super::super::linalg::Matrix;
 use super::super::scf::{parallel_interleaved, shell_bound, Batches, NEGLIGIBLE};
@@ -360,12 +360,127 @@ pub fn extent(grid: &Grid) -> ([f64; 3], [f64; 3]) {
 }
 
 /// How [`share`] at a point of atom `owner` (the point moving with it) changes
-/// as each atom moves, every image with it: by central differences, as the
-/// cluster's `grid::becke_share_gradient`, but only for the atoms that can
-/// compete at the point (within `q^2` times the nearest distance, beyond which
-/// Stratmann's cells are exactly one or zero), so the cost does not grow with
-/// the box. `atoms` are positions in the cell.
+/// as each atom moves, every image with it, analytically: the same competing
+/// atoms and images as [`share`] (within `q^2` times the nearest distance,
+/// beyond which Stratmann's cells are exactly one or zero, so the cost does not
+/// grow with the box), each cell function's product differentiated factor by
+/// factor. `atoms` are positions in the cell; an atom the point's share does
+/// not depend on is left out.
+///
+/// With `mu = (r_k - r_j) / R_kj`, `r_k = |p - x_k|` and the point moving with
+/// its owner, atom `c` moving moves `r_k` by `u_k . ([owner = c] - [k = c])`
+/// and `R_kj` by `e_kj . ([k = c] - [j = c])`, where `[k = c]` says the image
+/// `k` is one of `c`'s. A factor of exactly zero is beyond `mu = a`, where its
+/// slope is zero too, so a cell function with one has no gradient either.
+///
+/// This replaced [`share_gradient_by_differences`], six [`share`]s per
+/// competing atom per point, which made the box's partition gradient cost
+/// tens of grid builds: measured on eight waters at cut 0.1, more than an
+/// hour against the grid's 250 s.
 pub fn share_gradient(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]) -> Vec<(usize, [f64; 3])> {
+    let q = STRATMANN_RATIO;
+    let o = atoms[owner];
+    let r_own = ((p[0] - o[0]).powi(2) + (p[1] - o[1]).powi(2) + (p[2] - o[2]).powi(2)).sqrt();
+    let r_min = atoms.iter().map(|x| {
+        let mut d2 = 0.0;
+        for k in 0..3 {
+            let l = cell.lengths[k];
+            let mut u = (p[k] - x[k]).rem_euclid(l);
+            if u > 0.5 * l {
+                u -= l;
+            }
+            d2 += u * u;
+        }
+        d2.sqrt()
+    }).fold(r_own, f64::min);
+    if r_own >= q * r_min {
+        return Vec::new();
+    }
+    let all = atoms_near(cell, atoms, p, q * q * r_min);
+    let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    // Each competing cell function and its gradient, per atom moved.
+    let add = |acc: &mut Vec<(usize, [f64; 3])>, c: usize, v: [f64; 3], f: f64| {
+        let slot = match acc.iter().position(|x| x.0 == c) {
+            Some(i) => i,
+            None => {
+                acc.push((c, [0.0; 3]));
+                acc.len() - 1
+            }
+        };
+        for e in 0..3 {
+            acc[slot].1[e] += f * v[e];
+        }
+    };
+    let (mut mine, mut total) = (0.0, 0.0);
+    let mut d_mine: Vec<(usize, [f64; 3])> = Vec::new();
+    let mut d_total: Vec<(usize, [f64; 3])> = Vec::new();
+    for (ak, xk, rk) in &all {
+        if *rk >= q * r_min {
+            continue;
+        }
+        let mut pk = 1.0;
+        // d ln P_k, per atom moved.
+        let mut dlog: Vec<(usize, [f64; 3])> = Vec::new();
+        let uk = [(p[0] - xk[0]) / rk, (p[1] - xk[1]) / rk, (p[2] - xk[2]) / rk];
+        for (aj, xj, rj) in &all {
+            if xj == xk || *rj >= q * rk {
+                continue;
+            }
+            let rkj = dist(*xk, *xj);
+            let mu = (rk - rj) / rkj;
+            let s = stratmann_s(mu);
+            pk *= s;
+            if s == 0.0 {
+                break;
+            }
+            let ds = stratmann_slope(mu) / s;
+            if ds == 0.0 {
+                continue;
+            }
+            let uj = [(p[0] - xj[0]) / rj, (p[1] - xj[1]) / rj, (p[2] - xj[2]) / rj];
+            let e = [(xk[0] - xj[0]) / rkj, (xk[1] - xj[1]) / rkj, (xk[2] - xj[2]) / rkj];
+            // d mu = (d r_k - d r_j - mu d R) / R, term by term over who moves.
+            let f = ds / rkj;
+            let neg = |v: [f64; 3]| [-v[0], -v[1], -v[2]];
+            add(&mut dlog, owner, uk, f);
+            add(&mut dlog, *ak, neg(uk), f);
+            add(&mut dlog, owner, neg(uj), f);
+            add(&mut dlog, *aj, uj, f);
+            add(&mut dlog, *ak, neg(e), f * mu);
+            add(&mut dlog, *aj, e, f * mu);
+        }
+        if pk == 0.0 {
+            continue;
+        }
+        total += pk;
+        for (c, v) in &dlog {
+            add(&mut d_total, *c, *v, pk);
+        }
+        if dist(*xk, o) == 0.0 {
+            mine = pk;
+            for (c, v) in &dlog {
+                add(&mut d_mine, *c, *v, pk);
+            }
+        }
+    }
+    if total == 0.0 {
+        return Vec::new();
+    }
+    // d (P / T) = dP / T - P dT / T^2.
+    let mut out: Vec<(usize, [f64; 3])> = Vec::new();
+    for (c, v) in &d_mine {
+        add(&mut out, *c, *v, 1.0 / total);
+    }
+    for (c, v) in &d_total {
+        add(&mut out, *c, *v, -mine / (total * total));
+    }
+    out
+}
+
+/// [`share_gradient`] by central differences of [`share`], as the cluster's
+/// `grid::becke_share_gradient`: six shares per competing atom. The reference
+/// the analytic gradient is checked against (`tests/periodic.rs`).
+pub fn share_gradient_by_differences(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]) -> Vec<(usize, [f64; 3])> {
     let q = STRATMANN_RATIO;
     let r_min = atoms
         .iter()
