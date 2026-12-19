@@ -42,4 +42,29 @@ Built in a separate worktree (`/tmp/fix`, not committed), run from this reposito
 environment and arguments: `CUT=0.1 GRID_BELOW=1.0 box_cost 2 engine 100 grid,new,forces,xc`.
 Started 2026-12-19 14:02:57 UTC.
 
-_In progress._
+The log's split line is the same as the first run's (nuclear width 1.5, grid below 1). The run
+ended normally at 14:35:36 UTC, about 32.6 min in all.
+
+| stage | time (s) | peak (GB) | printed |
+|---|---|---|---|
+| `periodic::grid(100, 16, prune)` | 288.61 | 0.097 | 521,077 points |
+| `BoxCoulomb::new` | 306.17 | 1.131 | points (914,299, 521,077, 3021) |
+| forces, one-electron (`one_electron_gradient`) | 430.38 | | |
+| forces, grid electrostatics (`gradient`) | 843.66 | 1.219 (after both halves) | net 6.43e-12; first atom (one-electron + grid) -1.515794 -0.126830 -0.909433 |
+| xc: images and batches | 3.53 | | 51,029 box functions, 4096 batches, 1031 functions each |
+| xc: `exchange_correlation_screened` | 84.29 | 1.258 | E_xc -28.659112 |
+
+Forces in all: 1274.04 s (21.2 min), compared with more than 6 h without a result before the fix.
+The grid and `new` came out 17% and 20% faster than in the first run (348.00 and 381.11 s). That
+gap is larger than the ~10% run-to-run spread `../box-cost.md` reports. Nothing in this
+measurement says whether the code at `10d546eb` or the machine's state accounts for it.
+
+## Values for comparison across methods
+
+| value | |
+|---|---|
+| tr V D (`nuclear`) | -94.418189 |
+| E_J (`build`) | 13.781249 |
+| forces net | 6.43e-12 |
+| forces, first atom | -1.515794 -0.126830 -0.909433 |
+| E_xc | -28.659112 |
