@@ -5,3 +5,4 @@ images: box_basis 0.01 s, 51029 functions (13652 shells) for 1096 in the cell; m
 new (radial 100, theta 16, lmax 12, width 1.5): 381.11 s; points (914299, 521077, 3021); peak 1.141 GB
 nuclear: 222.82 s (tr V D -94.418189); peak 1.680 GB
 build: 186.86 s (E_J 13.781249); peak 1.683 GB
+Terminated
