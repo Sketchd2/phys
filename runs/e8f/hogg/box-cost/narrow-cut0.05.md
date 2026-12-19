@@ -34,4 +34,23 @@ rerun them separately at commit `10d546eb`. The grid-to-build numbers above are 
 Log: `narrow-cut0.05-forces.log`. Built in a separate worktree at `10d546eb`, same environment and
 arguments. Started 2026-12-19 14:02:56 UTC.
 
-(results pending)
+Finished 14:58 UTC, about 55 min in all, exit clean.
+
+| stage | time (s) | peak (GB) | printed |
+|---|---|---|---|
+| `periodic::grid(100, 16, prune)` | 293.13 | 0.097 | 521,077 points (first run 255.34) |
+| `BoxCoulomb::new` | 326.16 | 1.817 | points (914,299, 521,077, 3021) (first run 282.79) |
+| forces, one-electron | 1419.88 | | |
+| forces, grid electrostatics | 1102.67 | 1.958 (after both halves) | net 1.71e-12; first atom -1.246934 -0.203300 -0.571052 |
+| xc: images and batches | 5.40 | | 86,109 box functions, 4096 batches, 1255 functions each |
+| xc: `exchange_correlation_screened` | 164.57 | 2.148 | E_xc = -27.438740 |
+
+The forces total 2522.6 s (42 min) against more than 6 h 12 min unfinished before the fix. The
+rerun's grid and `new` were 15% slower than the first run's; nothing else was running on the machine,
+so this is the run-to-run spread, which the main page puts at about 10%.
+
+## Summary of values compared across methods
+
+tr V D = -64.952226, E_J = 8.344319 (first run); E_xc = -27.438740; forces net 1.71e-12, first atom
+(-1.246934, -0.203300, -0.571052) (rerun at 10d546eb). Peak over everything: 2.70 GB (first run,
+at `nuclear`).
