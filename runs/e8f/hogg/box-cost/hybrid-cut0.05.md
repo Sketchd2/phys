@@ -27,3 +27,26 @@ reported that the owner had decided to fix the box forces (the one-electron grad
 energy's primitive-pair screen, and the partition gradient was taken by numerical differences) and
 rerun them separately. The run was killed at 14:01 UTC; `xc` never started. Forces and xc were
 rerun with the fix at `10d546eb` — see below.
+
+## Rerun of forces and xc at `10d546eb`
+
+Built from commit `10d546eb18ec760fd1d8ccfce70c9c6eb6b263a5` (`claude/e8f-orchestrator`) in a
+separate worktree (nothing there committed), run from this repository:
+`CUT=0.05 GRID_BELOW=1.0 /tmp/fix/target/release/examples/box_cost 2 engine 100 grid,new,forces,xc`.
+Same machine, same `split:` line (compensating width 1.5, nuclear width 1.5, grid below 1).
+Log: `hybrid-cut0.05-forces.log`, 14:03 to about 14:50 UTC, exited normally.
+
+| stage | time (s) | peak (GB) | printed |
+|---|---|---|---|
+| `periodic::grid` | 296.70 | 0.097 | 521,077 points |
+| `BoxCoulomb::new` | 332.64 | 2.169 | points (914,299, 521,077, 3021) |
+| forces, one-electron | 934.29 | | |
+| forces, grid electrostatics | 1083.81 | 2.320 (after both) | net 3.89e-12; first atom −1.244925 −0.205148 −0.570530 |
+| xc, images and batches | 5.63 | | 86,109 box functions, 4096 batches, 1255 functions each |
+| `exchange_correlation_screened` | 142.57 | 2.507 | E_xc −27.438740 |
+
+The forces stage took 2018.10 s in all (one-electron plus grid electrostatics), where the first
+run's had gone 6 h 10 min without finishing. Grid and `new` came out within 3-4% of the first
+run's times (288.58 and 320.15 s), inside the ~10% run-to-run spread recorded in `box-cost.md`.
+This run does not repeat `nuclear` or `build`, so its peak (2.507 GB) is lower than the first
+run's 3.053 GB.
