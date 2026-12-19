@@ -3,3 +3,4 @@ split: compensating width 1.5, nuclear width 0.75, grid below 0
 grid: periodic::grid(100, 16, prune) 251.87 s, 521077 points; peak 0.093 GB
 images: box_basis 0.00 s, 51029 functions (13652 shells) for 1096 in the cell; matrix batches 3.18 s, 4096 batches of 127 points, 1031 functions each, at most 1094; one value per function per point 4.30 GB; peak 0.413 GB
 new (radial 100, theta 16, lmax 12, width 1.5): 271.24 s; points (914299, 521077, 3021); peak 0.962 GB
+nuclear: 150.49 s (tr V D -94.419616); peak 1.496 GB
