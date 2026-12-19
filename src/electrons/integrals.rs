@@ -246,9 +246,19 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
     let lsum = a.l + b.l;
     let w = lsum + 1;
     let w2 = omega * omega;
-    // Per primitive pair, per charge: the full table less the erf table, or
-    // nothing for a charge out of the pair's reach.
-    let rs: Vec<Vec<Option<Vec<f64>>>> = prs
+    // Per primitive pair, the charge-weighted sum over the charges in its reach
+    // of the full table less the erf table, `sum_C Z_C (R(p) - f R(ps))`, or
+    // nothing when none is in reach. The Hermite coefficients do not depend
+    // on the charge, so the sum over charges goes inside the component loop's
+    // `(t, u, v)` sum rather than outside it: in a box a primitive pair has
+    // tens to hundreds of nucleus images in reach, and contracting the
+    // coefficients against each one's table separately, for every component
+    // pair, was most of the box's nuclear stage (measured on eight uncut
+    // waters, 85% of its samples against 5% in the tables). Eight waters at
+    // cut 0.1: 303 s -> 147 s, the largest element moved 1.5e-12 against
+    // elements up to 57. The same terms are summed in a different order, so
+    // the block agrees with the old one to rounding, not to the bit.
+    let rs: Vec<Option<Vec<f64>>> = prs
         .iter()
         .map(|pr| {
             let ps = pr.p * w2 / (pr.p + w2);
@@ -259,18 +269,23 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
             // check keeps every term).
             let ab2 = (a.centre[0] - b.centre[0]).powi(2) + (a.centre[1] - b.centre[1]).powi(2) + (a.centre[2] - b.centre[2]).powi(2);
             let empty = (reach.is_finite() && pr.alpha * pr.beta / pr.p * ab2 > 36.0) || (pr.alpha < skip_below && pr.beta < skip_below);
-            nuclei
-                .iter()
-                .map(|(_, c)| {
-                    let pc = [pr.centre[0] - c[0], pr.centre[1] - c[1], pr.centre[2] - c[2]];
-                    if empty || pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit {
-                        return None;
-                    }
-                    let full = hermite_coulomb(lsum, pr.p, pc);
-                    let long = hermite_coulomb(lsum, ps, pc);
-                    Some(full.iter().zip(&long).map(|(x, y)| x - f * y).collect())
-                })
-                .collect()
+            if empty {
+                return None;
+            }
+            let mut acc: Option<Vec<f64>> = None;
+            for (zc, c) in nuclei {
+                let pc = [pr.centre[0] - c[0], pr.centre[1] - c[1], pr.centre[2] - c[2]];
+                if pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit {
+                    continue;
+                }
+                let full = hermite_coulomb(lsum, pr.p, pc);
+                let long = hermite_coulomb(lsum, ps, pc);
+                let sum = acc.get_or_insert_with(|| vec![0.0; full.len()]);
+                for ((s_, x), y) in sum.iter_mut().zip(&full).zip(&long) {
+                    *s_ += zc * (x - f * y);
+                }
+            }
+            acc
         })
         .collect();
     let mut block = vec![0.0; ca.len() * cb.len()];
@@ -281,8 +296,7 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
             for (pi_, pr) in prs.iter().enumerate() {
                 let (i, j, k) = (ka3[0], ka3[1], ka3[2]);
                 let (l, m, nn) = (kb3[0], kb3[1], kb3[2]);
-                for (ci, (zc, _)) in nuclei.iter().enumerate() {
-                    let Some(r) = &rs[pi_][ci] else { continue };
+                if let Some(r) = &rs[pi_] {
                     let mut sum = 0.0;
                     for tt_ in 0..=(i + l) {
                         let etx = pr.hx.get(i, l, tt_);
@@ -299,7 +313,7 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
                             }
                         }
                     }
-                    vv -= zc * 2.0 * pi / pr.p * sum * pr.coef;
+                    vv -= 2.0 * pi / pr.p * sum * pr.coef;
                 }
             }
             block[ka * cb.len() + kb] = vv * scale;
@@ -1011,26 +1025,46 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
         }
         let norm = (pi / pr.p).powf(1.5);
         let limit = reach + (36.0 / pr.p).sqrt();
-        let tables: Vec<Option<Vec<f64>>> = nuclei
+        // The nuclei in this primitive pair's reach only, each with its index
+        // (for its pull), its charge and its table. The basis functions'
+        // pull needs only their charge-weighted sum, and each nucleus's own
+        // pull only the density-weighted Hermite coefficients, which do not
+        // depend on the nucleus: as in `nuclear_screened_block`, the component
+        // loop then runs once per primitive pair rather than once per nucleus
+        // in reach (tens to hundreds of images in a box). The same terms in a
+        // different order, so the gradient agrees to rounding, not to the bit.
+        let tables: Vec<(usize, f64, Vec<f64>)> = nuclei
             .iter()
-            .map(|(_, cpos)| {
+            .enumerate()
+            .filter_map(|(k, (z, cpos))| {
                 let pc = [pr.centre[0] - cpos[0], pr.centre[1] - cpos[1], pr.centre[2] - cpos[2]];
                 if omega.is_some() && (pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit || (pr.alpha < skip_below && pr.beta < skip_below)) {
                     return None;
                 }
                 let full = hermite_coulomb(lsum + 1, pr.p, pc);
                 match omega {
-                    None => Some(full),
+                    None => Some((k, *z, full)),
                     Some(om) => {
                         let w2 = om * om;
                         let f = (w2 / (pr.p + w2)).sqrt();
                         let long = hermite_coulomb(lsum + 1, pr.p * w2 / (pr.p + w2), pc);
-                        Some(full.iter().zip(&long).map(|(x, y)| x - f * y).collect())
+                        Some((k, *z, full.iter().zip(&long).map(|(x, y)| x - f * y).collect()))
                     }
                 }
             })
             .collect();
         let wd = lsum + 2;
+        let tsum: Option<Vec<f64>> = (!tables.is_empty()).then(|| {
+            let mut acc = vec![0.0; tables[0].2.len()];
+            for (_, z, t) in &tables {
+                for (a_, x_) in acc.iter_mut().zip(t) {
+                    *a_ += z * x_;
+                }
+            }
+            acc
+        });
+        // sum over components of D_mn c sc E^x_t E^y_u E^z_v, for the pulls.
+        let mut dherm = vec![0.0; wd * wd * wd];
         for (ka, x) in ca.iter().enumerate() {
             for (kb, y) in cb.iter().enumerate() {
                 let (dmn, wmn) = (d[ka * cb.len() + kb], w[ka * cb.len() + kb]);
@@ -1078,10 +1112,8 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                     ds *= 2.0 * pr.alpha;
                     dt *= 2.0 * pr.alpha;
                     let mut dv = 0.0;
-                    for (k, (z, _)) in nuclei.iter().enumerate() {
-                        if let Some(t) = &tables[k] {
-                            dv -= z * 2.0 * pi / pr.p * 2.0 * pr.alpha * vn(up, t);
-                        }
+                    if let Some(t) = &tsum {
+                        dv -= 2.0 * pi / pr.p * 2.0 * pr.alpha * vn(up, t);
                     }
                     if x[dir] > 0 {
                         let mut down = *x;
@@ -1091,42 +1123,52 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                             ds -= x[dir] as f64 * s0;
                             dt -= x[dir] as f64 * t0;
                         }
-                        for (k, (z, _)) in nuclei.iter().enumerate() {
-                            if let Some(t) = &tables[k] {
-                                dv += z * 2.0 * pi / pr.p * x[dir] as f64 * vn(down, t);
-                            }
+                        if let Some(t) = &tsum {
+                            dv += 2.0 * pi / pr.p * x[dir] as f64 * vn(down, t);
                         }
                     }
                     bra[dir] += 2.0 * pr.coef * sc * (dmn * (dt + dv) - wmn * ds);
                 }
-                for (k, (z, _)) in nuclei.iter().enumerate() {
-                    let Some(table) = &tables[k] else { continue };
-                    for dir in 0..3 {
-                        let mut sum = 0.0;
-                        for t in 0..=(x[0] + y[0]) {
-                            let ex = pr.hx.get(x[0], y[0], t);
-                            if ex == 0.0 {
+                if !tables.is_empty() && dmn != 0.0 {
+                    let f = dmn * pr.coef * sc;
+                    for t in 0..=(x[0] + y[0]) {
+                        let ex = pr.hx.get(x[0], y[0], t);
+                        if ex == 0.0 {
+                            continue;
+                        }
+                        for u in 0..=(x[1] + y[1]) {
+                            let ey = pr.hy.get(x[1], y[1], u);
+                            if ey == 0.0 {
                                 continue;
                             }
-                            for u in 0..=(x[1] + y[1]) {
-                                let ey = pr.hy.get(x[1], y[1], u);
-                                if ey == 0.0 {
-                                    continue;
-                                }
-                                for v in 0..=(x[2] + y[2]) {
-                                    let ez = pr.hz.get(x[2], y[2], v);
-                                    let (tt, uu, vv) = match dir {
-                                        0 => (t + 1, u, v),
-                                        1 => (t, u + 1, v),
-                                        _ => (t, u, v + 1),
-                                    };
-                                    sum += ex * ey * ez * table[(tt * wd + uu) * wd + vv];
-                                }
+                            for v in 0..=(x[2] + y[2]) {
+                                dherm[(t * wd + u) * wd + v] += f * ex * ey * pr.hz.get(x[2], y[2], v);
                             }
                         }
-                        pull[k][dir] += dmn * pr.coef * sc * z * 2.0 * pi / pr.p * sum;
                     }
                 }
+            }
+        }
+        for (k, z, table) in &tables {
+            for dir in 0..3 {
+                let mut sum = 0.0;
+                for t in 0..wd - 1 {
+                    for u in 0..wd - 1 {
+                        for v in 0..wd - 1 {
+                            let dh = dherm[(t * wd + u) * wd + v];
+                            if dh == 0.0 {
+                                continue;
+                            }
+                            let (tt, uu, vv) = match dir {
+                                0 => (t + 1, u, v),
+                                1 => (t, u + 1, v),
+                                _ => (t, u, v + 1),
+                            };
+                            sum += dh * table[(tt * wd + uu) * wd + vv];
+                        }
+                    }
+                }
+                pull[*k][dir] += z * 2.0 * pi / pr.p * sum;
             }
         }
     }
