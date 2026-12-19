@@ -39,4 +39,40 @@ grid-to-build numbers stand.
 
 ## Run 2: forces and xc (commit 10d546eb)
 
-Pending.
+Built in a separate worktree at `10d546eb18ec760fd1d8ccfce70c9c6eb6b263a5`
+(`claude/e8f-orchestrator`), run from this repository with the same environment and arguments:
+
+```sh
+CUT=0 GRID_BELOW=1.0 /tmp/fix/target/release/examples/box_cost 2 engine 100 grid,new,forces,xc
+```
+
+Log: `hybrid-cut0-forces.log`. Started 14:02:46 UTC, finished 17:36 UTC (3 h 33 min). Split line
+again `compensating width 1.5, nuclear width 1.5, grid below 1`.
+
+| stage | time (s) | peak (GB, VmHWM) | values |
+|---|---|---|---|
+| `periodic::grid` | 273.43 | 0.093 | 521,077 points (run 1: 274.62) |
+| `BoxCoulomb::new` | 381.43 | 9.070 | points (914,299, 521,077, 3021) (run 1: 356.32) |
+| forces, one-electron | **8954.71** (2 h 29 min) | | |
+| forces, grid electrostatics | **2583.04** (43 min) | 9.375 (after both) | net **2.59e-12**; first atom **(-0.732135, -0.204140, -0.247652)** |
+| xc, images and batches | 13.69 | | 299,676 box functions, 4096 batches, 1647 functions each |
+| `exchange_correlation_screened` | **552.74** | 9.799 | E_xc **-26.040327** |
+
+Nothing went wrong in run 2. The one-electron half of the forces (8955 s) is about half of run 1's
+`nuclear` (17,315 s), which is the same hybrid attraction's energy; with the small basis `nuclear`
+was 3.71 s, so the analytic part above exponent 1.0 for the engine basis at cut 0 dominates both.
+
+## Summary
+
+| | time (s) | peak (GB) |
+|---|---|---|
+| grid | 274.62 | 0.093 |
+| images | 15.53 | 4.235 |
+| new | 356.32 | 9.442 |
+| nuclear | 17,315.02 | 10.814 |
+| build | 855.96 | 10.818 |
+| forces (one-electron + grid electrostatics, at 10d546eb) | 8954.71 + 2583.04 | 9.375 |
+| xc (at 10d546eb) | 13.69 + 552.74 | 9.799 |
+
+tr V D -28.147383; E_J 2.197325; E_xc -26.040327; forces net 2.59e-12, first atom
+(-0.732135, -0.204140, -0.247652).
