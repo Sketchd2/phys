@@ -1,0 +1,55 @@
+# Box cost: narrower nuclear Gaussians (0.75), engine basis, uncut, 8 waters
+
+**Settings:** `CUT=0 NUCLEAR_WIDTH=0.75 target/release/examples/box_cost 2 engine 100 grid,images,new,nuclear,build,forces,xc`
+on branch `claude/box-narrow-cut0` (`src/` as checked out, unchanged). The split line reads `compensating width 1.5,
+nuclear width 0.75, grid below 0`. 8 waters, edge 11.754 bohr, engine basis, 1712 functions (214 per water), 432 shells,
+uncut. Matrix grid radial 100, Poisson radial 100 (theta 16, lmax 12). See `../box-cost.md` for the configuration.
+
+**Machine:** `nproc` 4, 15.7 GB, no swap. Run started 07:21:47 UTC on 2026-12-19, alone on the machine; the stages
+used all 4 cores (393% CPU when sampled).
+
+| stage | time (s) | peak VmHWM (GB) | printed |
+|---|---|---|---|
+| `periodic::grid` | 281.46 | 0.093 | 521,077 points |
+| images | box_basis 0.02, matrix batches 17.08 | 4.235 | 299,676 image functions (61,047 shells); 4096 batches of 127 points, 1647 functions each, at most 1710; 6.87 GB of values |
+| `BoxCoulomb::new` | 367.43 | 9.212 | points (914,299, 521,077, 3021) |
+| `BoxCoulomb::nuclear` | **30,327.76** (8 h 25 min) | 10.608 | tr V D = -28.154292 |
+| one `build` | 918.73 | 10.608 | E_J = 2.197325 |
+| forces | stopped, see below | | |
+| xc | not reached | | |
+
+## What went wrong
+
+- **forces and xc were stopped, by the owner's decision.** At 14:00 UTC the owner decided to fix the box forces (the
+  one-electron gradient lacked the energy's primitive-pair screen, and the partition gradient was taken by numerical
+  differences) and rerun forces separately, at commit `10d546eb` on `claude/e8f-orchestrator`. This run reached
+  `forces` after the build line (about 16:23 UTC) and printed nothing further. Stopping it was blocked by this session's
+  auto-mode permission check. The container was then restarted while the session was idle, which ended the process.
+  Its forces and xc numbers do not exist. The grid-to-build numbers above are kept.
+- The forces and xc rerun at `10d546eb` (`grid,new,forces,xc`, same environment) goes in
+  `narrow-cut0-forces.log`, and its section is added below when it ends.
+
+## Forces and xc at `10d546eb`: not finished
+
+`CUT=0 NUCLEAR_WIDTH=0.75 /tmp/fix/target/release/examples/box_cost 2 engine 100 grid,new,forces,xc`, built from a
+worktree at `10d546eb` (the analytic partition gradient and the gradient's primitive-pair screen), run from this
+branch's directory. The split line reads nuclear width 0.75, grid below 0 both times.
+
+| | attempt 1 (`narrow-cut0-forces-attempt1.log`) | attempt 2 (`narrow-cut0-forces.log`) |
+|---|---|---|
+| started (UTC) | 21:12 | 21:38 |
+| grid | 318.98 s, 0.093 GB | 247.96 s, 0.093 GB |
+| new | 394.62 s, 8.782 GB | 325.28 s, 8.782 GB |
+| forces | started about 21:24; the container restarted by about 21:33, nothing printed | started about 21:48; ran until the container restarted at 03:20:31, **about 5 h 31 min, nothing printed** |
+| forces peak | not sampled | VmRSS = VmHWM 9.27 GB, flat from 21:49 to the end, with 6.7 GB of MemAvailable left |
+| xc | not reached | not reached |
+
+**The restarts were not this run running out of memory.** Attempt 2 was sampled every 10 s (VmRSS, VmHWM, MemAvailable)
+into `narrow-cut0-forces.mem`. Its last sample, ten seconds before the restart, has 9.27 GB resident and 6.7 GB still
+available. The session's container restarted three times during this work (once while idle after 16:23, at about 21:33,
+and at 03:20), which ended the run each time. Why it restarted was not measured from inside.
+
+So the forces stage at width 0.75, uncut, took more than 5.5 h at 10d546eb on this machine, against the 17-100 min
+the other variants took. No forces values or xc time exist for this configuration. It was not restarted a third time:
+the 12-hour limit counted from 21:10 leaves about 6 h, which is about how long forces alone has already run without
+finishing.
