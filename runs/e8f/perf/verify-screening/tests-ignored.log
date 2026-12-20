@@ -1,0 +1,73 @@
+warning: unused import: `Purpose`
+  --> src/flex.rs:32:18
+   |
+32 | use crate::rng::{Purpose, Stream};
+   |                  ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `t0`
+   --> src/flexbulk.rs:207:9
+    |
+207 |     let t0 = Instant::now();
+    |         ^^ help: if this is intentional, prefix it with an underscore: `_t0`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `root2`
+   --> src/induction.rs:366:9
+    |
+366 |     let root2 = (2.0f64).sqrt();
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_root2`
+
+warning: unused variable: `n`
+   --> src/ewald.rs:174:13
+    |
+174 |         let n = [self.nmax[0] as usize, self.nmax[1] as usize, self.nmax[2] as usize];
+    |             ^ help: if this is intentional, prefix it with an underscore: `_n`
+
+warning: value assigned to `grad` is never read
+   --> src/liquid.rs:890:24
+    |
+890 |         let mut grad = [0.0; 4];
+    |                        ^^^^^^^^ this value is reassigned later and never used
+...
+902 |             grad = [qb / r, qa / r, 0.0, 0.0];
+    |             --------------------------------- `grad` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `phys` (lib) generated 5 warnings (run `cargo fix --lib -p phys` to apply 4 suggestions)
+warning: unused variable: `on`
+  --> src/bin/b2.rs:68:23
+   |
+68 |                 Some((on, off)) if r >= off => continue,
+   |                       ^^ help: if this is intentional, prefix it with an underscore: `_on`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `phys` (bin "phys-b2") generated 1 warning (run `cargo fix --bin "phys-b2" -p phys` to apply 1 suggestion)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.05s
+     Running tests/box_coulomb.rs (target/debug/deps/box_coulomb-75bae25d028da904)
+
+running 2 tests
+  atom 0 axis 0: analytic -0.0444047675, differences -0.0444047674
+  atom 0 axis 1: analytic -0.0080543629, differences -0.0080543628
+  atom 0 axis 2: analytic -0.5931505144, differences -0.5931505129
+  atom 1 axis 0: analytic 0.0724778475, differences 0.0724778472
+  atom 1 axis 1: analytic 0.4432019817, differences 0.4432019811
+  atom 1 axis 2: analytic 0.3324596131, differences 0.3324596123
+  atom 2 axis 0: analytic -0.0280730800, differences -0.0280730799
+  atom 2 axis 1: analytic -0.4351476188, differences -0.4351476183
+  atom 2 axis 2: analytic 0.2606909013, differences 0.2606909007
+  worst 1.45e-9, net 2.83e-15
+test the_box_exchange_correlation_gradient_is_its_derivative ... ok
+  atom 0 axis 2: analytic -4.3048516094, differences -4.3048516520
+test the_box_electrostatic_gradient_is_its_derivative has been running for over 60 seconds
+  atom 1 axis 1: analytic 1.9844892559, differences 1.9844893523
+  atom 2 axis 0: analytic 0.3601535703, differences 0.3601535649
+  worst 9.64e-8, net 2.89e-14
+test the_box_electrostatic_gradient_is_its_derivative ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 81.08s
+
