@@ -12,7 +12,8 @@ format, so scripts/sample-report.py ranks it with exactly the same rules.
 Each perf sample is one thread at one instant, so it becomes one
 (sample number, thread) group of rows. Its <log lines> is not read from the
 log while it ran (perf cannot); it is derived from time: the first sample is
-taken as the start, and each stage line of LOG that carries a duration
+taken as the start, the basis build ("basis_s X" on the log's first line)
+as setup with no lines printed, and each stage line of LOG that carries a duration
 ("NAME: ... 23.98 s") advances the boundary by that many seconds. box_cost
 prints its stages back to back, so the boundaries are the cumulative sums.
 
@@ -60,17 +61,21 @@ def stage_bounds(log):
         if not ds:
             continue
         out.append(sum(ds) if m.group(1) == "forces" else ds[0])
-    acc, bounds = 0.0, []
+    # Before the first stage, box_cost builds the basis and prints how long
+    # that took on its first line as "basis_s X"; samples then are setup.
+    first = open(log).readline()
+    m = re.search(r"basis_s ([0-9.]+)", first)
+    acc, bounds = (float(m.group(1)) if m else 0.0), []
     for d in out:
         acc += d
         bounds.append(acc)
-    return bounds
+    return bounds, (float(m.group(1)) if m else 0.0)
 
 
 def main():
     data, binary, log, first = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
     perf = os.environ.get("PERF", "perf")
-    bounds = stage_bounds(log)
+    bounds, setup = stage_bounds(log)
     syms = {}
     for line in subprocess.run(["nm", binary], capture_output=True, text=True).stdout.splitlines():
         p = line.split()
@@ -125,7 +130,12 @@ def main():
     t0 = min(s[0] for s in samples)
     for n, (t, tid, frames) in enumerate(samples, 1):
         rel = t - t0
-        stage = next((k for k, b in enumerate(bounds) if rel < b), len(bounds))
+        # Past the last boundary is still the last stage: the printed
+        # durations leave a little untimed work between stages (2.6 s of
+        # 1508 s in the 8-water run), so the boundaries drift that much late.
+        stage = next((k for k, b in enumerate(bounds) if rel < b), len(bounds) - 1)
+        if rel < setup:
+            stage = -first  # log lines 0: nothing printed yet
         k = 0
         for vaddr, sym, dso in frames:
             expanded = resolved[vaddr] if vaddr is not None else [("?", sym.replace(" ", "_"))]
