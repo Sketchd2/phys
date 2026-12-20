@@ -1033,6 +1033,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
     let prs = pairs_ext(a, b, 1, 2);
     let lsum = a.l + 1 + b.l;
     let mut bra = [0.0; 3];
+    let (mut tab_of, mut tab): (Vec<(usize, f64)>, Vec<f64>) = (Vec::new(), Vec::new());
     let (mut scratch, mut full, mut long) = (Vec::new(), Vec::new(), Vec::new());
     let mut pull = vec![[0.0; 3]; nuclei.len()];
     let ab2 = (a.centre[0] - b.centre[0]).powi(2) + (a.centre[1] - b.centre[1]).powi(2) + (a.centre[2] - b.centre[2]).powi(2);
@@ -1054,30 +1055,34 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
         // loop then runs once per primitive pair rather than once per nucleus
         // in reach (tens to hundreds of images in a box). The same terms in a
         // different order, so the gradient agrees to rounding, not to the bit.
-        let tables: Vec<(usize, f64, Vec<f64>)> = nuclei
-            .iter()
-            .enumerate()
-            .filter_map(|(k, (z, cpos))| {
-                let pc = [pr.centre[0] - cpos[0], pr.centre[1] - cpos[1], pr.centre[2] - cpos[2]];
-                if omega.is_some() && (pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit || (pr.alpha < skip_below && pr.beta < skip_below)) {
-                    return None;
+        // Flat, reused across primitive pairs and calls: one vector per
+        // nucleus image was a tenth of the box's one-electron gradient.
+        tab_of.clear();
+        tab.clear();
+        let mut size = 0;
+        for (k, (z, cpos)) in nuclei.iter().enumerate() {
+            let pc = [pr.centre[0] - cpos[0], pr.centre[1] - cpos[1], pr.centre[2] - cpos[2]];
+            if omega.is_some() && (pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit || (pr.alpha < skip_below && pr.beta < skip_below)) {
+                continue;
+            }
+            hermite_coulomb_into(lsum + 1, pr.p, pc, &mut scratch, &mut full);
+            size = full.len();
+            match omega {
+                None => tab.extend_from_slice(&full),
+                Some(om) => {
+                    let w2 = om * om;
+                    let f = (w2 / (pr.p + w2)).sqrt();
+                    hermite_coulomb_into(lsum + 1, pr.p * w2 / (pr.p + w2), pc, &mut scratch, &mut long);
+                    tab.extend(full.iter().zip(&long).map(|(x, y)| x - f * y));
                 }
-                hermite_coulomb_into(lsum + 1, pr.p, pc, &mut scratch, &mut full);
-                match omega {
-                    None => Some((k, *z, full.clone())),
-                    Some(om) => {
-                        let w2 = om * om;
-                        let f = (w2 / (pr.p + w2)).sqrt();
-                        hermite_coulomb_into(lsum + 1, pr.p * w2 / (pr.p + w2), pc, &mut scratch, &mut long);
-                        Some((k, *z, full.iter().zip(&long).map(|(x, y)| x - f * y).collect()))
-                    }
-                }
-            })
-            .collect();
+            }
+            tab_of.push((k, *z));
+        }
+        let tables = || tab_of.iter().zip(tab.chunks_exact(size.max(1))).map(|(&(k, z), t)| (k, z, t));
         let wd = lsum + 2;
-        let tsum: Option<Vec<f64>> = (!tables.is_empty()).then(|| {
-            let mut acc = vec![0.0; tables[0].2.len()];
-            for (_, z, t) in &tables {
+        let tsum: Option<Vec<f64>> = (!tab_of.is_empty()).then(|| {
+            let mut acc = vec![0.0; size];
+            for (_, z, t) in tables() {
                 for (a_, x_) in acc.iter_mut().zip(t) {
                     *a_ += z * x_;
                 }
@@ -1150,7 +1155,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                     }
                     bra[dir] += 2.0 * pr.coef * sc * (dmn * (dt + dv) - wmn * ds);
                 }
-                if !tables.is_empty() && dmn != 0.0 {
+                if !tab_of.is_empty() && dmn != 0.0 {
                     let f = dmn * pr.coef * sc;
                     for t in 0..=(x[0] + y[0]) {
                         let ex = pr.hx.get(x[0], y[0], t);
@@ -1170,7 +1175,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                 }
             }
         }
-        for (k, z, table) in &tables {
+        for (k, z, table) in tables() {
             for dir in 0..3 {
                 let mut sum = 0.0;
                 for t in 0..wd - 1 {
@@ -1189,7 +1194,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                         }
                     }
                 }
-                pull[*k][dir] += z * 2.0 * pi / pr.p * sum;
+                pull[k][dir] += z * 2.0 * pi / pr.p * sum;
             }
         }
     }
