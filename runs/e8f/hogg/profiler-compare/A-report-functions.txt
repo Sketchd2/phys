@@ -1,0 +1,67 @@
+== A gdb stage 2 (log lines 2)
+12 samples over 27 s; 47 busy thread-samples, 12 idle or waiting
+    21   44.7%  src/electrons/grid.rs  stratmann_s
+    17   36.2%  src/electrons/linear/periodic.rs  share
+     7   14.9%  src/electrons/linear/periodic.rs  {closure#1}
+     2    4.3%  src/electrons/linear/periodic.rs  atoms_near
+== A perf stage 2 (log lines 2)
+9275 samples over 24 s; 9275 busy thread-samples, 0 idle or waiting
+  4295   46.3%  src/electrons/grid.rs  stratmann_s
+  3684   39.7%  src/electrons/linear/periodic.rs  share
+  1084   11.7%  src/electrons/linear/periodic.rs  {closure#1}
+   151    1.6%  src/electrons/linear/periodic.rs  atoms_near
+    60    0.6%  src/electrons/linear/periodic.rs  {closure#2}
+     1    0.0%  src/electrons/linear/periodic.rs  {closure#0}
+== A gdb stage 3 (log lines 3)
+6 samples over 12 s; 21 busy thread-samples, 6 idle or waiting
+    11   52.4%  src/electrons/grid.rs  stratmann_s
+    10   47.6%  src/electrons/linear/periodic.rs  share
+== A perf stage 3 (log lines 3)
+4613 samples over 12 s; 4613 busy thread-samples, 0 idle or waiting
+  2149   46.6%  src/electrons/grid.rs  stratmann_s
+  1821   39.5%  src/electrons/linear/periodic.rs  share
+   512   11.1%  src/electrons/linear/periodic.rs  {closure#1}
+    81    1.8%  src/electrons/linear/periodic.rs  atoms_near
+    40    0.9%  src/electrons/linear/box_coulomb.rs  {closure#1}
+     6    0.1%  src/electrons/scf.rs  new
+     2    0.0%  src/electrons/linear/box_coulomb.rs  {closure#0}
+     1    0.0%  src/electrons/linear/box_coulomb.rs  new
+     1    0.0%  src/electrons/scf.rs  shell_bound
+== A gdb stage 4 (log lines 4)
+21 samples over 48 s; 81 busy thread-samples, 21 idle or waiting
+    43   53.1%  src/electrons/linear/poisson.rs  at
+    12   14.8%  src/electrons/linear/box_coulomb.rs  at
+     9   11.1%  src/electrons/linear/box_coulomb.rs  {closure#4}
+     5    6.2%  src/electrons/linear/periodic.rs  {closure#2}
+     5    6.2%  src/electrons/linear/periodic.rs  share_gradient
+     3    3.7%  src/electrons/grid.rs  stratmann_slope
+     2    2.5%  src/electrons/linear/periodic.rs  atoms_near
+     1    1.2%  src/electrons/linear/box_coulomb.rs  {closure#0}
+     1    1.2%  src/electrons/linear/periodic.rs  {closure#1}
+== A perf stage 4 (log lines 4)
+17199 samples over 46 s; 17196 busy thread-samples, 3 idle or waiting
+  8147   47.4%  src/electrons/linear/poisson.rs  at
+  2975   17.3%  src/electrons/linear/box_coulomb.rs  at
+  2021   11.8%  src/electrons/linear/box_coulomb.rs  {closure#4}
+  1445    8.4%  src/electrons/linear/periodic.rs  share_gradient
+   764    4.4%  src/electrons/linear/periodic.rs  {closure#2}
+   634    3.7%  src/electrons/grid.rs  stratmann_s
+   364    2.1%  src/electrons/grid.rs  stratmann_slope
+   343    2.0%  src/electrons/linear/periodic.rs  {closure#1}
+   161    0.9%  src/electrons/linear/periodic.rs  atoms_near
+   118    0.7%  src/electrons/linear/box_coulomb.rs  {closure#0}
+    62    0.4%  src/electrons/values.rs  at_shells
+    48    0.3%  src/electrons/scf.rs  {closure#0}
+    19    0.1%  src/electrons/linear/periodic.rs  {closure#0}
+    16    0.1%  src/electrons/integrals.rs  one_electron_pair_gradient
+    14    0.1%  src/electrons/integrals.rs  hermite_coulomb_into
+    13    0.1%  src/electrons/linear/box_coulomb.rs  {closure#6}
+    12    0.1%  src/electrons/values.rs  {closure#1}
+     8    0.0%  src/electrons/linear/box_coulomb.rs  {closure#7}
+     7    0.0%  src/electrons/linear/box_coulomb.rs  {closure#1}
+     6    0.0%  src/electrons/boys.rs  boys_tabulated
+     6    0.0%  src/electrons/values.rs  {closure#0}
+     3    0.0%  src/electrons/integrals.rs  {closure#0}
+     2    0.0%  src/electrons/linear/box_coulomb.rs  {closure#2}
+     2    0.0%  src/electrons/integrals.rs  {closure#2}
+     2    0.0%  src/electrons/basis.rs  size

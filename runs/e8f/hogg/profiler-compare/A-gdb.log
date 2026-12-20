@@ -1,0 +1,5 @@
+waters 1 edge 5.877 bohr basis small functions 33 (33 per water) shells 18 basis_s 0.0; closest atoms of different waters inf, closest O-O inf; cores 4
+split: compensating width 1.5, nuclear width 1.5, grid below 0
+grid: periodic::grid(100, 16, prune) 28.06 s, 67267 points; peak 0.020 GB
+new (radial 50, theta 16, lmax 12, width 1.5): 14.67 s; points (58371, 67267, 375); peak 0.042 GB
+forces: one-electron 0.13 s, grid electrostatics 50.74 s (net 5.55e-13, first atom -2.807981 0.679155 -2.672365); peak 0.043 GB
