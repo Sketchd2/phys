@@ -46,3 +46,10 @@ Smaller items seen in passing:
 ## Status
 
 (Updated as work lands. Commit ids, measured gains, verification children.)
+
+## For the owner in the morning
+
+- 20:12 AEST: the current-uncut forces rerun (old gradient code) was killed by a container restart after about 13 h
+  in forces with nothing printed. It restarted identically as attempt 3. Switching it to the faster gradient
+  (42c658995) was blocked by auto mode as overriding the owner's "leave current running". The owner decides whether to
+  switch it.
