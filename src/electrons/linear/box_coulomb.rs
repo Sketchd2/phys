@@ -599,8 +599,8 @@ impl BoxCoulomb {
                     if s.reach == 0.0 {
                         continue;
                     }
-                    let lo: Vec<i64> = (0..3).map(|e| ((p[e] - s.reach - s.centre[e]) / cell.lengths[e]).floor() as i64).collect();
-                    let hi: Vec<i64> = (0..3).map(|e| ((p[e] + s.reach - s.centre[e]) / cell.lengths[e]).ceil() as i64).collect();
+                    let lo: [i64; 3] = std::array::from_fn(|e| ((p[e] - s.reach - s.centre[e]) / cell.lengths[e]).floor() as i64);
+                    let hi: [i64; 3] = std::array::from_fn(|e| ((p[e] + s.reach - s.centre[e]) / cell.lengths[e]).ceil() as i64);
                     for i in lo[0]..=hi[0] {
                         for j in lo[1]..=hi[1] {
                             for kk in lo[2]..=hi[2] {
@@ -977,8 +977,8 @@ impl BoxCoulomb {
                         if sh.reach == 0.0 {
                             continue;
                         }
-                        let lo: Vec<i64> = (0..3).map(|e| ((y[e] - sh.reach - sh.centre[e]) / cell.lengths[e]).floor() as i64).collect();
-                        let hi: Vec<i64> = (0..3).map(|e| ((y[e] + sh.reach - sh.centre[e]) / cell.lengths[e]).ceil() as i64).collect();
+                        let lo: [i64; 3] = std::array::from_fn(|e| ((y[e] - sh.reach - sh.centre[e]) / cell.lengths[e]).floor() as i64);
+                        let hi: [i64; 3] = std::array::from_fn(|e| ((y[e] + sh.reach - sh.centre[e]) / cell.lengths[e]).ceil() as i64);
                         for i in lo[0]..=hi[0] {
                             for j in lo[1]..=hi[1] {
                                 for kk in lo[2]..=hi[2] {
