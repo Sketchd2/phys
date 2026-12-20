@@ -136,8 +136,8 @@ impl Cell {
 fn atoms_near(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], reach: f64) -> Vec<(usize, [f64; 3], f64)> {
     let mut out = Vec::new();
     for (a, x) in atoms.iter().enumerate() {
-        let lo: Vec<i64> = (0..3).map(|k| ((p[k] - reach - x[k]) / cell.lengths[k]).floor() as i64).collect();
-        let hi: Vec<i64> = (0..3).map(|k| ((p[k] + reach - x[k]) / cell.lengths[k]).ceil() as i64).collect();
+        let lo: [i64; 3] = std::array::from_fn(|k| ((p[k] - reach - x[k]) / cell.lengths[k]).floor() as i64);
+        let hi: [i64; 3] = std::array::from_fn(|k| ((p[k] + reach - x[k]) / cell.lengths[k]).ceil() as i64);
         for i in lo[0]..=hi[0] {
             for j in lo[1]..=hi[1] {
                 for k in lo[2]..=hi[2] {
