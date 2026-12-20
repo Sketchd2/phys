@@ -12,7 +12,7 @@
 //! electrostatics (option 1 of `periodic.md`, the owner's choice) are not yet.
 
 use super::super::basis::Basis;
-use super::super::grid::{pruned_theta, radial, sphere, stratmann_s, stratmann_slope, Grid, STRATMANN_RATIO};
+use super::super::grid::{pruned_theta, radial, sphere, stratmann_s, stratmann_slope, Grid, STRATMANN_A, STRATMANN_RATIO};
 use super::super::integrals::overlap_kinetic_block;
 use super::super::linalg::Matrix;
 use super::super::scf::{parallel_interleaved, shell_bound, Batches, NEGLIGIBLE};
@@ -153,6 +153,35 @@ fn atoms_near(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], reach: f64) -> Vec<(
     out
 }
 
+/// Stratmann's screening: whether the point's own atom's cell function is
+/// exactly one there, every competitor `j` within `q` times the point's own
+/// distance having `s(mu_own,j) = 1`. Then every other competing atom `k` has a
+/// factor of exactly zero, its own against the owner (`mu_k,own >= a`, or `k` is
+/// so far that `mu_k,own >= (q-1)/(q+1) = a` anyway), so the share is exactly
+/// one and its gradient exactly zero, and neither needs the products over all
+/// pairs of competitors. The test is the function's own branch, `mu <= -a`
+/// ([`STRATMANN_A`]), and not `s(mu) == 1`: the polynomial also rounds to one
+/// a hair inside `-a`, where the mirror factor `s(-mu)` is then about -1e-16
+/// rather than zero, and the shares came out at 1 + 2e-16 there (measured; the
+/// first version of this screen tested `s == 1` and was not bit-identical).
+/// Most of a grid's points lie
+/// close to their own atom, where this holds (Stratmann, Scuseria and Frisch
+/// 1996 use it for the same reason): measured on eight waters, the share was
+/// all of the grid stage and of `BoxCoulomb::new`.
+fn own_cell_is_whole(all: &[(usize, [f64; 3], f64)], owner: [f64; 3], r_own: f64) -> bool {
+    let q = STRATMANN_RATIO;
+    let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    for (_, xj, rj) in all {
+        if *xj == owner || *rj >= q * r_own {
+            continue;
+        }
+        if (r_own - rj) / dist(owner, *xj) > -STRATMANN_A {
+            return false;
+        }
+    }
+    true
+}
+
 /// The share of `p` that the atom at `owner` (its own position, in the cell)
 /// takes under Stratmann's partition over every atom and image, exactly: an
 /// atom `q = STRATMANN_RATIO` times further away than the nearest has a cell
@@ -181,6 +210,9 @@ pub fn share(cell: &Cell, atoms: &[[f64; 3]], owner: [f64; 3], p: [f64; 3]) -> f
         return 0.0;
     }
     let all = atoms_near(cell, atoms, p, q * q * r_min);
+    if own_cell_is_whole(&all, owner, r_own) {
+        return 1.0;
+    }
     let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
     let (mut mine, mut total) = (0.0, 0.0);
     for (_, xk, rk) in &all {
@@ -193,6 +225,10 @@ pub fn share(cell: &Cell, atoms: &[[f64; 3]], owner: [f64; 3], p: [f64; 3]) -> f
                 continue;
             }
             pk *= stratmann_s((rk - rj) / dist(*xk, *xj));
+            // A factor of zero ends the product: the rest cannot change it.
+            if pk == 0.0 {
+                break;
+            }
         }
         total += pk;
         if dist(*xk, owner) == 0.0 {
@@ -397,6 +433,9 @@ pub fn share_gradient(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]
         return Vec::new();
     }
     let all = atoms_near(cell, atoms, p, q * q * r_min);
+    if own_cell_is_whole(&all, o, r_own) {
+        return Vec::new();
+    }
     let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
     // Each competing cell function and its gradient, per atom moved.
     let add = |acc: &mut Vec<(usize, [f64; 3])>, c: usize, v: [f64; 3], f: f64| {

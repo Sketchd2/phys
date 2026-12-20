@@ -192,8 +192,14 @@ pub fn pruned_theta(n_theta: usize, r: f64, size: f64) -> usize {
 /// share depends only on atoms within a fixed ratio of distances
 /// ([`STRATMANN_RATIO`]), which is what lets a periodic box sum it exactly
 /// (`linear::periodic`).
+/// Stratmann's `a`: [`stratmann_s`] is exactly one for `mu <= -a` and exactly
+/// zero for `mu >= a`. Public so a screen can test the same branch
+/// (`linear::periodic`'s), rather than `s == 1`, which the polynomial also
+/// rounds to a hair inside the range.
+pub const STRATMANN_A: f64 = 0.64;
+
 pub fn stratmann_s(mu: f64) -> f64 {
-    const A: f64 = 0.64;
+    const A: f64 = STRATMANN_A;
     if mu <= -A {
         1.0
     } else if mu >= A {
