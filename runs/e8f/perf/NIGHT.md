@@ -134,6 +134,33 @@ xc: product_nt 38%, basis values.
 16. **End-to-end child:** 42c658995 against 2ab80b929, every stage, alternated:
     session_016vymdyU5FroKgu4CHq4Qd9 (claude/end-to-end).
 
+17. **31857ea37: product_nt_upper for the potential matrix.** Rounding-level; E_J agrees to 17 digits.
+    - Cut 0.1, alternated: nuclear 95.1/110.0 -> 88.1/100.8 s (7-8%).
+    - Build is within noise. Its products are mostly the density on the Poisson grid, which this does not touch.
+
+### Tried and dropped (measured, not committed)
+
+- **AVX-512 / 4x8 tiles in product_nt:** no gain over the four-wide kernel, which is at its non-FMA peak.
+- **Skipping Poisson-grid points whose adjoint weight c is zero, in the forces:** a probe found every one of
+  289,972 points nonzero.
+- **Gathering only q * r_own's atoms for the own-cell test** (bit-identical): grid and new within 2%. Not worth
+  the code.
+- **One reciprocal for at_with_gradient's 507 divisions by r:** no measurable gain on the small case (noise
+  either way).
+
+### For the owner (not done: each is an accuracy or interface choice)
+
+- **A low-rank density:** the grid density sum_ij phi_i D_ij phi_j is most of build's product_nt (39%), half
+  of xc's, and the forces' x = phi D.
+  - An SCF density is 2 C C^T over the occupied orbitals: 40 for 8 waters, against about 1031 functions per
+    batch.
+  - Passing C rather than D would make that product about 25x cheaper, exactly, with no threshold.
+  - It is an interface change through the solver.
+  - The box_cost benchmark's density is full rank (0.11 diagonal, 0.01 blocks), so the benchmark would not
+    show it.
+- **Screening the forces' density product by contribution,** as xc already does with `skip`: an accuracy
+  trade.
+
 ### Verification results in (merged)
 
 | commit | what | measured by the child (cut 0.1, alternated) | values |
