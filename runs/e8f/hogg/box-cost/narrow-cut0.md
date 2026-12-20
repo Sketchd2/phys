@@ -35,7 +35,7 @@ used all 4 cores (393% CPU when sampled).
 worktree at `10d546eb` (the analytic partition gradient and the gradient's primitive-pair screen), run from this
 branch's directory. The split line reads nuclear width 0.75, grid below 0 both times.
 
-| | attempt 1 (`narrow-cut0-forces-attempt1.log`) | attempt 2 (`narrow-cut0-forces.log`) |
+| | attempt 1 (`narrow-cut0-forces-attempt1.log`) | attempt 2 (`narrow-cut0-forces-attempt2.log`) |
 |---|---|---|
 | started (UTC) | 21:12 | 21:38 |
 | grid | 318.98 s, 0.093 GB | 247.96 s, 0.093 GB |
@@ -45,7 +45,7 @@ branch's directory. The split line reads nuclear width 0.75, grid below 0 both t
 | xc | not reached | not reached |
 
 **The restarts were not this run running out of memory.** Attempt 2 was sampled every 10 s (VmRSS, VmHWM, MemAvailable)
-into `narrow-cut0-forces.mem`. Its last sample, ten seconds before the restart, has 9.27 GB resident and 6.7 GB still
+into `narrow-cut0-forces-attempt2.mem`. Its last sample, ten seconds before the restart, has 9.27 GB resident and 6.7 GB still
 available. The session's container restarted three times during this work (once while idle after 16:23, at about 21:33,
 and at 03:20), which ended the run each time. Why it restarted was not measured from inside.
 
