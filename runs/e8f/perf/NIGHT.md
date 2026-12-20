@@ -138,6 +138,12 @@ xc: product_nt 38%, basis values.
     - Cut 0.1, alternated: nuclear 95.1/110.0 -> 88.1/100.8 s (7-8%).
     - Build is within noise. Its products are mostly the density on the Poisson grid, which this does not touch.
 
+18. **5a240f806 verified locally:** full suite at 2b3940f9 fails only the six known tests.
+19. **End-to-end in (2.50x, two pairs), and 31857ea verified** (full suite 641 pass, all 10 slow box tests). The
+    report is written: runs/e8f/perf/REPORT-2026-12-21.md.
+20. **Running:** an indicative uncut nuclear and build at b2f487e38, session_016vymdysY8jvugRvoZNErre
+    (claude/uncut-nuclear-head). It is compared with 7698 s / 1045 s at 71e91bc51.
+
 ### Tried and dropped (measured, not committed)
 
 - **AVX-512 / 4x8 tiles in product_nt:** no gain over the four-wide kernel, which is at its non-FMA peak.
