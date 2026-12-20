@@ -11,7 +11,7 @@
 //! handles an `s` shell on hydrogen and a `g` shell on uranium.
 
 use super::basis::{components, component_scale, Basis, Shell};
-use super::boys::boys;
+use super::boys::boys_tabulated;
 use super::linalg::Matrix;
 
 /// Hermite expansion coefficients in one dimension:
@@ -88,7 +88,7 @@ pub(crate) fn hermite_coulomb_into(lmax: usize, p: f64, pc: [f64; 3], scratch: &
     let n1 = lmax + 1;
     let r2 = pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2];
     let mut f = [0.0f64; 32];
-    boys(lmax, p * r2, &mut f[..n1]);
+    boys_tabulated(lmax, p * r2, &mut f[..n1]);
     let at = |n: usize, t: usize, u: usize, v: usize| ((n * n1 + t) * n1 + u) * n1 + v;
     let need = n1 * n1 * n1 * n1;
     scratch.clear();
