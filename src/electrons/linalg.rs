@@ -387,21 +387,40 @@ pub fn product_nt(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut
     {
         if std::is_x86_feature_detected!("avx") {
             // Safety: the processor has just been found to support AVX.
-            unsafe { product_nt_avx(a, b, m, n, kd, out) };
+            unsafe { product_nt_avx::<false>(a, b, m, n, kd, out) };
             return;
         }
     }
-    product_nt_body(a, b, m, n, kd, out);
+    product_nt_body::<false>(a, b, m, n, kd, out);
+}
+
+/// [`product_nt`] for a square result of which only the upper triangle
+/// (`j >= i`) is wanted, as when the result is known to be symmetric: those
+/// entries are the same to the bit as [`product_nt`] gives (the same tiles,
+/// summed in the same order), and tiles wholly below the diagonal are not
+/// computed, which is nearly half the work. Entries below the diagonal are
+/// left as they were or written, unspecified.
+pub fn product_nt_upper(a: &[f64], b: &[f64], n: usize, kd: usize, out: &mut [f64]) {
+    assert!(a.len() >= n * kd && b.len() >= n * kd && out.len() >= n * n);
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::is_x86_feature_detected!("avx") {
+            // Safety: the processor has just been found to support AVX.
+            unsafe { product_nt_avx::<true>(a, b, n, n, kd, out) };
+            return;
+        }
+    }
+    product_nt_body::<true>(a, b, n, n, kd, out);
 }
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx")]
-unsafe fn product_nt_avx(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
-    product_nt_body(a, b, m, n, kd, out);
+unsafe fn product_nt_avx<const UPPER: bool>(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
+    product_nt_body::<UPPER>(a, b, m, n, kd, out);
 }
 
 #[inline(always)]
-fn product_nt_body(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
+fn product_nt_body<const UPPER: bool>(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
     let (m4, n4) = (m - m % 4, n - n % 4);
     // b's rows four at a time, interleaved: panel[jb][p][c] = b[4 jb + c][p].
     let mut panel = vec![0.0; n4 * kd];
@@ -420,6 +439,11 @@ fn product_nt_body(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mu
         let a2 = &a[(i + 2) * kd..(i + 3) * kd];
         let a3 = &a[(i + 3) * kd..(i + 4) * kd];
         for jb in 0..n4 / 4 {
+            // A tile wholly below the diagonal: its last column is left of
+            // its first row.
+            if UPPER && 4 * jb + 3 < i {
+                continue;
+            }
             let pan = &panel[jb * 4 * kd..(jb + 1) * 4 * kd];
             let mut s = [[0.0f64; 4]; 4];
             for p in 0..kd {
@@ -437,6 +461,9 @@ fn product_nt_body(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mu
             }
         }
         for j in n4..n {
+            if UPPER && j < i {
+                continue;
+            }
             let bj = &b[j * kd..(j + 1) * kd];
             for (r, ar) in [a0, a1, a2, a3].iter().enumerate() {
                 let mut t = 0.0;
@@ -449,7 +476,7 @@ fn product_nt_body(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mu
     }
     for i in m4..m {
         let ai = &a[i * kd..(i + 1) * kd];
-        for j in 0..n {
+        for j in (if UPPER { i } else { 0 })..n {
             let bj = &b[j * kd..(j + 1) * kd];
             let mut t = 0.0;
             for p in 0..kd {
@@ -577,4 +604,35 @@ pub fn cholesky_solve(l: &[f64], k: usize, b: &[f64]) -> Vec<f64> {
         x[i] = (y[i] - s) / l[i * k + i];
     }
     x
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The upper triangle is what the full product gives, to the bit, for
+    /// sizes on and off the four-by-four tiling.
+    #[test]
+    fn the_upper_product_is_the_full_products_upper_triangle() {
+        let mut seed = 11u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        for n in [1, 2, 3, 4, 5, 7, 8, 9, 13, 16, 37] {
+            for kd in [1, 3, 8, 21] {
+                let a: Vec<f64> = (0..n * kd).map(|_| next()).collect();
+                let b: Vec<f64> = (0..n * kd).map(|_| next()).collect();
+                let mut full = vec![0.0; n * n];
+                let mut upper = vec![0.0; n * n];
+                product_nt(&a, &b, n, n, kd, &mut full);
+                product_nt_upper(&a, &b, n, kd, &mut upper);
+                for i in 0..n {
+                    for j in i..n {
+                        assert_eq!(full[i * n + j].to_bits(), upper[i * n + j].to_bits(), "n {n} kd {kd} at {i},{j}");
+                    }
+                }
+            }
+        }
+    }
 }
