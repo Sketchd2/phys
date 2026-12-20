@@ -1,0 +1,103 @@
+Sun Dec 20 12:09:15 UTC 2026
+   Compiling phys v0.1.0 (/home/user/wt/new)
+  --> src/flex.rs:32:18
+32 | use crate::rng::{Purpose, Stream};
+   --> src/flexbulk.rs:207:9
+207 |     let t0 = Instant::now();
+   --> src/induction.rs:366:9
+366 |     let root2 = (2.0f64).sqrt();
+   --> src/ewald.rs:174:13
+174 |         let n = [self.nmax[0] as usize, self.nmax[1] as usize, self.nmax[2] as usize];
+   --> src/liquid.rs:890:24
+890 |         let mut grad = [0.0; 4];
+...
+902 |             grad = [qb / r, qa / r, 0.0, 0.0];
+  --> src/bin/b2.rs:68:23
+68 |                 Some((on, off)) if r >= off => continue,
+    Finished `test` profile [optimized + debuginfo] target(s) in 56.84s
+     Running tests/periodic.rs (/home/user/tgt-new/debug/deps/periodic-4cea1f9200cf70d0)
+running 9 tests
+test a_lattice_vector_changes_nothing ... ok
+test a_box_too_large_for_any_image_is_the_cluster ... ok
+test a_box_too_large_for_any_image_has_the_clusters_grid ... ok
+test a_box_too_large_for_any_image_has_the_clusters_exchange_correlation ... ok
+test the_box_partition_gradient_is_its_derivative ... ok
+test the_box_partition_sums_to_one_everywhere ... ok
+test the_gamma_point_sums_match_explicit_copies ... ok
+test the_box_grid_integrates_over_the_cell ... ok
+test the_box_density_is_the_sum_over_images ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.93s
+Sun Dec 20 12:10:20 UTC 2026
+  --> src/flex.rs:32:18
+   |
+32 | use crate::rng::{Purpose, Stream};
+   |                  ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+   --> src/flexbulk.rs:207:9
+    |
+207 |     let t0 = Instant::now();
+    |         ^^ help: if this is intentional, prefix it with an underscore: `_t0`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+   --> src/induction.rs:366:9
+    |
+366 |     let root2 = (2.0f64).sqrt();
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_root2`
+
+   --> src/ewald.rs:174:13
+    |
+174 |         let n = [self.nmax[0] as usize, self.nmax[1] as usize, self.nmax[2] as usize];
+    |             ^ help: if this is intentional, prefix it with an underscore: `_n`
+
+   --> src/liquid.rs:890:24
+    |
+890 |         let mut grad = [0.0; 4];
+    |                        ^^^^^^^^ this value is reassigned later and never used
+...
+902 |             grad = [qb / r, qa / r, 0.0, 0.0];
+    |             --------------------------------- `grad` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling phys v0.1.0 (/home/user/wt/new)
+  --> src/bin/b2.rs:68:23
+   |
+68 |                 Some((on, off)) if r >= off => continue,
+   |                       ^^ help: if this is intentional, prefix it with an underscore: `_on`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.42s
+     Running tests/box_coulomb.rs (/home/user/tgt-new/debug/deps/box_coulomb-75bae25d028da904)
+
+running 3 tests
+  the hybrid's change in the energy -2.057e-5
+  atom 0 axis 2: analytic -4.3048516097, differences -4.3048516520
+  atom 0 axis 2: analytic -4.3046736678, differences -4.3046737091
+  atom 0 axis 0: analytic -1.307e-5, differences -1.307e-5
+  atom 1 axis 1: analytic 1.9844892562, differences 1.9844893523
+  atom 1 axis 1: analytic 1.9843793660, differences 1.9843794611
+  atom 0 axis 1: analytic 1.257e-5, differences 1.257e-5
+  atom 2 axis 0: analytic 0.3601535703, differences 0.3601535649
+  worst 9.60e-8, net 3.38e-14
+test the_box_electrostatic_gradient_is_its_derivative ... ok
+  atom 2 axis 0: analytic 0.3601320939, differences 0.3601320870
+  worst 9.51e-8, net 1.78e-14
+test the_box_electrostatic_gradient_with_narrower_nuclei_is_its_derivative ... ok
+  atom 0 axis 2: analytic 4.412e-5, differences 4.412e-5
+test the_hybrid_one_electron_gradient_is_its_derivative has been running for over 60 seconds
+  atom 1 axis 0: analytic 5.090e-6, differences 5.090e-6
+  atom 1 axis 1: analytic 7.328e-5, differences 7.328e-5
+  atom 1 axis 2: analytic -4.564e-6, differences -4.563e-6
+  atom 2 axis 0: analytic 7.978e-6, differences 7.977e-6
+  atom 2 axis 1: analytic -8.585e-5, differences -8.585e-5
+  atom 2 axis 2: analytic -3.955e-5, differences -3.955e-5
+  worst 2.22e-9, net 6.57e-14
+test the_hybrid_one_electron_gradient_is_its_derivative ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 95.67s
+
+Sun Dec 20 12:11:57 UTC 2026
