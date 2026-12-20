@@ -174,6 +174,8 @@ pub(super) struct Harmonics {
     norm: Vec<f64>,
     /// `P_l^m` at `l (lmax + 1) + m`.
     p: Vec<f64>,
+    /// Scratch for [`Harmonics::at_with_gradient`]: the z-derivatives.
+    dp: Vec<f64>,
 }
 
 impl Harmonics {
@@ -185,7 +187,79 @@ impl Harmonics {
                 norm.push(((2 * l + 1) as f64 / (4.0 * std::f64::consts::PI) * fact(l - m) / fact(l + m)).sqrt());
             }
         }
-        Harmonics { lmax, norm, p: vec![0.0; (lmax + 1) * (lmax + 1)] }
+        Harmonics { lmax, norm, p: vec![0.0; (lmax + 1) * (lmax + 1)], dp: vec![0.0; (lmax + 1) * (lmax + 1)] }
+    }
+
+    /// The harmonics at the direction of `v` (any length but zero) into `out`,
+    /// as [`Harmonics::at`] gives them to rounding, and their gradients with
+    /// respect to `v` into `grad`, exactly.
+    ///
+    /// Each is taken as a polynomial in the direction cosines `n = v / |v|`:
+    /// `P_l^m(z) / sin^m(theta)`, which the same recurrence gives without the
+    /// `sin(theta)` factor, times the real or imaginary part of `(x + i y)^m`,
+    /// which carries `sin^m(theta)` and the azimuth together. That is smooth
+    /// everywhere, the poles included, so it differentiates term by term; the
+    /// gradient in `v` is the gradient in `n` projected across `n`, over `|v|`.
+    /// It replaced six evaluations by central differences (step 1e-6, about
+    /// 1e-10 of rounding) in the box's short-potential gradient.
+    pub(super) fn at_with_gradient(&mut self, v: [f64; 3], out: &mut [f64], grad: &mut [[f64; 3]]) {
+        let lmax = self.lmax;
+        let w = lmax + 1;
+        let r = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        let n = [v[0] / r, v[1] / r, v[2] / r];
+        let z = n[2];
+        // P~_l^m(z) = P_l^m / sin^m and its z-derivative, at l w + m.
+        let p = &mut self.p;
+        let dp = &mut self.dp;
+        p[0] = 1.0;
+        for m in 1..=lmax {
+            p[m * w + m] = p[(m - 1) * w + m - 1] * (2 * m - 1) as f64;
+        }
+        for m in 0..lmax {
+            p[(m + 1) * w + m] = (2 * m + 1) as f64 * z * p[m * w + m];
+            dp[(m + 1) * w + m] = (2 * m + 1) as f64 * p[m * w + m];
+        }
+        for m in 0..=lmax {
+            for l in m + 2..=lmax {
+                let (a, b) = ((2 * l - 1) as f64, (l + m - 1) as f64);
+                let lm = (l - m) as f64;
+                p[l * w + m] = (a * z * p[(l - 1) * w + m] - b * p[(l - 2) * w + m]) / lm;
+                dp[l * w + m] = (a * (p[(l - 1) * w + m] + z * dp[(l - 1) * w + m]) - b * dp[(l - 2) * w + m]) / lm;
+            }
+        }
+        let s2 = std::f64::consts::SQRT_2;
+        // (x + i y)^m, and the one before it for the derivatives.
+        let (mut re, mut im) = (1.0, 0.0);
+        let (mut re0, mut im0) = (0.0, 0.0);
+        for m in 0..=lmax {
+            if m > 0 {
+                re0 = re;
+                im0 = im;
+                let r2 = re * n[0] - im * n[1];
+                im = re * n[1] + im * n[0];
+                re = r2;
+            }
+            let mf = m as f64;
+            for l in m..=lmax {
+                let norm = self.norm[l * (l + 1) / 2 + m];
+                let base = l * l + l;
+                let (pl, dpl) = (p[l * w + m], dp[l * w + m]);
+                let mut put = |idx: usize, val: f64, gn: [f64; 3]| {
+                    out[idx] = val;
+                    let dot = gn[0] * n[0] + gn[1] * n[1] + gn[2] * n[2];
+                    for e in 0..3 {
+                        grad[idx][e] = (gn[e] - n[e] * dot) / r;
+                    }
+                };
+                if m == 0 {
+                    put(base, norm * pl, [0.0, 0.0, norm * dpl]);
+                } else {
+                    let f = s2 * norm;
+                    put(base + m, f * pl * re, [f * pl * mf * re0, -f * pl * mf * im0, f * dpl * re]);
+                    put(base - m, f * pl * im, [f * pl * mf * im0, f * pl * mf * re0, f * dpl * im]);
+                }
+            }
+        }
     }
 
     pub(super) fn at(&mut self, d: [f64; 3], out: &mut [f64]) {

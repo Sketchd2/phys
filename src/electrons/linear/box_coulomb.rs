@@ -118,6 +118,44 @@ struct Short {
 }
 
 impl Short {
+    /// The potential's gradient at `v` from the centre (`r = |v|`), given the
+    /// harmonics `y` at its direction and their gradients `gy`
+    /// ([`Harmonics::at_with_gradient`]): the interpolant's slope in `r` along
+    /// the direction, plus each radial value times its harmonic's gradient.
+    /// `None` where `t = acos(x)` is singular in `r` (a point within about
+    /// 1e-6 of the centre, or so far that `x` is 1), for the caller to
+    /// difference instead.
+    fn gradient(&self, r: f64, v: [f64; 3], y: &[f64], gy: &[[f64; 3]]) -> Option<[f64; 3]> {
+        let x = (r - self.scale) / (r + self.scale);
+        if 1.0 - x * x < 1e-12 {
+            return None;
+        }
+        let t = x.acos();
+        let h = std::f64::consts::PI / (self.n + 1) as f64;
+        let s = t / h;
+        let j0 = (s.floor() as isize - 1).clamp(0, self.n as isize + 2 - 4) as usize;
+        let w: [f64; 4] = std::array::from_fn(|a| (0..4).filter(|&b| b != a).map(|b| (s - (j0 + b) as f64) / (a as f64 - b as f64)).product());
+        // d w_a / ds: the product rule over the factors.
+        let dw: [f64; 4] = std::array::from_fn(|a| {
+            (0..4)
+                .filter(|&c| c != a)
+                .map(|c| (0..4).filter(|&b| b != a && b != c).map(|b| (s - (j0 + b) as f64) / (a as f64 - b as f64)).product::<f64>() / (a as f64 - c as f64))
+                .sum()
+        });
+        // ds/dr = (1/h) dt/dx dx/dr, dt/dx = -1/sqrt(1 - x^2), dx/dr = 2 scale / (r + scale)^2.
+        let dsdr = -1.0 / h / (1.0 - x * x).sqrt() * 2.0 * self.scale / ((r + self.scale) * (r + self.scale));
+        let n = [v[0] / r, v[1] / r, v[2] / r];
+        let mut g = [0.0; 3];
+        for (lm, u) in self.u.iter().enumerate() {
+            let val = w[0] * u[j0] + w[1] * u[j0 + 1] + w[2] * u[j0 + 2] + w[3] * u[j0 + 3];
+            let slope = (dw[0] * u[j0] + dw[1] * u[j0 + 1] + dw[2] * u[j0 + 2] + dw[3] * u[j0 + 3]) * dsdr;
+            for e in 0..3 {
+                g[e] += slope * y[lm] * n[e] + val * gy[lm][e];
+            }
+        }
+        Some(g)
+    }
+
     /// The potential at distance `r` in direction harmonics `y`.
     fn at(&self, r: f64, y: &[f64]) -> f64 {
         let x = (r - self.scale) / (r + self.scale);
@@ -861,6 +899,7 @@ impl BoxCoulomb {
             let mut nstructure = vec![[0.0; 2]; nnw];
             let mut hb = Harmonics::new(lmax);
             let mut yb = vec![0.0; nlm];
+            let mut yg = vec![[0.0; 3]; nlm];
             let mut tables: [Vec<[f64; 2]>; 3] = [Vec::new(), Vec::new(), Vec::new()];
             for bi in idx {
                 let (pts, _, funcs, _) = &eb.batches[bi];
@@ -915,7 +954,17 @@ impl BoxCoulomb {
                                     // The expansion moving relative to the point
                                     // (none for the point's own atom's images,
                                     // which move with it).
+                                    // Whether yb already holds the harmonics at this point.
+                                    let mut have = false;
                                     if b != own {
+                                        hb.at_with_gradient(dv, &mut yb, &mut yg);
+                                        have = true;
+                                        if let Some(gv) = sh.gradient(rr, dv, &yb, &yg) {
+                                            for e in 0..3 {
+                                                g[own][e] += a_e * gv[e];
+                                                g[b][e] -= a_e * gv[e];
+                                            }
+                                        } else {
                                         let at = |yy: [f64; 3], hb: &mut Harmonics, yb: &mut [f64]| {
                                             let dv = [yy[0] - c[0], yy[1] - c[1], yy[2] - c[2]];
                                             let r = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]).sqrt();
@@ -934,10 +983,14 @@ impl BoxCoulomb {
                                             g[own][e] += a_e * gv;
                                             g[b][e] -= a_e * gv;
                                         }
+                                        have = false;
+                                        }
                                     }
                                     // Where this point reads atom b's nodes.
-                                    let dir = if rr > 0.0 { [dv[0] / rr, dv[1] / rr, dv[2] / rr] } else { [0.0, 0.0, 1.0] };
-                                    hb.at(dir, &mut yb);
+                                    if !have {
+                                        let dir = if rr > 0.0 { [dv[0] / rr, dv[1] / rr, dv[2] / rr] } else { [0.0, 0.0, 1.0] };
+                                        hb.at(dir, &mut yb);
+                                    }
                                     let xx = (rr - sh.scale) / (rr + sh.scale);
                                     let t = xx.clamp(-1.0, 1.0).acos();
                                     let h = pi / (sh.n + 1) as f64;
@@ -1519,4 +1572,120 @@ pub fn screened_attraction_parts(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]],
     let u = screened_potential_at(&egrid.points, cell, &wrapped, charges, omega);
     let grid = potential_matrix_sized(&dimages.basis, &dbatches, &u, basis.size);
     (tight, grid, all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lcg(seed: &mut u64) -> f64 {
+        *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (*seed >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// The harmonics' gradient (`Harmonics::at_with_gradient`) is the derivative
+    /// of its values, and its values are `Harmonics::at`'s: 300 directions at
+    /// random lengths, with the poles and the axes among them, against central
+    /// differences at a step of 1e-5. Differences at that step are good to
+    /// about 1e-9 here, and the largest gradient component is order ten, so a
+    /// term dropped or a sign wrong shows. One direction 1e-9 off the pole is
+    /// compared apart: there `at` takes sin(theta) as sqrt(1 - cos^2), which
+    /// rounds to zero, so `at` is 1e-8 out and the polynomial form is not
+    /// (measured).
+    #[test]
+    fn the_harmonics_gradient_is_their_derivative() {
+        let lmax = 12;
+        let nlm = (lmax + 1) * (lmax + 1);
+        let mut h = Harmonics::new(lmax);
+        let (mut y, mut yg, mut a, mut b) = (vec![0.0; nlm], vec![[0.0; 3]; nlm], vec![0.0; nlm], vec![0.0; nlm]);
+        let (mut ga, mut gb) = (vec![[0.0; 3]; nlm], vec![[0.0; 3]; nlm]);
+        let mut seed = 77u64;
+        let mut vs: Vec<[f64; 3]> = vec![[0.0, 0.0, 1.3], [0.0, 0.0, -0.7], [2.0, 0.0, 0.0], [0.0, -1.5, 0.0], [1e-9, 0.0, 1.0]];
+        for _ in 0..300 {
+            let v = [lcg(&mut seed) * 4.0 - 2.0, lcg(&mut seed) * 4.0 - 2.0, lcg(&mut seed) * 4.0 - 2.0];
+            vs.push(v);
+        }
+        let unit = |v: [f64; 3]| {
+            let r = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            [v[0] / r, v[1] / r, v[2] / r]
+        };
+        let (mut worst_v, mut near_pole, mut worst_g, mut largest): (f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0);
+        let step = 1e-5;
+        for v in vs {
+            h.at_with_gradient(v, &mut y, &mut yg);
+            h.at(unit(v), &mut a);
+            let off_axis = (v[0] * v[0] + v[1] * v[1]).sqrt() / (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            for lm in 0..nlm {
+                let d = (y[lm] - a[lm]).abs();
+                if off_axis > 0.0 && off_axis < 1e-6 {
+                    near_pole = near_pole.max(d);
+                } else {
+                    worst_v = worst_v.max(d);
+                }
+            }
+            for e in 0..3 {
+                let (mut vp, mut vm) = (v, v);
+                vp[e] += step;
+                vm[e] -= step;
+                h.at_with_gradient(vp, &mut a, &mut ga);
+                h.at_with_gradient(vm, &mut b, &mut gb);
+                for lm in 0..nlm {
+                    let fd = (a[lm] - b[lm]) / (2.0 * step);
+                    worst_g = worst_g.max((fd - yg[lm][e]).abs());
+                    largest = largest.max(fd.abs());
+                }
+            }
+        }
+        println!("  values against at: {worst_v:.1e} (1e-9 off the pole: {near_pole:.1e}); gradient against differences: {worst_g:.1e}, largest component {largest:.2}");
+        assert!(worst_v < 1e-12, "values {worst_v:.1e}");
+        assert!(largest > 1.0, "no gradient tested");
+        assert!(worst_g < 1e-6, "gradient {worst_g:.1e}");
+    }
+
+    /// A short potential's gradient (`Short::gradient`) is the derivative of
+    /// `Short::at` along with the harmonics: a made-up smooth radial table
+    /// on 40 nodes, 200 points between 0.05 and 6 bohr, against central
+    /// differences at 1e-6.
+    #[test]
+    fn a_short_potentials_gradient_is_its_derivative() {
+        let lmax = 6;
+        let nlm = (lmax + 1) * (lmax + 1);
+        let n = 40;
+        let mut seed = 5u64;
+        let u: Vec<Vec<f64>> = (0..nlm)
+            .map(|lm| {
+                let (c, k) = (lcg(&mut seed) - 0.5, 1.0 + lm as f64 * 0.1);
+                (0..n + 2).map(|j| c * (k * j as f64 / (n + 1) as f64).sin()).collect()
+            })
+            .collect();
+        let sh = Short { centre: [0.0; 3], scale: 1.5, n, u, reach: 100.0 };
+        let mut h = Harmonics::new(lmax);
+        let (mut y, mut yg) = (vec![0.0; nlm], vec![[0.0; 3]; nlm]);
+        let value = |v: [f64; 3], h: &mut Harmonics, y: &mut [f64]| {
+            let r = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            h.at([v[0] / r, v[1] / r, v[2] / r], y);
+            sh.at(r, y)
+        };
+        let (mut worst, mut largest): (f64, f64) = (0.0, 0.0);
+        let step = 1e-6;
+        for _ in 0..200 {
+            let r = 0.05 + 5.95 * lcg(&mut seed);
+            let d = [lcg(&mut seed) - 0.5, lcg(&mut seed) - 0.5, lcg(&mut seed) - 0.5];
+            let dn = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            let v = [r * d[0] / dn, r * d[1] / dn, r * d[2] / dn];
+            h.at_with_gradient(v, &mut y, &mut yg);
+            let g = sh.gradient(r, v, &y, &yg).expect("regular");
+            for e in 0..3 {
+                let (mut vp, mut vm) = (v, v);
+                vp[e] += step;
+                vm[e] -= step;
+                let fd = (value(vp, &mut h, &mut y) - value(vm, &mut h, &mut y)) / (2.0 * step);
+                worst = worst.max((fd - g[e]).abs());
+                largest = largest.max(fd.abs());
+            }
+        }
+        println!("  gradient against differences: {worst:.1e}, largest component {largest:.2}");
+        assert!(largest > 0.1, "no gradient tested");
+        assert!(worst < 1e-6, "gradient {worst:.1e}");
+    }
 }
