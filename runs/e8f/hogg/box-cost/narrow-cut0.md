@@ -77,3 +77,29 @@ partial progress, and the two halves (one-electron and grid electrostatics) are 
 The orchestrator's messages lifting the limit (sent 03:48) and asking for a rerun on newer code (sent 09:05) reached
 this session only at 09:11, after attempt 3 had been stopped. Attempt 4 runs on `2b27479a`, whose one-electron
 gradient is 2.14x faster with identical forces (`fbdfe370e`), and has no time limit.
+
+## Forces and xc at `2b27479a`: finished (attempt 5)
+
+`CUT=0 NUCLEAR_WIDTH=0.75 /tmp/fix2/target/release/examples/box_cost 2 engine 100 grid,new,forces,xc`, built from a
+worktree at `2b27479a` (the analytic partition gradient of `10d546eb`, plus `fbdfe370e`'s one-electron gradient,
+2.14x faster with identical forces), with no time limit (the owner's decision). Attempt 4 on the same code started
+09:12:54 UTC and was ended by a container restart at about 10:18, 52 min into forces, at a flat 9.27 GB with 6.7 GB
+available (`narrow-cut0-forces-attempt4.log`/`.mem`). Attempt 5 (`narrow-cut0-forces.log`, `.mem`) started 10:18 UTC
+and finished at 14:30:00.
+
+| stage | time | peak (printed, GiB) | printed |
+|---|---|---|---|
+| grid | 257.63 s | 0.093 | 521,077 points |
+| new | 333.92 s | 8.782 | points (914,299, 521,077, 3021) |
+| forces, one-electron | **11,574.29 s** (3 h 13 min) | | |
+| forces, grid electrostatics | **2,384.61 s** (40 min) | 9.053 | |
+| forces, both | 13,958.90 s (3 h 53 min) | 9.053 | net 7.01e-13; first atom (-0.736340, -0.202089, -0.249304) |
+| xc, images and batches | 14.11 s | | 299,676 box functions, 4096 batches, 1647 functions each |
+| xc, `exchange_correlation_screened` | **498.24 s** | 9.505 | E_xc = -26.040327 |
+
+The printed peaks are VmHWM in GiB (kB / 1024^2). The sampler's kB agree: 9,492,392 kB (9.05 GiB) through forces and
+9,966,648 kB (9.50 GiB) at the end. Memory was flat at 9.27 GB through the one-electron half and rose to 9.49 GB at
+about 13:40 UTC, which is where the grid electrostatics began, by the printed times.
+
+Against the earlier attempts: attempt 2 (10d546eb) and attempt 3 (10d546eb) ran forces 5 h 31 min and 5 h 37 min
+without finishing. At 2b27479a the whole stage took 3 h 53 min, of which the one-electron half is 83%.
