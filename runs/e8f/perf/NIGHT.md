@@ -78,7 +78,34 @@ xc: product_nt 38%, basis values.
    - Bits were identical in all three (7925ed4872fbf5a7).
    - The host was noisy (10-18 GFLOP/s run to run). No variant beat the current one clearly, so nothing was
      committed.
-5. **Next:** a fresh perf profile of HEAD (1bd64f940) over every stage, to rank what is left.
+5. **A fresh profile of HEAD (1bd64f940), every stage at cut 0.1, perf 19 Hz.** Ran alongside builds, so the times
+   are inflated; the shares are what matter.
+
+   | stage | s | top (innermost function) |
+   |---|--:|---|
+   | grid | 77.6 | share 92%, atoms_near 7% |
+   | new | 119.1 | share 86% (260 s before the screening) |
+   | nuclear | 213.0 | hermite_coulomb_into 27%, boys_tabulated 23%, product_nt 11% |
+   | build | 337.2 | product_nt 39%, `at` 25%, at_shells 9% |
+   | forces | 407.3 + 590.0 | share_gradient 18%, closures 30%, Hermite 15%, product_nt 12% |
+   | xc | 84.4 | product_nt 44%, at_shells 14% |
+
+6. **bbfa6d83c: a short potential's radial values stored node-major.**
+   - Bit-identical: J and the grid gradient hash the same.
+   - Planted defect (two rows swapped): the unit tests pass, because they only check self-consistency; two slow
+     box_coulomb tests fail.
+   - Timing: child session_016vymdxkJY76bTm3pWwyCFu (claude/verify-shortlayout).
+7. **b3ae0c47b: a cell function zeroed by a nearer atom is found before its product** (share, share_gradient).
+   - Bit-identical: grid weights and gradient hash the same.
+   - Small case, alternated: grid 7.7/8.6 -> 1.9 s, new 4.1 -> 1.1 s.
+   - Planted defect: three periodic tests fail.
+   - Verifying: child session_016vymdzZHZSd6GtmL8oqJ8z (claude/verify-zerocell).
+8. **8a081230c: the forces' adjoint source accumulated node-major.** This was the largest single line of the grid
+   electrostatics, 17%.
+   - Bit-identical.
+   - Small case, alternated: 21.3/21.8 -> 16.4/18.4 s.
+   - Gradient test 9.60e-8 as before; a planted defect gives 2.32e-2.
+9. **Next:** `Harmonics::at`, 17% of the forces' grid electrostatics and some of build.
 
 ## For the owner in the morning
 
