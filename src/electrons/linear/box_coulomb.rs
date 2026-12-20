@@ -1268,23 +1268,33 @@ pub fn repulsion_in_box(cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], sigma:
     ewald_repulsion(cell, atoms, charges, sigma, &waves)
 }
 
-/// [`BoxCoulomb::one_electron_gradient`]'s sum: every ordered shell pair, over
-/// the images of its second shell that overlap the first, against the
-/// nucleus images the screened attraction reaches, as
-/// [`screened_attraction_in`] builds it. The bra's derivative counts twice
-/// (the pair `(b, a)` at the opposite image is its ket's), the nuclei's pull
-/// once.
+/// [`BoxCoulomb::one_electron_gradient`]'s sum: every shell pair `a <= b`,
+/// over the images of `b` that overlap `a`, against the nucleus images the
+/// screened attraction reaches, as [`screened_attraction_in`] builds it.
+///
+/// Each pair is evaluated once. `one_electron_pair_gradient` gives `a`'s
+/// centre's derivative and each nucleus's pull, and `b`'s follows from
+/// translational invariance: moving `a`, `b` and every nucleus together
+/// changes no integral, so `dB = -(dA + sum_C dC)`, term by term (overlap and
+/// kinetic have no nuclei, so there `dB = -dA`). The pair `(b, a)` at the
+/// opposite image is the same terms again, so a pair with `a < b` counts
+/// twice; `a = b` already meets both orders among its own images. This
+/// replaced a loop over every ordered pair, which built each Hermite table
+/// twice and was most of the box's one-electron gradient.
 #[allow(clippy::too_many_arguments)]
 pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
     let n = basis.size;
     let shells = &basis.shells;
-    let pairs: Vec<(usize, usize)> = (0..shells.len()).flat_map(|a| (0..shells.len()).map(move |b| (a, b))).collect();
+    let pairs: Vec<(usize, usize)> = (0..shells.len()).flat_map(|a| (a..shells.len()).map(move |b| (a, b))).collect();
     let r_screen = ERFC_REACH / omega;
     // With no charges (the overlap alone) the atoms are the shells' owners.
     let na = atoms.len().max(owner.iter().max().map_or(0, |m| m + 1));
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         let mut g = vec![[0.0; 3]; na];
+        let mut nuclei = Vec::new();
+        let mut which = Vec::new();
         for (ia, ib) in idx.map(|i| pairs[i]) {
+            let twice = if ia == ib { 1.0 } else { 2.0 };
             let (a, b) = (&shells[ia], &shells[ib]);
             let (sa, sb) = (a.size(), b.size());
             let mut db = vec![0.0; sa * sb];
@@ -1307,8 +1317,8 @@ pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], 
                 let mid = [0.5 * (a.centre[0] + moved.centre[0]), 0.5 * (a.centre[1] + moved.centre[1]), 0.5 * (a.centre[2] + moved.centre[2])];
                 let half = 0.5 * ((dd[0] + t[0]).powi(2) + (dd[1] + t[1]).powi(2) + (dd[2] + t[2]).powi(2)).sqrt();
                 let r = r_screen + half + extent;
-                let mut nuclei = Vec::new();
-                let mut which = Vec::new();
+                nuclei.clear();
+                which.clear();
                 for (c, (z, x)) in charges.iter().zip(atoms).enumerate() {
                     let dx = [x[0] - mid[0], x[1] - mid[1], x[2] - mid[2]];
                     for s in cell.images_within(dx, r) {
@@ -1316,14 +1326,22 @@ pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], 
                         which.push(c);
                     }
                 }
+                // `bra` is twice a's centre's derivative of D_ab H_ab (it
+                // counted the ket's too); `pull` is each nucleus's, once.
                 let (bra, pull) = one_electron_pair_gradient(a, &moved, &nuclei, Some(omega), r_screen, skip_below, &db, &wb, true);
+                let mut moved_b = [0.0; 3];
                 for k in 0..3 {
-                    g[owner[ia]][k] += bra[k];
+                    moved_b[k] = -0.5 * bra[k];
                 }
                 for (c, p) in which.iter().zip(&pull) {
                     for k in 0..3 {
-                        g[*c][k] += p[k];
+                        g[*c][k] += twice * p[k];
+                        moved_b[k] -= p[k];
                     }
+                }
+                for k in 0..3 {
+                    g[owner[ia]][k] += twice * 0.5 * bra[k];
+                    g[owner[ib]][k] += twice * moved_b[k];
                 }
             }
         }
