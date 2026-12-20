@@ -122,6 +122,27 @@ xc: product_nt 38%, basis values.
     39.7 s; at the start of the night they were 250 and 260 s.
     - nuclear: Hermite 26%, Boys 23%, product_nt 11%, basis values 9%, images_within 6%.
     - Both partition stages: share's remaining product loop about 60%, atoms_near about 25%.
+12. **948f513bc: image ranges as arrays.** Bit-identical; grid and new 2-3% faster.
+13. **c49a7fc2f: each nucleus's pull in one pass over its table** (forces, one-electron).
+    - Bit-identical.
+    - Cut 0.1, alternated: 228.4/229.0 -> 171.7/166.2 s.
+14. **2ab80b929: each shell's coordinate powers once** (basis values: build, xc, forces).
+    - Bit-identical.
+    - Cut 0.1, alternated: build 187/164 -> 178/146 s; xc 92/78 -> 88/70 s.
+15. **In test: product_nt_upper for the potential matrix** (build, nuclear). The block is symmetric and was
+    averaged from both triangles. Now only the upper one is computed and mirrored. Rounding-level.
+16. **End-to-end child:** 42c658995 against 2ab80b929, every stage, alternated:
+    session_016vymdyU5FroKgu4CHq4Qd9 (claude/end-to-end).
+
+### Verification results in (merged)
+
+| commit | what | measured by the child (cut 0.1, alternated) | values |
+|---|---|---|---|
+| ebb277679 | Stratmann screening | grid 256 -> 70.5 s (3.64x); new 269 -> 81.8 s (3.29x) | identical; tests pass |
+| f8bb6f9f2 | harmonics recurrence | grid electrostatics 1.12x raw; build flat (untouched stages ran 10% slow on new) | identical to printed digits |
+| 957afcb1c | analytic short gradient | grid electrostatics 848 -> 697 s (1.216x) | first atom within 3.8e-10 |
+| bbfa6d83c | Short node-major | build 0.87, one-electron 0.92 (untouched; noise), grid electrostatics 0.90 | identical |
+| b3ae0c47b | zero-cell pre-scan | grid 0.267, new 0.393, grid electrostatics 0.759 | identical; slow gradient tests pass |
 
 ## For the owner in the morning
 
