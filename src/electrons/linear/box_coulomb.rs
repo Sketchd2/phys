@@ -109,15 +109,36 @@ const ERFC_REACH: f64 = 5.9;
 
 /// One atom's short potential: `U_lm` at the radial nodes (as the cluster's),
 /// and the radius beyond which it is zero.
+///
+/// `u` is node-major, `u[j * nlm + lm]`: each evaluation reads four
+/// neighbouring nodes for every `lm`. Stored `lm`-major, as 169 separate
+/// vectors at `lmax` 12, those reads landed on 676 scattered cache lines per
+/// point; node-major they are four contiguous rows. The arithmetic and its
+/// order are unchanged, so the values are the same to the bit.
 struct Short {
     centre: [f64; 3],
     scale: f64,
     n: usize,
-    u: Vec<Vec<f64>>,
+    nlm: usize,
+    u: Vec<f64>,
     reach: f64,
 }
 
 impl Short {
+    /// From `u_lm` at the nodes, one vector per `lm`, each `n + 2` long.
+    fn new(centre: [f64; 3], scale: f64, n: usize, by_lm: Vec<Vec<f64>>, reach: f64) -> Short {
+        let nlm = by_lm.len();
+        let rows = by_lm.first().map_or(0, |v| v.len());
+        let mut u = vec![0.0; rows * nlm];
+        for (lm, col) in by_lm.iter().enumerate() {
+            assert_eq!(col.len(), rows, "every lm on the same nodes");
+            for (j, &x) in col.iter().enumerate() {
+                u[j * nlm + lm] = x;
+            }
+        }
+        Short { centre, scale, n, nlm, u, reach }
+    }
+
     /// The potential's gradient at `v` from the centre (`r = |v|`), given the
     /// harmonics `y` at its direction and their gradients `gy`
     /// ([`Harmonics::at_with_gradient`]): the interpolant's slope in `r` along
@@ -146,9 +167,12 @@ impl Short {
         let dsdr = -1.0 / h / (1.0 - x * x).sqrt() * 2.0 * self.scale / ((r + self.scale) * (r + self.scale));
         let n = [v[0] / r, v[1] / r, v[2] / r];
         let mut g = [0.0; 3];
-        for (lm, u) in self.u.iter().enumerate() {
-            let val = w[0] * u[j0] + w[1] * u[j0 + 1] + w[2] * u[j0 + 2] + w[3] * u[j0 + 3];
-            let slope = (dw[0] * u[j0] + dw[1] * u[j0 + 1] + dw[2] * u[j0 + 2] + dw[3] * u[j0 + 3]) * dsdr;
+        let nlm = self.nlm;
+        let (u0, u1, u2, u3) = self.rows(j0);
+        for lm in 0..nlm {
+            let u = [u0[lm], u1[lm], u2[lm], u3[lm]];
+            let val = w[0] * u[0] + w[1] * u[1] + w[2] * u[2] + w[3] * u[3];
+            let slope = (dw[0] * u[0] + dw[1] * u[1] + dw[2] * u[2] + dw[3] * u[3]) * dsdr;
             for e in 0..3 {
                 g[e] += slope * y[lm] * n[e] + val * gy[lm][e];
             }
@@ -165,10 +189,18 @@ impl Short {
         let j0 = (s.floor() as isize - 1).clamp(0, self.n as isize + 2 - 4) as usize;
         let w: [f64; 4] = std::array::from_fn(|a| (0..4).filter(|&b| b != a).map(|b| (s - (j0 + b) as f64) / (a as f64 - b as f64)).product());
         let mut v = 0.0;
-        for (lm, u) in self.u.iter().enumerate() {
-            v += (w[0] * u[j0] + w[1] * u[j0 + 1] + w[2] * u[j0 + 2] + w[3] * u[j0 + 3]) * y[lm];
+        let (u0, u1, u2, u3) = self.rows(j0);
+        for lm in 0..self.nlm {
+            v += (w[0] * u0[lm] + w[1] * u1[lm] + w[2] * u2[lm] + w[3] * u3[lm]) * y[lm];
         }
         v
+    }
+
+    /// Nodes `j0` to `j0 + 3`, each over every `lm`.
+    fn rows(&self, j0: usize) -> (&[f64], &[f64], &[f64], &[f64]) {
+        let nlm = self.nlm;
+        let r = |j: usize| &self.u[j * nlm..(j + 1) * nlm];
+        (r(j0), r(j0 + 1), r(j0 + 2), r(j0 + 3))
     }
 }
 
@@ -475,7 +507,7 @@ impl BoxCoulomb {
                 // Zero beyond the outermost node holding any charge; one node
                 // further for the interpolation's stencil.
                 let reach = if outermost >= n { 0.0 } else { radial_node(scale, n, outermost.max(1)) };
-                out.push((a, Short { centre: self.atoms[a], scale, n, u, reach }, kappa, second));
+                out.push((a, Short::new(self.atoms[a], scale, n, u, reach), kappa, second));
             }
             out
         });
@@ -1658,7 +1690,7 @@ mod tests {
                 (0..n + 2).map(|j| c * (k * j as f64 / (n + 1) as f64).sin()).collect()
             })
             .collect();
-        let sh = Short { centre: [0.0; 3], scale: 1.5, n, u, reach: 100.0 };
+        let sh = Short::new([0.0; 3], 1.5, n, u, 100.0);
         let mut h = Harmonics::new(lmax);
         let (mut y, mut yg) = (vec![0.0; nlm], vec![[0.0; 3]; nlm]);
         let value = |v: [f64; 3], h: &mut Harmonics, y: &mut [f64]| {
