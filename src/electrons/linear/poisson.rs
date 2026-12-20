@@ -32,7 +32,7 @@
 
 use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
-use super::super::linalg::{product_nt, Matrix};
+use super::super::linalg::{product_nt, product_nt_upper, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values::at_shells;
 
@@ -1058,13 +1058,16 @@ pub fn potential_matrix_sized(basis: &Basis, batches: &Batches, v: &[f64], n: us
                 }
                 let kk = k;
                 let mut block = vec![0.0; kk * kk];
-                product_nt(&phi_t, &wv_t, kk, kk, np, &mut block);
-                // The two triangles are the same sum rounded differently.
+                // The two triangles are the same sum rounded differently
+                // (phi_m (w v phi_n) against phi_n (w v phi_m)), so only the
+                // upper one is computed and mirrored. They were averaged
+                // when both were computed, which bought nothing but a
+                // different rounding at twice the cost: this product was 39%
+                // of the box's Coulomb build (measured, 8 waters, cut 0.1).
+                product_nt_upper(&phi_t, &wv_t, kk, np, &mut block);
                 for m in 0..kk {
                     for l in m + 1..kk {
-                        let mean = 0.5 * (block[m * kk + l] + block[l * kk + m]);
-                        block[m * kk + l] = mean;
-                        block[l * kk + m] = mean;
+                        block[l * kk + m] = block[m * kk + l];
                     }
                 }
                 (bi, block)
