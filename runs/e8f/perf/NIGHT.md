@@ -67,7 +67,18 @@ xc: product_nt 38%, basis values.
    - the_box_electrostatic_gradient_is_its_derivative gives 9.60e-8 (9.64e-8 before), in 60 s; its label says
      about 10 min.
    - Verifying: session_016vymdzR1Ercwv9YC9hV5Ju (claude/verify-shortgrad).
-4. **Next: the product_nt kernel** (build, xc, forces).
+4. **product_nt: tried AVX-512 and a 4x8 tile, dropped.**
+   - The four-wide AVX kernel already runs at 18.0 GFLOP/s on one core. That is the ceiling for a separate multiply
+     and add, four wide, at 2.3 GHz.
+   - FMA would break the bit-identity, so it was not tried.
+   - Measured with a microbenchmark (127 x 1031 x 1031) across 12 interleaved runs:
+     - AVX-512 4x8: best 14.9 GFLOP/s;
+     - AVX 4x4 (current): best 16.2 GFLOP/s;
+     - AVX 4x8: best 16.6 GFLOP/s.
+   - Bits were identical in all three (7925ed4872fbf5a7).
+   - The host was noisy (10-18 GFLOP/s run to run). No variant beat the current one clearly, so nothing was
+     committed.
+5. **Next:** a fresh perf profile of HEAD (1bd64f940) over every stage, to rank what is left.
 
 ## For the owner in the morning
 
