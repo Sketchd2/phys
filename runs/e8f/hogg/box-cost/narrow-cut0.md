@@ -49,7 +49,27 @@ into `narrow-cut0-forces.mem`. Its last sample, ten seconds before the restart, 
 available. The session's container restarted three times during this work (once while idle after 16:23, at about 21:33,
 and at 03:20), which ended the run each time. Why it restarted was not measured from inside.
 
-So the forces stage at width 0.75, uncut, took more than 5.5 h at 10d546eb on this machine, against the 17-100 min
-the other variants took. No forces values or xc time exist for this configuration. It was not restarted a third time:
-the 12-hour limit counted from 21:10 leaves about 6 h, which is about how long forces alone has already run without
-finishing.
+## Attempt 3, to the 12-hour limit
+
+After the 03:20 restart the orchestrator confirmed (in a message sent at 01:12 and delivered after the restart) that
+forces on the uncut basis is expected to be long, and said to carry on to the limit with the sampler running. For
+comparison it gave the uncut fixed forces at 3.2 h for the hybrid (8955 + 2583 s) and 2.0 h for the combined method.
+Attempt 3 (`narrow-cut0-forces.log`, `narrow-cut0-forces.mem`; attempt 2's files are now `-attempt2.log`/`.mem`):
+
+| | attempt 3 |
+|---|---|
+| started (UTC) | 03:21:45 |
+| grid | 279.48 s, 0.093 GB |
+| new | 363.06 s, 8.782 GB |
+| forces | started about 03:33; **stopped at the 12-hour limit, 09:10:24, after 5 h 37 min, nothing printed** |
+| forces peak | VmRSS = VmHWM 9.27 GB, flat throughout, 6.7 GB available |
+| CPU | 23 h 03 min of CPU in 5 h 48 min of wall time (3.97 cores) |
+| xc | not reached |
+
+**Forces at width 0.75, uncut, did not finish within the 12-hour limit counted from 21:10.** Attempt 2 ran it for
+5 h 31 min and attempt 3 for 5 h 37 min, about 11 h in all across two separate starts, and neither printed. Each attempt
+recomputes forces from the beginning, so the stage takes more than 5 h 37 min on this machine, about 2.8 times the
+combined method's uncut forces and 1.75 times the hybrid's. How much longer is not measured: forces does not report
+partial progress, and the two halves (one-electron and grid electrostatics) are timed only when the whole stage ends.
+**No forces values, half times, or xc time exist for this configuration.** I stopped attempt 3 myself at the limit
+(`kill` of its own pid).
