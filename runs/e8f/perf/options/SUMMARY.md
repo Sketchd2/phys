@@ -29,7 +29,8 @@ Detailed reports:
   - At any tolerance from 1e-12 to 1e-6 the energy moves by 4.1e-13 Ha, with the same step count and the same
     dipole.
   - The analytic force in `the_force_in_a_box_is_the_slope_of_its_energy` moves by 6e-15.
-  - 1e-14 is too tight: it keeps noise eigenvalues of about 1e-14. **Use 1e-12 to 1e-8.**
+  - 1e-14 is too tight: it keeps noise eigenvalues of about 1e-14. Across the solve the noise reaches 5.5e-13 of the
+    largest eigenvalue, so 1e-12 clears it by less than 2x. **Use 1e-10 to 1e-8.**
 - **What adopting it needs from the owner.**
   - The linear solver never forms orbitals, so a factor has to be made from D. The patch uses a full `eigh`, which
     costs n^3. That is about 1 s at n = 1096, but it grows cubically, against a solver built to avoid that.
@@ -37,7 +38,7 @@ Detailed reports:
     - `linalg::pivoted_cholesky`: cost n r^2, positive semidefinite D only. Purification noise can make an
       eigenvalue about -1e-14, which pivoting would drop.
     - The solver's own purification producing the factor.
-  - The tolerance is a new setting, and that is the owner's call. The measurements say anything from 1e-12 to 1e-8
+  - The tolerance is a new setting, and that is the owner's call. The measurements say 1e-10 to 1e-8
     is safe here.
 - **The gain is smaller than the 25x cut in arithmetic,** because the product was 20-50% of each stage. After it,
   what remains of build is Short/Harmonics and the basis values; of xc, the basis values and `batch_matrix`; of the
