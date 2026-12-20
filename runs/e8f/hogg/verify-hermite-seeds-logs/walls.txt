@@ -1,0 +1,4 @@
+box_cost-new-1.log: DONE rc=0 wall=731s
+box_cost-new-2.log: DONE rc=0 wall=795s
+box_cost-old-1.log: DONE rc=0 wall=861s
+box_cost-old-2.log: DONE rc=0 wall=998s
