@@ -1,0 +1,121 @@
+   Compiling phys v0.1.0 (/home/user/phys)
+warning: unused import: `Purpose`
+  --> src/flex.rs:32:18
+   |
+32 | use crate::rng::{Purpose, Stream};
+   |                  ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `t0`
+   --> src/flexbulk.rs:207:9
+    |
+207 |     let t0 = Instant::now();
+    |         ^^ help: if this is intentional, prefix it with an underscore: `_t0`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `root2`
+   --> src/induction.rs:366:9
+    |
+366 |     let root2 = (2.0f64).sqrt();
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_root2`
+
+warning: unused variable: `n`
+   --> src/ewald.rs:174:13
+    |
+174 |         let n = [self.nmax[0] as usize, self.nmax[1] as usize, self.nmax[2] as usize];
+    |             ^ help: if this is intentional, prefix it with an underscore: `_n`
+
+warning: value assigned to `grad` is never read
+   --> src/liquid.rs:890:24
+    |
+890 |         let mut grad = [0.0; 4];
+    |                        ^^^^^^^^ this value is reassigned later and never used
+...
+902 |             grad = [qb / r, qa / r, 0.0, 0.0];
+    |             --------------------------------- `grad` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `phys` (lib) generated 5 warnings (run `cargo fix --lib -p phys` to apply 4 suggestions)
+warning: unused variable: `on`
+  --> src/bin/b2.rs:68:23
+   |
+68 |                 Some((on, off)) if r >= off => continue,
+   |                       ^^ help: if this is intentional, prefix it with an underscore: `_on`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `phys` (bin "phys-b2") generated 1 warning (run `cargo fix --bin "phys-b2" -p phys` to apply 1 suggestion)
+    Finished `test` profile [optimized + debuginfo] target(s) in 55.71s
+     Running tests/box_coulomb.rs (target/debug/deps/box_coulomb-75bae25d028da904)
+
+running 13 tests
+test a_lattice_vector_changes_nothing_in_the_electrostatics ... ignored, slow: two box builds, about 3 minutes; run with --ignored
+test a_water_in_a_large_box_is_the_cluster_less_its_dipole_lattice_energy ... ignored, slow: a 30 bohr box, about 2 minutes; run with --ignored
+test a_water_solved_in_two_large_boxes_agrees_less_its_dipole_lattice_energy ... ignored, slow: two solves in 30 and 40 bohr boxes, about 7 minutes; run with --ignored
+test the_box_electrostatic_gradient_is_its_derivative ... ignored, slow: seven box builds at 100 radial points, about 10 minutes; run with --ignored
+test the_box_electrostatic_gradient_with_narrower_nuclei_is_its_derivative ... ignored, slow: seven box builds at 100 radial points, about 10 minutes; run with --ignored
+test the_box_electrostatics_do_not_depend_on_the_nuclei_width ... ignored, slow: two box builds at 200 radial points, about 4 minutes; run with --ignored
+test the_box_electrostatics_do_not_depend_on_the_split ... ignored, slow: two box builds at 200 radial points, about 4 minutes; run with --ignored
+test the_box_exchange_correlation_gradient_is_its_derivative ... ignored, slow: nineteen box grids, about 4 minutes; run with --ignored
+test the_force_in_a_box_is_the_slope_of_its_energy ... ignored, slow: three solves in a 9 bohr box, about 28 minutes; run with --ignored
+test the_hybrid_one_electron_gradient_is_its_derivative ... ignored, slow: thirty-eight box builds, about 8 minutes; run with --ignored
+test the_box_one_electron_and_repulsion_gradients_are_their_derivatives ... ok
+test the_screened_attraction_is_the_attraction_to_a_point_less_a_gaussian ... ok
+test the_hybrid_attraction_is_the_analytic_one ... ok
+
+test result: ok. 3 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 9.43s
+
+     Running tests/box_vdw.rs (target/debug/deps/box_vdw-c86adc5025b9693e)
+
+running 5 tests
+test a_box_too_large_for_any_image_has_the_clusters_nonlocal_energy ... ok
+test a_lattice_vector_changes_nothing_in_the_nonlocal_energy ... ok
+test the_box_nonlocal_energy_converges_with_its_cutoff has been running for over 60 seconds
+test the_box_nonlocal_gradient_is_its_derivative has been running for over 60 seconds
+test the_box_nonlocal_matrix_is_the_derivative_of_its_energy ... ok
+test the_box_nonlocal_energy_converges_with_its_cutoff ... ok
+test the_box_nonlocal_gradient_is_its_derivative ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 152.89s
+
+     Running tests/linear.rs (target/debug/deps/linear-15b4ab9c0c26a5ea)
+
+running 17 tests
+test a_sparse_product_is_the_dense_product ... ok
+test distant_atoms_interact_through_their_multipoles ... ok
+test purification_is_the_projector_onto_the_lowest_states ... ok
+test a_bounded_product_is_within_its_bound ... ok
+test screening_drops_work_and_keeps_the_error_within_the_filter ... ok
+test a_resumed_solve_is_the_uninterrupted_solve ... ok
+test the_grid_coulombs_screening_stays_within_its_bounds ... ok
+test the_inverse_square_root_whitens_the_overlap ... ok
+test the_potential_matrix_is_the_nonlocal_matrix ... ok
+test the_recursive_inverse_factor_whitens_the_overlap ... ok
+test the_grid_coulomb_converges_to_the_exact_coulomb ... ok
+test trs4_and_sp2_find_the_same_projector ... ok
+test the_screened_exchange_correlation_stays_within_its_bounds ... ok
+test water_by_purification_is_water_by_diagonalisation ... ok
+test water_by_every_option_is_water_by_diagonalisation ... ok
+test the_grid_coulomb_gradient_is_the_derivative_of_its_energy ... ok
+test a_solve_with_the_exchange_correlation_screened_converges ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.02s
+
+     Running tests/periodic.rs (target/debug/deps/periodic-4cea1f9200cf70d0)
+
+running 9 tests
+test a_box_too_large_for_any_image_is_the_cluster ... ok
+test a_lattice_vector_changes_nothing ... ok
+test a_box_too_large_for_any_image_has_the_clusters_grid ... ok
+test a_box_too_large_for_any_image_has_the_clusters_exchange_correlation ... ok
+test the_box_partition_gradient_is_its_derivative ... ok
+test the_gamma_point_sums_match_explicit_copies ... ok
+test the_box_partition_sums_to_one_everywhere ... ok
+test the_box_grid_integrates_over_the_cell ... ok
+test the_box_density_is_the_sum_over_images ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.33s
+
