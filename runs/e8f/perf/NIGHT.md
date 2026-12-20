@@ -45,7 +45,23 @@ Smaller items seen in passing:
 
 ## Status
 
-(Updated as work lands. Commit ids, measured gains, verification children.)
+**Profiling.** Both methods are complete (20:30 AEST). perf and the gdb sampler agree on every stage
+(runs/e8f/hogg/profiler-compare.md). nuclear: Boys and Hermite. build: product_nt 32%, Harmonics/Short ~25%.
+xc: product_nt 38%, basis values.
+
+1. **ebb277679: Stratmann's screening in the box partition.**
+   - Bit-identical: the grid checksum is unchanged.
+   - Grid stage 76.9 s against about 320 s (one run, not alternated).
+   - Tests pass; screening at mu > -0.3 fails four periodic tests.
+   - A first version tested s == 1, was not bit-identical (shares of 1 + 2e-16), and was fixed before commit.
+   - Verifying: session_016vymdwZD1QZJF7cf7qbpCd (claude/verify-screening).
+2. **f8bb6f9f2: Harmonics::at's azimuth by recurrence; Short::at without a Vec.**
+   - Rounding only.
+   - Tests pass; a flipped sine sign fails two grid-Coulomb tests.
+   - Verifying: session_016vymdzQxkXmsxZHY7grBEw (claude/verify-harmonics).
+3. **Next: the analytic gradient of the short-range potentials** (forces' grid electrostatics, 6 of every 7
+   evaluations).
+4. **Then: the product_nt kernel** (build, xc, forces).
 
 ## For the owner in the morning
 
