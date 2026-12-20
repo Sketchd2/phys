@@ -54,7 +54,7 @@ and at 03:20), which ended the run each time. Why it restarted was not measured 
 After the 03:20 restart the orchestrator confirmed (in a message sent at 01:12 and delivered after the restart) that
 forces on the uncut basis is expected to be long, and said to carry on to the limit with the sampler running. For
 comparison it gave the uncut fixed forces at 3.2 h for the hybrid (8955 + 2583 s) and 2.0 h for the combined method.
-Attempt 3 (`narrow-cut0-forces.log`, `narrow-cut0-forces.mem`; attempt 2's files are now `-attempt2.log`/`.mem`):
+Attempt 3 (`narrow-cut0-forces-attempt3.log`, `-attempt3.mem`; attempt 2's files are now `-attempt2.log`/`.mem`):
 
 | | attempt 3 |
 |---|---|
@@ -73,3 +73,7 @@ combined method's uncut forces and 1.75 times the hybrid's. How much longer is n
 partial progress, and the two halves (one-electron and grid electrostatics) are timed only when the whole stage ends.
 **No forces values, half times, or xc time exist for this configuration.** I stopped attempt 3 myself at the limit
 (`kill` of its own pid).
+
+The orchestrator's messages lifting the limit (sent 03:48) and asking for a rerun on newer code (sent 09:05) reached
+this session only at 09:11, after attempt 3 had been stopped. Attempt 4 runs on `2b27479a`, whose one-electron
+gradient is 2.14x faster with identical forces (`fbdfe370e`), and has no time limit.
