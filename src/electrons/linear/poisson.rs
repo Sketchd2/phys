@@ -219,8 +219,10 @@ impl Harmonics {
             p[(m + 1) * w + m] = (2 * m + 1) as f64 * z * p[m * w + m];
             dp[(m + 1) * w + m] = (2 * m + 1) as f64 * p[m * w + m];
         }
-        for m in 0..=lmax {
-            for l in m + 2..=lmax {
+        // l outermost, so that the m chains (each serial in l, with a
+        // division) run side by side; each value is computed as before.
+        for l in 2..=lmax {
+            for m in 0..=l - 2 {
                 let (a, b) = ((2 * l - 1) as f64, (l + m - 1) as f64);
                 let lm = (l - m) as f64;
                 p[l * w + m] = (a * z * p[(l - 1) * w + m] - b * p[(l - 2) * w + m]) / lm;
@@ -286,8 +288,11 @@ impl Harmonics {
         for m in 0..lmax {
             p[(m + 1) * w + m] = (2 * m + 1) as f64 * ct * p[m * w + m];
         }
-        for m in 0..=lmax {
-            for l in m + 2..=lmax {
+        // l outermost, so that the m chains (each serial in l, with a
+        // division) run side by side instead of one after another: the same
+        // values, from the same operations, without waiting on each division.
+        for l in 2..=lmax {
+            for m in 0..=l - 2 {
                 p[l * w + m] = ((2 * l - 1) as f64 * ct * p[(l - 1) * w + m] - (l + m - 1) as f64 * p[(l - 2) * w + m]) / (l - m) as f64;
             }
         }
