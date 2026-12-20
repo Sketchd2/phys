@@ -1524,3 +1524,9 @@ The PC session (session_016vymdvxWSjJAEkSv7zxbb5) finished: fields 16 and 18 lan
 - 09:52 UTC (19:52 AEST): the owner asked for overnight hotspot refinement once the profilers are complete, with child sessions for verification and a report at 06:00 AEST. Plan and status in runs/e8f/perf/NIGHT.md. Hourly loop trig_011xr3FWNgzdD2MBs5XewPeF (:53); report reminder trig_01GvTF15s1uTBiygZNSjzWRw at 05:35 AEST.
 - 10:12 UTC (20:12 AEST): a container restart killed the current-uncut forces rerun after about 13 h in forces, with nothing printed. Its session restarted it identically, as attempt 3 on the old code 10d546eb, at 10:12. I tried to switch it to the faster gradient (42c658995), since the progress the owner wanted kept was gone. Auto mode blocked that message as overriding the owner's decision, so it stays on the old code until the owner says otherwise. To be raised in the morning report.
 - 11:3x UTC (21:3x AEST), owner: the current-uncut forces rerun is not needed; estimate its time and move on, since it measured the old gradient. Estimate: one-electron about 44,000 s (5x the hybrid uncut's 8955 s, the ratio measured at cut 0.05), grid electrostatics about 2,300-2,600 s, xc about 550 s, so forces about 13 h on 10d546eb, which fits the 13 h attempt that died unprinted; about 6 h on the 2.14x gradient. The session was told to stop and finish.
+- 2026-12-20 15:45 UTC (01:45 AEST on the 21st): **all twelve sets in, collated** in runs/e8f/hogg/box-cost.md ("The twelve sets, collated").
+  - Narrow uncut finished on its fifth forces attempt, at 2b27479a: one-electron 11,574 s, grid electrostatics 2,385 s
+    (3 h 53 min), xc 498 s, E_xc -26.040327. Branch claude/box-narrow-cut0 merged, session finished.
+  - Current uncut is closed (claude/box-current-cut0 merged). Its forces and xc are marked estimated, by the owner's
+    decision.
+  - The fleet check-in trig_01TN1ExDBcSsemhEnyd1YaXR is disabled.
