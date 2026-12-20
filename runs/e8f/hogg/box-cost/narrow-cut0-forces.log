@@ -1,0 +1,5 @@
+waters 8 edge 11.754 bohr basis engine functions 1712 (214 per water) shells 432 basis_s 4.3; closest atoms of different waters 2.914, closest O-O 5.877; cores 4
+split: compensating width 1.5, nuclear width 0.75, grid below 0
+grid: periodic::grid(100, 16, prune) 257.63 s, 521077 points; peak 0.093 GB
+new (radial 100, theta 16, lmax 12, width 1.5): 333.92 s; points (914299, 521077, 3021); peak 8.782 GB
+forces: one-electron 11574.29 s, grid electrostatics 2384.61 s (net 7.01e-13, first atom -0.736340 -0.202089 -0.249304); peak 9.053 GB
