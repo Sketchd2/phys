@@ -59,13 +59,18 @@ xc: product_nt 38%, basis values.
    - Rounding only.
    - Tests pass; a flipped sine sign fails two grid-Coulomb tests.
    - Verifying: session_016vymdzQxkXmsxZHY7grBEw (claude/verify-harmonics).
-3. **Next: the analytic gradient of the short-range potentials** (forces' grid electrostatics, 6 of every 7
-   evaluations).
-4. **Then: the product_nt kernel** (build, xc, forces).
+3. **957afcb1c: the analytic gradient of the short-range potentials** (forces' grid electrostatics, which used
+   central differences at 1e-6, 6 of every 7 evaluations).
+   - New unit tests: the harmonics' values match `at` to 9.1e-15; their gradient matches differences to 2.1e-7;
+     the short gradient matches differences to 2.6e-8.
+   - Both unit tests fail with the projection left out, and with a sign flipped.
+   - the_box_electrostatic_gradient_is_its_derivative gives 9.60e-8 (9.64e-8 before), in 60 s; its label says
+     about 10 min.
+   - Verifying: session_016vymdzR1Ercwv9YC9hV5Ju (claude/verify-shortgrad).
+4. **Next: the product_nt kernel** (build, xc, forces).
 
 ## For the owner in the morning
 
 - 20:12 AEST: the current-uncut forces rerun (old gradient code) was killed by a container restart after about 13 h
-  in forces with nothing printed. It restarted identically as attempt 3. Switching it to the faster gradient
-  (42c658995) was blocked by auto mode as overriding the owner's "leave current running". The owner decides whether to
-  switch it.
+  in forces with nothing printed. Switching it to the faster gradient was blocked by auto mode. Settled at 21:35 AEST:
+  the owner chose to estimate it rather than run it (STATE.md), and the session was told to stop.
