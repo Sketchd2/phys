@@ -150,25 +150,48 @@ fn hermite_from_seeds(lmax: usize, pc: [f64; 3], seed: &[f64; 32], scratch: &mut
         let top = lmax - n;
         let r: &mut [f64] = if n == 0 { &mut out[..] } else { &mut cur[..] };
         r[0] = seed[n];
-        for t in 0..=top {
+        // Which index the recursion steps down depends only on (t, u, v):
+        // t when t > 0, else u when u > 0, else v. Taken as three loop nests
+        // rather than a three-way branch per entry, the innermost loop over v
+        // reads contiguous runs and has no branch, and every entry is the
+        // same expression of the same operands as before (`0.0 + x` kept
+        // where the lower term is absent), so the same bits.
+        let pv: &[f64] = prev;
+        for t in 1..=top {
+            let tf = (t - 1) as f64;
             for u in 0..=(top - t) {
-                for v in 0..=(top - t - u) {
-                    if t + u + v == 0 {
-                        continue;
+                let vmax = top - t - u;
+                let (dst, p1) = (at(t, u, 0), at(t - 1, u, 0));
+                if t > 1 {
+                    let p2 = at(t - 2, u, 0);
+                    for v in 0..=vmax {
+                        r[dst + v] = tf * pv[p2 + v] + pc[0] * pv[p1 + v];
                     }
-                    let val = if t > 0 {
-                        let a = if t > 1 { (t - 1) as f64 * prev[at(t - 2, u, v)] } else { 0.0 };
-                        a + pc[0] * prev[at(t - 1, u, v)]
-                    } else if u > 0 {
-                        let a = if u > 1 { (u - 1) as f64 * prev[at(t, u - 2, v)] } else { 0.0 };
-                        a + pc[1] * prev[at(t, u - 1, v)]
-                    } else {
-                        let a = if v > 1 { (v - 1) as f64 * prev[at(t, u, v - 2)] } else { 0.0 };
-                        a + pc[2] * prev[at(t, u, v - 1)]
-                    };
-                    r[at(t, u, v)] = val;
+                } else {
+                    for v in 0..=vmax {
+                        r[dst + v] = 0.0 + pc[0] * pv[p1 + v];
+                    }
                 }
             }
+        }
+        for u in 1..=top {
+            let uf = (u - 1) as f64;
+            let vmax = top - u;
+            let (dst, p1) = (at(0, u, 0), at(0, u - 1, 0));
+            if u > 1 {
+                let p2 = at(0, u - 2, 0);
+                for v in 0..=vmax {
+                    r[dst + v] = uf * pv[p2 + v] + pc[1] * pv[p1 + v];
+                }
+            } else {
+                for v in 0..=vmax {
+                    r[dst + v] = 0.0 + pc[1] * pv[p1 + v];
+                }
+            }
+        }
+        for v in 1..=top {
+            let a = if v > 1 { (v - 1) as f64 * pv[at(0, 0, v - 2)] } else { 0.0 };
+            r[at(0, 0, v)] = a + pc[2] * pv[at(0, 0, v - 1)];
         }
         std::mem::swap(&mut prev, &mut cur);
     }
