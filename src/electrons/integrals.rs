@@ -84,23 +84,43 @@ pub(crate) fn hermite_coulomb(lmax: usize, p: f64, pc: [f64; 3]) -> Vec<f64> {
 /// As [`hermite_coulomb`], into `out`, with `scratch` reused between calls:
 /// this runs once per primitive quartet, and allocating two vectors each time
 /// was a measurable part of building the integrals.
+///
+/// The recursion takes level `n` from level `n + 1` alone, so only two levels
+/// are kept, `(lmax+1)^3` each, rather than all `lmax + 1` of them, and level 0
+/// is written straight into `out`. Each entry is the same expression of the
+/// same operands as when every level was kept, so the result is the same to
+/// the bit; what changed is that a call no longer zeroes `(lmax+1)^4` entries
+/// to use about a twenty-fourth of them, which at `lmax = 6` was 2401 against
+/// 84 per level.
 pub(crate) fn hermite_coulomb_into(lmax: usize, p: f64, pc: [f64; 3], scratch: &mut Vec<f64>, out: &mut Vec<f64>) {
     let n1 = lmax + 1;
     let r2 = pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2];
     let mut f = [0.0f64; 32];
     boys_tabulated(lmax, p * r2, &mut f[..n1]);
-    let at = |n: usize, t: usize, u: usize, v: usize| ((n * n1 + t) * n1 + u) * n1 + v;
-    let need = n1 * n1 * n1 * n1;
-    scratch.clear();
-    scratch.resize(need, 0.0);
-    let r = scratch;
+    let at = |t: usize, u: usize, v: usize| (t * n1 + u) * n1 + v;
+    let layer = n1 * n1 * n1;
+    if scratch.len() < 2 * layer {
+        scratch.resize(2 * layer, 0.0);
+    }
+    out.clear();
+    out.resize(layer, 0.0);
+    // (-2p)^n F_n, the (0, 0, 0) entry of each level.
+    let mut seed = [0.0f64; 32];
     let mut m2p = 1.0;
     for n in 0..=lmax {
-        r[at(n, 0, 0, 0)] = m2p * f[n];
+        seed[n] = m2p * f[n];
         m2p *= -2.0 * p;
     }
+    if lmax == 0 {
+        out[0] = seed[0];
+        return;
+    }
+    let (mut prev, mut cur) = scratch.split_at_mut(layer);
+    prev[0] = seed[lmax];
     for n in (0..lmax).rev() {
         let top = lmax - n;
+        let r: &mut [f64] = if n == 0 { &mut out[..] } else { &mut cur[..] };
+        r[0] = seed[n];
         for t in 0..=top {
             for u in 0..=(top - t) {
                 for v in 0..=(top - t - u) {
@@ -108,22 +128,21 @@ pub(crate) fn hermite_coulomb_into(lmax: usize, p: f64, pc: [f64; 3], scratch: &
                         continue;
                     }
                     let val = if t > 0 {
-                        let a = if t > 1 { (t - 1) as f64 * r[at(n + 1, t - 2, u, v)] } else { 0.0 };
-                        a + pc[0] * r[at(n + 1, t - 1, u, v)]
+                        let a = if t > 1 { (t - 1) as f64 * prev[at(t - 2, u, v)] } else { 0.0 };
+                        a + pc[0] * prev[at(t - 1, u, v)]
                     } else if u > 0 {
-                        let a = if u > 1 { (u - 1) as f64 * r[at(n + 1, t, u - 2, v)] } else { 0.0 };
-                        a + pc[1] * r[at(n + 1, t, u - 1, v)]
+                        let a = if u > 1 { (u - 1) as f64 * prev[at(t, u - 2, v)] } else { 0.0 };
+                        a + pc[1] * prev[at(t, u - 1, v)]
                     } else {
-                        let a = if v > 1 { (v - 1) as f64 * r[at(n + 1, t, u, v - 2)] } else { 0.0 };
-                        a + pc[2] * r[at(n + 1, t, u, v - 1)]
+                        let a = if v > 1 { (v - 1) as f64 * prev[at(t, u, v - 2)] } else { 0.0 };
+                        a + pc[2] * prev[at(t, u, v - 1)]
                     };
-                    r[at(n, t, u, v)] = val;
+                    r[at(t, u, v)] = val;
                 }
             }
         }
+        std::mem::swap(&mut prev, &mut cur);
     }
-    out.clear();
-    out.extend_from_slice(&r[..n1 * n1 * n1]);
 }
 
 /// A primitive pair: the Hermite tables and the product's exponent and centre.
@@ -258,6 +277,7 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
     // cut 0.1: 303 s -> 147 s, the largest element moved 1.5e-12 against
     // elements up to 57. The same terms are summed in a different order, so
     // the block agrees with the old one to rounding, not to the bit.
+    let (mut scratch, mut full, mut long) = (Vec::new(), Vec::new(), Vec::new());
     let rs: Vec<Option<Vec<f64>>> = prs
         .iter()
         .map(|pr| {
@@ -278,8 +298,8 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
                 if pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit {
                     continue;
                 }
-                let full = hermite_coulomb(lsum, pr.p, pc);
-                let long = hermite_coulomb(lsum, ps, pc);
+                hermite_coulomb_into(lsum, pr.p, pc, &mut scratch, &mut full);
+                hermite_coulomb_into(lsum, ps, pc, &mut scratch, &mut long);
                 let sum = acc.get_or_insert_with(|| vec![0.0; full.len()]);
                 for ((s_, x), y) in sum.iter_mut().zip(&full).zip(&long) {
                     *s_ += zc * (x - f * y);
@@ -1013,6 +1033,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
     let prs = pairs_ext(a, b, 1, 2);
     let lsum = a.l + 1 + b.l;
     let mut bra = [0.0; 3];
+    let (mut scratch, mut full, mut long) = (Vec::new(), Vec::new(), Vec::new());
     let mut pull = vec![[0.0; 3]; nuclei.len()];
     let ab2 = (a.centre[0] - b.centre[0]).powi(2) + (a.centre[1] - b.centre[1]).powi(2) + (a.centre[2] - b.centre[2]).powi(2);
     for pr in &prs {
@@ -1041,13 +1062,13 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                 if omega.is_some() && (pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit || (pr.alpha < skip_below && pr.beta < skip_below)) {
                     return None;
                 }
-                let full = hermite_coulomb(lsum + 1, pr.p, pc);
+                hermite_coulomb_into(lsum + 1, pr.p, pc, &mut scratch, &mut full);
                 match omega {
-                    None => Some((k, *z, full)),
+                    None => Some((k, *z, full.clone())),
                     Some(om) => {
                         let w2 = om * om;
                         let f = (w2 / (pr.p + w2)).sqrt();
-                        let long = hermite_coulomb(lsum + 1, pr.p * w2 / (pr.p + w2), pc);
+                        hermite_coulomb_into(lsum + 1, pr.p * w2 / (pr.p + w2), pc, &mut scratch, &mut long);
                         Some((k, *z, full.iter().zip(&long).map(|(x, y)| x - f * y).collect()))
                     }
                 }
