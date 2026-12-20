@@ -30,6 +30,20 @@ fn table(l: usize) -> (&'static [[usize; 3]], &'static [f64]) {
     (c, s)
 }
 
+/// `d[e]^n` for `n = 0 ..= l` along each axis, each by `powi` as the
+/// component loop used to call it (one for `n = 0`), so the same bits: once
+/// per shell rather than up to six calls per component, which were 4-5% of
+/// the box's Coulomb build and exchange-correlation (`__powidf2`, measured).
+fn powers(d: [f64; 3], l: usize) -> [[f64; MAX_TABLED_L + 1]; 3] {
+    let mut out = [[1.0; MAX_TABLED_L + 1]; 3];
+    for e in 0..3 {
+        for n in 1..=l {
+            out[e][n] = d[e].powi(n as i32);
+        }
+    }
+    out
+}
+
 /// Highest angular momentum tabled: past what any element's derived basis or
 /// auxiliary set reaches (g, l = 4, for the auxiliary set of an f basis).
 const MAX_TABLED_L: usize = 12;
@@ -53,16 +67,16 @@ pub fn at_shells(basis: &Basis, shells: &[usize], p: [f64; 3], out: &mut [f64], 
             drad -= 2.0 * a * e;
         }
         let (comps, scales) = table(sh.l);
+        let pows = powers(d, sh.l);
         for (c, &scale) in comps.iter().zip(scales) {
-            let pw = |x: f64, n: usize| if n == 0 { 1.0 } else { x.powi(n as i32) };
-            let (px, py, pz) = (pw(d[0], c[0]), pw(d[1], c[1]), pw(d[2], c[2]));
+            let (px, py, pz) = (pows[0][c[0]], pows[1][c[1]], pows[2][c[2]]);
             let ang = px * py * pz;
             out[o] = scale * ang * rad;
             if let Some(g) = grad.as_deref_mut() {
-                let dp = |x: f64, n: usize| if n == 0 { 0.0 } else { n as f64 * x.powi(n as i32 - 1) };
-                g[3 * o] = scale * (dp(d[0], c[0]) * py * pz * rad + ang * drad * d[0]);
-                g[3 * o + 1] = scale * (px * dp(d[1], c[1]) * pz * rad + ang * drad * d[1]);
-                g[3 * o + 2] = scale * (px * py * dp(d[2], c[2]) * rad + ang * drad * d[2]);
+                let dp = |e: usize, n: usize| if n == 0 { 0.0 } else { n as f64 * pows[e][n - 1] };
+                g[3 * o] = scale * (dp(0, c[0]) * py * pz * rad + ang * drad * d[0]);
+                g[3 * o + 1] = scale * (px * dp(1, c[1]) * pz * rad + ang * drad * d[1]);
+                g[3 * o + 2] = scale * (px * py * dp(2, c[2]) * rad + ang * drad * d[2]);
             }
             o += 1;
         }
@@ -84,16 +98,16 @@ pub fn at(basis: &Basis, p: [f64; 3], out: &mut [f64], mut grad: Option<&mut [f6
         }
         let off = basis.offsets[is];
         let (comps, scales) = table(sh.l);
+        let pows = powers(d, sh.l);
         for (k, (c, &scale)) in comps.iter().zip(scales).enumerate() {
-            let pw = |x: f64, n: usize| if n == 0 { 1.0 } else { x.powi(n as i32) };
-            let (px, py, pz) = (pw(d[0], c[0]), pw(d[1], c[1]), pw(d[2], c[2]));
+            let (px, py, pz) = (pows[0][c[0]], pows[1][c[1]], pows[2][c[2]]);
             let ang = px * py * pz;
             out[off + k] = scale * ang * rad;
             if let Some(g) = grad.as_deref_mut() {
-                let dp = |x: f64, n: usize| if n == 0 { 0.0 } else { n as f64 * x.powi(n as i32 - 1) };
-                let gx = dp(d[0], c[0]) * py * pz * rad + ang * drad * d[0];
-                let gy = px * dp(d[1], c[1]) * pz * rad + ang * drad * d[1];
-                let gz = px * py * dp(d[2], c[2]) * rad + ang * drad * d[2];
+                let dp = |e: usize, n: usize| if n == 0 { 0.0 } else { n as f64 * pows[e][n - 1] };
+                let gx = dp(0, c[0]) * py * pz * rad + ang * drad * d[0];
+                let gy = px * dp(1, c[1]) * pz * rad + ang * drad * d[1];
+                let gz = px * py * dp(2, c[2]) * rad + ang * drad * d[2];
                 g[3 * (off + k)] = scale * gx;
                 g[3 * (off + k) + 1] = scale * gy;
                 g[3 * (off + k) + 2] = scale * gz;
