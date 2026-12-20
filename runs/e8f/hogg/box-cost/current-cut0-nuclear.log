@@ -2,3 +2,4 @@ waters 8 edge 11.754 bohr basis engine functions 1712 (214 per water) shells 432
 split: compensating width 1.5, nuclear width 1.5, grid below 0
 grid: periodic::grid(100, 16, prune) 324.10 s, 521077 points; peak 0.093 GB
 images: box_basis 0.02 s, 299676 functions (61047 shells) for 1712 in the cell; matrix batches 17.88 s, 4096 batches of 127 points, 1647 functions each, at most 1710; one value per function per point 6.87 GB; peak 4.235 GB
+new (radial 100, theta 16, lmax 12, width 1.5): 418.65 s; points (914299, 521077, 3021); peak 9.212 GB
