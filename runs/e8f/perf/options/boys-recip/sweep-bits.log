@@ -1,0 +1,2 @@
+top F_nmax(T) (Taylor only), nmax 0-31: 3840032 values, differ in 0 (0.000); ulp diff max 0, mean 0.000; rel old-new max 0.000e+00, mean 0.000e+00
+full ladder nmax=31, n 0-31 (Taylor + recursion): 3840032 values, differ in 2504423 (0.652); ulp diff max 21, mean 1.577; rel old-new max 2.626e-15, mean 2.422e-16
