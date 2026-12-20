@@ -123,10 +123,10 @@ index 4f4d5fb07..434e094b3 100644
  pub fn boys(nmax: usize, t: f64, out: &mut [f64]) {
      debug_assert!(out.len() > nmax);
 diff --git a/src/electrons/linalg.rs b/src/electrons/linalg.rs
-index bc8319bcf..5a326fddb 100644
+index bc8319bcf..1004e5470 100644
 --- a/src/electrons/linalg.rs
 +++ b/src/electrons/linalg.rs
-@@ -636,3 +636,93 @@ mod tests {
+@@ -636,3 +636,95 @@ mod tests {
          }
      }
  }
@@ -179,7 +179,9 @@ index bc8319bcf..5a326fddb 100644
 +        }
 +        let lam = keep.iter().map(|&e| vals[e]).collect();
 +        let f = Arc::new(Factor { r, v, lam });
-+        eprintln!("LOWRANK factor: n {n} kept {r} (tol {tol:e}, largest {big:e})");
++        let smallest_kept = keep.iter().map(|&e| vals[e].abs()).fold(f64::INFINITY, f64::min);
++        let largest_dropped = (0..n).filter(|e| !keep.contains(e)).map(|e| vals[e].abs()).fold(0.0f64, f64::max);
++        eprintln!("LOWRANK factor: n {n} kept {r} (tol {tol:e}, largest {big:e}, smallest kept {smallest_kept:e}, largest dropped {largest_dropped:e})");
 +        *c = Some((key, n, f.clone()));
 +        Some(f)
 +    }
