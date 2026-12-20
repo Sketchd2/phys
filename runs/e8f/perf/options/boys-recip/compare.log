@@ -1,0 +1,6 @@
+V divide-1 vs divide-2 (reproducibility): 0 of 1201216 elements differ; max |dV| 0.000e+00; max |V| 5.737e+01; max |dV|/max|V| 0.000e+00; max ulp 0
+V recip-1 vs recip-2 (reproducibility): 0 of 1201216 elements differ; max |dV| 0.000e+00; max |V| 5.737e+01; max |dV|/max|V| 0.000e+00; max ulp 0
+V divide vs recip: 1075673 of 1201216 elements differ; max |dV| 2.265e-14; max |V| 5.737e+01; max |dV|/max|V| 3.948e-16; max ulp 19136512
+force1: atoms 24; divide 1v2 max 0.000e+00; recip 1v2 max 0.000e+00; divide vs recip max 2.887e-15 (largest |F| 1.809e+00)
+force: atoms 24; divide 1v2 max 0.000e+00; recip 1v2 max 0.000e+00; divide vs recip max 2.442e-15 (largest |F| 2.459e+00)
+trVD {('divide', 1): -94.41827319167938, ('divide', 2): -94.41827319167938, ('recip', 1): -94.41827319167952, ('recip', 2): -94.41827319167952} change -1.4210854715202004e-13 rel -1.5050958077100627e-15
