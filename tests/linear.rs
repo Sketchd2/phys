@@ -321,7 +321,17 @@ fn distant_atoms_interact_through_their_multipoles() {
         let err = worst(&je, &jm);
         println!("  {sep} bohr: {far} atom pairs by multipoles; energy {ee:.10} against {em:.10} ({:.1e}); largest J difference {err:.1e}", (ee - em).abs());
         assert!(far > 0, "nothing was treated by multipoles at {sep} bohr");
-        assert!(err < last, "the multipole error did not fall with distance");
+        // Below about 1e-12 the difference is rounding in two builds of the
+        // same matrix, not truncation: measured 5.7e-14 then 2.8e-14 at 18 and
+        // 27 bohr with the Boys series, 5.7e-14 at both with the table. So the
+        // error must fall while it is above that floor, and stay under it once
+        // it reaches it.
+        assert!(err < last || (err < 1e-12 && last < 1e-12), "the multipole error did not fall with distance: {err:.1e} after {last:.1e}");
+        // And the truncation is small already at the nearest separation:
+        // measured 1.4e-12 at 12 bohr. A quadrupole term a fifth too large
+        // still falls with distance (5.7e-6, 7.7e-7, 1.0e-7) and ends under
+        // the last bound, so only this catches it.
+        assert!(err < 1e-10, "the multipole error is {err:.1e} at {sep} bohr");
         last = err;
     }
     assert!(last < 1e-6, "{last}");

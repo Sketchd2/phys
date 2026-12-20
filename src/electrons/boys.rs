@@ -12,10 +12,13 @@
 //! expansion about the nearest point, using `dF_n / dT = -F_(n+1)` exactly, so
 //! the expansion needs only higher orders of the same function. The table is
 //! built once, on first use, by [`boys`] itself, so every number in it is
-//! derived from the definition and nothing is fitted. It was built at the
-//! owner's request on 2026-12-19, after measurement showed the series was
-//! most of a periodic box's nuclear stage, to be measured against [`boys`]
-//! (`tests/boys.rs`) before anything uses it.
+//! derived from the definition and nothing is fitted. It is what the
+//! integrals use (`integrals::hermite_coulomb_into`), by the owner's decision
+//! of 2026-12-19, after measurement showed the series was a third of a
+//! periodic box's nuclear stage. Measured against [`boys`] over orders 0-31
+//! (`tests/boys.rs`): 3.8e-15 relative at worst, 3.8x faster per call.
+//! [`boys`] stays as the reference the table is built from and checked
+//! against.
 
 use std::sync::OnceLock;
 
