@@ -1,0 +1,48 @@
+# Overnight performance work, 2026-12-20 to 21
+
+**The owner's instruction (2026-12-20 19:40 AEST):** after the profilers are complete (both methods), refine the
+hotspots as the axioms allow, without needing the owner. Report at 06:00 AEST on 2026-12-21 (20:00 UTC on the 20th)
+with what was optimised. Use child sessions for parallel testing.
+
+**Times:** AEST (UTC+10) in anything written for the owner. Logs stay in UTC.
+
+## Rules this work keeps
+
+- **Axioms.**
+  - Nothing tabulated that was not derived.
+  - No special cases.
+  - The physics is unchanged.
+- **Every change is checked before it is committed.**
+  - The fast tests that cover the code must pass.
+  - A planted defect must fail them; record the number.
+  - For a change meant to be bit-identical, compare a checksum.
+  - Otherwise, measure the change at rounding level.
+- **Slow tests and timing go to child sessions.**
+  - Use a full commit id. A short one failed checkout twice on 2026-12-19/20.
+  - Time old against new alternately, on one machine. Container-to-container noise is 10-15%.
+- **Nothing is deferred silently.**
+  - A problem found goes into this file and the report as found.
+  - Anything beyond a speed change, such as a law, an accuracy trade, or a test that has to change meaning, waits
+    for the owner.
+- **Workload:** `CUT=0.1 box_cost 2 engine 100 <stages>` (8 waters), and the uncut basis where it matters.
+- **Profiling:** `scripts/sample.sh` and `scripts/sample-report.py` (gdb, whole run), and the real-profiler child's
+  method once it reports (claude/profiler-compare).
+
+## Hotspots found (gdb whole-run sampler, cut 0.1, 2026-12-20)
+
+| stage | time | where | idea |
+|---|---|---|---|
+| grid | 316 s | `periodic::share`, `grid::stratmann_s` (~all) | Stratmann's exact screening (a point near enough its own atom has share 1); stop the product at zero; distances between atoms computed per point |
+| new | 333 s | the same `share` (~all) | the same fix |
+| forces, grid electrostatics | 1025 s | `Harmonics::at` 30%, `Short::at` 14%, its closure 10%: the short-range potential's gradient by central differences, 6 of every 7 evaluations | analytic gradient of sum u_lm(r) Y_lm |
+| forces, grid electrostatics | | `product_nt` 13%, `values` 7%, share_gradient/stratmann ~14% | needed work; maybe later |
+| forces, one-electron | 300-330 s | after fbdfe370e (was 680) | Hermite tables |
+| nuclear, build, xc | | being sampled now (c01b) | |
+
+Smaller items seen in passing:
+- `Short::at` allocates a `Vec` of four weights per call.
+- `Harmonics::at` does atan2, plus sin and cos per m, where a recurrence on x/rho and y/rho would do.
+
+## Status
+
+(Updated as work lands. Commit ids, measured gains, verification children.)
