@@ -28,3 +28,28 @@ used all 4 cores (393% CPU when sampled).
   Its forces and xc numbers do not exist. The grid-to-build numbers above are kept.
 - The forces and xc rerun at `10d546eb` (`grid,new,forces,xc`, same environment) goes in
   `narrow-cut0-forces.log`, and its section is added below when it ends.
+
+## Forces and xc at `10d546eb`: not finished
+
+`CUT=0 NUCLEAR_WIDTH=0.75 /tmp/fix/target/release/examples/box_cost 2 engine 100 grid,new,forces,xc`, built from a
+worktree at `10d546eb` (the analytic partition gradient and the gradient's primitive-pair screen), run from this
+branch's directory. The split line reads nuclear width 0.75, grid below 0 both times.
+
+| | attempt 1 (`narrow-cut0-forces-attempt1.log`) | attempt 2 (`narrow-cut0-forces.log`) |
+|---|---|---|
+| started (UTC) | 21:12 | 21:38 |
+| grid | 318.98 s, 0.093 GB | 247.96 s, 0.093 GB |
+| new | 394.62 s, 8.782 GB | 325.28 s, 8.782 GB |
+| forces | started about 21:24; the container restarted by about 21:33, nothing printed | started about 21:48; ran until the container restarted at 03:20:31, **about 5 h 31 min, nothing printed** |
+| forces peak | not sampled | VmRSS = VmHWM 9.27 GB, flat from 21:49 to the end, with 6.7 GB of MemAvailable left |
+| xc | not reached | not reached |
+
+**The restarts were not this run running out of memory.** Attempt 2 was sampled every 10 s (VmRSS, VmHWM, MemAvailable)
+into `narrow-cut0-forces.mem`. Its last sample, ten seconds before the restart, has 9.27 GB resident and 6.7 GB still
+available. The session's container restarted three times during this work (once while idle after 16:23, at about 21:33,
+and at 03:20), which ended the run each time. Why it restarted was not measured from inside.
+
+So the forces stage at width 0.75, uncut, took more than 5.5 h at 10d546eb on this machine, against the 17-100 min
+the other variants took. No forces values or xc time exist for this configuration. It was not restarted a third time:
+the 12-hour limit counted from 21:10 leaves about 6 h, which is about how long forces alone has already run without
+finishing.
