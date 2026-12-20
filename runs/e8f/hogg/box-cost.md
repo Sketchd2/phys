@@ -160,3 +160,55 @@ primitive pair by its own product. 8 waters, engine basis, matrix grid radial 10
 
 Before the per-primitive screen, the uncut nuclear matrix ran 70 minutes without finishing, and the
 0.1 cut's screened attraction more than 40. Logs: `box-cost/8-engine-*`.
+
+## The twelve sets, collated (2026-12-21)
+
+The owner asked on 2026-12-19 for the current method and three variants at cuts 0, 0.05 and 0.1. The variants are 2a
+hybrid, 2b narrow nuclei (nuclear width 0.75) and 2c combined. The workload is
+`CUT=<cut> box_cost 2 engine 100 ...`: 8 waters, the engine basis, 4 cores, one cloud container each. Each set's own
+write-up is in `box-cost/<method>-cut<cut>.md`.
+
+**Where each number comes from:**
+- Stages through build are from each set's first run, at 2bfeead3f for the current method and e39eb790 for the
+  variants.
+- Current uncut is the exception. Its nuclear and build are from current-cut0-nuclear.md, at 71e91bc51, after the
+  nuclear restructure, the tabulated Boys function and the Hermite arrays.
+- Forces and xc are from the reruns after the owner's gradient fix. Most ran at 10d546eb, which has the analytic
+  partition gradient and the primitive-pair screen. Narrow uncut ran at 2b27479a, which adds fbdfe370e's
+  one-electron gradient (verified 2.14x faster at cut 0.1).
+- Current uncut's forces and xc were **estimated, not run**, by the owner's decision of 2026-12-20 21:35 AEST,
+  because they would have measured the old gradient:
+  - one-electron about 44,000 s (5x the hybrid's, the ratio measured at cut 0.05);
+  - grid electrostatics about 2,300-2,600 s;
+  - xc about 550 s.
+
+Seconds:
+
+| method | cut | grid | new | nuclear | build | forces 1e | forces grid | xc | E_xc | total | source of forces/xc |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|--:|---|
+| current | uncut | 324.1 | 418.6 | 7,698 | 1,045 | *~44,000* | *~2,300-2,600* | *~560* | | *~56k* | nuclear and build at 71e91bc51; forces and xc estimated |
+| current | 0.05 | 346.2 | 405.6 | 1,983 | 346.9 | 4,633 | 1,313 | 168.7 | -27.438740 | 9,196 | forces, xc at 10d546eb |
+| current | 0.1 | 264.9 | 280.5 | 381.4 | 177.1 | 645.9 | 693.9 | 71.3 | -28.659112 | 2,515 | forces, xc at 10d546e |
+| 2a hybrid | uncut | 274.6 | 356.3 | 17,315 | 856.0 | 8,955 | 2,583 | 566.4 | -26.040327 | 30,906 | forces, xc at 10d546eb |
+| 2a hybrid | 0.05 | 288.6 | 320.1 | 832.6 | 270.4 | 934.3 | 1,084 | 148.2 | -27.438740 | 3,878 | forces, xc at 10d546eb |
+| 2a hybrid | 0.1 | 348.0 | 381.1 | 222.8 | 186.9 | 430.4 | 843.7 | 87.8 | -28.659112 | 2,501 | forces, xc at 10d546eb |
+| 2b narrow | uncut | 281.5 | 367.4 | 30,328 | 918.7 | 11,574 | 2,385 | 512.4 | -26.040327 | 46,367 | forces, xc at 2b27479a (fbdfe370e's one-electron gradient) |
+| 2b narrow | 0.05 | 255.3 | 282.8 | 823.8 | 261.5 | 1,420 | 1,103 | 170.0 | -27.438740 | 4,316 | forces, xc at 10d546eb |
+| 2b narrow | 0.1 | 251.9 | 271.2 | 150.5 | 151.5 | 257.1 | 771.9 | 83.8 | -28.659112 | 1,938 | forces, xc at 10d546eb |
+| 2c combined | uncut | 307.7 | 402.7 | 14,440 | 911.9 | 4,964 | 2,295 | 511.4 | -26.040327 | 23,834 | one run, forces and xc at 10d546e |
+| 2c combined | 0.05 | 362.7 | 446.0 | 637.8 | 374.6 | 750.6 | 1,474 | 174.2 | -27.438740 | 4,220 | forces, xc at 10d546e |
+| 2c combined | 0.1 | 320.8 | 381.6 | 186.9 | 178.1 | 300.3 | 899.5 | 86.4 | -28.659112 | 2,354 | forces, xc at 10d546e |
+
+**Reading it:**
+- The cut decides almost everything. Uncut, nuclear alone is 2-8 h and the forces' one-electron half 1.4-12 h. At
+  0.1 no stage takes more than 15 min.
+- E_xc depends only on the cut. Every method agrees to the printed digits at each cut, since the methods differ only
+  in the electrostatics.
+- The numbers above are a snapshot of the code as of 2026-12-19/20. The overnight work of 2026-12-20/21 cut most
+  stages again (runs/e8f/perf/REPORT-2026-12-21.md). At cut 0.1, with the current method:
+  - grid 265 -> about 20 s;
+  - new 280 -> about 32 s;
+  - nuclear 381 -> about 90 s;
+  - forces 1340 -> about 560 s.
+
+  The end-to-end measurement is runs/e8f/perf/end-to-end.md.
