@@ -20,9 +20,12 @@
 #
 #   CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo build --release --example box_cost
 #
-# Each sample pauses the process for the time gdb takes to read the stacks
-# (a fraction of a second), so the cost is a few per cent at the default
-# interval. The sampler stops by itself when PID exits.
+# Each sample stops the process for about 0.4 s while gdb reads the stacks
+# (measured in runs/e8f/hogg/profiler-compare.md: +15.9% wall at a 2 s
+# interval), so the default 4 s interval costs about 9%. perf costs 2.7% and
+# takes 100-200x the samples; prefer it where it can be installed (see that
+# file and scripts/perf-samples.py), and use this to attach to a run already
+# going. The sampler stops by itself when PID exits.
 set -u
 pid=${1:?usage: sample.sh PID OUT [LOG] [INTERVAL]}
 out=${2:?usage: sample.sh PID OUT [LOG] [INTERVAL]}
