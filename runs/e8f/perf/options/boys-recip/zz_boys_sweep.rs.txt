@@ -1,0 +1,33 @@
+// TEMPORARY (not committed): sweep boys_tabulated against boys.
+use phys::electrons::boys::{boys, boys_tabulated};
+#[test]
+fn zz_boys_sweep() {
+    let tag = if std::env::var("PHYS_X_BOYSRECIP").is_ok() { "recip" } else { "divide" };
+    let mut a = [0.0; 40];
+    let mut b = [0.0; 40];
+    let (mut worst_rel, mut worst_abs, mut sum_rel, mut cnt) = (0.0f64, 0.0f64, 0.0f64, 0u64);
+    let (mut wt, mut wn) = (0.0, 0);
+    let mut per_n = [0.0f64; 32];
+    let mut bits: Vec<u8> = Vec::new();
+    for i in 0..=120_000u32 {
+        let t = i as f64 * 0.001;
+        for nmax in 0..=31usize {
+            boys(nmax, t, &mut a);
+            boys_tabulated(nmax, t, &mut b);
+            for n in 0..=nmax {
+                let abs = (a[n] - b[n]).abs();
+                let rel = abs / a[n].abs();
+                if rel > worst_rel { worst_rel = rel; wt = t; wn = n; }
+                worst_abs = worst_abs.max(abs);
+                if rel > per_n[n] { per_n[n] = rel; }
+                sum_rel += rel; cnt += 1;
+            }
+            bits.extend(b[nmax].to_bits().to_le_bytes());
+            if nmax == 31 { bits.extend(b[..=31].iter().flat_map(|x| x.to_bits().to_le_bytes())); }
+        }
+    }
+    let dir = std::env::var("SWEEP_DIR").unwrap_or_else(|_| ".".into());
+    std::fs::write(format!("{dir}/sweep-{tag}.bin"), &bits).unwrap();
+    println!("SWEEP {tag}: worst rel {worst_rel:.3e} at T={wt:.3} n={wn}; mean rel {:.3e}; worst abs {worst_abs:.3e}; {cnt} values", sum_rel / cnt as f64);
+    for n in 0..32 { println!("SWEEP {tag} n={n} worst rel {:.3e}", per_n[n]); }
+}
