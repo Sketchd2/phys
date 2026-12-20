@@ -182,6 +182,19 @@ fn own_cell_is_whole(all: &[(usize, [f64; 3], f64)], owner: [f64; 3], r_own: f64
     true
 }
 
+/// Whether a competing atom `k`'s cell function is exactly zero because one of
+/// the atoms nearer the point than `q` times the nearest distance (`near`)
+/// gives it a factor of exactly zero (`mu_kj >= a`). Only an atom nearer the
+/// point than `k` can (`mu > 0` needs `r_j < r_k`), and every such atom is in
+/// `near`, so a handful of tests stand in for the product over every image in
+/// `q^2` times the nearest distance, which runs in list order and reaches its
+/// zero, if it has one, late. `mu` is computed as the products compute it, so
+/// this says zero only where they end at zero.
+fn cell_is_zero(near: &[(usize, [f64; 3], f64)], xk: [f64; 3], rk: f64) -> bool {
+    let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    near.iter().any(|(_, xj, rj)| *xj != xk && *rj < rk && (rk - rj) / dist(xk, *xj) >= STRATMANN_A)
+}
+
 /// The share of `p` that the atom at `owner` (its own position, in the cell)
 /// takes under Stratmann's partition over every atom and image, exactly: an
 /// atom `q = STRATMANN_RATIO` times further away than the nearest has a cell
@@ -214,9 +227,13 @@ pub fn share(cell: &Cell, atoms: &[[f64; 3]], owner: [f64; 3], p: [f64; 3]) -> f
         return 1.0;
     }
     let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    let near: Vec<(usize, [f64; 3], f64)> = all.iter().filter(|x| x.2 < q * r_min).copied().collect();
     let (mut mine, mut total) = (0.0, 0.0);
     for (_, xk, rk) in &all {
         if *rk >= q * r_min {
+            continue;
+        }
+        if cell_is_zero(&near, *xk, *rk) {
             continue;
         }
         let mut pk = 1.0;
@@ -453,8 +470,9 @@ pub fn share_gradient(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]
     let (mut mine, mut total) = (0.0, 0.0);
     let mut d_mine: Vec<(usize, [f64; 3])> = Vec::new();
     let mut d_total: Vec<(usize, [f64; 3])> = Vec::new();
+    let near: Vec<(usize, [f64; 3], f64)> = all.iter().filter(|x| x.2 < q * r_min).copied().collect();
     for (ak, xk, rk) in &all {
-        if *rk >= q * r_min {
+        if *rk >= q * r_min || cell_is_zero(&near, *xk, *rk) {
             continue;
         }
         let mut pk = 1.0;
