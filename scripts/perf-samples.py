@@ -123,7 +123,9 @@ def main():
                 if f.startswith(ROOT):
                     f = f[len(ROOT):]
                 loc = f"{f}:{s.get('Line', 0)}" if f != "?" else "?"
-                fn = strip_generics(s.get("FunctionName") or "?").removeprefix("phys::").removeprefix("::")
+                # The last path segment, as gdb prints a Rust frame, so the
+                # two methods' keys match.
+                fn = strip_generics(s.get("FunctionName") or "?").rstrip(":").split("::")[-1]
                 frames.append((loc, fn.replace(" ", "_") or "?"))
             resolved[a] = frames or [("?", "?")]
 
