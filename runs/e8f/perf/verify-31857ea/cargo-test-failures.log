@@ -1,0 +1,72 @@
+failures:
+
+---- boiling_points_are_right_to_about_a_quarter stdout ----
+  methane          boils at   139.7 K against a real   111.7  (+25%)
+  water            boils at   382.2 K against a real   373.1  (+2%)
+  ethanol          boils at   335.1 K against a real   351.5  (-5%)
+  sodium chloride  boils at  1823.1 K against a real  1738.0  (+5%)
+
+thread 'boiling_points_are_right_to_about_a_quarter' (12618) panicked at tests/chem.rs:294:5:
+worst boiling-point error 25%
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    boiling_points_are_right_to_about_a_quarter
+
+test result: FAILED. 38 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.90s
+failures:
+
+---- a_branch_lands_on_the_next_tree stdout ----
+
+thread 'a_branch_lands_on_the_next_tree' (30557) panicked at tests/fragments.rs:425:5:
+24 limbs fell through a tree whose crown they were inside: the second tree still has all 6123.594865758978 kg of it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_branch_lands_on_the_next_tree
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+failures:
+
+---- rain_on_a_basin_stands_as_a_lake stdout ----
+  poured 229 kg: the world's mass moved 229.000 kg
+  after ten minutes: 1269 of 2969 columns wet, surface 0.06620 to 0.06620 m (flat to 3.7e-7 m), lowest bed 0.0472 m, 8.58 kg held of 229 poured, volume 0.00864 m^3 against 0.00864 (0 frames filmed)
+  a year on: surface 0.07380 to 0.08481 m, 2969 columns, 25.814 kg; the patch's mass 1904.926 -> 1904.926
+
+thread 'rain_on_a_basin_stands_as_a_lake' (31855) panicked at tests/lake.rs:164:5:
+the lake gained or lost water: 8.578561184134749 -> 25.814235973832968 kg
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    rain_on_a_basin_stands_as_a_lake
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 76.61s
+failures:
+
+---- scan stdout ----
+
+thread 'scan' (11547) panicked at tests/zz_scan.rs:34:57:
+called `Result::unwrap()` on an `Err` value: NotPresent
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    scan
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+failures:
+
+---- wallcheck stdout ----
+
+thread 'wallcheck' (11549) panicked at tests/zz_wallcheck.rs:9:41:
+called `Result::unwrap()` on an `Err` value: NotPresent
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    wallcheck
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
