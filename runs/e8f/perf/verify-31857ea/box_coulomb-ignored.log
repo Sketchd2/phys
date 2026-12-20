@@ -1,0 +1,69 @@
+
+
+
+
+...
+
+
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.08s
+     Running tests/box_coulomb.rs (target/debug/deps/box_coulomb-75bae25d028da904)
+
+running 10 tests
+test a_lattice_vector_changes_nothing_in_the_electrostatics ...   points (121836, 72752, 1388): attraction -114.2600841981, Coulomb 21.3597463650, repulsion -6.3694350318, total -99.2697728649
+  points (121836, 72752, 1388): attraction -114.2600841981, Coulomb 21.3597463650, repulsion -6.3694350318, total -99.2697728649
+  moved by a lattice vector: 2.842e-14
+ok
+test a_water_in_a_large_box_is_the_cluster_less_its_dipole_lattice_energy ...   points (262300, 82192, 50464): attraction -135.4692980195, Coulomb 31.7236006819, repulsion 4.4940205143, total -99.2516768233
+  cluster -99.2510637287; box - cluster -6.131e-4, dipole lattice -6.201e-4, left 7.037e-6
+ok
+test a_water_solved_in_two_large_boxes_agrees_less_its_dipole_lattice_energy ...   edge 30: -74.5193441011 in 10 steps, lattice -3.466e-5, less it -74.5193094416
+  edge 40: -74.5193251518 in 10 steps, lattice -1.461e-5, less it -74.5193105427
+  30 against 40: 1.101e-6
+ok
+test the_box_electrostatic_gradient_is_its_derivative ...   atom 0 axis 2: analytic -4.3048516097, differences -4.3048516521
+  atom 1 axis 1: analytic 1.9844892562, differences 1.9844893523
+  atom 2 axis 0: analytic 0.3601535703, differences 0.3601535649
+  worst 9.60e-8, net 3.38e-14
+ok
+test the_box_electrostatic_gradient_with_narrower_nuclei_is_its_derivative ...   atom 0 axis 2: analytic -4.3046736678, differences -4.3046737091
+  atom 1 axis 1: analytic 1.9843793660, differences 1.9843794611
+  atom 2 axis 0: analytic 0.3601320939, differences 0.3601320870
+  worst 9.51e-8, net 1.78e-14
+ok
+test the_box_electrostatics_do_not_depend_on_the_nuclei_width ...   points (243252, 72752, 1388): attraction -114.2600841981, Coulomb 21.3597472913, repulsion -6.3694350318, total -99.2697719386
+  points (243252, 72752, 1388): attraction -114.2600817470, Coulomb 21.3597472913, repulsion -6.3694350318, total -99.2697694875
+  nuclear width 1.5 against 0.75: -2.451e-6
+ok
+test the_box_electrostatics_do_not_depend_on_the_split ...   points (243252, 72752, 4546): attraction -114.2600827277, Coulomb 21.3597459926, repulsion -6.3694350318, total -99.2697717669
+  points (243252, 72752, 1388): attraction -114.2600841981, Coulomb 21.3597472913, repulsion -6.3694350318, total -99.2697719386
+  width 1.0 against 1.5: 1.717e-7
+ok
+test the_box_exchange_correlation_gradient_is_its_derivative ...   atom 0 axis 0: analytic -0.0444047675, differences -0.0444047674
+  atom 0 axis 1: analytic -0.0080543629, differences -0.0080543628
+  atom 0 axis 2: analytic -0.5931505144, differences -0.5931505129
+  atom 1 axis 0: analytic 0.0724778475, differences 0.0724778472
+  atom 1 axis 1: analytic 0.4432019817, differences 0.4432019811
+  atom 1 axis 2: analytic 0.3324596131, differences 0.3324596123
+  atom 2 axis 0: analytic -0.0280730800, differences -0.0280730799
+  atom 2 axis 1: analytic -0.4351476188, differences -0.4351476183
+  atom 2 axis 2: analytic 0.2606909013, differences 0.2606909007
+  worst 1.45e-9, net 2.83e-15
+ok
+test the_force_in_a_box_is_the_slope_of_its_energy ...   energy -74.5192303338; hydrogen 1 along y: analytic -0.01518001, differences -0.01518418, off 4.16e-6; net 8.59e-14
+ok
+test the_hybrid_one_electron_gradient_is_its_derivative ...   the hybrid's change in the energy -2.057e-5
+  atom 0 axis 0: analytic -1.307e-5, differences -1.307e-5
+  atom 0 axis 1: analytic 1.257e-5, differences 1.257e-5
+  atom 0 axis 2: analytic 4.412e-5, differences 4.412e-5
+  atom 1 axis 0: analytic 5.090e-6, differences 5.090e-6
+  atom 1 axis 1: analytic 7.328e-5, differences 7.328e-5
+  atom 1 axis 2: analytic -4.564e-6, differences -4.563e-6
+  atom 2 axis 0: analytic 7.978e-6, differences 7.977e-6
+  atom 2 axis 1: analytic -8.585e-5, differences -8.585e-5
+  atom 2 axis 2: analytic -3.955e-5, differences -3.955e-5
+  worst 2.22e-9, net 6.57e-14
+ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 471.12s
+
+EXIT 0
