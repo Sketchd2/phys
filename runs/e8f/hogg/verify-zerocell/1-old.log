@@ -1,0 +1,7 @@
+commit old run 1 start Sun Dec 20 12:16:59 UTC 2026
+waters 8 edge 11.754 bohr basis engine functions 1096 (137 per water) shells 304 basis_s 4.8; closest atoms of different waters 2.914, closest O-O 5.877; cores 4
+split: compensating width 1.5, nuclear width 1.5, grid below 0
+grid: periodic::grid(100, 16, prune) 71.10 s, 521077 points; peak 0.097 GB
+new (radial 100, theta 16, lmax 12, width 1.5): 86.02 s; points (914299, 521077, 3021); peak 0.949 GB
+forces: one-electron 275.88 s, grid electrostatics 573.61 s (net 3.46e-13, first atom -1.515618 -0.126713 -0.909289); peak 1.031 GB
+DONE exit 0 Sun Dec 20 12:33:51 UTC 2026
