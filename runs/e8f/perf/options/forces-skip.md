@@ -37,7 +37,7 @@ agrees with energy differences to 4.2e-6
 
 - **Timing noise is 5%.** The two unset guess runs took 345.2 s and 328.3 s for the
   grid electrostatics. Against that, 1e-10 and 1e-8 save nothing that can be told
-  apart from noise. 1e-6 saves 22 to 44 s (6 to 13%). 1e-4 saves 54 to 71 s (16 to
+  apart from noise. 1e-6 saves 22 to 39 s on the guess density (7 to 11%) and 44 s (13%) on the idempotent one. 1e-4 saves 54 to 71 s (16 to
   21%), even though it drops more than two thirds of the product. So the density
   product is only a minority of `gradient`'s cost. Most of the 300+ s is elsewhere.
 - **The one-electron time does not depend on the skip.** It ran 123 to 136 s in
