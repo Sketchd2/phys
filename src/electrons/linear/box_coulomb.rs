@@ -926,7 +926,12 @@ impl BoxCoulomb {
         // short potentials' nodes, and the weights' structure factor.
         let job = |idx: &mut dyn Iterator<Item = usize>| {
             let mut g = vec![[0.0; 3]; na];
-            let mut src = vec![vec![vec![0.0; nr + 2]; nlm]; na];
+            // Node-major, `src[b][j * nlm + lm]`: each point adds into four
+            // neighbouring nodes for every `lm`, so the four rows are
+            // contiguous (lm-major, as the merge below keeps it, they were
+            // 4 nlm scattered lines per point). Same additions in the same
+            // order, so the same bits.
+            let mut src = vec![vec![0.0; (nr + 2) * nlm]; na];
             let mut structure = vec![[0.0; 2]; nw];
             let mut nstructure = vec![[0.0; 2]; nnw];
             let mut hb = Harmonics::new(lmax);
@@ -1030,8 +1035,9 @@ impl BoxCoulomb {
                                     let j0 = (sx.floor() as isize - 1).clamp(0, sh.n as isize + 2 - 4) as usize;
                                     for a in 0..4 {
                                         let wc: f64 = (0..4).filter(|&bb| bb != a).map(|bb| (sx - (j0 + bb) as f64) / (a as f64 - bb as f64)).product();
+                                        let row = &mut src[b][(j0 + a) * nlm..(j0 + a + 1) * nlm];
                                         for lm in 0..nlm {
-                                            src[b][lm][j0 + a] += a_e * yb[lm] * wc;
+                                            row[lm] += a_e * yb[lm] * wc;
                                         }
                                     }
                                 }
@@ -1082,7 +1088,7 @@ impl BoxCoulomb {
                 }
                 for lm in 0..nlm {
                     for j in 0..nr + 2 {
-                        src[b][lm][j] += psrc[b][lm][j];
+                        src[b][lm][j] += psrc[b][j * nlm + lm];
                     }
                 }
             }
