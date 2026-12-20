@@ -1,0 +1,1034 @@
+     Running unittests src/lib.rs (/home/user/tgt-test/debug/deps/phys-baa7db013bad2512)
+running 4 tests
+test electrons::linear::box_coulomb::tests::a_short_potentials_gradient_is_its_derivative ... ok
+test electrons::linear::box_coulomb::tests::the_harmonics_gradient_is_their_derivative ... ok
+test electrons::integrals::tests::the_screened_table_is_the_two_tables_subtracted ... ok
+test solvers::hydro::tests::a_floor_integrated_is_the_plane ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running unittests src/bin/b2.rs (/home/user/tgt-test/debug/deps/phys_b2-8a9a3cccb372de4b)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/bubble.rs (/home/user/tgt-test/debug/deps/phys_bubble-2a066b741e0c2866)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/bulk.rs (/home/user/tgt-test/debug/deps/phys_bulk-93c18b35f6e05af3)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/c6.rs (/home/user/tgt-test/debug/deps/phys_c6-845c109df08f971f)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/cloud.rs (/home/user/tgt-test/debug/deps/phys_cloud-44efdb9c6dbcec91)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/cloudfit.rs (/home/user/tgt-test/debug/deps/phys_cloudfit-7748bc6f51f4b687)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/cluster.rs (/home/user/tgt-test/debug/deps/phys_cluster-7bced014dd557c1c)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/coexist.rs (/home/user/tgt-test/debug/deps/phys_coexist-a2d57b78e5c3f6fc)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/demo.rs (/home/user/tgt-test/debug/deps/phys_demo-59a28c5ffbd25983)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/density.rs (/home/user/tgt-test/debug/deps/phys_density-23cabf463087a310)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/diag.rs (/home/user/tgt-test/debug/deps/phys_diag-ecf78deda8567179)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/esp.rs (/home/user/tgt-test/debug/deps/phys_esp-a1c05d0a12b41db8)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/ewald.rs (/home/user/tgt-test/debug/deps/phys_ewald-ab303d43df3f163f)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/fit.rs (/home/user/tgt-test/debug/deps/phys_fit-100849dddb674124)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/flexbulk.rs (/home/user/tgt-test/debug/deps/phys_flexbulk-be1fbd3188cd007a)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/geofit.rs (/home/user/tgt-test/debug/deps/phys_geofit-deae3b32e0ad0d52)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/grow.rs (/home/user/tgt-test/debug/deps/phys_grow-e846fa262628b521)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/headless.rs (/home/user/tgt-test/debug/deps/phys_headless-8113cc816b87645c)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/lawenergy.rs (/home/user/tgt-test/debug/deps/phys_lawenergy-808120791258c73c)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/manybody.rs (/home/user/tgt-test/debug/deps/phys_manybody-6d1cc5bda184227f)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/overlap.rs (/home/user/tgt-test/debug/deps/phys_overlap-b00c117307ecdcf5)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/pairs.rs (/home/user/tgt-test/debug/deps/phys_pairs-fe906496db1ab245)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/persist.rs (/home/user/tgt-test/debug/deps/phys_persist-bcbf5c6fd68a0775)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/pes.rs (/home/user/tgt-test/debug/deps/phys_pes-f2db23fe6fc0f9da)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/polar.rs (/home/user/tgt-test/debug/deps/phys_polar-6ebf47ecdf9a712a)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/queue.rs (/home/user/tgt-test/debug/deps/phys_queue-b1701d787bd4e78b)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/recheck.rs (/home/user/tgt-test/debug/deps/phys_recheck-fbaeac0bbf2c154e)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/rehome.rs (/home/user/tgt-test/debug/deps/phys_rehome-26bf1e4a13cd1301)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/shortfall.rs (/home/user/tgt-test/debug/deps/phys_shortfall-321c22c7aa0cd68e)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/slopeparts.rs (/home/user/tgt-test/debug/deps/phys_slopeparts-9ffe37d5c0adb2f7)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/sticks.rs (/home/user/tgt-test/debug/deps/phys_sticks-08ee9e2c62e3f3ab)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/vib.rs (/home/user/tgt-test/debug/deps/phys_vib-46d78ae591882b35)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/virial.rs (/home/user/tgt-test/debug/deps/phys_virial-3237d9c7a4dd3aa0)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/worker.rs (/home/user/tgt-test/debug/deps/phys_worker-8b84bc86dc8a74fb)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/accretion.rs (/home/user/tgt-test/debug/deps/accretion-9da1057c8c53e292)
+running 2 tests
+test the_planet_it_became_has_ground_under_the_recipe ... ok
+test a_loose_ball_of_matter_in_orbit_becomes_a_planet ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.39s
+     Running tests/adjacency.rs (/home/user/tgt-test/debug/deps/adjacency-459951b393fc9268)
+running 34 tests
+test a_bath_does_not_move ... ok
+test a_contact_closes_its_books ... ok
+test a_contact_reads_the_material_of_the_piece_it_hit ... ok
+test a_large_occupant_is_found_by_its_surface_not_its_centre ... ok
+test a_neighbourhood_knows_when_it_is_stale ... ok
+test a_collision_in_a_running_world_conserves_momentum_and_spin ... ok
+test a_node_with_no_contents_has_an_empty_neighbourhood ... ok
+test a_promoted_child_replaces_its_body_rather_than_joining_it ... ok
+test a_query_wider_than_the_index_is_refused ... ok
+test a_rock_that_no_program_made_bounces_off_a_boulder ... ok
+test a_short_exchange_is_the_explicit_rate ... ok
+test a_stiff_strong_surface_returns_more_than_a_weak_one ... ok
+test a_thing_with_no_surface_does_not_collide ... ok
+test a_turned_plank_is_struck_where_its_wall_now_is ... ok
+test adjacency_is_the_same_at_every_scale ... ok
+test an_exchange_does_not_pin_what_it_touches ... ok
+test an_exchange_is_the_same_boundary_from_either_side ... ok
+test an_exchange_never_carries_the_two_sides_past_each_other ... ok
+test an_exchange_settles_at_the_weighted_mean ... ok
+test coincident_contents_do_not_break_the_index ... ok
+test degenerate_geometry_is_survived ... ok
+test friction_is_bounded_by_the_normal_impulse ... ok
+test heat_crosses_a_boundary_and_the_books_close ... ok
+test restitution_falls_with_the_speed_of_the_impact ... ok
+test the_answer_is_deterministic ... ok
+test the_bodies_of_one_node_do_not_collide_with_each_other ... ok
+test the_friction_couple_conserves_angular_momentum ... ok
+test the_radiative_area_falls_off_as_the_inverse_square ... ok
+test the_radiative_conductance_reproduces_stefan_boltzmann ... ok
+test touching_finds_overlap_and_not_mere_proximity ... ok
+test two_promoted_things_collide_and_rebound ... ok
+test a_plank_struck_off_centre_turns_and_its_surface_turns_with_it ... ok
+test a_hot_node_beside_a_cold_one_equilibrates ... ok
+test a_ball_loose_in_a_box_conserves_momentum_and_angular_momentum ... ok
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 42.47s
+     Running tests/assembly.rs (/home/user/tgt-test/debug/deps/assembly-0c14c22aa75a1c0d)
+running 9 tests
+test a_box_is_one_node_with_six_walls ... ok
+test a_box_presents_one_solid_per_wall ... ok
+test a_box_nobody_is_watching_is_its_recipe ... ok
+test a_part_put_in_at_an_angle_stays_at_that_angle ... ok
+test a_wall_that_comes_off_is_still_a_wall ... ok
+test a_box_fails_in_its_seams_not_in_its_panels ... ok
+test joining_absorbs_a_node_into_the_recipe ... ok
+test the_parts_land_where_the_recipe_put_them ... ok
+test a_hard_enough_strike_takes_a_wall_off ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+     Running tests/beach.rs (/home/user/tgt-test/debug/deps/beach-bac516e9f3bbe2ea)
+running 1 test
+test waves_flow_through_a_channel_carved_in_the_sand ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.46s
+     Running tests/biome.rs (/home/user/tgt-test/debug/deps/biome-6e3f60b50affbc5d)
+running 3 tests
+test a_node_left_in_the_dark_cools ... ok
+test a_desert_is_a_forest_that_had_no_water ... ok
+test a_patch_freezes_when_the_light_goes_and_thaws_when_it_returns ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+     Running tests/bonded.rs (/home/user/tgt-test/debug/deps/bonded-7234e8b68e890e06)
+running 10 tests
+test a_diatomic_vibrates_at_its_spectroscopic_frequency ... ok
+test a_molecule_comes_apart_at_its_dissociation_energy ... ok
+test a_bond_breaks_without_changing_the_energy ... ok
+test a_bond_forms_without_changing_the_energy ... ok
+test bonded_forces_are_internal ... ok
+test an_angle_holds_a_molecule_in_shape ... ok
+test valence_limits_what_can_bond ... ok
+test forming_a_bond_warms_the_gas ... ok
+test bonded_energy_stays_bounded ... ok
+test atoms_assemble_into_water ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.56s
+     Running tests/box_coulomb.rs (/home/user/tgt-test/debug/deps/box_coulomb-75bae25d028da904)
+running 13 tests
+test a_lattice_vector_changes_nothing_in_the_electrostatics ... ignored, slow: two box builds, about 3 minutes; run with --ignored
+test a_water_in_a_large_box_is_the_cluster_less_its_dipole_lattice_energy ... ignored, slow: a 30 bohr box, about 2 minutes; run with --ignored
+test a_water_solved_in_two_large_boxes_agrees_less_its_dipole_lattice_energy ... ignored, slow: two solves in 30 and 40 bohr boxes, about 7 minutes; run with --ignored
+test the_box_electrostatic_gradient_is_its_derivative ... ignored, slow: seven box builds at 100 radial points, about 10 minutes; run with --ignored
+test the_box_electrostatic_gradient_with_narrower_nuclei_is_its_derivative ... ignored, slow: seven box builds at 100 radial points, about 10 minutes; run with --ignored
+test the_box_electrostatics_do_not_depend_on_the_nuclei_width ... ignored, slow: two box builds at 200 radial points, about 4 minutes; run with --ignored
+test the_box_electrostatics_do_not_depend_on_the_split ... ignored, slow: two box builds at 200 radial points, about 4 minutes; run with --ignored
+test the_box_exchange_correlation_gradient_is_its_derivative ... ignored, slow: nineteen box grids, about 4 minutes; run with --ignored
+test the_force_in_a_box_is_the_slope_of_its_energy ... ignored, slow: three solves in a 9 bohr box, about 28 minutes; run with --ignored
+test the_hybrid_one_electron_gradient_is_its_derivative ... ignored, slow: thirty-eight box builds, about 8 minutes; run with --ignored
+test the_box_one_electron_and_repulsion_gradients_are_their_derivatives ... ok
+test the_screened_attraction_is_the_attraction_to_a_point_less_a_gaussian ... ok
+test the_hybrid_attraction_is_the_analytic_one ... ok
+test result: ok. 3 passed; 0 failed; 10 ignored; 0 measured; 0 filtered out; finished in 3.86s
+     Running tests/box_vdw.rs (/home/user/tgt-test/debug/deps/box_vdw-c86adc5025b9693e)
+running 5 tests
+test a_box_too_large_for_any_image_has_the_clusters_nonlocal_energy ... ok
+test a_lattice_vector_changes_nothing_in_the_nonlocal_energy ... ok
+test the_box_nonlocal_energy_converges_with_its_cutoff has been running for over 60 seconds
+test the_box_nonlocal_gradient_is_its_derivative has been running for over 60 seconds
+test the_box_nonlocal_matrix_is_the_derivative_of_its_energy has been running for over 60 seconds
+test the_box_nonlocal_matrix_is_the_derivative_of_its_energy ... ok
+test the_box_nonlocal_energy_converges_with_its_cutoff ... ok
+test the_box_nonlocal_gradient_is_its_derivative ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 176.37s
+     Running tests/boys.rs (/home/user/tgt-test/debug/deps/boys-f6b2cdc8b60725ac)
+running 3 tests
+test the_boys_function_is_the_integral_at_the_hard_points ... ok
+test beyond_the_table_the_upward_asymptotic_form_is_the_series_form ... ok
+test the_tabulated_boys_function_is_the_series ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+     Running tests/budget.rs (/home/user/tgt-test/debug/deps/budget-60b505d8018cc216)
+running 7 tests
+test excess_work_is_deferred ... ok
+test freeing_work_is_always_accepted ... ok
+test calibration_converges ... ok
+test memory_cap_is_enforced ... ok
+test planner_prefers_value_density ... ok
+test planning_is_deterministic ... ok
+test frames_stay_within_budget ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.08s
+     Running tests/cadence.rs (/home/user/tgt-test/debug/deps/cadence-2a40be0ab4a58f6f)
+running 9 tests
+test a_fixed_pace_survives_a_save ... ok
+test finer_resolution_demands_a_faster_cadence ... ok
+test quaternions_compose_exactly ... ok
+test rotation_dominates_for_a_gas_giant ... ok
+test rotation_between_updates_is_exact ... ok
+test the_cadence_matches_what_the_object_does ... ok
+test the_pace_bound_is_the_time_the_interior_takes_to_rearrange ... ok
+test pacing_to_an_unmaterialised_node_is_bounded ... ok
+test a_fixed_pace_stays_fixed ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.32s
+     Running tests/causality.rs (/home/user/tgt-test/debug/deps/causality-cdda49a0509f53ec)
+running 8 tests
+test history_reports_its_limits ... ok
+test causal_gate_matches_light_travel ... ok
+test delivery_order_is_deterministic ... ok
+test influences_never_arrive_early ... ok
+test nested_boosts_stay_subluminal ... ok
+test retarded_time_converges ... ok
+test observation_is_retarded ... ok
+test engine_preserves_causality ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
+     Running tests/chem.rs (/home/user/tgt-test/debug/deps/chem-73708ed42be370b7)
+running 39 tests
+test a_caller_can_insist_on_a_separate_entry ... ok
+test a_measurement_overrides_but_does_not_erase ... ok
+test a_heavy_element_analyses_like_any_other ... ok
+test a_name_is_cosmetic ... ok
+test a_mixture_reconciles_with_the_elemental_account ... ok
+test a_pass_relaxes_rather_than_jumping ... ok
+test a_solution_saturates ... ok
+test an_empty_or_unspeciated_mixture_is_quiet ... ok
+test a_mixture_is_bounded_and_says_what_it_dropped ... ok
+test an_unknown_molecule_still_gets_properties ... ok
+test an_impossible_arrangement_is_refused_not_approximated ... ok
+test atomic_weights_are_right_across_the_table ... ok
+test boiling_points_are_right_to_about_a_quarter ... FAILED
+test bond_energies_come_out_of_paulings_relation ... ok
+test bond_lengths_come_out_of_the_radii ... ok
+test blending_two_mixtures_keeps_the_largest_pools_and_reports_the_rest ... ok
+test dissolving_cannot_move_the_elemental_account ... ok
+test formulas_read_correctly ... ok
+test cooling_a_solution_precipitates ... ok
+test ionic_character_separates_salts_from_molecules ... ok
+test geometry_reproduces_the_angles_that_matter ... ok
+test like_dissolves_like ... ok
+test melting_points_are_only_the_right_order ... ok
+test molar_mass_is_exact ... ok
+test plutonium_is_a_substance_like_any_other ... ok
+test salt_dissolves_and_methane_does_not ... ok
+test leaving_and_coming_back_does_not_change_what_something_is_made_of ... ok
+test shape_decides_polarity ... ok
+test similar_recipes_are_one_recipe ... ok
+test salt_put_in_water_dissolves ... ok
+test solidity_is_read_rather_than_inferred_from_what_made_the_node ... ok
+test the_same_substance_built_twice_is_one_substance ... ok
+test the_catalogue_and_the_mixtures_survive_a_save ... ok
+test the_table_runs_to_plutonium ... ok
+test water_is_where_we_think_it_is ... ok
+test water_freezes_and_boils_and_the_heat_is_booked ... ok
+test what_a_node_is_made_of_travels_down_and_back_up ... ok
+test a_bubble_speeds_up_chemistry ... ok
+test a_node_of_brine_dissolves_as_the_world_runs ... ok
+test result: FAILED. 38 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.09s
+error: test failed, to rerun pass `--test chem`
+     Running tests/cluster.rs (/home/user/tgt-test/debug/deps/cluster-aac1f1262a1d323d)
+running 5 tests
+test a_restart_clears_a_dead_runs_spill_and_nothing_else ... ok
+test the_tables_share_of_memory_is_half_unless_told_otherwise ... ok
+test the_pieces_of_a_cluster_come_together ... ok
+test a_finished_field_is_read_back_exactly ... ok
+test a_cluster_is_cut_in_one_piece_from_whole_molecules ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/consistency.rs (/home/user/tgt-test/debug/deps/consistency-a46449dec54cb2e0)
+running 6 tests
+test different_addresses_decorrelate ... ok
+test regeneration_is_bit_identical ... ok
+test counted_quantities_are_exact ... ok
+test tree_round_trip_is_idempotent ... ok
+test round_trip_conserves_everything ... ok
+test deep_descent_stays_exact ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.51s
+     Running tests/control.rs (/home/user/tgt-test/debug/deps/control-2077e00fc1c5e5a6)
+running 17 tests
+test a_malformed_command_does_not_panic ... ok
+test a_magnitude_that_is_not_a_number_is_refused ... ok
+test a_command_against_nothing_is_refused ... ok
+test a_command_off_the_wire_is_applied_like_any_other ... ok
+test a_reading_arrives_whole ... ok
+test an_actor_can_act_and_then_see_what_changed ... ok
+test an_actor_cannot_push_harder_than_it_can_push ... ok
+test an_actor_cannot_reach_what_is_far_away ... ok
+test an_actor_discovers_its_own_limits_by_being_told ... ok
+test an_actor_cannot_state_a_fact ... ok
+test an_actor_cannot_sense_with_what_it_does_not_carry ... ok
+test an_admin_command_needs_no_actor ... ok
+test every_command_survives_the_wire ... ok
+test an_over_ambitious_bubble_reports_what_it_got ... ok
+test an_unknown_actor_is_refused ... ok
+test power_and_flow_are_bounded_too ... ok
+test cooling_is_bounded_by_the_same_limit_as_heating ... ok
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.29s
+     Running tests/crossing.rs (/home/user/tgt-test/debug/deps/crossing-919562503e977edf)
+running 7 tests
+test a_crossing_generates_the_place_it_arrives_at ... ok
+test a_rocket_leaves_the_forest_and_the_engine_notices ... ok
+test standing_on_the_ground_is_not_leaving_it ... ok
+test a_crossing_conserves_everything ... ok
+test the_universe_has_no_outside ... ok
+test the_rocket_reaches_the_star_and_keeps_its_gravity ... ok
+test a_node_in_the_tail_of_its_parents_draw_has_not_left ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests/dilation.rs (/home/user/tgt-test/debug/deps/dilation-5c98a2a2d1cfd315)
+running 21 tests
+test a_broken_rate_fails_to_one ... ok
+test a_bubble_covers_the_subtree ... ok
+test a_bubble_does_not_touch_the_detail ... ok
+test a_bubble_is_audited ... ok
+test a_bad_dilate_request_is_reported ... ok
+test a_bubble_makes_a_node_proportionately_late ... ok
+test a_bubble_request_is_clamped_not_refused ... ok
+test a_bubble_is_lifted_by_setting_it_back_to_one ... ok
+test a_bubble_survives_a_save ... ok
+test a_bubbled_node_is_never_thermalised ... ok
+test a_bubble_is_metered ... ok
+test a_negative_rate_would_freeze_a_node_not_reverse_it ... ok
+test a_fast_node_evolves_on_its_own_clock ... ok
+test dilation_composes_up_the_tree ... ok
+test an_untouched_world_owes_nothing ... ok
+test no_path_admits_a_negative_rate ... ok
+test speed_dilates_and_potential_dilates ... ok
+test the_rate_is_a_product_of_three_named_factors ... ok
+test a_dilated_node_still_travels_at_its_velocity ... ok
+test reversing_a_step_is_only_exact_where_the_integrator_is_symmetric ... ok
+test a_bubble_multiplies_the_interior_and_nothing_else ... ok
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.89s
+     Running tests/dispatch.rs (/home/user/tgt-test/debug/deps/dispatch-f4cc0446324114b6)
+running 6 tests
+test a_node_that_is_not_a_structure_is_not_partitioned ... ok
+test a_gas_law_asked_about_a_solid_says_so ... ok
+test a_node_holds_ordered_and_disordered_contents_at_once ... ok
+test the_mask_survives_what_the_sample_report_does_not ... ok
+test a_fluid_is_substepped_to_its_courant_limit ... ok
+test a_structures_members_are_not_handed_to_the_tier_solver ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+     Running tests/dynamics.rs (/home/user/tgt-test/debug/deps/dynamics-d885f04a9d541891)
+running 8 tests
+test a_free_structure_drifts_without_straining ... ok
+test a_released_cantilever_oscillates_at_its_natural_period ... ok
+test a_suddenly_applied_load_doubles_the_deflection ... ok
+test damping_removes_energy_and_the_report_accounts_for_it ... ok
+test breaking_a_member_moves_the_rest ... ok
+test the_natural_period_matches_beam_theory ... ok
+test a_tree_sways_and_rings_down ... ok
+test a_held_load_settles_to_the_static_answer ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.06s
+     Running tests/edits.rs (/home/user/tgt-test/debug/deps/edits-3228c8446371fee8)
+running 2 tests
+test a_broken_tree_collapses_to_its_recipe_and_comes_back_broken ... ok
+test editing_a_leaf_does_not_file_its_ancestry ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+     Running tests/electrons.rs (/home/user/tgt-test/debug/deps/electrons-916237a88ce037c5)
+running 25 tests
+test a_fitted_potential_is_the_contracted_three_centre_integrals ... ok
+test basis_gradients_are_derivatives ... ok
+test degenerate_levels_share_their_electrons ... ok
+test a_spilled_table_is_the_same_bits_and_is_shared ... ok
+test electron_repulsion_has_its_eightfold_symmetry ... ok
+test every_term_of_the_force_is_the_slope_of_its_energy ... ok
+test one_gaussian_on_a_proton ... ok
+test the_blocked_product_is_the_plain_loop_exactly ... ok
+test the_boys_function_is_the_integral_it_names ... ok
+test atoms_agree_with_an_independent_implementation ... ok
+test the_eigensolver_solves ... ok
+test a_molecule_in_the_derived_basis_is_quadruple_zeta ... ok
+test the_coulomb_fit_is_the_same_however_much_of_it_is_stored ... ok
+test the_force_on_a_stretched_bond_is_the_slope_of_its_energy ... ok
+test the_hydrogen_atom_converges_to_a_half ... ok
+test the_hydrogen_molecular_ion ... ok
+test the_grid_integrates_a_molecules_functions ... ok
+test the_radial_atom_is_the_three_dimensional_one ... ok
+test three_centre_integrals_match_the_general_routine ... ok
+test turning_the_molecule_changes_nothing ... ok
+test two_gaussian_charges_repel_by_coulombs_law ... ok
+test water_agrees_with_an_independent_implementation ... ok
+test each_element_derives_its_own_basis ... ok
+test the_nonlocal_force_is_the_slope_of_its_energy ... ok
+test the_force_with_nonlocal_correlation_is_the_slope_of_its_energy ... ok
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.46s
+     Running tests/erosion.rs (/home/user/tgt-test/debug/deps/erosion-84ce6197308426a9)
+running 4 tests
+test the_rate_is_the_material_the_flux_and_the_feature ... ok
+test a_mark_that_took_nothing_is_forgotten ... ok
+test a_cut_that_took_mass_is_never_forgotten ... ok
+test a_mark_changes_what_the_ground_draws ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/ewald.rs (/home/user/tgt-test/debug/deps/ewald-36a0206c06f122d4)
+running 6 tests
+test the_fast_erf_agrees_with_the_series ... ok
+test the_virial_is_the_energys_derivative_under_scaling ... ok
+test the_energy_does_not_depend_on_how_it_was_split ... ok
+test two_labels_of_one_molecule_are_one_liquid ... ok
+test forces_and_torques_are_the_energys_derivative ... ok
+test a_mixtures_forces_are_the_energys_derivative ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.62s
+     Running tests/flex.rs (/home/user/tgt-test/debug/deps/flex-36235b2893122764)
+running 9 tests
+test held_bonds_draw_only_the_angle ... ok
+test the_biased_draw_places_a_cloud_laws_sites ... ok
+test drawn_shapes_are_asymmetric_in_region_and_boltzmann ... ok
+test the_surface_has_its_minimum_at_zero_and_its_forces_are_its_gradient ... ok
+test the_virtual_site_hands_its_force_to_the_atoms_consistently ... ok
+test wall_pairs_are_at_close_contact_and_repeat ... ok
+test the_forces_are_minus_the_gradient_of_the_energy ... ok
+test forces_are_minus_the_gradient_when_the_cloud_follows_the_angle ... ok
+test bonds_hold_and_a_short_run_conserves_energy ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+     Running tests/floor.rs (/home/user/tgt-test/debug/deps/floor-054da054bbbfb359)
+running 5 tests
+test the_floor_is_the_one_the_plan_derives ... ok
+test the_floor_moves_with_the_material_and_not_the_tier ... ok
+test a_shorter_frame_buys_finer_detail ... ok
+test a_node_crossed_by_its_ensemble_is_counted ... ok
+test what_a_node_wanted_is_reported_uncapped ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s
+     Running tests/fragments.rs (/home/user/tgt-test/debug/deps/fragments-f446dc010c53bd85)
+running 5 tests
+test a_severed_piece_is_re_rooted ... ok
+test breaking_a_tree_produces_falling_pieces ... ok
+test debris_comes_to_rest ... ok
+test a_branch_lands_on_the_next_tree ... FAILED
+test a_falling_limb_damages_what_it_lands_on ... ok
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+error: test failed, to rerun pass `--test fragments`
+     Running tests/frame.rs (/home/user/tgt-test/debug/deps/frame-68d77703a387d52a)
+running 10 tests
+test axial_extension ... ok
+test cantilever_tip_deflection ... ok
+test ductile_materials_redistribute_and_brittle_ones_do_not ... ok
+test euler_buckling_is_detected ... ok
+test fixed_fixed_beam_midspan_deflection ... ok
+test simply_supported_beam ... ok
+test redundant_truss_matches_the_analytic_split ... ok
+test the_tree_factorisation_is_exact_on_a_tree ... ok
+test preconditioning_converges_quickly ... ok
+test the_tree_factorisation_still_helps_a_braced_chain ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/geolaw.rs (/home/user/tgt-test/debug/deps/geolaw-e9758c0dd16852ee)
+running 3 tests
+test the_text_round_trips ... ok
+test the_pair_function_with_arguments_is_the_table_one_and_its_gradients_are_right ... ok
+test the_correction_is_nothing_at_the_reference_angle_and_something_away_from_it ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/gravity.rs (/home/user/tgt-test/debug/deps/gravity-8fb7a5841bb6bd98)
+running 8 tests
+test a_node_in_a_galaxy_is_in_free_fall ... ok
+test a_node_on_the_side_of_a_planet_is_pulled_along_its_own_down ... ok
+test a_node_does_not_attract_itself ... ok
+test a_body_of_earths_mass_and_radius_has_earths_surface_gravity ... ok
+test inside_a_body_only_what_is_below_pulls ... ok
+test outside_a_body_the_field_falls_off_as_the_inverse_square ... ok
+test orientation_composes_all_the_way_up_the_chain ... ok
+test the_field_a_structure_was_built_in_is_stored_on_the_node ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+     Running tests/ground.rs (/home/user/tgt-test/debug/deps/ground-ae1c54590ca92ff2)
+running 6 tests
+test a_planet_nobody_has_visited_holds_no_detail ... ok
+test an_observer_descends_from_orbit_to_a_square_metre ... ok
+test terrain_behind_an_observer_regenerates_bit_for_bit ... ok
+test a_walk_of_ten_kilometres_crosses_patch_boundaries ... ok
+test nothing_is_generated_until_it_is_approached ... ok
+test a_body_its_own_gravity_has_rounded_has_a_surface ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+     Running tests/grow.rs (/home/user/tgt-test/debug/deps/grow-e6eec560a60a2daa)
+running 7 tests
+test a_displaced_coordinate_moves_by_what_was_asked_and_alone ... ok
+test a_saved_round_reads_back_exactly ... ok
+test a_symmetry_carries_equivalent_coordinates_onto_each_other ... ok
+test equivalent_atoms_are_found_from_the_geometry ... ok
+test the_estimate_does_not_depend_on_which_way_the_molecule_faces ... ok
+test the_cheap_estimate_tracks_adding_a_function_and_solving ... ok
+test probing_by_symmetry_picks_what_probing_everything_picks has been running for over 60 seconds
+test probing_by_symmetry_picks_what_probing_everything_picks ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 86.83s
+     Running tests/growth.rs (/home/user/tgt-test/debug/deps/growth-1e0c0329f6156df9)
+running 13 tests
+test construction_completes_and_reports_it ... ok
+test event_log_is_bounded ... ok
+test growth_obeys_both_laws ... ok
+test growth_responds_to_conditions ... ok
+test growth_saturates_from_allometry ... ok
+test impossible_transactions_are_refused ... ok
+test partial_construction_renders_partially ... ok
+test engine_grows_unobserved_structures ... ok
+test developmental_state_is_small ... ok
+test the_same_tree_comes_back ... ok
+test structures_round_trip_through_the_tree ... ok
+test damage_persists_through_regeneration ... ok
+test structures_conserve_like_everything_else ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/hf.rs (/home/user/tgt-test/debug/deps/hf-65edac77a5e950c4)
+running 3 tests
+test frozen_core_counts_the_first_shell_of_real_atoms ... ok
+test the_dipole_integrals_move_with_the_origin_as_the_overlap_does ... ok
+test fitted_theory_agrees_with_exact_integrals has been running for over 60 seconds
+test fitted_theory_agrees_with_exact_integrals ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 74.85s
+     Running tests/induction.rs (/home/user/tgt-test/debug/deps/induction-3f2190d763ff056e)
+running 6 tests
+test a_molecules_polarisability_comes_from_its_atoms_and_their_coupling ... ok
+test far_from_a_charge_the_site_is_a_polarisable_atom ... ok
+test a_warm_start_is_the_same_answer_sooner ... ok
+test the_error_function_matches_known_values ... ok
+test the_error_function_of_nan_is_nan_and_returns ... ok
+test forces_are_the_derivative_of_the_energy ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/interaction.rs (/home/user/tgt-test/debug/deps/interaction-7e021d77c722d905)
+running 7 tests
+test instruments_disagree_appropriately ... ok
+test measurement_commits_permanently ... ok
+test authoring_is_audited ... ok
+test interactions_respect_light_delay ... ok
+test measurement_disturbs ... ok
+test touched_detail_is_persisted ... ok
+test repeated_zoom_does_not_drift ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+     Running tests/lake.rs (/home/user/tgt-test/debug/deps/lake-d4c8dc728ad1d67d)
+running 1 test
+test rain_on_a_basin_stands_as_a_lake has been running for over 60 seconds
+test rain_on_a_basin_stands_as_a_lake ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 69.54s
+error: test failed, to rerun pass `--test lake`
+     Running tests/layout.rs (/home/user/tgt-test/debug/deps/layout-f40fed1447d94aa6)
+running 3 tests
+test the_engine_derives_a_program_for_molten_rock_cooling ... ok
+test a_faster_freeze_lays_down_a_finer_grain ... ok
+test rock_that_was_never_molten_gets_no_layout ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/linear.rs (/home/user/tgt-test/debug/deps/linear-15b4ab9c0c26a5ea)
+running 17 tests
+test a_sparse_product_is_the_dense_product ... ok
+test distant_atoms_interact_through_their_multipoles ... ok
+test purification_is_the_projector_onto_the_lowest_states ... ok
+test a_bounded_product_is_within_its_bound ... ok
+test screening_drops_work_and_keeps_the_error_within_the_filter ... ok
+test a_resumed_solve_is_the_uninterrupted_solve ... ok
+test the_grid_coulombs_screening_stays_within_its_bounds ... ok
+test the_inverse_square_root_whitens_the_overlap ... ok
+test the_potential_matrix_is_the_nonlocal_matrix ... ok
+test the_recursive_inverse_factor_whitens_the_overlap ... ok
+test the_grid_coulomb_converges_to_the_exact_coulomb ... ok
+test trs4_and_sp2_find_the_same_projector ... ok
+test the_screened_exchange_correlation_stays_within_its_bounds ... ok
+test water_by_purification_is_water_by_diagonalisation ... ok
+test water_by_every_option_is_water_by_diagonalisation ... ok
+test the_grid_coulomb_gradient_is_the_derivative_of_its_energy ... ok
+test a_solve_with_the_exchange_correlation_screened_converges has been running for over 60 seconds
+test a_solve_with_the_exchange_correlation_screened_converges ... ok
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 61.76s
+     Running tests/linear_slow.rs (/home/user/tgt-test/debug/deps/linear_slow-ed330f7e60453705)
+running 1 test
+test four_waters_converge_on_the_grid_coulomb ... ignored, slow: a four-water solve, about 13 minutes; run with --ignored
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/liquid.rs (/home/user/tgt-test/debug/deps/liquid-1edb5e9c0ed459cf)
+running 21 tests
+test a_density_profile_counts_every_molecule ... ok
+test a_kind_sits_on_its_principal_axes ... ok
+test a_law_reads_back_exactly ... ok
+test a_law_with_a_bisector_line_still_reads ... ok
+test a_laws_bisector_line_is_read ... ok
+test a_laws_polarisabilities_are_read_from_its_text ... ok
+test a_free_rotor_keeps_its_energy_and_angular_momentum ... ok
+test a_massless_site_rides_along ... ok
+test a_fit_holds_what_it_is_told_to_hold ... ok
+test a_slab_is_built_at_its_density ... ok
+test a_smeared_charge_is_a_point_charge_far_away_and_softer_near ... ok
+test a_polarisable_liquid_keeps_its_energy ... ok
+test induced_forces_and_torques_are_the_derivative_of_the_energy ... ok
+test the_site_site_law_is_consistent ... ok
+test the_switch_is_smooth ... ok
+test the_threaded_induction_solve_is_repeatable_and_correct ... ok
+test the_virial_is_minus_the_energy_slope_under_scaling ... ok
+test the_virial_with_induction_is_minus_the_energy_slope_under_scaling ... ok
+test a_liquid_without_a_bath_keeps_its_energy_and_momentum ... ok
+test the_fitter_recovers_a_law_from_its_own_energies ... ok
+test a_bath_brings_translation_and_rotation_to_its_temperature ... ok
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.95s
+     Running tests/liquids.rs (/home/user/tgt-test/debug/deps/liquids-7f11e5f79980dc75)
+running 7 tests
+test a_crystal_expands_by_the_gruneisen_relation ... ok
+test a_density_follows_the_temperature ... ok
+test the_equation_of_state_follows_the_temperature ... ok
+test water_is_about_as_dense_as_water ... ok
+test a_boiling_point_is_derived_from_the_arrangement ... ok
+test a_density_is_derived_from_geometry_and_the_boiling_point ... ok
+test a_ring_is_closed_in_its_conformer ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/localise.rs (/home/user/tgt-test/debug/deps/localise-13bae8eb318c8072)
+running 1 test
+test water_localises_to_two_bonds_and_two_lone_pairs ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.71s
+     Running tests/material.rs (/home/user/tgt-test/debug/deps/material-4fa59cd3aa7c1823)
+running 7 tests
+test a_boulder_and_a_cliff_face_of_the_same_rock_differ_by_size ... ok
+test matter_that_nothing_generated_still_has_a_material ... ok
+test a_small_piece_cannot_hold_a_large_flaw ... ok
+test one_substance_and_two_histories_make_two_materials ... ok
+test the_densities_are_derived_and_land ... ok
+test the_derived_strengths_are_the_right_size ... ok
+test the_ordering_survives_without_the_table ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/pace.rs (/home/user/tgt-test/debug/deps/pace-acebed188841b3c8)
+running 4 tests
+test a_fresh_world_runs_at_one_second_per_second ... ok
+test pacing_to_a_subject_is_available_on_request ... ok
+test refining_what_is_watched_does_not_change_the_clock ... ok
+test a_starved_world_keeps_its_clock_and_falls_behind_instead ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.82s
+     Running tests/partition.rs (/home/user/tgt-test/debug/deps/partition-0b78969d4545c5b8)
+running 2 tests
+test a_free_atom_holds_its_electrons ... ok
+test water_is_shared_among_its_atoms ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.85s
+     Running tests/periodic.rs (/home/user/tgt-test/debug/deps/periodic-4cea1f9200cf70d0)
+running 9 tests
+test a_box_too_large_for_any_image_is_the_cluster ... ok
+test a_lattice_vector_changes_nothing ... ok
+test a_box_too_large_for_any_image_has_the_clusters_grid ... ok
+test a_box_too_large_for_any_image_has_the_clusters_exchange_correlation ... ok
+test the_box_partition_gradient_is_its_derivative ... ok
+test the_box_partition_sums_to_one_everywhere ... ok
+test the_gamma_point_sums_match_explicit_copies ... ok
+test the_box_grid_integrates_over_the_cell ... ok
+test the_box_density_is_the_sum_over_images ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.98s
+     Running tests/persistence.rs (/home/user/tgt-test/debug/deps/persistence-4c90ea3fdc58c358)
+running 11 tests
+test committed_facts_survive ... ok
+test an_unpinned_reload_comes_back_coarse ... ok
+test malformed_input_errors_rather_than_panicking ... ok
+test regenerated_detail_matches_what_was_discarded ... ok
+test reloading_does_not_change_the_future ... ok
+test a_world_survives_a_round_trip_through_a_file ... ok
+test the_format_stamp_tracks_the_format ... ok
+test the_memory_store_is_the_same_format ... ok
+test saving_is_deterministic ... ok
+test pinned_detail_returns_byte_identical ... ok
+test every_field_round_trips ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+     Running tests/postgres.rs (/home/user/tgt-test/debug/deps/postgres-c9d75900e1bdfe5a)
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/probes.rs (/home/user/tgt-test/debug/deps/probes-41f3d9f19e656d04)
+running 11 tests
+test every_building_program_books_its_embodied_energy ... ok
+test every_habit_honours_a_severance ... ok
+test growth_is_not_markovian_in_the_light_integral ... ok
+test shape_is_blind_to_the_conditions_it_grew_in ... ok
+test the_embodied_energy_check_has_the_digits ... ok
+test the_resolution_floor_is_what_the_plan_says ... ok
+test the_sixty_fifth_severance_resurrects_the_first_thirty_two ... ok
+test a_limb_ruptures_long_before_it_leaves_the_linear_regime ... ok
+test an_undesigned_genome_renders_something_finite ... ok
+test a_pinned_body_costs_about_241_bytes_to_checkpoint ... ok
+test the_trajectory_path_runs_out_inside_continuum ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+     Running tests/profile_guard.rs (/home/user/tgt-test/debug/deps/profile_guard-170dfa39124ff5ef)
+running 2 tests
+test debug_assertions_are_on ... ok
+test overflow_checks_are_on - should panic ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/promoted.rs (/home/user/tgt-test/debug/deps/promoted-e2ada5e17f2fc312)
+running 9 tests
+test a_node_without_children_is_unaffected ... ok
+test a_childs_binding_survives_being_folded_back_in ... ok
+test a_reloaded_node_keeps_what_was_promoted_out_of_it ... ok
+test a_structure_that_sheds_a_limb_leaves_no_unreachable_node ... ok
+test coarsening_still_recovers_the_child ... ok
+test a_promoted_child_feels_a_force ... ok
+test a_child_and_its_stand_in_agree_whenever_they_are_synced ... ok
+test two_promoted_siblings_perturb_each_other ... ok
+test the_drift_between_syncs_stays_bounded ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+     Running tests/queue.rs (/home/user/tgt-test/debug/deps/queue-1928f99d071c8b94)
+running 11 tests
+test a_plan_leaves_out_what_is_done_and_refuses_overlaps ... ok
+test a_plan_can_state_weight_and_memory ... ok
+test a_result_for_another_index_is_refused ... ok
+test a_task_goes_only_to_a_machine_it_fits_in ... ok
+test a_lost_lease_is_handed_on_and_a_late_result_is_dropped ... ok
+test a_slow_machine_is_given_a_longer_lease ... ok
+test a_task_that_keeps_failing_is_left_alone ... ok
+test a_worker_too_small_for_what_is_left_stops ... ok
+test every_task_is_done_once_by_a_machine_of_its_class ... ok
+test heavy_tasks_go_to_fast_machines_and_light_ones_to_slow ... ok
+test a_worker_stops_at_its_limit_and_gives_up_on_a_missing_server ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.07s
+     Running tests/reparent.rs (/home/user/tgt-test/debug/deps/reparent-1aab879a0b603b19)
+running 9 tests
+test a_move_carries_what_the_node_is_made_of ... ok
+test a_move_conserves_everything ... ok
+test a_move_does_not_touch_the_tables_keyed_by_identity ... ok
+test identities_are_issued_once_and_never_reused ... ok
+test a_move_does_not_teleport ... ok
+test a_moved_node_keeps_its_name_while_its_address_changes ... ok
+test a_move_rekeys_the_subtree ... ok
+test impossible_moves_are_refused ... ok
+test identity_does_not_depend_on_how_fast_the_machine_is ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.00s
+     Running tests/sand.rs (/home/user/tgt-test/debug/deps/sand-0e3704284c0ab44c)
+running 4 tests
+test a_loose_grain_sits_in_a_pocket_its_packing_sets ... ok
+test a_squiggle_in_drowned_sand_goes_and_one_in_granite_stays ... ok
+test what_holds_a_grain_of_sand_is_not_a_bond ... ok
+test a_cut_in_dry_or_drowned_sand_slumps_and_one_in_damp_sand_stands ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/scenarios.rs (/home/user/tgt-test/debug/deps/scenarios-d2d7b2f7cd99e939)
+running 6 tests
+test every_scenario_samples_its_contents_inside_itself ... ok
+test every_scenario_refines_and_conserves ... ok
+test descending_and_returning_leaves_no_trace ... ok
+test the_ladder_runs_all_the_way_down ... ok
+test every_scenario_steps ... ok
+test stepping_does_not_heat_a_node has been running for over 60 seconds
+test stepping_does_not_heat_a_node ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 63.32s
+     Running tests/settlement.rs (/home/user/tgt-test/debug/deps/settlement-5a367208848df902)
+running 5 tests
+test a_town_fills_in_from_its_centre ... ok
+test generating_a_world_conserves_it ... ok
+test a_moon_carries_a_town_carries_buildings ... ok
+test a_plot_becomes_a_building_that_knows_about_floors ... ok
+test terrain_has_relief ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/shape.rs (/home/user/tgt-test/debug/deps/shape-8abfe08d35d14424)
+running 18 tests
+test a_hull_of_one_sphere_is_that_sphere ... ok
+test a_hull_of_two_spheres_is_exactly_a_capsule ... ok
+test a_hull_translated_measures_the_same_shape_somewhere_else ... ok
+test a_slab_is_flat_where_a_row_of_capsules_is_not ... ok
+test a_slab_of_panels_presents_a_face_and_not_a_row_of_beads ... ok
+test a_lone_sphere_has_the_solid_spheres_inertia ... ok
+test a_sphere_against_a_capsule_is_the_point_to_segment_distance ... ok
+test an_empty_hull_collides_with_nothing ... ok
+test an_overlap_is_reported_as_a_negative_gap_with_a_measured_normal ... ok
+test cores_inside_each_other_are_flagged_rather_than_guessed_at ... ok
+test mass_properties_refuse_a_list_that_does_not_match ... ok
+test the_bake_drops_a_sphere_swallowed_by_another ... ok
+test pieces_out_of_reach_are_not_tested_and_the_gap_is_a_lower_bound ... ok
+test the_bake_keeps_two_identical_spheres_once ... ok
+test the_narrow_phase_is_symmetric_to_the_bit ... ok
+test two_parallel_capsules_measure_across_the_shafts ... ok
+test two_masses_on_an_axis_obey_the_parallel_axis_theorem ... ok
+test two_spheres_reproduce_the_sphere_path_exactly ... ok
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/sheet.rs (/home/user/tgt-test/debug/deps/sheet-4b882ad32bc9d82c)
+running 3 tests
+test still_water_over_uneven_ground_stays_still ... ok
+test the_seas_wave_comes_in_through_the_edge ... ok
+test a_dam_breaks_as_ritter_says ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+     Running tests/simultaneity.rs (/home/user/tgt-test/debug/deps/simultaneity-cad82643f8b607dc)
+running 11 tests
+test no_node_flings_its_bodies_out_of_itself ... ignored, catches a live bug: Atomic nodes are refined below atomic scale
+test carrying_a_node_forward_is_exact ... ok
+test resolution_sets_the_cadence ... ok
+test nothing_is_starved ... ok
+test an_unreachable_span_is_crossed_by_ensemble ... ok
+test rendering_interpolates_to_the_instant ... ok
+test the_pace_follows_the_subject ... ok
+test what_may_be_redrawn_is_never_left_behind ... ok
+test resolving_something_small_does_not_stop_the_galaxy ... ok
+test the_whole_world_is_at_one_instant ... ok
+test touched_detail_is_not_regenerated ... ok
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 29.81s
+     Running tests/solvers.rs (/home/user/tgt-test/debug/deps/solvers-b0403d6fd18c1baf)
+running 12 tests
+test cooling_curve_behaves ... ok
+test fusion_energy_matches_the_binding_curve ... ok
+test decay_statistics_match_the_half_life ... ok
+test integrator_is_second_order ... ok
+test lennard_jones_minimum ... ok
+test quantum_limits_hold ... ok
+test sph_viscosity_only_heats ... ok
+test stellar_burning_reproduces_the_sun ... ok
+test the_neighbour_grid_survives_a_body_it_cannot_index ... ok
+test sph_conserves_momentum_exactly ... ok
+test retarded_gravity_keeps_orbits_bound ... ok
+test molecular_dynamics_is_stable ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+     Running tests/split.rs (/home/user/tgt-test/debug/deps/split-d1b4afa5378cf35c)
+running 6 tests
+test a_node_whose_contents_become_two_becomes_two_nodes ... ok
+test a_split_settles ... ok
+test two_clumps_that_fall_back_together_become_one_node ... ok
+test the_radius_follows_contents_somebody_has_touched ... ok
+test a_fresh_draw_is_one_region ... ok
+test the_frame_loop_resolves_what_it_advanced ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+     Running tests/spread.rs (/home/user/tgt-test/debug/deps/spread-0f86ca8993063f1a)
+running 7 tests
+test a_symmetric_shell_measures_its_own_geometry ... ok
+test contents_with_no_mass_still_have_an_extent ... ok
+test a_promoted_child_is_counted_once ... ok
+test empty_contents_have_no_spread ... ok
+test the_centre_is_mass_weighted ... ok
+test the_centre_is_measured_rather_than_assumed ... ok
+test it_finds_the_two_defects_already_on_the_list ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.24s
+     Running tests/statistics.rs (/home/user/tgt-test/debug/deps/statistics-67956b60283507c1)
+running 7 tests
+test counting_noise_is_poisson ... ok
+test composition_scatter_preserves_the_mean ... ok
+test directions_are_isotropic ... ok
+test uniform_draws_are_uniform ... ok
+test velocities_are_maxwellian ... ok
+test plummer_profile_is_correct ... ok
+test imf_slope_is_kroupa ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+     Running tests/surface.rs (/home/user/tgt-test/debug/deps/surface-f97527fc835a4769)
+running 8 tests
+test a_liquid_presents_no_surface_and_says_so ... ok
+test a_hollow_box_is_its_walls_and_not_one_hull ... ok
+test a_surface_is_baked_once_and_kept_until_the_epoch_moves ... ok
+test a_surface_cannot_claim_what_the_node_is_not_made_of ... ok
+test a_surface_is_stored_in_the_nodes_own_frame ... ok
+test a_thing_nobody_built_presents_a_surface ... ok
+test a_patch_of_ground_has_no_holes_in_it ... ok
+test something_set_down_on_a_coursed_wall_rests_on_top_of_it ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+     Running tests/system.rs (/home/user/tgt-test/debug/deps/system-0c46a33be51849e8)
+running 3 tests
+test a_parcel_that_turns_with_its_planet_again_rejoins_it_and_the_system_folds ... ok
+test a_parcel_moving_with_the_frame_stays ... ok
+test a_parcel_at_rest_in_space_leaves_its_turning_planet ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.72s
+     Running tests/tidal_beach.rs (/home/user/tgt-test/debug/deps/tidal_beach-a481a2eb656466aa)
+running 1 test
+test a_beach_under_a_tide_for_a_year has been running for over 60 seconds
+test a_beach_under_a_tide_for_a_year ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 224.61s
+     Running tests/tide.rs (/home/user/tgt-test/debug/deps/tide-7d085c9072b4dc11)
+running 3 tests
+test a_system_node_above_the_planet_keeps_its_tide ... ok
+test a_frozen_seabed_is_rough_with_its_own_grain ... ok
+test the_tide_comes_in_twice_a_lunar_day ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.89s
+     Running tests/tier.rs (/home/user/tgt-test/debug/deps/tier-0bd73a78e26f212e)
+running 6 tests
+test a_round_trip_through_coarsen_leaves_the_tier_alone ... ok
+test emplacing_a_structure_retiers_the_node ... ok
+test planting_a_seed_retiers_the_node_that_holds_it ... ok
+test the_refinement_policy_moves_with_the_tier ... ok
+test a_child_is_never_coarser_than_its_parent ... ok
+test growth_does_not_make_the_tier_chatter ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/topology.rs (/home/user/tgt-test/debug/deps/topology-3c3a512132ba183f)
+running 18 tests
+test a_structure_is_proportioned_for_its_loads_when_it_is_built ... ok
+test a_tree_stands_up ... ok
+test damage_persists_and_conserves ... ok
+test indeterminate_truss_matches_the_analytic_solution ... ok
+test fire_consumes_fine_fuel_first ... ok
+test materials_are_interchangeable_data ... ok
+test mechanisms_are_not_weather_specific ... ok
+test member_geometry_matches_its_mass ... ok
+test lightning_destroys_along_its_path ... ok
+test renderer_draws_the_structure ... ok
+test fire_releases_stored_energy_without_losing_mass ... ok
+test the_design_pass_does_not_overfit_its_own_load_cases ... ok
+test only_wet_snow_breaks_branches ... ok
+test the_two_solvers_agree_on_determinate_structures ... ok
+test topology_is_cheap ... ok
+test wind_damage_scales_with_speed ... ok
+test the_support_graph_is_a_well_formed_tree ... ok
+test bracing_relieves_the_primary_path ... ok
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+     Running tests/transport.rs (/home/user/tgt-test/debug/deps/transport-aa71044080798472)
+running 5 tests
+test a_wave_coming_ashore_keeps_its_period_and_breaks_at_its_depth ... ok
+test a_sea_is_one_wave_with_the_seas_own_numbers ... ok
+test the_water_under_a_wave_moves_as_its_surface_does ... ok
+test the_sea_lends_a_patch_its_water_and_keeps_the_books ... ok
+test the_seas_wave_arrives_on_a_patch_of_shore ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+     Running tests/turning.rs (/home/user/tgt-test/debug/deps/turning-3d777dbed76df59c)
+running 7 tests
+test a_held_thing_at_rest_goes_round_with_the_ground ... ok
+test a_held_thing_moving_over_the_ground_keeps_its_height ... ok
+test a_spinning_planets_faces_move_with_its_ground ... ok
+test an_atmosphere_is_the_gas_a_planet_holds ... ok
+test the_worlds_books_count_a_childs_motion ... ok
+test a_turning_planets_ground_holds_together ... ok
+test a_face_of_a_turning_planet_is_drawn_turning_with_it ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
+     Running tests/vdw.rs (/home/user/tgt-test/debug/deps/vdw-681c94d015204718)
+running 9 tests
+test a_ghosted_partner_starts_with_its_own_electrons ... ok
+test the_exchange_partners_are_the_published_forms ... ok
+test the_kernel_falls_off_as_the_sixth_power ... ok
+test a_uniform_gas_gets_no_nonlocal_energy ... ok
+test the_kernel_quadrature_has_converged ... ok
+test the_kernel_table_interpolates_to_its_quadrature ... ok
+test c6_coefficients_match_the_published_ones_for_both_z_ab ... ok
+test the_double_sum_approaches_c6_over_r6_as_the_size_of_the_atoms_says has been running for over 60 seconds
+test the_double_sum_approaches_c6_over_r6_as_the_size_of_the_atoms_says ... ok
+test the_nonlocal_potential_is_the_derivative_of_its_energy has been running for over 60 seconds
+test the_nonlocal_potential_is_the_derivative_of_its_energy ... ok
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 83.07s
+     Running tests/view.rs (/home/user/tgt-test/debug/deps/view-c7b0a239fe020ed0)
+running 32 tests
+test a_body_budget_samples_rather_than_truncates ... ok
+test a_client_can_name_things_without_the_engine ... ok
+test a_client_without_a_sampler_gets_no_recipes ... ok
+test a_body_budget_is_shared_across_the_scene ... ok
+test a_client_is_told_what_to_forget ... ok
+test a_malformed_scene_does_not_panic ... ok
+test a_freshly_materialised_node_is_not_extrapolated ... ok
+test a_corrupt_recipe_is_refused ... ok
+test a_new_epoch_forces_a_resend ... ok
+test a_recipe_builds_exactly_what_the_server_would_have_sent ... ok
+test a_scene_is_interpolated_to_one_instant ... ok
+test a_recipe_crosses_the_wire ... ok
+test a_scene_survives_the_wire ... ok
+test a_resolved_node_still_sends ... ok
+test a_volume_query_is_capped ... ok
+test an_unchanged_node_costs_almost_nothing ... ok
+test an_unresolved_node_renders_empty ... ok
+test a_volume_query_returns_the_neighbourhood ... ok
+test detail_follows_angular_size ... ok
+test a_viewpoint_supplies_the_target_size ... ok
+test max_radius_is_the_length_form_of_reaching_a_tier ... ok
+test pinned_detail_is_never_sent_as_a_recipe ... ok
+test a_client_is_told_once_and_then_left_alone ... ok
+test quantisation_is_finer_than_the_physics ... ok
+test rendering_changes_nothing ... ok
+test rendering_is_deterministic ... ok
+test the_wire_cost_per_body_is_what_we_think ... ok
+test unchanged_facts_are_not_resent ... ok
+test velocity_survives_the_wire_well_enough_to_extrapolate ... ok
+test drilling_targets_a_size ... ok
+test positions_are_node_relative_at_every_scale ... ok
+test drilling_to_a_tiers_length_arrives_at_that_tier ... ok
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.43s
+     Running tests/viewing.rs (/home/user/tgt-test/debug/deps/viewing-86f221829ab13c6b)
+running 6 tests
+test a_paint_reads_a_measurement_off_the_bodies ... ok
+test a_film_is_off_unless_the_environment_asks_for_it ... ok
+test the_depth_cue_scales_with_what_is_being_framed ... ok
+test two_promoted_children_are_placed_in_one_scene ... ok
+test a_node_with_no_topology_draws_its_contents ... ok
+test an_unresolved_node_draws_as_itself ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/water.rs (/home/user/tgt-test/debug/deps/water-e9ffdc8d8c0ca13c)
+running 8 tests
+test conductivity_is_a_law_per_phase ... ok
+test a_bucket_of_water_is_not_a_gas ... ok
+test two_touching_things_reach_the_same_temperature ... ok
+test water_is_priced_by_what_holds_it_together ... ok
+test two_solids_in_a_room_do_not_detonate ... ok
+test water_handed_to_sph_is_not_blown_apart ... ok
+test water_lies_level_in_a_bucket_and_stays_there ... ok
+test one_ball_floats_half_under_and_one_sinks_to_the_floor ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.77s
+     Running tests/waves.rs (/home/user/tgt-test/debug/deps/waves-c9fcd727cde24f3a)
+running 5 tests
+test a_breath_of_air_raises_no_sea ... ok
+test swell_travels_at_its_group_speed_and_keeps_its_energy ... ok
+test a_shallow_sea_breaks_at_its_depth ... ok
+test a_stated_wind_raises_the_sea_it_outruns_and_pays_for_it ... ok
+test a_wind_raises_a_sea_until_it_outruns_it ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.25s
+     Running tests/zz_basis.rs (/home/user/tgt-test/debug/deps/zz_basis-6725fe9852f3f81a)
+running 1 test
+test scan_higher_l has been running for over 60 seconds
+test scan_higher_l ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 136.48s
+     Running tests/zz_dimer.rs (/home/user/tgt-test/debug/deps/zz_dimer-ad0ac7245f6ca113)
+running 1 test
+test with_higher_l has been running for over 60 seconds
+test with_higher_l ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 337.52s
+     Running tests/zz_mp2.rs (/home/user/tgt-test/debug/deps/zz_mp2-25dc64197d6a3063)
+running 1 test
+test s22_subset ... ignored, slow: MP2 on six S22 dimers, over an hour; run with --ignored
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/zz_prof.rs (/home/user/tgt-test/debug/deps/zz_prof-67827c1f89774b03)
+running 1 test
+test profile_trimer has been running for over 60 seconds
+test profile_trimer ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 284.13s
+     Running tests/zz_scan.rs (/home/user/tgt-test/debug/deps/zz_scan-dd6018c6edbe6239)
+running 1 test
+test scan ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `--test zz_scan`
+     Running tests/zz_wallcheck.rs (/home/user/tgt-test/debug/deps/zz_wallcheck-42d17d958f551483)
+running 1 test
+test wallcheck ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: test failed, to rerun pass `--test zz_wallcheck`
+running 0 tests
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+error: 5 targets failed:
