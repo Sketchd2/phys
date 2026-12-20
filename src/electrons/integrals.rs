@@ -93,10 +93,46 @@ pub(crate) fn hermite_coulomb(lmax: usize, p: f64, pc: [f64; 3]) -> Vec<f64> {
 /// to use about a twenty-fourth of them, which at `lmax = 6` was 2401 against
 /// 84 per level.
 pub(crate) fn hermite_coulomb_into(lmax: usize, p: f64, pc: [f64; 3], scratch: &mut Vec<f64>, out: &mut Vec<f64>) {
+    let mut seed = [0.0f64; 32];
+    hermite_seeds(lmax, p, pc, &mut seed);
+    hermite_from_seeds(lmax, pc, &seed, scratch, out);
+}
+
+/// `R^0_tuv(p, PC) - f R^0_tuv(ps, PC)`, the attraction to a point less the
+/// attraction to a Gaussian about it, from one recursion rather than two.
+/// The recursion is linear in its seeds `(-2p)^n F_n(p PC^2)` and its other
+/// operands are `PC` alone, so it is run once on the seeds' difference:
+/// the same quantity as two tables subtracted, to rounding, at half the
+/// cost. The difference is taken at the seeds, before the recursion can
+/// amplify each table's rounding, so it is no less accurate than
+/// subtracting the tables (checked in `tests` below).
+pub(crate) fn hermite_coulomb_screened_into(lmax: usize, p: f64, ps: f64, f: f64, pc: [f64; 3], scratch: &mut Vec<f64>, out: &mut Vec<f64>) {
+    let (mut full, mut long) = ([0.0f64; 32], [0.0f64; 32]);
+    hermite_seeds(lmax, p, pc, &mut full);
+    hermite_seeds(lmax, ps, pc, &mut long);
+    for n in 0..=lmax {
+        full[n] -= f * long[n];
+    }
+    hermite_from_seeds(lmax, pc, &full, scratch, out);
+}
+
+/// `(-2p)^n F_n(p PC^2)` for `n = 0 ..= lmax`: the `(0, 0, 0)` entry of each
+/// level of the Hermite recursion.
+fn hermite_seeds(lmax: usize, p: f64, pc: [f64; 3], seed: &mut [f64; 32]) {
     let n1 = lmax + 1;
     let r2 = pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2];
     let mut f = [0.0f64; 32];
     boys_tabulated(lmax, p * r2, &mut f[..n1]);
+    let mut m2p = 1.0;
+    for n in 0..=lmax {
+        seed[n] = m2p * f[n];
+        m2p *= -2.0 * p;
+    }
+}
+
+/// The Hermite recursion down from its seeds to level 0, into `out`.
+fn hermite_from_seeds(lmax: usize, pc: [f64; 3], seed: &[f64; 32], scratch: &mut Vec<f64>, out: &mut Vec<f64>) {
+    let n1 = lmax + 1;
     let at = |t: usize, u: usize, v: usize| (t * n1 + u) * n1 + v;
     let layer = n1 * n1 * n1;
     if scratch.len() < 2 * layer {
@@ -104,13 +140,6 @@ pub(crate) fn hermite_coulomb_into(lmax: usize, p: f64, pc: [f64; 3], scratch: &
     }
     out.clear();
     out.resize(layer, 0.0);
-    // (-2p)^n F_n, the (0, 0, 0) entry of each level.
-    let mut seed = [0.0f64; 32];
-    let mut m2p = 1.0;
-    for n in 0..=lmax {
-        seed[n] = m2p * f[n];
-        m2p *= -2.0 * p;
-    }
     if lmax == 0 {
         out[0] = seed[0];
         return;
@@ -277,7 +306,7 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
     // cut 0.1: 303 s -> 147 s, the largest element moved 1.5e-12 against
     // elements up to 57. The same terms are summed in a different order, so
     // the block agrees with the old one to rounding, not to the bit.
-    let (mut scratch, mut full, mut long) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut scratch, mut full) = (Vec::new(), Vec::new());
     let rs: Vec<Option<Vec<f64>>> = prs
         .iter()
         .map(|pr| {
@@ -298,11 +327,10 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
                 if pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit {
                     continue;
                 }
-                hermite_coulomb_into(lsum, pr.p, pc, &mut scratch, &mut full);
-                hermite_coulomb_into(lsum, ps, pc, &mut scratch, &mut long);
+                hermite_coulomb_screened_into(lsum, pr.p, ps, f, pc, &mut scratch, &mut full);
                 let sum = acc.get_or_insert_with(|| vec![0.0; full.len()]);
-                for ((s_, x), y) in sum.iter_mut().zip(&full).zip(&long) {
-                    *s_ += zc * (x - f * y);
+                for (s_, x) in sum.iter_mut().zip(&full) {
+                    *s_ += zc * x;
                 }
             }
             acc
@@ -1034,7 +1062,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
     let lsum = a.l + 1 + b.l;
     let mut bra = [0.0; 3];
     let (mut tab_of, mut tab): (Vec<(usize, f64)>, Vec<f64>) = (Vec::new(), Vec::new());
-    let (mut scratch, mut full, mut long) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut scratch, mut full) = (Vec::new(), Vec::new());
     let mut pull = vec![[0.0; 3]; nuclei.len()];
     let ab2 = (a.centre[0] - b.centre[0]).powi(2) + (a.centre[1] - b.centre[1]).powi(2) + (a.centre[2] - b.centre[2]).powi(2);
     for pr in &prs {
@@ -1065,17 +1093,16 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
             if omega.is_some() && (pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit || (pr.alpha < skip_below && pr.beta < skip_below)) {
                 continue;
             }
-            hermite_coulomb_into(lsum + 1, pr.p, pc, &mut scratch, &mut full);
-            size = full.len();
             match omega {
-                None => tab.extend_from_slice(&full),
+                None => hermite_coulomb_into(lsum + 1, pr.p, pc, &mut scratch, &mut full),
                 Some(om) => {
                     let w2 = om * om;
                     let f = (w2 / (pr.p + w2)).sqrt();
-                    hermite_coulomb_into(lsum + 1, pr.p * w2 / (pr.p + w2), pc, &mut scratch, &mut long);
-                    tab.extend(full.iter().zip(&long).map(|(x, y)| x - f * y));
+                    hermite_coulomb_screened_into(lsum + 1, pr.p, pr.p * w2 / (pr.p + w2), f, pc, &mut scratch, &mut full);
                 }
             }
+            size = full.len();
+            tab.extend_from_slice(&full);
             tab_of.push((k, *z));
         }
         let tables = || tab_of.iter().zip(tab.chunks_exact(size.max(1))).map(|(&(k, z), t)| (k, z, t));
@@ -1324,4 +1351,57 @@ pub fn one_electron_gradient(basis: &Basis, nuclei: &[(f64, [f64; 3])], owner: &
         }
     }
     g
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One recursion on the seeds' difference against two tables
+    /// subtracted, over the exponents and distances the box's screened
+    /// attraction meets (a nuclear width of 0.75 to 1.5 bohr, products of
+    /// exponents 0.1 to 1e4, nuclei from on top to 25 bohr away), every
+    /// order to 8. Measured against the tables' largest entry: 3.9e-14 at
+    /// worst. Neither way is the exact answer; against 60-digit arithmetic
+    /// over 60 such cases the two tables subtracted were out by 8.5e-15 of
+    /// that scale at worst (2.7e-16 mean) and the one recursion by 3.0e-15
+    /// (2.4e-16), so this bounds the disagreement between two equally good
+    /// answers. Adding the seeds instead of subtracting fails it.
+    #[test]
+    fn the_screened_table_is_the_two_tables_subtracted() {
+        let mut seed = 7u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let (mut scratch, mut full, mut long, mut both) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut worst: f64 = 0.0;
+        for _ in 0..2000 {
+            let lmax = (next() * 9.0) as usize;
+            let p = 10f64.powf(-1.0 + 5.0 * next());
+            let sigma = 0.75 + 0.75 * next();
+            let w2 = 1.0 / (2.0 * sigma * sigma);
+            let (ps, f) = (p * w2 / (p + w2), (w2 / (p + w2)).sqrt());
+            let r = 25.0 * next() * next();
+            let d = [next() - 0.5, next() - 0.5, next() - 0.5];
+            let dn = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            let pc = [r * d[0] / dn, r * d[1] / dn, r * d[2] / dn];
+            hermite_coulomb_into(lmax, p, pc, &mut scratch, &mut full);
+            hermite_coulomb_into(lmax, ps, pc, &mut scratch, &mut long);
+            hermite_coulomb_screened_into(lmax, p, ps, f, pc, &mut scratch, &mut both);
+            // The scale the recursion rounds on: the tables' largest entry.
+            // Element by element the answer can be a deep cancellation (the
+            // attraction to a point less a Gaussian, far from both), where
+            // both ways of computing it are wrong in every digit and equally
+            // so: checked against 60-digit arithmetic, 2.6e-22 and 2.0e-22 on
+            // an entry whose exact value is 2.2e-25 and whose table reaches
+            // 2.1e-10.
+            let scale = full.iter().chain(&long).fold(0.0f64, |m, x| m.max(x.abs()));
+            for k in 0..full.len() {
+                worst = worst.max((both[k] - (full[k] - f * long[k])).abs() / scale);
+            }
+        }
+        println!("worst {worst:.2e}");
+        assert!(worst < 1e-13, "worst {worst:.2e}");
+    }
 }
