@@ -147,6 +147,12 @@ xc: product_nt 38%, basis values.
   the code.
 - **One reciprocal for at_with_gradient's 507 divisions by r:** no measurable gain on the small case (noise
   either way).
+- **Reusing each batch's gathered D sub-block when the next batch has the same functions:** 4,727 distinct
+  function lists in 8,192 Poisson batches. Only 18% match the batch a worker takes next, so under 1% of build.
+- **Pruning images_within's search box by partial sums** (bit-identical, nuclear hash the same): 78.3/78.1 ->
+  78.0/83.6 s, no gain.
+- 5a240f806: the Hermite recursion as three loop nests. Bit-identical. 0.77x in isolation, about 5% of nuclear and of
+  the one-electron gradient. Committed.
 
 ### For the owner (not done: each is an accuracy or interface choice)
 
