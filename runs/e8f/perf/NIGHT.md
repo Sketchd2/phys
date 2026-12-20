@@ -105,7 +105,23 @@ xc: product_nt 38%, basis values.
    - Bit-identical.
    - Small case, alternated: 21.3/21.8 -> 16.4/18.4 s.
    - Gradient test 9.60e-8 as before; a planted defect gives 2.32e-2.
-9. **Next:** `Harmonics::at`, 17% of the forces' grid electrostatics and some of build.
+9. **6c4c8c584: the Legendre recurrence in Harmonics with l outermost.** The m chains were serial, with a
+   division per step.
+   - Bit-identical.
+   - Small case, alternated: build 4.89/5.27 -> 3.93/4.44 s; grid electrostatics 17.8/20.1 -> 15.6/18.1 s.
+   - Planted defect: both unit tests fail.
+10. **e196b9404: the screened attraction from one Hermite recursion on the seeds' difference** (nuclear, and
+    forces' one-electron).
+    - Rounding-level. Against 60-digit arithmetic it is no worse than the two tables: worst 3.0e-15 against
+      8.5e-15 of the table scale.
+    - Cut 0.1, nuclear stage, alternated: 132.8/142.6 -> 100.0/107.6 s.
+    - New unit test. A planted defect fails it and two screened-attraction tests.
+    - Verifying, with 8a08123 and 6c4c8c5, plus the full suite and the slow gradient tests: child
+      session_016vymdwJiNj5hBfgdZBfhJe (claude/verify-hermite-seeds).
+11. **Profile of nuclear at 6c4c8c5, cut 0.1, line tables.** By the same run's clock, grid took 21 s and new
+    39.7 s; at the start of the night they were 250 and 260 s.
+    - nuclear: Hermite 26%, Boys 23%, product_nt 11%, basis values 9%, images_within 6%.
+    - Both partition stages: share's remaining product loop about 60%, atoms_near about 25%.
 
 ## For the owner in the morning
 
