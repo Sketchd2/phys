@@ -22,9 +22,16 @@
 
 use std::sync::OnceLock;
 
-/// Where the table ends and the asymptotic form takes over. The form's
-/// neglected term is of order `exp(-T)`, below 2e-22 here.
-pub const TABLE_END: f64 = 50.0;
+/// Where the table ends and the asymptotic form takes over, in [`boys`] as
+/// well as in [`boys_tabulated`]. The form drops the fraction
+/// `Q(n + 1/2, T)` of `F_n`, the regularised upper incomplete gamma function,
+/// and that is below double precision (2^-53) only from T = 34.4 for `F_0`,
+/// 66.4 for `F_12`, 101.7 for `F_31` and 113.4 for `F_38`, the highest the
+/// table holds (measured with mpmath). This was 50 until 2026-12-20, on the
+/// reasoning that the neglected term is of order `exp(-T)`; that holds for
+/// `F_0` only, and the form was 6.3e-11 out at order 12 and 2.1e-3 at 31
+/// just above 50.
+pub const TABLE_END: f64 = 120.0;
 /// The table's spacing in `T`. An expansion about the nearest point reaches at
 /// most half of it.
 pub const TABLE_STEP: f64 = 0.05;
@@ -55,7 +62,23 @@ fn table() -> &'static [f64] {
 /// into `out[0..=nmax]`.
 pub fn boys_tabulated(nmax: usize, t: f64, out: &mut [f64]) {
     debug_assert!(out.len() > nmax);
-    if nmax >= TABLE_ORDERS || !(1e-14..=TABLE_END).contains(&t) {
+    if t > TABLE_END {
+        // The asymptotic form [`boys`] uses, F_n ~ (2n-1)!! / 2^(n+1)
+        // sqrt(pi / T^(2n+1)), climbed to from F_0 = sqrt(pi / T) / 2 by
+        // F_(n+1) = (2n + 1) F_n / (2T), which is exact for that form (the
+        // dropped part is below double precision beyond [`TABLE_END`]). One
+        // square root and n multiplications, where the power, the loop, the
+        // exponential and the downward recursion cost several times that,
+        // and distant nuclei make large T common in a box.
+        let mut f = 0.5 * (std::f64::consts::PI / t).sqrt();
+        let half = 0.5 / t;
+        for (n, o) in out.iter_mut().enumerate().take(nmax + 1) {
+            *o = f;
+            f *= (2 * n + 1) as f64 * half;
+        }
+        return;
+    }
+    if nmax >= TABLE_ORDERS || t < 1e-14 {
         return boys(nmax, t, out);
     }
     let table = table();
@@ -86,13 +109,16 @@ pub fn boys(nmax: usize, t: f64, out: &mut [f64]) {
     let top = if t < 1e-14 {
         1.0 / (2 * nmax + 1) as f64
     } else if t > TABLE_END {
-        // F_n(T) ~ (2n-1)!! / 2^(n+1) * sqrt(pi / T^(2n+1)); the neglected
-        // term is of order exp(-T), below 2e-22 here.
+        // F_n(T) ~ (2n-1)!! / 2^(n+1) * sqrt(pi / T^(2n+1)), with the fraction
+        // Q(n + 1/2, T) it drops below double precision here ([`TABLE_END`]).
+        // sqrt(pi / T^(2n+1)) is taken as sqrt(pi / T) / T^n: T^(2n+1) itself
+        // overflows, at order 26 from T = 6.6e5, and the form then gave zero
+        // for every order; T^n stays below 1e186 for every order and T here.
         let mut df = 1.0; // (2n-1)!!
         for k in 1..=nmax {
             df *= (2 * k - 1) as f64;
         }
-        df / 2f64.powi(nmax as i32 + 1) * (std::f64::consts::PI / t.powi(2 * nmax as i32 + 1)).sqrt()
+        df / 2f64.powi(nmax as i32 + 1) * (std::f64::consts::PI / t).sqrt() / t.powi(nmax as i32)
     } else {
         // exp(-T) * sum_k (2T)^k / ((2n+1)(2n+3)...(2n+2k+1)); every term is
         // positive, so the sum is stopped when one no longer changes it.
