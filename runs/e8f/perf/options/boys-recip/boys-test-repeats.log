@@ -1,0 +1,6 @@
+  24804 points, orders 0-31: worst relative difference 5.38e-15 (nmax 11, order 11, T 116.1926); series 403.5 ns, table 68.2 ns per call (5.9x); sums 17689.717971 17689.717971
+  24804 points, orders 0-31: worst relative difference 5.42e-15 (nmax 23, order 11, T 105.2733); series 172.2 ns, table 17.9 ns per call (9.6x); sums 17689.717971 17689.717971
+  24804 points, orders 0-31: worst relative difference 5.38e-15 (nmax 11, order 11, T 116.1926); series 269.0 ns, table 39.8 ns per call (6.8x); sums 17689.717971 17689.717971
+  24804 points, orders 0-31: worst relative difference 5.42e-15 (nmax 23, order 11, T 105.2733); series 227.5 ns, table 38.1 ns per call (6.0x); sums 17689.717971 17689.717971
+  24804 points, orders 0-31: worst relative difference 5.38e-15 (nmax 11, order 11, T 116.1926); series 185.1 ns, table 29.3 ns per call (6.3x); sums 17689.717971 17689.717971
+  24804 points, orders 0-31: worst relative difference 5.42e-15 (nmax 23, order 11, T 105.2733); series 185.6 ns, table 22.3 ns per call (8.3x); sums 17689.717971 17689.717971
