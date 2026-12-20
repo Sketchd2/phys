@@ -1202,26 +1202,27 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                 }
             }
         }
+        // The three directions in one pass, over the entries that can be
+        // nonzero (t + u + v <= lsum, since t <= la_x + lb_x and so on); each
+        // sum takes its terms in the same order as a pass per direction over
+        // the whole cube did, so the same bits, at a third of the traversal.
         for (k, z, table) in tables() {
-            for dir in 0..3 {
-                let mut sum = 0.0;
-                for t in 0..wd - 1 {
-                    for u in 0..wd - 1 {
-                        for v in 0..wd - 1 {
-                            let dh = dherm[(t * wd + u) * wd + v];
-                            if dh == 0.0 {
-                                continue;
-                            }
-                            let (tt, uu, vv) = match dir {
-                                0 => (t + 1, u, v),
-                                1 => (t, u + 1, v),
-                                _ => (t, u, v + 1),
-                            };
-                            sum += dh * table[(tt * wd + uu) * wd + vv];
+            let mut sum = [0.0; 3];
+            for t in 0..=lsum {
+                for u in 0..=lsum - t {
+                    for v in 0..=lsum - t - u {
+                        let dh = dherm[(t * wd + u) * wd + v];
+                        if dh == 0.0 {
+                            continue;
                         }
+                        sum[0] += dh * table[((t + 1) * wd + u) * wd + v];
+                        sum[1] += dh * table[(t * wd + u + 1) * wd + v];
+                        sum[2] += dh * table[(t * wd + u) * wd + v + 1];
                     }
                 }
-                pull[k][dir] += z * 2.0 * pi / pr.p * sum;
+            }
+            for dir in 0..3 {
+                pull[k][dir] += z * 2.0 * pi / pr.p * sum[dir];
             }
         }
     }
