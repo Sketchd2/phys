@@ -125,7 +125,7 @@ impl Short {
         let h = std::f64::consts::PI / (self.n + 1) as f64;
         let s = t / h;
         let j0 = (s.floor() as isize - 1).clamp(0, self.n as isize + 2 - 4) as usize;
-        let w: Vec<f64> = (0..4).map(|a| (0..4).filter(|&b| b != a).map(|b| (s - (j0 + b) as f64) / (a as f64 - b as f64)).product()).collect();
+        let w: [f64; 4] = std::array::from_fn(|a| (0..4).filter(|&b| b != a).map(|b| (s - (j0 + b) as f64) / (a as f64 - b as f64)).product());
         let mut v = 0.0;
         for (lm, u) in self.u.iter().enumerate() {
             v += (w[0] * u[j0] + w[1] * u[j0 + 1] + w[2] * u[j0 + 2] + w[3] * u[j0 + 3]) * y[lm];
