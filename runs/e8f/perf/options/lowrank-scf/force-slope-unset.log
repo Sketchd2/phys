@@ -1,0 +1,60 @@
+warning: unused import: `Purpose`
+  --> src/flex.rs:32:18
+   |
+32 | use crate::rng::{Purpose, Stream};
+   |                  ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `t0`
+   --> src/flexbulk.rs:207:9
+    |
+207 |     let t0 = Instant::now();
+    |         ^^ help: if this is intentional, prefix it with an underscore: `_t0`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `root2`
+   --> src/induction.rs:366:9
+    |
+366 |     let root2 = (2.0f64).sqrt();
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_root2`
+
+warning: unused variable: `n`
+   --> src/ewald.rs:174:13
+    |
+174 |         let n = [self.nmax[0] as usize, self.nmax[1] as usize, self.nmax[2] as usize];
+    |             ^ help: if this is intentional, prefix it with an underscore: `_n`
+
+warning: value assigned to `grad` is never read
+   --> src/liquid.rs:890:24
+    |
+890 |         let mut grad = [0.0; 4];
+    |                        ^^^^^^^^ this value is reassigned later and never used
+...
+902 |             grad = [qb / r, qa / r, 0.0, 0.0];
+    |             --------------------------------- `grad` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `phys` (lib) generated 5 warnings (run `cargo fix --lib -p phys` to apply 4 suggestions)
+warning: unused variable: `on`
+  --> src/bin/b2.rs:68:23
+   |
+68 |                 Some((on, off)) if r >= off => continue,
+   |                       ^^ help: if this is intentional, prefix it with an underscore: `_on`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `phys` (bin "phys-b2") generated 1 warning (run `cargo fix --bin "phys-b2" -p phys` to apply 1 suggestion)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.06s
+     Running tests/box_coulomb.rs (target/debug/deps/box_coulomb-75bae25d028da904)
+
+running 1 test
+test the_force_in_a_box_is_the_slope_of_its_energy has been running for over 60 seconds
+  energy -74.5192303338; hydrogen 1 along y: analytic -0.01518001, differences -0.01518418, off 4.16e-6; net 8.59e-14
+test the_force_in_a_box_is_the_slope_of_its_energy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 85.72s
+
+wall 86 s

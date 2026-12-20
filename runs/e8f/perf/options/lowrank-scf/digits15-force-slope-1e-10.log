@@ -1,0 +1,127 @@
+warning: unused import: `Purpose`
+  --> src/flex.rs:32:18
+   |
+32 | use crate::rng::{Purpose, Stream};
+   |                  ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `t0`
+   --> src/flexbulk.rs:207:9
+    |
+207 |     let t0 = Instant::now();
+    |         ^^ help: if this is intentional, prefix it with an underscore: `_t0`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `root2`
+   --> src/induction.rs:366:9
+    |
+366 |     let root2 = (2.0f64).sqrt();
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_root2`
+
+warning: unused variable: `n`
+   --> src/ewald.rs:174:13
+    |
+174 |         let n = [self.nmax[0] as usize, self.nmax[1] as usize, self.nmax[2] as usize];
+    |             ^ help: if this is intentional, prefix it with an underscore: `_n`
+
+warning: value assigned to `grad` is never read
+   --> src/liquid.rs:890:24
+    |
+890 |         let mut grad = [0.0; 4];
+    |                        ^^^^^^^^ this value is reassigned later and never used
+...
+902 |             grad = [qb / r, qa / r, 0.0, 0.0];
+    |             --------------------------------- `grad` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `phys` (lib) generated 5 warnings (run `cargo fix --lib -p phys` to apply 4 suggestions)
+warning: unused variable: `on`
+  --> src/bin/b2.rs:68:23
+   |
+68 |                 Some((on, off)) if r >= off => continue,
+   |                       ^^ help: if this is intentional, prefix it with an underscore: `_on`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `phys` (bin "phys-b2") generated 1 warning (run `cargo fix --bin "phys-b2" -p phys` to apply 1 suggestion)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.06s
+     Running tests/box_coulomb.rs (target/debug/deps/box_coulomb-75bae25d028da904)
+
+running 1 test
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.3461172178780894e0, smallest kept 7.523294686670976e-1, largest dropped 4.391868818793195e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.1730586089390447e0, smallest kept 3.761647343335488e-1, largest dropped 2.1959344093965975e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 3.609877879727244e1, smallest kept 8.606914159539302e-1, largest dropped 1.3873582813736132e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.804938939863622e1, smallest kept 4.303457079769651e-1, largest dropped 6.936791406868066e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.3934876728652084e0, smallest kept 7.14348298230879e-1, largest dropped 4.244742947234883e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 6.967438364326042e-1, smallest kept 3.571741491154395e-1, largest dropped 2.1223714736174416e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.5308381687634731e0, smallest kept 6.25797144594774e-1, largest dropped 2.4392116359988907e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 7.654190843817366e-1, smallest kept 3.12898572297387e-1, largest dropped 1.2196058179994453e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.7796643631197802e0, smallest kept 6.059655300428071e-1, largest dropped 9.780100510843132e-13)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 8.898321815598901e-1, smallest kept 3.0298276502140353e-1, largest dropped 4.890050255421566e-13)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.9779623063933465e0, smallest kept 6.010873856965923e-1, largest dropped 1.5708880034706036e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 9.889811531966732e-1, smallest kept 3.0054369284829613e-1, largest dropped 7.854440017353018e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.013039981856437e0, smallest kept 6.000766031334642e-1, largest dropped 2.1025586487601245e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.0065199909282185e0, smallest kept 3.000383015667321e-1, largest dropped 1.0512793243800623e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.010334711260858e0, smallest kept 6.001342293726198e-1, largest dropped 2.121125437411659e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.005167355630429e0, smallest kept 3.000671146863099e-1, largest dropped 1.0605627187058295e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.010697906429926e0, smallest kept 6.001233512594643e-1, largest dropped 3.951605843911365e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.005348953214963e0, smallest kept 3.000616756297321e-1, largest dropped 1.9758029219556825e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.01069843053541e0, smallest kept 6.001232008325073e-1, largest dropped 2.0960736642225503e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.005349215267705e0, smallest kept 3.000616004162536e-1, largest dropped 1.0480368321112751e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.01069809417932e0, smallest kept 6.001232110034506e-1, largest dropped 3.2856786935348074e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.00534904708966e0, smallest kept 3.000616055017253e-1, largest dropped 1.6428393467674037e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.01069809417932e0, smallest kept 6.001232110034506e-1, largest dropped 3.2856786935348074e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.3461163164968344e0, smallest kept 7.523273903435295e-1, largest dropped 2.292891821290133e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.1730581582484172e0, smallest kept 3.7616369517176473e-1, largest dropped 1.1464459106450665e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 3.607147868336614e1, smallest kept 8.607011210676526e-1, largest dropped 1.285533042657174e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.803573934168307e1, smallest kept 4.303505605338263e-1, largest dropped 6.42766521328587e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.3935240439296397e0, smallest kept 7.144383090939247e-1, largest dropped 3.4810664910826317e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 6.967620219648198e-1, smallest kept 3.5721915454696235e-1, largest dropped 1.7405332455413158e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.5303977247818281e0, smallest kept 6.259309165165231e-1, largest dropped 1.3247095036392446e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 7.651988623909141e-1, smallest kept 3.1296545825826155e-1, largest dropped 6.623547518196223e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.778953082345106e0, smallest kept 6.061019939523231e-1, largest dropped 1.2986506067787292e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 8.89476541172553e-1, smallest kept 3.0305099697616156e-1, largest dropped 6.493253033893646e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.9773801886364482e0, smallest kept 6.012215519896364e-1, largest dropped 1.3894580861275787e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 9.886900943182241e-1, smallest kept 3.006107759948182e-1, largest dropped 6.9472904306378935e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.012419502637171e0, smallest kept 6.002120777616461e-1, largest dropped 1.640927315802749e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.0062097513185855e0, smallest kept 3.0010603888082305e-1, largest dropped 8.204636579013745e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.009704610350486e0, smallest kept 6.002696987624054e-1, largest dropped 7.196360046414425e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.004852305175243e0, smallest kept 3.001348493812027e-1, largest dropped 3.5981800232072124e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.010068588463292e0, smallest kept 6.00258807781373e-1, largest dropped 4.9465691779716495e-14)
+test the_force_in_a_box_is_the_slope_of_its_energy has been running for over 60 seconds
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.005034294231646e0, smallest kept 3.001294038906865e-1, largest dropped 2.4732845889858248e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.0100695406214784e0, smallest kept 6.002586581320024e-1, largest dropped 5.604894919448422e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.0050347703107392e0, smallest kept 3.001293290660012e-1, largest dropped 2.802447459724211e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.0100692289057944e0, smallest kept 6.002586535419953e-1, largest dropped 3.039769041404938e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.0050346144528972e0, smallest kept 3.0012932677099763e-1, largest dropped 1.519884520702469e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.346118253332744e0, smallest kept 7.523315580153049e-1, largest dropped 4.4281963763253794e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.173059126666372e0, smallest kept 3.7616577900765247e-1, largest dropped 2.2140981881626897e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 3.612614186775675e1, smallest kept 8.606816669040944e-1, largest dropped 2.3695402689406233e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.8063070933878375e1, smallest kept 4.303408334520472e-1, largest dropped 1.1847701344703116e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.3934519045394338e0, smallest kept 7.142577348547245e-1, largest dropped 1.2893748071486477e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 6.967259522697169e-1, smallest kept 3.571288674273623e-1, largest dropped 6.4468740357432386e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.5312809401053542e0, smallest kept 6.256632174146775e-1, largest dropped 1.56508301218369e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 7.656404700526771e-1, smallest kept 3.128316087073387e-1, largest dropped 7.82541506091845e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.7803775514613775e0, smallest kept 6.058289704787725e-1, largest dropped 1.1447258363146792e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 8.901887757306888e-1, smallest kept 3.0291448523938624e-1, largest dropped 5.723629181573396e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.9785462561613532e0, smallest kept 6.00953150435691e-1, largest dropped 2.1437726818529232e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 9.892731280806766e-1, smallest kept 3.004765752178455e-1, largest dropped 1.0718863409264616e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.013662074716669e0, smallest kept 5.999410645787364e-1, largest dropped 2.2948812349518505e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.0068310373583345e0, smallest kept 2.999705322893682e-1, largest dropped 1.1474406174759252e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.0109664843369224e0, smallest kept 5.99998694172622e-1, largest dropped 2.0522557629537657e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.0054832421684612e0, smallest kept 2.99999347086311e-1, largest dropped 1.0261278814768829e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.01132815938026e0, smallest kept 5.999878506557693e-1, largest dropped 1.940959590408612e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.00566407969013e0, smallest kept 2.9999392532788466e-1, largest dropped 9.70479795204306e-15)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.011329153720574e0, smallest kept 5.999877004649339e-1, largest dropped 2.3451033903517023e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.005664576860287e0, smallest kept 2.9999385023246694e-1, largest dropped 1.1725516951758512e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 2.011328847622961e0, smallest kept 5.999876956594128e-1, largest dropped 2.1065285522819037e-14)
+LOWRANK factor: n 33 kept 5 (tol 1e-10, largest 1.0056644238114805e0, smallest kept 2.999938478297064e-1, largest dropped 1.0532642761409519e-14)
+  energy -74.519230333758060; hydrogen 1 along y: analytic -0.015180014652360, differences -0.015184177335925, off 4.162684e-6; net 8.73e-14
+test the_force_in_a_box_is_the_slope_of_its_energy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 85.87s
+
+wall 86 s
