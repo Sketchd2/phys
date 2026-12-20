@@ -194,7 +194,15 @@ impl Harmonics {
         let (x, y, z) = (d[0], d[1], d[2]);
         let ct = z.clamp(-1.0, 1.0);
         let st = (1.0 - ct * ct).max(0.0).sqrt();
-        let phi = y.atan2(x);
+        // cos(phi) and sin(phi) from the direction itself, and cos(m phi),
+        // sin(m phi) from them by the angle-addition recurrence, rather than an
+        // atan2 and a sine and cosine per m: this runs for every grid point
+        // against every atom image in reach, and the trigonometry was a
+        // third of the box's potential evaluation (measured on eight waters).
+        // On the z axis (rho = 0) the azimuth is taken as zero, which is what
+        // atan2(0, 0) gave.
+        let rho = (x * x + y * y).sqrt();
+        let (c1, s1) = if rho > 0.0 { (x / rho, y / rho) } else { (1.0, 0.0) };
         // Associated Legendre P_l^m(ct) without the Condon-Shortley phase.
         let p = &mut self.p;
         p[0] = 1.0;
@@ -210,8 +218,13 @@ impl Harmonics {
             }
         }
         let s2 = std::f64::consts::SQRT_2;
+        let (mut cos, mut sin) = (1.0, 0.0);
         for m in 0..=lmax {
-            let (sin, cos) = if m == 0 { (0.0, 1.0) } else { ((m as f64 * phi).sin(), (m as f64 * phi).cos()) };
+            if m > 0 {
+                let c = cos * c1 - sin * s1;
+                sin = sin * c1 + cos * s1;
+                cos = c;
+            }
             for l in m..=lmax {
                 let norm = self.norm[l * (l + 1) / 2 + m];
                 let base = l * l + l;
