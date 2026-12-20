@@ -1492,3 +1492,59 @@ test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; fini
 
 running 1 test
 test profile_trimer has been running for over 60 seconds
+test profile_trimer ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 255.11s
+
+     Running tests/zz_scan.rs (target/debug/deps/zz_scan-dd6018c6edbe6239)
+
+running 1 test
+test scan ... FAILED
+
+failures:
+
+---- scan stdout ----
+
+thread 'scan' (15270) panicked at tests/zz_scan.rs:34:57:
+called `Result::unwrap()` on an `Err` value: NotPresent
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    scan
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test zz_scan`
+     Running tests/zz_wallcheck.rs (target/debug/deps/zz_wallcheck-42d17d958f551483)
+
+running 1 test
+test wallcheck ... FAILED
+
+failures:
+
+---- wallcheck stdout ----
+
+thread 'wallcheck' (15272) panicked at tests/zz_wallcheck.rs:9:41:
+called `Result::unwrap()` on an `Err` value: NotPresent
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    wallcheck
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--test zz_wallcheck`
+   Doc-tests phys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 5 targets failed:
+    `--test chem`
+    `--test fragments`
+    `--test lake`
+    `--test zz_scan`
+    `--test zz_wallcheck`
