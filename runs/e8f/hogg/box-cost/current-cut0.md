@@ -45,4 +45,17 @@ was stopped, at 19:06:17 UTC.
 `CUT=0 /tmp/fix/target/release/examples/box_cost 2 engine 100 grid,new,forces,xc`, the same
 environment, built from `10d546e` in a separate worktree. Log: `current-cut0-forces.log`.
 
-(In progress.)
+**The forces rerun was stopped by the owner's decision on 2026-12-20, and its time is estimated
+in the collation.** The reason given: it measured code that has since been replaced. No attempt
+printed a `forces` or `xc` line.
+
+| attempt | log | grid | `new` | `forces` | how it ended |
+|---|---|---|---|---|---|
+| 1 | `current-cut0-forces-attempt-1.log` | 387.83 s, 0.093 GB | 430.70 s, 8.782 GB | about 1 h 20 min, nothing printed, about 9.3 GB resident | killed by a container restart (about 20:40 UTC, 2026-12-19) |
+| 2 | `current-cut0-forces-attempt-2.log` | 368.76 s, 0.093 GB | 475.39 s, 8.782 GB | about 13 h, nothing printed, 9.30 GB resident, 3.97 cores | killed by a container restart (between 09:49 and 10:11 UTC, 2026-12-20) |
+| 3 | `current-cut0-forces.log` | 270.78 s, 0.093 GB | 374.10 s, 8.782 GB | about 52 min, nothing printed; peak 9.28 GB (9,275,928 kB) | stopped by the owner's decision at 11:14 UTC, 2026-12-20 (1 h 03 min wall, 4 h 07 min of CPU) |
+
+So the longest time measured in `forces` without finishing is about 13 h (attempt 2). Its peak
+stayed under 9.3 GB in all three attempts. The grid and `new` times vary by up to 1.43x between
+attempts on the same build and settings (grid 271-388 s, `new` 374-475 s); the cause was not
+measured.
