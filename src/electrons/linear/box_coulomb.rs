@@ -37,7 +37,7 @@
 
 use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
-use super::super::integrals::{nuclear_screened_block, one_electron_pair_gradient};
+use super::super::integrals::{nuclear_screened_block, one_electron_pair_gradient, screened_reach};
 use super::super::linalg::{product_nt, DensityFactor, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::periodic::{self, BoxBasis, Cell};
@@ -1406,7 +1406,8 @@ pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], 
             }
             let dd = [b.centre[0] - a.centre[0], b.centre[1] - a.centre[1], b.centre[2] - a.centre[2]];
             let p_min = a.exponents.iter().cloned().fold(f64::INFINITY, f64::min) + b.exponents.iter().cloned().fold(f64::INFINITY, f64::min);
-            let extent = (36.0 / p_min).sqrt();
+            // The most diffuse primitive pair reaches furthest.
+            let furthest = screened_reach(p_min, omega, a.l + b.l + 1, r_screen);
             for t in cell.images_within(dd, periodic::reach(a, b)) {
                 let mut moved = b.clone();
                 for e in 0..3 {
@@ -1414,7 +1415,7 @@ pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], 
                 }
                 let mid = [0.5 * (a.centre[0] + moved.centre[0]), 0.5 * (a.centre[1] + moved.centre[1]), 0.5 * (a.centre[2] + moved.centre[2])];
                 let half = 0.5 * ((dd[0] + t[0]).powi(2) + (dd[1] + t[1]).powi(2) + (dd[2] + t[2]).powi(2)).sqrt();
-                let r = r_screen + half + extent;
+                let r = half + furthest;
                 nuclei.clear();
                 which.clear();
                 for (c, (z, x)) in charges.iter().zip(atoms).enumerate() {
@@ -1522,7 +1523,8 @@ fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charge
             let (a, b) = (&shells[ia], &shells[ib]);
             let d = [b.centre[0] - a.centre[0], b.centre[1] - a.centre[1], b.centre[2] - a.centre[2]];
             let p_min = a.exponents.iter().cloned().fold(f64::INFINITY, f64::min) + b.exponents.iter().cloned().fold(f64::INFINITY, f64::min);
-            let extent = (36.0 / p_min).sqrt();
+            // The most diffuse primitive pair reaches furthest.
+            let furthest = screened_reach(p_min, omega, a.l + b.l + 1, r_screen);
             let mut sum: Option<Vec<f64>> = None;
             for t in cell.images_within(d, periodic::reach(a, b)) {
                 let mut moved = b.clone();
@@ -1531,7 +1533,7 @@ fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charge
                 }
                 let mid = [0.5 * (a.centre[0] + moved.centre[0]), 0.5 * (a.centre[1] + moved.centre[1]), 0.5 * (a.centre[2] + moved.centre[2])];
                 let half = 0.5 * ((d[0] + t[0]).powi(2) + (d[1] + t[1]).powi(2) + (d[2] + t[2]).powi(2)).sqrt();
-                let r = r_screen + half + extent;
+                let r = half + furthest;
                 let mut nuclei = Vec::new();
                 for (z, x) in charges.iter().zip(atoms) {
                     let dx = [x[0] - mid[0], x[1] - mid[1], x[2] - mid[2]];

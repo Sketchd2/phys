@@ -287,6 +287,33 @@ pub(crate) fn overlap_kinetic_block(a: &Shell, b: &Shell) -> Vec<[f64; 2]> {
     block
 }
 
+/// How far from a primitive pair's product a charge's screened potential
+/// still counts, for a table of order `n`; never beyond `reach + 6 /
+/// sqrt(p)`, the sum of the two reaches, which is what this replaced.
+///
+/// The screened attraction of a product of exponent `p` decays as
+/// `erfc(sqrt(ps) R)` with `1/ps = 1/omega^2 + 1/p`: the charge's Gaussian and
+/// the product's add in quadrature, as convolved Gaussians do, not end to
+/// end. Each order of the table brings at most `ps R / sqrt(p)` relative to
+/// the product's own extent, so the reach is where `exp(-x) (x ps / p)^(n/2)`,
+/// `x = ps R^2`, falls to `exp(-36)`, the tolerance the pair screens use. For
+/// a diffuse pair (`p = 0.2`, the box's `omega = 0.47`) that is 19 bohr
+/// against 26, some two fifths of the charges.
+pub(crate) fn screened_reach(p: f64, omega: f64, n: usize, reach: f64) -> f64 {
+    let sum = reach + (36.0 / p).sqrt();
+    if !reach.is_finite() {
+        return sum;
+    }
+    let w2 = omega * omega;
+    let ps = p * w2 / (p + w2);
+    // x = 36 + (n/2) ln(x ps/p), by fixed point from above.
+    let mut x: f64 = 36.0 + 4.0 * n as f64;
+    for _ in 0..20 {
+        x = 36.0 + 0.5 * n as f64 * (x * ps / p).ln().max(0.0);
+    }
+    (x / ps).sqrt().min(sum)
+}
+
 /// One shell pair's attraction to point charges screened at range `1/omega`:
 /// `<a| -sum_C Z_C erfc(omega |r - C|) / |r - C| |b>`, row-major, `a`'s
 /// components by `b`'s (`nuclei` as `(Z, C)`). The point charge's potential
@@ -335,7 +362,7 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
         .map(|pr| {
             let ps = pr.p * w2 / (pr.p + w2);
             let f = (w2 / (pr.p + w2)).sqrt();
-            let limit = reach + (36.0 / pr.p).sqrt();
+            let limit = screened_reach(pr.p, omega, lsum, reach);
             // A primitive pair whose own overlap is below exp(-36) has no
             // product to attract (with a finite reach only, so the cluster's
             // check keeps every term).
@@ -1097,7 +1124,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
             continue;
         }
         let norm = (pi / pr.p).powf(1.5);
-        let limit = reach + (36.0 / pr.p).sqrt();
+        let limit = omega.map_or(f64::INFINITY, |om| screened_reach(pr.p, om, lsum + 1, reach));
         // The nuclei in this primitive pair's reach only, each with its index
         // (for its pull), its charge and its table. The basis functions'
         // pull needs only their charge-weighted sum, and each nucleus's own
@@ -1380,6 +1407,47 @@ pub fn one_electron_gradient(basis: &Basis, nuclei: &[(f64, [f64; 3])], owner: &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Leaving out the charges beyond [`screened_reach`] changes nothing: a
+    /// shell pair's screened attraction to charges spread out to 45 bohr is
+    /// the same with the reach as with every charge kept, for diffuse and
+    /// tight pairs and up to f with f, and so are the gradient's pulls. The
+    /// reach is also well inside the sum of the two reaches it replaced for a
+    /// diffuse pair, which is what it is for.
+    #[test]
+    fn the_charges_beyond_the_screened_reach_do_not_count() {
+        let omega = 1.0 / (2.0f64.sqrt() * 1.5);
+        let reach = 5.9 / omega;
+        let mut nuclei = Vec::new();
+        for k in 0..900 {
+            let (u, v) = (k as f64 * 0.618_033_988_75, k as f64 * 0.754_877_666);
+            let (z, phi) = (1.0 - 2.0 * u.fract(), 2.0 * std::f64::consts::PI * v.fract());
+            let (r, s) = (0.05 * k as f64, (1.0 - z * z).sqrt());
+            nuclei.push((8.0, [r * s * phi.cos(), r * s * phi.sin(), r * z]));
+        }
+        let mut worst = 0.0f64;
+        for (ea, eb) in [(0.1, 0.1), (0.1, 2.0), (1.0, 1.0), (30.0, 40.0)] {
+            for (la, lb) in [(0, 0), (1, 1), (2, 2), (3, 3), (0, 3)] {
+                let a = Shell::primitive([0.0, 0.0, 0.0], la, ea);
+                let b = Shell::primitive([0.3, -0.2, 0.4], lb, eb);
+                let all = nuclear_screened_block(&a, &b, &nuclei, omega, f64::INFINITY, 0.0);
+                let near = nuclear_screened_block(&a, &b, &nuclei, omega, reach, 0.0);
+                let big = all.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+                worst = worst.max(all.iter().zip(&near).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) / big);
+                let (d, w) = (vec![1.0; all.len()], vec![0.0; all.len()]);
+                let (ga, pa) = one_electron_pair_gradient(&a, &b, &nuclei, Some(omega), f64::INFINITY, 0.0, &d, &w, false);
+                let (gn, pn) = one_electron_pair_gradient(&a, &b, &nuclei, Some(omega), reach, 0.0, &d, &w, false);
+                let flat = |g: &[f64; 3], p: &[[f64; 3]]| g.iter().chain(p.iter().flatten()).cloned().collect::<Vec<f64>>();
+                let (x, y) = (flat(&ga, &pa), flat(&gn, &pn));
+                let big = x.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+                worst = worst.max(x.iter().zip(&y).map(|(u, v)| (u - v).abs()).fold(0.0, f64::max) / big);
+            }
+        }
+        let (now, before) = (screened_reach(0.2, omega, 2, reach), reach + (36.0f64 / 0.2).sqrt());
+        println!("worst {worst:.2e}; a diffuse pair's reach {now:.2} bohr against {before:.2}");
+        assert!(worst < 2e-14, "worst {worst:.2e}");
+        assert!(now < 0.8 * before);
+    }
 
     /// One recursion on the seeds' difference against two tables
     /// subtracted, over the exponents and distances the box's screened
