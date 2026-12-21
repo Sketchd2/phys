@@ -610,6 +610,35 @@ pub fn cholesky_solve(l: &[f64], k: usize, b: &[f64]) -> Vec<f64> {
 mod tests {
     use super::*;
 
+    /// The factor reproduces an exactly low-rank positive semidefinite matrix
+    /// to its cutoff's guarantee, with the rank it has, and stands aside for
+    /// a cutoff of zero and for a matrix that is not low rank.
+    #[test]
+    fn the_density_factor_reproduces_a_low_rank_matrix() {
+        let mut seed = 21u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        let (n, r) = (120, 9);
+        let c: Vec<f64> = (0..n * r).map(|_| next()).collect();
+        let mut d = Matrix::zeros(n);
+        product_nt(&c, &c, n, n, r, &mut d.a);
+        let f = DensityFactor::of(&d, 1e-10).expect("low rank");
+        assert_eq!(f.r, r);
+        let all: Vec<usize> = (0..n).collect();
+        let l = f.rows(&all);
+        let mut ll = vec![0.0; n * n];
+        product_nt(&l, &l, n, n, r, &mut ll);
+        let top = (0..n).map(|i| d.a[i * n + i]).fold(0.0f64, f64::max);
+        let worst = d.a.iter().zip(&ll).map(|(a, b)| (a - b).abs()).fold(0.0f64, f64::max);
+        println!("rank {}, worst {worst:.2e} of a largest diagonal {top:.2e}", f.r);
+        assert!(worst <= 1e-12 * top, "worst {worst:.2e}");
+        assert!(DensityFactor::of(&d, 0.0).is_none());
+        let full = Matrix::identity(n);
+        assert!(DensityFactor::of(&full, 1e-10).is_none(), "a full-rank matrix is not factored");
+    }
+
     /// The upper triangle is what the full product gives, to the bit, for
     /// sizes on and off the four-by-four tiling.
     #[test]
@@ -634,5 +663,171 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+/// The density matrix's default factor cutoff (`DensityFactor::of`): zero,
+/// which leaves the factor off and computes the density from `D` directly.
+///
+/// The factor is exact for an exactly low-rank `D`, and the cutoff's promise
+/// (every element of `D` reproduced to within cutoff times its largest
+/// diagonal) holds for a positive semidefinite `D`. A purified `D` is only
+/// that up to purification noise, and how large the noise is depends on how
+/// nearly dependent the basis is. Measured (runs/e8f/perf/options/,
+/// 2026-12-21):
+/// - **A well-conditioned basis.** One water, 33 functions, in a 9 bohr box:
+///   the noise reached 5.5e-13 of the largest eigenvalue, 13 orders below the
+///   occupied space. Every cutoff from 1e-12 to 1e-6 moved the energy by
+///   4e-13 Ha.
+/// - **The engine's own basis for water.** 214 functions, overlap's smallest
+///   eigenvalue 3e-9: the noise reached 5e-8 of the largest eigenvalue, in
+///   both signs (most negative -1.5e-6). The factor's true error was then up
+///   to 5e-5 whatever the cutoff. Against the dense solver's -76.387486007,
+///   the linear solver gives -76.387487649 (1.6e-6). With the factor at 1e-8 it
+///   gives -76.387488440 (2.4e-6), and at 1e-10 it does not converge in 60
+///   steps.
+///
+/// So no single cutoff is safe on every basis, and whether to turn it on, or
+/// on what condition, is the owner's to decide. It stays off. 1e-10 is the
+/// value measured safe on a well-conditioned basis.
+pub const DENSITY_CUTOFF: f64 = 0.0;
+
+/// A density matrix as a thin factor, `D ~ L L^T`, so that a grid batch's
+/// `x = phi D` (np x k by k x k) becomes `(phi L_sub) L_sub^T`, two products
+/// of inner size `r` instead of one of inner size `k`.
+///
+/// An SCF density is the projector onto the occupied orbitals, whose rank is
+/// the occupied count: 40 for 8 waters against about 1031 functions in each
+/// of the box's batches. The density on the grid was the largest single cost
+/// of the box's Coulomb build, the forces and the exchange-correlation
+/// (38%, 20% and 52%, perf, 8 waters at cut 0.1). Factored, measured
+/// alternately on 8 waters:
+/// - build 1.33x;
+/// - the forces' grid electrostatics 1.45x;
+/// - exchange-correlation 1.45x.
+///
+/// **The factor is a pivoted Cholesky** over every row: each column comes
+/// from the largest remaining diagonal, and the factorisation stops when that
+/// falls to `cutoff` times the largest diagonal. For a positive semidefinite
+/// matrix the remainder `R` then has `|R_ij| <= sqrt(R_ii R_jj) <= cutoff
+/// max_i D_ii`, which is the guarantee. A purified `D` is semidefinite only up
+/// to its purification noise, and where that noise is large the guarantee
+/// fails: in a nearly dependent basis the true remainder was 5e-5 whatever
+/// the cutoff (see `DENSITY_CUTOFF`, which is why the factor is off by
+/// default).
+///
+/// **A full eigensolve gives the same accuracy but does not scale.** The
+/// engine's `eigh` took 5.5 s at 1096 functions, 86 s at 2192 and 18 min at
+/// 4384, for matrices of this shape. Cholesky took 0.004 s, 0.028 s and 0.16
+/// s, and 1.5 s at 8768 (64 waters).
+///
+/// A density that is not low rank, such as a hand-built guess, gains nothing
+/// from a factor. So the factorisation gives up at a quarter of `n` columns
+/// (`of` returns `None`), and a batch uses the factor only when it is thinner
+/// than half the batch's functions (`fits`). Everything else takes the full
+/// product, exactly as before.
+pub struct DensityFactor {
+    pub r: usize,
+    /// `L` as `n` rows of `r`.
+    l: Vec<f64>,
+}
+
+impl DensityFactor {
+    /// The factor of `d` to `cutoff`, or `None` when `cutoff` is zero or the
+    /// rank reaches a quarter of `n`.
+    pub fn of(d: &Matrix, cutoff: f64) -> Option<DensityFactor> {
+        let n = d.n;
+        if cutoff <= 0.0 || n == 0 {
+            return None;
+        }
+        let mut diag: Vec<f64> = (0..n).map(|i| d.a[i * n + i]).collect();
+        let top = diag.iter().cloned().fold(0.0f64, f64::max);
+        if top <= 0.0 {
+            return None;
+        }
+        let limit = n / 4;
+        let mut cols: Vec<Vec<f64>> = Vec::new();
+        let mut taken = vec![false; n];
+        loop {
+            let (mut p, mut best) = (usize::MAX, f64::NEG_INFINITY);
+            for i in 0..n {
+                if !taken[i] && diag[i] > best {
+                    best = diag[i];
+                    p = i;
+                }
+            }
+            if p == usize::MAX || best <= cutoff * top {
+                break;
+            }
+            if cols.len() >= limit {
+                return None;
+            }
+            taken[p] = true;
+            let lpp = best.sqrt();
+            let mut col = vec![0.0; n];
+            for i in 0..n {
+                if taken[i] && i != p {
+                    continue;
+                }
+                let s: f64 = cols.iter().map(|c| c[i] * c[p]).sum();
+                col[i] = if i == p { lpp } else { (d.a[i * n + p] - s) / lpp };
+            }
+            for i in 0..n {
+                if !taken[i] {
+                    diag[i] -= col[i] * col[i];
+                }
+            }
+            cols.push(col);
+        }
+        let r = cols.len();
+        let mut l = vec![0.0; n * r];
+        for (e, c) in cols.iter().enumerate() {
+            for i in 0..n {
+                l[i * r + e] = c[i];
+            }
+        }
+        Some(DensityFactor { r, l })
+    }
+
+    /// Whether a batch of `k` functions gains from the factor.
+    pub fn fits(&self, k: usize) -> bool {
+        2 * self.r < k
+    }
+
+    /// `L` over the batch's functions, as `k` rows of `r`.
+    pub fn rows(&self, funcs: &[usize]) -> Vec<f64> {
+        let r = self.r;
+        let mut out = vec![0.0; funcs.len() * r];
+        for (i, &f) in funcs.iter().enumerate() {
+            out[i * r..(i + 1) * r].copy_from_slice(&self.l[f * r..(f + 1) * r]);
+        }
+        out
+    }
+
+    /// `A = phi L_sub`, `np x r`, given `L_sub` from `rows` (`k x r`).
+    pub fn project(&self, phi: &[f64], np: usize, lsub: &[f64]) -> Vec<f64> {
+        let r = self.r;
+        let k = lsub.len() / r.max(1);
+        // product_nt wants its right operand as r rows of k.
+        let mut lt = vec![0.0; r * k];
+        transpose(lsub, k, r, &mut lt);
+        let mut a = vec![0.0; np * r];
+        product_nt(phi, &lt, np, r, k, &mut a);
+        a
+    }
+
+    /// `rho_p = sum_e A_pe^2`.
+    pub fn rho(&self, a: &[f64], np: usize) -> Vec<f64> {
+        let r = self.r;
+        (0..np).map(|p| a[p * r..(p + 1) * r].iter().map(|x| x * x).sum()).collect()
+    }
+
+    /// `x = A L_sub^T`, `np x k`.
+    pub fn x(&self, a: &[f64], np: usize, lsub: &[f64]) -> Vec<f64> {
+        let r = self.r;
+        let k = lsub.len() / r.max(1);
+        let mut out = vec![0.0; np * k];
+        product_nt(a, lsub, np, k, r, &mut out);
+        out
     }
 }

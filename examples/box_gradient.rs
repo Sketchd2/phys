@@ -56,7 +56,7 @@ fn main() {
     if std::env::var_os("CLUSTER").is_some() {
         use phys::electrons::grid::{molecular_pruned_with, stratmann_share};
         use phys::electrons::linear::poisson::GridCoulomb;
-        let ps = PoissonSpec { radial, theta: 10, lmax, matrix_radial: radial, skip: 0.0 };
+        let ps = PoissonSpec { radial, theta: 10, lmax, matrix_radial: radial, skip: 0.0, ..PoissonSpec::default() };
         let gc = |b: &Basis, at: &[([f64; 3], f64)]| GridCoulomb::new(b, at, phys::electrons::grid::molecular_pruned(at, radial, 10, true), ps);
         let fowner: Vec<usize> = (0..basis.shells.len()).flat_map(|i| std::iter::repeat_n(owner[i], basis.shells[i].size())).collect();
         let g = gc(&basis, &atoms).gradient_exact(&basis, &d, &fowner);
@@ -77,7 +77,7 @@ fn main() {
         }
         return;
     }
-    let spec = BoxSpec::new(PoissonSpec { radial, theta: 10, lmax, matrix_radial: radial, skip: 0.0 }, 1.5);
+    let spec = BoxSpec::new(PoissonSpec { radial, theta: 10, lmax, matrix_radial: radial, skip: 0.0, ..PoissonSpec::default() }, 1.5);
     let build = |b: &Basis, at: &[([f64; 3], f64)]| BoxCoulomb::new(b, cell, at, &charges, grid(&cell, at, radial, 10, true), spec);
     let energy = |b: &Basis, at: &[([f64; 3], f64)]| {
         let bc = build(b, at);

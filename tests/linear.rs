@@ -373,7 +373,7 @@ fn the_grid_coulomb_converges_to_the_exact_coulomb() {
     let egrid = molecular_pruned(&atoms, p.radial, p.theta, p.prune);
     let mut last = f64::INFINITY;
     for (radial, theta, lmax) in [(70, 12, 8), (150, 20, 16)] {
-        let g = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), PoissonSpec { radial, theta, lmax, matrix_radial: 100, skip: 0.0 });
+        let g = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), PoissonSpec { radial, theta, lmax, matrix_radial: 100, skip: 0.0, ..PoissonSpec::default() });
         let (j, e) = g.build(&p.basis, &d);
         let err = (e - e_exact).abs();
         println!("  grid ({radial}, {theta}, {lmax}): E_J {e:.10} against exact {e_exact:.10} ({err:.1e}); largest J difference {:.1e}", worst(&j, &exact));
@@ -381,7 +381,7 @@ fn the_grid_coulomb_converges_to_the_exact_coulomb() {
         last = err;
     }
     assert!(last < 1e-5, "{last}");
-    let (lin, _) = linear_solve(&p, 100, 1e-10, &Settings { filter: 0.0, grid_coulomb: Some(PoissonSpec { radial: 150, theta: 20, lmax: 16, matrix_radial: 100, skip: 0.0 }), ..Settings::default() });
+    let (lin, _) = linear_solve(&p, 100, 1e-10, &Settings { filter: 0.0, grid_coulomb: Some(PoissonSpec { radial: 150, theta: 20, lmax: 16, matrix_radial: 100, skip: 0.0, ..PoissonSpec::default() }), ..Settings::default() });
     println!("  self-consistent with the grid Coulomb: {:.10} against {:.10} with exact Coulomb ({:.1e})", lin.energy, s.energy, (lin.energy - s.energy).abs());
     assert!(lin.converged);
     assert!((lin.energy - s.energy).abs() < 1e-5);
@@ -437,7 +437,7 @@ fn the_grid_coulombs_screening_stays_within_its_bounds() {
     }
     let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
     let egrid = molecular_pruned(&atoms, p.radial, p.theta, p.prune);
-    let spec = |skip: f64| PoissonSpec { radial: 70, theta: 12, lmax: 8, matrix_radial: p.radial, skip };
+    let spec = |skip: f64| PoissonSpec { radial: 70, theta: 12, lmax: 8, matrix_radial: p.radial, skip, ..PoissonSpec::default() };
     let (full, w0) = GridCoulomb::new(&p.basis, &atoms, egrid.clone(), spec(0.0)).density(&p.basis, &d);
     assert_eq!(w0.fraction(), 1.0);
     for skip in [1e-6, 1e-4] {

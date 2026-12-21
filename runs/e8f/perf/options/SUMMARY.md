@@ -82,3 +82,41 @@ Pivoted Cholesky and the eigensolve give the same accuracy:
 Their cost grows differently. Cholesky takes 0.004 s at 8 waters and 1.5 s at 64 waters. The engine's eigensolve
 takes 5.5 s, 86 s and 18 min at 8, 16 and 32 waters, and about 5 h at 64. **If option 1 is adopted: pivoted
 Cholesky, with the cutoff 1e-10 to 1e-8.**
+
+## Adopting option 1: built, but left off, and why (2026-12-21)
+
+The owner said to adopt option 1 with pivoted Cholesky and an appropriate default cutoff.
+
+**What was built.**
+- `linalg::DensityFactor`: a pivoted-Cholesky factor over every row.
+- It is used by `poisson::density_on`, xc (`exchange_correlation_factored`) and the box forces.
+- The setting is `linear::Settings::density_cutoff`, also `PoissonSpec::density_cutoff`.
+- A batch uses the factor only where it is thinner than half the batch. The factorisation gives up at n/4 columns.
+- The checkpoint key is unchanged unless the setting differs from its default.
+
+**What the full suite found, with the default at 1e-10.** Two `tests/linear.rs` tests failed:
+- the xc build no longer matched the reference to the bit (expected: the factor changes rounding);
+- **a linear solve of water in the engine's own basis no longer converged.**
+
+**Measured on that water** (214 functions; overlap's smallest eigenvalue 3e-9):
+
+| | energy | off the dense solver |
+|---|---|---|
+| dense solver (orbitals) | -76.387486007 | |
+| linear, no factor | -76.387487649 | 1.6e-6 |
+| linear, factor 1e-8 | -76.387488440 | 2.4e-6 |
+| linear, factor 1e-10 | does not converge in 60 steps | 5.4e-6 |
+
+- The purified D's noise eigenvalues reach 5e-8 of the largest, in both signs (most negative -1.5e-6), against
+  5.5e-13 on the well-conditioned 33-function test basis.
+- D is then not semidefinite, so the cutoff's guarantee fails: the factor's true error was up to 5e-5 whatever the
+  cutoff.
+- The earlier option tests missed this. One used that small basis; the other used a density made exactly
+  idempotent.
+
+**Decision taken:** the default is **off** (`DENSITY_CUTOFF = 0`), so every result is exactly as before. The full
+suite then fails only the six known tests. The setting is there to turn on.
+
+**Open for the owner:** whether to turn it on, and on what condition. One possibility is a gate on the basis's
+conditioning, such as the linear solver's own `Z^T S Z` check. The 8-water cut-0.1 basis (smallest eigenvalue 5.2e-8)
+was not measured with a purified density.

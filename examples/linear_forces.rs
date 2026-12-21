@@ -37,7 +37,7 @@ fn main() {
         p
     };
     let (theta, lmax) = if radial >= 200 { (24, 20) } else if radial >= 150 { (20, 16) } else { (16, 12) };
-    let settings = Settings { grid_coulomb: (mode == "grid").then_some(PoissonSpec { radial, theta, lmax, matrix_radial: std::env::var("MATRIX_RADIAL").ok().and_then(|v| v.parse().ok()).unwrap_or(100), skip: 0.0 }), ..Settings::default() };
+    let settings = Settings { grid_coulomb: (mode == "grid").then_some(PoissonSpec { radial, theta, lmax, matrix_radial: std::env::var("MATRIX_RADIAL").ok().and_then(|v| v.parse().ok()).unwrap_or(100), skip: 0.0, ..PoissonSpec::default() }), ..Settings::default() };
     let tol = 1e-11;
     let t = Instant::now();
     let p0 = build(&positions);

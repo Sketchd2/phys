@@ -78,6 +78,14 @@ pub struct Settings {
     /// solver's build unchanged, which is the default until the error and the
     /// saving have been measured on 1, 2 and 4 waters.
     pub xc_skip: f64,
+    /// The density matrix's factor cutoff, for the density on every grid (the
+    /// exchange-correlation's, and the grid or box Coulomb's, whose
+    /// `PoissonSpec::density_cutoff` this replaces in a solve). The density is
+    /// computed through a pivoted-Cholesky factor of `D` that reproduces every
+    /// element to within this times `D`'s largest diagonal element
+    /// (`linalg::DensityFactor`). Zero computes it from `D` directly. Default
+    /// `linalg::DENSITY_CUTOFF` (off), where the measurements are.
+    pub density_cutoff: f64,
     /// `Some(periodic)`: the problem is one cell of a periodic box, solved at
     /// the Gamma point (`periodic`, `box_coulomb`). Needs `grid_coulomb`, whose
     /// Poisson settings the box's electrostatics use.
@@ -116,6 +124,11 @@ pub enum Inverse {
 }
 
 impl Settings {
+    /// The grid Coulomb's settings with the solve's density cutoff.
+    fn coulomb_spec(&self) -> Option<poisson::PoissonSpec> {
+        self.grid_coulomb.map(|s| poisson::PoissonSpec { density_cutoff: self.density_cutoff, ..s })
+    }
+
     fn product(&self) -> purify::Product {
         match self.bound {
             Some(t) => purify::Product::Bound(t),
@@ -126,7 +139,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, periodic: None }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, periodic: None }
     }
 }
 
@@ -190,13 +203,16 @@ fn density_of(f: &Matrix, z: &Sparse, zt: &Sparse, layout: &Layout, count: f64, 
 pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     // A screened exchange-correlation is appended only when set, so the keys of
     // breakpoints saved before it existed still match.
-    let xc = if settings.xc_skip > 0.0 { format!(" xc_skip {:?}", settings.xc_skip.to_bits()) } else { String::new() };
+    let mut xc = if settings.xc_skip > 0.0 { format!(" xc_skip {:?}", settings.xc_skip.to_bits()) } else { String::new() };
+    if settings.density_cutoff != super::linalg::DENSITY_CUTOFF {
+        xc += &format!(" density_cutoff {:?}", settings.density_cutoff.to_bits());
+    }
     // Likewise a box.
     let xc = match settings.periodic {
         Some(p) => xc + &format!(" box {:?} {:?}", p.cell.lengths.map(f64::to_bits), p.width.to_bits()),
         None => xc,
     };
-    format!("{} {:?} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())), settings.grid_coulomb) + &xc
+    format!("{} {:?} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())), PoissonKey(settings.grid_coulomb)) + &xc
 }
 
 /// Solves `problem` without an eigensolver; the same answer as
@@ -258,7 +274,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         Some(e) => e,
         None if settings.periodic.is_some() => {
             let p = settings.periodic.expect("set");
-            let spec = settings.grid_coulomb.expect("a box needs the grid Coulomb's settings");
+            let spec = settings.coulomb_spec().expect("a box needs the grid Coulomb's settings");
             let egrid = if spec.matrix_radial == problem.radial { grid.clone() } else { periodic::grid(&p.cell, &atoms, spec.matrix_radial, problem.theta, problem.prune) };
             let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
             let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: p.grid_below });
@@ -269,7 +285,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             Coulomb::Box(c)
         }
         None => {
-            let spec = settings.grid_coulomb.expect("set");
+            let spec = settings.coulomb_spec().expect("set");
             let egrid = if spec.matrix_radial == problem.radial { grid.clone() } else { molecular_pruned(&atoms, spec.matrix_radial, problem.theta, problem.prune) };
             Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, egrid, spec), basis.clone())
         }
@@ -331,7 +347,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         let (j, ej) = eri.build(&dt);
         timing[2] += clock.elapsed().as_secs_f64();
         let clock = std::time::Instant::now();
-        let (exc, mut vxa, mut vxb, xd) = xc::exchange_correlation_screened(xc_basis, &batches, problem.functional, &da, &db, settings.xc_skip);
+        let (exc, mut vxa, mut vxb, xd) = xc::exchange_correlation_factored(xc_basis, &batches, problem.functional, &da, &db, settings.xc_skip, settings.density_cutoff);
         if settings.xc_skip > 0.0 && std::env::var_os("PHYS_PROFILE").is_some() {
             eprintln!("  exchange-correlation: {:.3} of the density work kept", xd.fraction());
         }
@@ -487,7 +503,7 @@ pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings, cou
     if let Some(p) = settings.periodic {
         return box_gradient(problem, solution, settings, p);
     }
-    match settings.grid_coulomb {
+    match settings.coulomb_spec() {
         Some(spec) => {
             let mut d = solution.density_alpha.clone();
             for (x, y) in d.a.iter_mut().zip(&solution.density_beta.a) {
@@ -532,7 +548,7 @@ fn coulomb_grids(problem: &Problem, spec: poisson::PoissonSpec) -> (Vec<([f64; 3
 /// nuclei's Ewald repulsion, each checked against differences of its own
 /// energy in `tests/box_coulomb.rs`.
 fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: Periodic) -> Vec<[f64; 3]> {
-    let spec = settings.grid_coulomb.expect("a box needs the grid Coulomb's settings");
+    let spec = settings.coulomb_spec().expect("a box needs the grid Coulomb's settings");
     let basis = &problem.basis;
     let n = basis.size;
     let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, x), r)| (*x, *r)).collect();
@@ -613,4 +629,19 @@ fn inverse_factor_checked(s: &Sparse, settings: &Settings) -> (Sparse, purify::I
     let whitening = eye.combine(1.0, &z.transpose().mul(s, 0.0).mul(&z, 0.0), -1.0, 0.0).largest();
     assert!(whitening < 1e-6, "the overlap's inverse factor ({:?}) leaves Z^T S Z off the identity by {whitening:.1e}: the basis is too nearly dependent for this solver", settings.inverse);
     (z, it, whitening)
+}
+
+/// The grid Coulomb's settings in a checkpoint key, written as they were
+/// before `density_cutoff` existed, so that saved checkpoints still match.
+/// The solve's cutoff is keyed on its own, and only when it is not the
+/// default.
+struct PoissonKey(Option<poisson::PoissonSpec>);
+
+impl std::fmt::Debug for PoissonKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            None => write!(f, "None"),
+            Some(s) => write!(f, "Some(PoissonSpec {{ radial: {:?}, theta: {:?}, lmax: {:?}, matrix_radial: {:?}, skip: {:?} }})", s.radial, s.theta, s.lmax, s.matrix_radial, s.skip),
+        }
+    }
 }
