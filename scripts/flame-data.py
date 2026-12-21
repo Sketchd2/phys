@@ -38,9 +38,38 @@ import sys
 WAIT = ("futex", "wait", "join", "sleep", "poll")
 
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SOURCES = {}
+FN = re.compile(r"^(\s*)(?:pub(?:\([^)]*\))?\s+)?(?:const\s+|unsafe\s+|async\s+)*fn\s+(\w+)")
+
+
+def enclosing_fn(path, line):
+    """The function a closure at `path:line` is written in: the nearest `fn`
+    above it that is indented less than the line. The source must be the
+    profiled binary's."""
+    if path not in SOURCES:
+        try:
+            SOURCES[path] = open(os.path.join(ROOT, path)).read().split("\n")
+        except OSError:
+            SOURCES[path] = []
+    src = SOURCES[path]
+    if not (0 < line <= len(src)):
+        return None
+    here = len(src[line - 1]) - len(src[line - 1].lstrip())
+    for i in range(line - 1, -1, -1):
+        m = FN.match(src[i])
+        if m and len(m.group(1)) < here:
+            return m.group(2)
+    return None
+
+
 def short(loc, fn):
-    f = loc.split(":")[0]
+    f, _, ln = loc.partition(":")
     if f.startswith(("src/", "examples/")):
+        if fn.startswith("{closure") and ln.isdigit():
+            outer = enclosing_fn(f, int(ln))
+            if outer:
+                return f"{fn} in {outer} · {os.path.basename(f)}"
         return f"{fn} · {os.path.basename(f)}"
     return fn
 
@@ -87,7 +116,7 @@ def main():
         st = [short(loc, fn) for loc, fn in reversed(proj)]
         # The worker threads' own wrapper (`scf::parallel_interleaved`'s
         # closure) tops every worker stack and says nothing about the work.
-        while len(st) > 1 and re.match(r"\{closure#\d+\} · scf\.rs$", st[0]):
+        while len(st) > 1 and re.match(r"\{closure#\d+\}( in \w+)? · scf\.rs$", st[0]):
             st = st[1:]
         inner = frames[0]
         if not inner[1].split(":")[0].startswith(("src/", "examples/")):
