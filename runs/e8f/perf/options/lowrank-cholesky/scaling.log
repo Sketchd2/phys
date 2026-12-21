@@ -1,0 +1,7 @@
+SCALING n 1096 rank 40: cholesky 0.004 s (kept 40), eigh 5.453 s (kept 40)
+SCALING n 2192 rank 81: cholesky 0.028 s (kept 81), eigh 85.637 s (kept 81)
+SCALING n 4384 rank 162: cholesky 0.162 s (kept 162), eigh 1084.246 s (kept 162)
+SCALING n 8768 rank 324: cholesky 1.526 s (kept 324), eigh NaN s (kept 0)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1180.76s
+
+[exited with code 0]

@@ -123,10 +123,10 @@ index 4f4d5fb07..434e094b3 100644
  pub fn boys(nmax: usize, t: f64, out: &mut [f64]) {
      debug_assert!(out.len() > nmax);
 diff --git a/src/electrons/linalg.rs b/src/electrons/linalg.rs
-index bc8319bcf..1004e5470 100644
+index bc8319bcf..83aaa86c7 100644
 --- a/src/electrons/linalg.rs
 +++ b/src/electrons/linalg.rs
-@@ -636,3 +636,95 @@ mod tests {
+@@ -636,3 +636,196 @@ mod tests {
          }
      }
  }
@@ -167,7 +167,16 @@ index bc8319bcf..1004e5470 100644
 +            }
 +        }
 +        let n = d.n;
++        if std::env::var("PHYS_X_LOWRANK_CHOL").is_ok() {
++            let clock = std::time::Instant::now();
++            let f = Arc::new(cholesky_factor(d, tol));
++            eprintln!("LOWRANK cholesky: n {n} kept {} (cutoff {tol:e} of the largest diagonal, residual diagonal {:e}) in {:.3} s", f.r, f.lam.get(0).copied().unwrap_or(0.0) * 0.0 + RESIDUAL.with(|r| r.get()), clock.elapsed().as_secs_f64());
++            *c = Some((key, n, f.clone()));
++            return Some(f);
++        }
++        let clock = std::time::Instant::now();
 +        let (vals, vecs) = eigh(d);
++        eprintln!("LOWRANK eigh: n {n} in {:.3} s", clock.elapsed().as_secs_f64());
 +        let big = vals.iter().fold(0.0f64, |m, x| m.max(x.abs()));
 +        let keep: Vec<usize> = (0..n).filter(|&e| vals[e].abs() > tol * big).collect();
 +        let r = keep.len();
@@ -184,6 +193,58 @@ index bc8319bcf..1004e5470 100644
 +        eprintln!("LOWRANK factor: n {n} kept {r} (tol {tol:e}, largest {big:e}, smallest kept {smallest_kept:e}, largest dropped {largest_dropped:e})");
 +        *c = Some((key, n, f.clone()));
 +        Some(f)
++    }
++
++    thread_local! {
++        static RESIDUAL: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
++    }
++
++    /// Pivoted Cholesky over every row: `D ~ L L^T` with `L` n x r, columns
++    /// taken at the largest remaining diagonal, stopping when that falls to
++    /// `tol` times the largest diagonal. Stored as a factor with `lambda = 1`.
++    pub fn cholesky_factor(d: &Matrix, tol: f64) -> Factor {
++        let n = d.n;
++        let mut diag: Vec<f64> = (0..n).map(|i| d.a[i * n + i]).collect();
++        let top = diag.iter().cloned().fold(0.0f64, f64::max);
++        let mut cols: Vec<Vec<f64>> = Vec::new();
++        let mut taken = vec![false; n];
++        loop {
++            let (mut p, mut best) = (usize::MAX, f64::NEG_INFINITY);
++            for i in 0..n {
++                if !taken[i] && diag[i] > best {
++                    best = diag[i];
++                    p = i;
++                }
++            }
++            if p == usize::MAX || best <= tol * top {
++                RESIDUAL.with(|r| r.set(best.max(0.0)));
++                break;
++            }
++            taken[p] = true;
++            let lpp = best.sqrt();
++            let mut col = vec![0.0; n];
++            for i in 0..n {
++                if taken[i] && i != p {
++                    continue;
++                }
++                let s: f64 = cols.iter().map(|c| c[i] * c[p]).sum();
++                col[i] = if i == p { lpp } else { (d.a[i * n + p] - s) / lpp };
++            }
++            for i in 0..n {
++                if !taken[i] {
++                    diag[i] -= col[i] * col[i];
++                }
++            }
++            cols.push(col);
++        }
++        let r = cols.len();
++        let mut v = vec![0.0; n * r];
++        for (e, c) in cols.iter().enumerate() {
++            for i in 0..n {
++                v[i * r + e] = c[i];
++            }
++        }
++        Factor { r, v, lam: vec![1.0; r] }
 +    }
 +
 +    /// `A = phi V_sub` (np x r) and `V_sub` laid out r x k, for a batch.
@@ -220,6 +281,46 @@ index bc8319bcf..1004e5470 100644
 +        let mut out = vec![0.0; np * k];
 +        product_nt(&al, &v, np, k, r, &mut out);
 +        out
++    }
++}
++
++#[cfg(test)]
++mod lowrank_scaling {
++    use super::*;
++
++    /// EXPERIMENT: how the two factorisations' cost grows, on positive
++    /// semidefinite matrices of the box's shape (rank n/27, the occupied share
++    /// at 8 waters). Run by name with --ignored --nocapture.
++    #[test]
++    #[ignore]
++    fn zz_lowrank_factor_scaling() {
++        let mut seed = 9u64;
++        let mut next = || {
++            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
++            (seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5
++        };
++        let sizes: Vec<usize> = std::env::var("SIZES").map(|s| s.split(',').map(|x| x.parse().unwrap()).collect()).unwrap_or(vec![1096, 2192, 4384]);
++        let eig_max: usize = std::env::var("EIG_MAX").ok().and_then(|s| s.parse().ok()).unwrap_or(4384);
++        for n in sizes {
++            let r = n / 27;
++            let c: Vec<f64> = (0..n * r).map(|_| next()).collect();
++            // D = C C^T, n x n, via product_nt over the rows of C.
++            let mut d = Matrix::zeros(n);
++            product_nt(&c, &c, n, n, r, &mut d.a);
++            let t = std::time::Instant::now();
++            let f = lowrank::cholesky_factor(&d, 1e-10);
++            let tc = t.elapsed().as_secs_f64();
++            let mut te = f64::NAN;
++            let mut ke = 0;
++            if n <= eig_max {
++                let t = std::time::Instant::now();
++                let (vals, _) = eigh(&d);
++                te = t.elapsed().as_secs_f64();
++                let big = vals.iter().fold(0.0f64, |m, x| m.max(x.abs()));
++                ke = vals.iter().filter(|x| x.abs() > 1e-10 * big).count();
++            }
++            println!("SCALING n {n} rank {r}: cholesky {tc:.3} s (kept {}), eigh {te:.3} s (kept {ke})", f.r);
++        }
 +    }
 +}
 diff --git a/src/electrons/linear/box_coulomb.rs b/src/electrons/linear/box_coulomb.rs

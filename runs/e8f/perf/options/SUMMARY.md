@@ -71,3 +71,14 @@ The child's report and the table are in `forces-skip.md`.
 - At 1e-6 the error, 1.15e-7, sits at the edge of the gradient tests' 1e-7 tolerance, for a saving about the size of
   the noise.
 - The one-electron half is untouched, as expected.
+
+## Follow-up: how option 1's factor is made (`lowrank-cholesky.md`)
+
+Pivoted Cholesky and the eigensolve give the same accuracy:
+- real solve: energy +7.1e-14 against -4.1e-13 Ha;
+- force test: the analytic force moves by 4e-14;
+- 8 waters: forces within 6e-15 against 1.4e-14.
+
+Their cost grows differently. Cholesky takes 0.004 s at 8 waters and 1.5 s at 64 waters. The engine's eigensolve
+takes 5.5 s, 86 s and 18 min at 8, 16 and 32 waters, and about 5 h at 64. **If option 1 is adopted: pivoted
+Cholesky, with the cutoff 1e-10 to 1e-8.**
