@@ -1,0 +1,173 @@
+<title>Water box profile</title>
+<meta name="claude:search" content="A profile of one run of the 8-water periodic box benchmark at basis cut 0.05, shown as a flame graph of where the time goes in each stage and as a flame chart of the run over time. Click a frame to zoom, search to highlight a function, and pick a stage from the strip. Similar to a perf or speedscope flame graph.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--panel:#121d45;--line:#26346b;--ink:#eef1ff;--dim:#a9b3df;--hi:#f7e463;--hot:#e8452c}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg);color:var(--ink)}
+body{margin:0;font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:800 clamp(30px,4.6vw,50px)/1.05 "Red Hat Display",system-ui,sans-serif;margin:0 0 12px}
+.lede{color:var(--dim);max-width:70ch;margin:0}
+.figs{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:22px}
+.fig b{display:block;font:800 30px/1.1 "Red Hat Display",system-ui,sans-serif}
+.fig span{color:var(--dim);font-size:14px}
+#strip{display:flex;height:56px;border-radius:8px;overflow:hidden;margin-top:26px;cursor:pointer}
+#strip div{display:block;line-height:56px;text-align:center;font-size:13px;font-weight:600;color:#0b1433;border-right:2px solid var(--bg);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 4px;outline-offset:-3px}
+#strip div.on{outline:3px solid var(--ink)}
+#strip div:focus-visible{outline:3px solid var(--hi)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:22px 0 12px}
+.tabs{display:flex;background:var(--panel);border-radius:10px;padding:4px}
+.tabs button,.btn{font:600 15px "Red Hat Text",system-ui,sans-serif;color:var(--ink);background:none;border:0;border-radius:7px;min-height:44px;padding:0 16px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--hi);color:#0b1433}
+.btn{background:var(--panel);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+input[type=search]{font:16px "Red Hat Text",system-ui,sans-serif;min-height:44px;flex:1 1 200px;max-width:340px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:0 14px}
+#crumb{color:var(--dim);font-size:14px;margin:0 0 8px;overflow-wrap:anywhere}
+#view{position:relative;background:var(--panel);border-radius:12px;padding:10px;overflow:hidden}
+svg{display:block;width:100%}
+svg text{font:12px "Red Hat Text",system-ui,sans-serif;fill:#0b1433;pointer-events:none}
+svg .axis text{fill:var(--dim)}
+#info{margin-top:12px;min-height:3.2em;color:var(--dim);font-size:15px;overflow-wrap:anywhere}
+#info b{color:var(--ink)}
+.note{color:var(--dim);font-size:14px;max-width:80ch}
+#load{color:var(--dim)}
+h2{font:700 24px/1.2 "Red Hat Display",system-ui,sans-serif;margin:34px 0 6px}
+#top{display:grid;gap:8px;margin-top:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:15px}
+.row .lbl{overflow-wrap:anywhere}
+.row .trk{grid-column:1/-1;height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.row .trk i{display:block;height:100%}
+.row b{text-align:right}
+</style>
+
+<section class="band"><div class="wrap">
+<h1 id="head">Where an 8-water box run spends its time</h1>
+<p class="lede" id="lede">8 waters in a periodic box with the engine basis cut at 0.05 (1,320 functions). Every stage of the benchmark was sampled by perf at 19 Hz on 4 threads, at commit fecef3f. Pick a stage in the strip, then read the flame graph (where the time goes) or the flame chart (what ran when).</p>
+<div class="figs" id="figs"></div>
+<div id="strip" role="tablist" aria-label="Stages"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="bar">
+<div class="tabs" role="tablist"><button id="t-graph" role="tab" aria-selected="true">Flame graph</button><button id="t-chart" role="tab" aria-selected="false">Flame chart</button></div>
+<input type="search" id="q" placeholder="Highlight a function, e.g. boys" aria-label="Highlight a function">
+<button class="btn" id="reset">Reset zoom</button>
+</div>
+<p id="crumb"></p>
+<div id="view"><p id="load">Loading the profile…</p><svg id="svg" aria-label="Flame view"></svg></div>
+<div id="info">Hover or tap a frame for its share of the time; click to zoom into it.</div>
+<p class="note" id="note"></p>
+<h2 id="toph">Where the time is spent</h2>
+<p class="note">Self time: samples in which the function itself was running, not something it called.</p>
+<div id="top"></div>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const palette=['#4fc1c6','#7fd3a8','#f7e463','#f4a64a','#e8452c','#9aa7ff','#c58cf2','#5fa8ff','#ffd2a0','#b6e3ff'];
+const files={};
+const SEP=' \u00b7 ';
+const colour=name=>{const m=name.split(SEP)[1]||'library';if(!(m in files))files[m]=Object.keys(files).length;return m==='library'?'#8892c2':palette[files[m]%palette.length]};
+const label=n=>n.includes(SEP)?lbl(n):n+' (library)';
+const lbl=n=>n.replace(/^\{closure#(\d+)\} in (\w+) \u00b7 /,'$2 \u203a closure $1 \u00b7 ').replace(/^\{closure#(\d+)\} \u00b7 /,'closure $1 \u00b7 ');
+let D=null,stage='whole run',mode='graph',zoom=null,q='';
+
+const fmt=s=>s>=3600?(s/3600).toFixed(1)+' h':s>=60?Math.round(s/60)+' min':s.toFixed(0)+' s';
+
+function header(){
+  const st=D.stages.filter(s=>s.name!=='setup');
+  const total=D.seconds;
+  const biggest=st.slice().sort((a,b)=>(b.end-b.start)-(a.end-a.start))[0];
+  const share=Math.round(100*(biggest.end-biggest.start)/total);
+  $('#head').textContent=`${biggest.name[0].toUpperCase()+biggest.name.slice(1)} takes ${share}% of an 8-water run`;
+  $('#figs').innerHTML=[[fmt(total),'whole run'],...st.map(s=>[fmt(s.end-s.start),s.name])].map(([v,l])=>`<div class="fig"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  const strip=$('#strip');
+  const all=[{name:'whole run',start:0,end:total}];
+  strip.innerHTML=st.map((s,i)=>`<div role="tab" tabindex="0" data-s="${esc(s.name)}" style="flex:${(s.end-s.start).toFixed(1)};background:${palette[(i+2)%palette.length]}" title="${esc(s.name)} ${esc(fmt(s.end-s.start))}">${esc(s.name)}</div>`).join('');
+  strip.onclick=e=>{const d=e.target.closest('[data-s]');if(d)pick(d.dataset.s===stage?'whole run':d.dataset.s)};
+  strip.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();strip.onclick(e)}};
+}
+
+function pick(s){stage=s;zoom=null;for(const d of document.querySelectorAll('#strip [data-s]'))d.classList.toggle('on',d.dataset.s===stage);draw()}
+
+function findPath(node,path){let n=node;for(const p of path){n=n[2].find(c=>c[0]===p);if(!n)return null}return n}
+
+function drawGraph(svg,W){
+  const root=D.graph[stage];
+  const base=zoom?findPath(root,zoom)||root:root;
+  const total=root[1];
+  const rows=[];
+  const walk=(n,x,w,d,path)=>{rows.push({n,x,w,d,path});let cx=x;for(const c of n[2]){const cw=w*c[1]/n[1];if(cw>=0.5)walk(c,cx,cw,d+1,[...path,c[0]]);cx+=cw}};
+  walk(base,0,W,0,zoom||[]);
+  const H=22,depth=Math.max(...rows.map(r=>r.d))+1;
+  svg.setAttribute('viewBox',`0 0 ${W} ${depth*H}`);svg.style.height=depth*H+'px';
+  svg.innerHTML=rows.map((r,i)=>{const nm=r.d===0?(zoom?zoom[zoom.length-1]:stage):r.n[0];const hit=q&&nm.toLowerCase().includes(q);const fill=r.d===0?'#c9d0f5':colour(nm);
+    const t=r.w>40?`<text x="${(r.x+4).toFixed(1)}" y="${r.d*H+15}">${esc(label(nm).slice(0,Math.floor((r.w-8)/6.6)))}</text>`:'';
+    return `<g data-i="${i}"><rect x="${r.x.toFixed(1)}" y="${r.d*H}" width="${Math.max(r.w-1,0.5).toFixed(1)}" height="${H-2}" rx="3" fill="${fill}" ${q&&!hit&&r.d>0?'opacity=".3"':''} ${hit?'stroke="#fff" stroke-width="2"':''}/>${t}</g>`}).join('');
+  svg.onmousemove=e=>{const g=e.target.closest('g[data-i]');if(g)infoGraph(rows[+g.dataset.i],total,base)};
+  svg.onclick=e=>{const g=e.target.closest('g[data-i]');if(!g)return;const r=rows[+g.dataset.i];infoGraph(r,total,base);if(r.d>0){zoom=r.path;draw()}};
+  const hits=q?rows.filter(r=>r.d>0&&r.n[0].toLowerCase().includes(q)):[];
+  $('#note').textContent=q?(hits.length?`"${q}" matches ${hits.length} frame${hits.length>1?'s':''} here.`:`"${q}" is not in this view.`):'Width is the share of the stage\'s busy samples; each frame sits on the one that called it.';
+  $('#crumb').textContent=[stage,...(zoom||[]).map(label)].join(' › ');
+}
+function infoGraph(r,total,base){const nm=r.d===0?(zoom?zoom[zoom.length-1]:stage):r.n[0];
+  $('#info').innerHTML=`<b>${esc(label(nm))}</b> — ${(100*r.n[1]/total).toFixed(1)}% of ${esc(stage)} (${r.n[1].toLocaleString()} samples)${r.d>0?`, ${(100*r.n[1]/base[1]).toFixed(1)}% of this view`:''}.`}
+
+function drawChart(svg,W){
+  const bins=D.chart.filter(b=>stage==='whole run'||b[1]===stage);
+  if(!bins.length){svg.innerHTML='';return}
+  const t0=bins[0][0],t1=bins[bins.length-1][0]+D.bin;
+  const x=t=>(t-t0)/(t1-t0)*W;
+  const H=20,top=26;
+  const depth=Math.max(...bins.map(b=>b[3].length));
+  const rects=[];
+  for(let d=0;d<depth;d++){let cur=null;
+    for(const b of bins){const p=b[3];const key=p.length>d?p.slice(0,d+1).join('\u0001'):null;
+      if(cur&&cur.key===key&&Math.abs(cur.end-b[0])<D.bin*1.5){cur.end=b[0]+D.bin;continue}
+      if(cur&&cur.key)rects.push(cur);cur={key,name:p[d],d,start:b[0],end:b[0]+D.bin}}
+    if(cur&&cur.key)rects.push(cur)}
+  const stg=D.stages.filter(s=>s.name!=='setup'&&s.end>t0&&s.start<t1);
+  let html=stg.map((s,i)=>{const a=Math.max(x(s.start),0),b=Math.min(x(s.end),W);return `<g class="axis"><rect x="${a}" y="0" width="${Math.max(b-a-1,0)}" height="18" rx="3" fill="${palette[(D.stages.indexOf(s)+1)%palette.length]}" opacity=".85"/>${b-a>50?`<text x="${a+4}" y="13" style="fill:#0b1433">${esc(s.name)}</text>`:''}</g>`}).join('');
+  html+=rects.map((r,i)=>{const w=x(r.end)-x(r.start);if(w<0.4)return'';const hit=q&&r.name.toLowerCase().includes(q);
+    return `<g data-i="${i}"><rect x="${x(r.start).toFixed(1)}" y="${top+r.d*H}" width="${Math.max(w-0.5,0.4).toFixed(1)}" height="${H-2}" fill="${colour(r.name)}" ${q&&!hit?'opacity=".3"':''} ${hit?'stroke="#fff" stroke-width="2"':''}/>${w>40?`<text x="${(x(r.start)+3).toFixed(1)}" y="${top+r.d*H+14}">${esc(label(r.name).slice(0,Math.floor((w-6)/6.6)))}</text>`:''}</g>`}).join('');
+  const ticks=5,ax=[];for(let i=0;i<=ticks;i++){const t=t0+(t1-t0)*i/ticks;ax.push(`<text x="${Math.min(x(t),W-30)}" y="${top+depth*H+16}">${esc(fmt(t))}</text>`)}
+  html+=`<g class="axis">${ax.join('')}</g>`;
+  const Ht=top+depth*H+24;
+  svg.setAttribute('viewBox',`0 0 ${W} ${Ht}`);svg.style.height=Ht+'px';svg.innerHTML=html;
+  const show=r=>{$('#info').innerHTML=`<b>${esc(label(r.name))}</b> — from ${esc(fmt(r.start))} to ${esc(fmt(r.end))} (${esc(fmt(r.end-r.start))}), the most common frame at this depth over that span.`};
+  svg.onmousemove=e=>{const g=e.target.closest('g[data-i]');if(g)show(rects[+g.dataset.i])};
+  svg.onclick=e=>{const g=e.target.closest('g[data-i]');if(g)show(rects[+g.dataset.i])};
+  $('#note').textContent=`Time runs left to right in ${D.bin.toFixed(D.bin<10?1:0)} s steps. Four threads run at once, so each step shows its most common call path; the flame graph has the full shares.`;
+  $('#crumb').textContent=stage;
+}
+
+function selfTimes(){
+  const root=D.graph[stage],acc={};
+  const walk=n=>{const kids=n[2].reduce((s,c)=>s+c[1],0);if(n!==root){const v=n[1]-kids;if(v>0)acc[n[0]]=(acc[n[0]]||0)+v}n[2].forEach(walk)};
+  walk(root);
+  const rows=Object.entries(acc).sort((a,b)=>b[1]-a[1]).slice(0,10),tot=root[1];
+  $('#toph').textContent=`Where ${stage==='whole run'?'the run':stage} spends its time`;
+  $('#top').innerHTML=rows.map(([n,v])=>`<div class="row"><span class="lbl">${esc(label(n))}</span><b>${(100*v/tot).toFixed(1)}%</b><span class="trk"><i style="width:${(100*v/rows[0][1]).toFixed(1)}%;background:${colour(n)}"></i></span></div>`).join('');
+}
+
+function draw(){
+  if(!D)return;
+  selfTimes();
+  const svg=$('#svg'),W=svg.clientWidth||800;
+  $('#reset').hidden=mode!=='graph'||!zoom;
+  if(mode==='graph')drawGraph(svg,W);else drawChart(svg,W);
+}
+const ro=new ResizeObserver(()=>draw());ro.observe($('#view'));
+for(const [id,m] of [['#t-graph','graph'],['#t-chart','chart']])$(id).onclick=()=>{mode=m;$('#t-graph').setAttribute('aria-selected',m==='graph');$('#t-chart').setAttribute('aria-selected',m==='chart');draw()};
+$('#reset').onclick=()=>{zoom=null;draw()};
+$('#q').oninput=e=>{q=e.target.value.trim().toLowerCase();draw()};
+
+fetch('flame.json').then(r=>r.json()).then(d=>{D=d;$('#load').remove();header();pick('whole run')}).catch(()=>{$('#load').textContent='The profile data could not be loaded.'});
+}
+</script>
