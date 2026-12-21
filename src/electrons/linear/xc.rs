@@ -48,7 +48,7 @@
 
 use super::super::basis::Basis;
 use super::super::functional::{evaluate, Functional};
-use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix, DENSITY_CUTOFF};
+use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::poisson::Work;
 
@@ -238,8 +238,13 @@ fn batch(basis: &Basis, batches: &Batches, bi: usize, f: Functional, da: &Matrix
 /// Exchange-correlation energy and the two spin potentials' matrices, with
 /// each batch's density sums screened at `skip`, and the share of the density
 /// work kept. `skip` zero leaves nothing out: it is `scf::exchange_correlation`.
+///
+/// Never through the density factor: this is the build the dense solver uses
+/// (`scf::exchange_correlation`), and it stays its reference to the bit.
+/// The linear solver calls [`exchange_correlation_factored`] with its own
+/// `density_cutoff`.
 pub fn exchange_correlation_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix, skip: f64) -> (f64, Matrix, Matrix, Work) {
-    exchange_correlation_factored(basis, batches, f, da, db, skip, DENSITY_CUTOFF)
+    exchange_correlation_factored(basis, batches, f, da, db, skip, 0.0)
 }
 
 /// [`exchange_correlation_screened`] with the density sums computed through
@@ -307,13 +312,12 @@ pub fn density_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Ma
     let n = da.n;
     let grad = f.needs_gradient();
     let mut out = vec![[(0.0, [0.0; 3]); 2]; points];
-    let (fa, fb) = (DensityFactor::of(da, DENSITY_CUTOFF), DensityFactor::of(db, DENSITY_CUTOFF));
     for (bi, (pts, _, funcs, _)) in batches.batches.iter().enumerate() {
         let k = funcs.len();
         let np = pts.len();
         let v = values(basis, batches, bi, k, grad);
         let keep = if skip > 0.0 { density_keep(&v, np, k, funcs, da, db, n, grad, skip) } else { (0..k).collect() };
-        let dens = batch_density(&v, np, k, funcs, [da, db], 2, n, grad, &keep, [fa.as_ref(), fb.as_ref()]);
+        let dens = batch_density(&v, np, k, funcs, [da, db], 2, n, grad, &keep, [None, None]);
         for (p, d) in dens.into_iter().enumerate() {
             out[batches.indices[bi][p]] = d;
         }

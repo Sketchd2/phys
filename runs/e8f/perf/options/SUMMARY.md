@@ -120,3 +120,23 @@ suite then fails only the six known tests. The setting is there to turn on.
 **Open for the owner:** whether to turn it on, and on what condition. One possibility is a gate on the basis's
 conditioning, such as the linear solver's own `Z^T S Z` check. The 8-water cut-0.1 basis (smallest eigenvalue 5.2e-8)
 was not measured with a purified density.
+
+## The factor runs for well-conditioned bases, by its own check (2026-12-21, later)
+
+The owner decided the factor should switch on for well-conditioned bases. The overlap's smallest eigenvalue cannot
+decide that: the one-water basis that broke has 3e-9, and the 8-water cut-0.05 basis, with 3.8e-9, passes the
+solver's own gate. So `DensityFactor::of` measures `max |D - L L^T|` and stands aside unless it is within the
+cutoff's promise. The default cutoff is 1e-10. The dense solver's build (`exchange_correlation_screened`) never uses
+the factor.
+
+| water, one molecule | gate | energy, factor on less off |
+|---|---|---|
+| 33-function test basis, 9 bohr box | used 20 of 20 | 7e-14 |
+| engine basis, uncut (214) | rejected 8 of 9 | 2e-15 |
+| engine basis, cut 0.05 (165) | **rejected 18 of 18** | same to 12 decimals |
+| engine basis, cut 0.1 (137) | **rejected 17 of 17** | same to 12 decimals |
+
+**So the factor is safe, and does nothing yet for the bases in use.** At cut 0.1 the remainder was 2e-10 to 1e-7 of
+D's largest diagonal, at 0.05 1e-8 to 5e-6, against 1e-10 allowed. The noise comes from purification, amplified
+where the basis is nearly dependent. The speeds measured for option 1 (1.33-1.45x) were on a density made exactly
+idempotent, so they do not apply to a real solve at these cuts.

@@ -637,6 +637,19 @@ mod tests {
         assert!(DensityFactor::of(&d, 0.0).is_none());
         let full = Matrix::identity(n);
         assert!(DensityFactor::of(&full, 1e-10).is_none(), "a full-rank matrix is not factored");
+        // Low rank with indefinite noise, as purification in a nearly
+        // dependent basis leaves it: the factor cannot keep its promise and
+        // must say so.
+        let mut noisy = d.clone();
+        for i in 0..n {
+            for j in 0..=i {
+                let e = 1e-7 * next();
+                noisy.a[i * n + j] += e;
+                noisy.a[j * n + i] += if i == j { 0.0 } else { e };
+            }
+        }
+        assert!(DensityFactor::of(&noisy, 1e-10).is_none(), "a noisy matrix is not factored");
+        assert!(DensityFactor::of(&noisy, 1e-6).is_some(), "noise within the cutoff is");
     }
 
     /// The upper triangle is what the full product gives, to the bit, for
@@ -666,31 +679,31 @@ mod tests {
     }
 }
 
-/// The density matrix's default factor cutoff (`DensityFactor::of`): zero,
-/// which leaves the factor off and computes the density from `D` directly.
+/// The density matrix's default factor cutoff (`DensityFactor::of`): every
+/// element of `D` reproduced to within this times `D`'s largest diagonal.
 ///
-/// The factor is exact for an exactly low-rank `D`, and the cutoff's promise
-/// (every element of `D` reproduced to within cutoff times its largest
-/// diagonal) holds for a positive semidefinite `D`. A purified `D` is only
-/// that up to purification noise, and how large the noise is depends on how
-/// nearly dependent the basis is. Measured (runs/e8f/perf/options/,
-/// 2026-12-21):
+/// **The factor is used only where that is verified.** The promise holds for
+/// a positive semidefinite `D`. A purified `D` is that only up to its
+/// purification noise, and the noise depends on how nearly dependent the
+/// basis is. Measured (runs/e8f/perf/options/, 2026-12-21):
 /// - **A well-conditioned basis.** One water, 33 functions, in a 9 bohr box:
 ///   the noise reached 5.5e-13 of the largest eigenvalue, 13 orders below the
 ///   occupied space. Every cutoff from 1e-12 to 1e-6 moved the energy by
 ///   4e-13 Ha.
 /// - **The engine's own basis for water.** 214 functions, overlap's smallest
 ///   eigenvalue 3e-9: the noise reached 5e-8 of the largest eigenvalue, in
-///   both signs (most negative -1.5e-6). The factor's true error was then up
-///   to 5e-5 whatever the cutoff. Against the dense solver's -76.387486007,
-///   the linear solver gives -76.387487649 (1.6e-6). With the factor at 1e-8 it
-///   gives -76.387488440 (2.4e-6), and at 1e-10 it does not converge in 60
-///   steps.
+///   both signs (most negative -1.5e-6), and the factor's true error was up
+///   to 5e-5 whatever the cutoff. Used regardless, the linear solve at 1e-10
+///   did not converge in 60 steps.
 ///
-/// So no single cutoff is safe on every basis, and whether to turn it on, or
-/// on what condition, is the owner's to decide. It stays off. 1e-10 is the
-/// value measured safe on a well-conditioned basis.
-pub const DENSITY_CUTOFF: f64 = 0.0;
+/// The overlap's smallest eigenvalue does not tell these apart: the 8-water
+/// basis cut at 0.05 has 3.8e-9 and passes the linear solver's own
+/// conditioning gate. So, by the owner's decision of 2026-12-21 that the
+/// factor runs for well-conditioned bases, "well-conditioned" is measured on
+/// the density itself. `of` computes `max |D - L L^T|` and stands aside
+/// unless it is within the promise. 1e-10 clears the clean basis's noise by
+/// about 180x.
+pub const DENSITY_CUTOFF: f64 = 1e-10;
 
 /// A density matrix as a thin factor, `D ~ L L^T`, so that a grid batch's
 /// `x = phi D` (np x k by k x k) becomes `(phi L_sub) L_sub^T`, two products
@@ -713,8 +726,8 @@ pub const DENSITY_CUTOFF: f64 = 0.0;
 /// max_i D_ii`, which is the guarantee. A purified `D` is semidefinite only up
 /// to its purification noise, and where that noise is large the guarantee
 /// fails: in a nearly dependent basis the true remainder was 5e-5 whatever
-/// the cutoff (see `DENSITY_CUTOFF`, which is why the factor is off by
-/// default).
+/// the cutoff. So `of` measures the remainder and returns `None` unless it
+/// is within the cutoff (see `DENSITY_CUTOFF`).
 ///
 /// **A full eigensolve gives the same accuracy but does not scale.** The
 /// engine's `eigh` took 5.5 s at 1096 functions, 86 s at 2192 and 18 min at
@@ -786,7 +799,56 @@ impl DensityFactor {
                 l[i * r + e] = c[i];
             }
         }
+        // The guarantee holds only for a semidefinite D, so it is checked,
+        // not assumed: the factor is used only where it reproduces every
+        // element to within the cutoff.
+        let rem = Self::remainder(d, &l, r);
+        if rem > cutoff * top {
+            return None;
+        }
         Some(DensityFactor { r, l })
+    }
+
+    /// `max |D - L L^T|`, row by row (no `n x n` product is held), the rows
+    /// split across threads.
+    fn remainder(d: &Matrix, l: &[f64], r: usize) -> f64 {
+        let n = d.n;
+        let rows = |range: std::ops::Range<usize>| {
+            let mut worst = 0.0f64;
+            for i in range {
+                let li = &l[i * r..(i + 1) * r];
+                for j in i..n {
+                    let lj = &l[j * r..(j + 1) * r];
+                    let v: f64 = li.iter().zip(lj).map(|(a, b)| a * b).sum();
+                    worst = worst.max((d.a[i * n + j] - v).abs()).max((d.a[j * n + i] - v).abs());
+                }
+            }
+            worst
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let workers = if n * n * r >= 50_000_000 { std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1) } else { 1 };
+            if workers > 1 {
+                // Interleaved rows, since row i's work falls as i rises.
+                return std::thread::scope(|scope| {
+                    let parts: Vec<_> = (0..workers)
+                        .map(|w| {
+                            scope.spawn(move || {
+                                let mut worst = 0.0f64;
+                                let mut i = w;
+                                while i < n {
+                                    worst = worst.max(rows(i..i + 1));
+                                    i += workers;
+                                }
+                                worst
+                            })
+                        })
+                        .collect();
+                    parts.into_iter().map(|h| h.join().expect("a remainder worker")).fold(0.0, f64::max)
+                });
+            }
+        }
+        rows(0..n)
     }
 
     /// Whether a batch of `k` functions gains from the factor.
