@@ -13,7 +13,9 @@ chart.
 
 A thread's stack is its frames in this project (src/, examples/), outermost
 first, with the innermost frame appended when it is outside the project
-(`exp`, `__powidf2`), so library time shows under its caller. A thread whose
+(`exp`, `__powidf2`), so library time shows under its caller. The worker
+threads' wrapper frame (`scf::parallel_interleaved`'s closure) is dropped
+from the top of each stack. A thread whose
 innermost frame is a wait (futex, join, sleep, poll) is idle and left out, as
 scripts/sample-report.py leaves it out.
 
@@ -83,6 +85,10 @@ def main():
         if not proj:
             continue
         st = [short(loc, fn) for loc, fn in reversed(proj)]
+        # The worker threads' own wrapper (`scf::parallel_interleaved`'s
+        # closure) tops every worker stack and says nothing about the work.
+        while len(st) > 1 and re.match(r"\{closure#\d+\} · scf\.rs$", st[0]):
+            st = st[1:]
         inner = frames[0]
         if not inner[1].split(":")[0].startswith(("src/", "examples/")):
             st.append(inner[2])
