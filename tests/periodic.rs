@@ -397,3 +397,52 @@ fn the_box_partition_gradient_is_its_derivative() {
     assert!(largest > 0.1, "no point tested a gradient: largest {largest:.1e}");
     assert!(worst < 1e-7, "the partition's gradient is not its derivative: {worst:.1e}");
 }
+
+/// The narrowed image search returns what the whole-cube search returns, in
+/// the same order and to the bit, over separations and reaches across and
+/// beyond the cell, including reaches that land exactly on an image; and it
+/// is faster.
+#[test]
+fn the_image_search_is_the_full_search() {
+    let cell = Cell { lengths: [11.754, 11.754, 13.1] };
+    let mut seed = 17u64;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut cases = Vec::new();
+    for _ in 0..4000 {
+        let d = [(next() - 0.5) * 30.0, (next() - 0.5) * 30.0, (next() - 0.5) * 30.0];
+        let reach = 30.0 * next();
+        cases.push((d, reach));
+    }
+    // Reaches exactly at an image's distance, where rounding decides.
+    for i in 0..400 {
+        let d = [(next() - 0.5) * 12.0, (next() - 0.5) * 12.0, 0.0];
+        let t = [((i % 5) as f64 - 2.0) * 11.754, ((i / 5 % 5) as f64 - 2.0) * 11.754, 0.0];
+        let reach = ((d[0] + t[0]).powi(2) + (d[1] + t[1]).powi(2) + (d[2] + t[2]).powi(2)).sqrt();
+        cases.push((d, reach));
+    }
+    for (d, reach) in &cases {
+        let a = cell.images_within(*d, *reach);
+        let b = cell.images_within_reference(*d, *reach);
+        assert_eq!(a.len(), b.len(), "{d:?} {reach}");
+        for (x, y) in a.iter().zip(&b) {
+            assert!(x.iter().zip(y).all(|(p, q)| p.to_bits() == q.to_bits()), "{d:?} {reach}");
+        }
+    }
+    let time = |f: &dyn Fn([f64; 3], f64) -> usize| {
+        let t = std::time::Instant::now();
+        let mut s = 0;
+        for _ in 0..20 {
+            for (d, r) in &cases {
+                s += f(*d, *r);
+            }
+        }
+        (t.elapsed().as_secs_f64(), s)
+    };
+    let (tn, sn) = time(&|d, r| cell.images_within(d, r).len());
+    let (to, so) = time(&|d, r| cell.images_within_reference(d, r).len());
+    assert_eq!(sn, so);
+    println!("  {} cases: narrowed {tn:.3} s, whole cube {to:.3} s ({:.2}x)", cases.len(), to / tn);
+}

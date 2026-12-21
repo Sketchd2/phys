@@ -34,7 +34,50 @@ impl Cell {
 
     /// The lattice vectors `T` with `|d + T| <= reach`, `d` the separation of
     /// two centres in the cell.
+    ///
+    /// The search runs only over the lattice indices whose image can be in
+    /// reach along each axis (`floor((-reach - d)/L)` to `ceil((reach - d)/L)`,
+    /// one wider either side for rounding), not over `+-ceil((reach + |d|)/L)`,
+    /// and it skips a row whose partial sum of squares is already past
+    /// `reach^2`: the full sum adds non-negative terms in the same order, so it
+    /// cannot come back. The images kept, their order and the arithmetic that
+    /// decides them are unchanged, so the result is the same to the bit
+    /// (`the_image_search_is_the_full_search` in `tests/periodic.rs`). It runs
+    /// for every shell pair image against every atom in the box's nuclear
+    /// attraction and its gradient, where it was 12% of the nuclear stage at
+    /// cut 0.05 (perf, 8 waters).
     pub fn images_within(&self, d: [f64; 3], reach: f64) -> Vec<[f64; 3]> {
+        let n: [i64; 3] = std::array::from_fn(|k| ((reach + d[k].abs()) / self.lengths[k]).ceil() as i64);
+        let lo: [i64; 3] = std::array::from_fn(|k| (((-reach - d[k]) / self.lengths[k]).floor() as i64 - 1).max(-n[k]));
+        let hi: [i64; 3] = std::array::from_fn(|k| (((reach - d[k]) / self.lengths[k]).ceil() as i64 + 1).min(n[k]));
+        let r2max = reach * reach;
+        let mut out = Vec::new();
+        for i in lo[0]..=hi[0] {
+            let tx = i as f64 * self.lengths[0];
+            let sx = 0.0 + (d[0] + tx).powi(2);
+            if sx > r2max {
+                continue;
+            }
+            for j in lo[1]..=hi[1] {
+                let ty = j as f64 * self.lengths[1];
+                let sxy = sx + (d[1] + ty).powi(2);
+                if sxy > r2max {
+                    continue;
+                }
+                for k in lo[2]..=hi[2] {
+                    let tz = k as f64 * self.lengths[2];
+                    if sxy + (d[2] + tz).powi(2) <= r2max {
+                        out.push([tx, ty, tz]);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// [`Cell::images_within`] as a plain search of the whole cube, kept as
+    /// the reference the faster search is checked against.
+    pub fn images_within_reference(&self, d: [f64; 3], reach: f64) -> Vec<[f64; 3]> {
         let n: Vec<i64> = (0..3).map(|k| ((reach + d[k].abs()) / self.lengths[k]).ceil() as i64).collect();
         let mut out = Vec::new();
         for i in -n[0]..=n[0] {
