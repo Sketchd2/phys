@@ -389,7 +389,7 @@ fn electrostatic_gradient_against_differences(nuclear_width: f64) {
     let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
     let sb = overlap_kinetic(&basis, &cell).0;
     let d = density(&sb);
-    let spec = BoxSpec { nuclear_width, ..BoxSpec::new(PoissonSpec { radial: 100, theta: 10, lmax: 6, matrix_radial: 100, skip: 0.0 }, 1.5) };
+    let spec = BoxSpec { nuclear_width, ..BoxSpec::new(PoissonSpec { radial: 100, theta: 10, lmax: 6, matrix_radial: 100, skip: 0.0, ..PoissonSpec::default() }, 1.5) };
     let build = |b: &Basis, at: &[([f64; 3], f64)]| {
         let egrid = grid(&cell, at, 100, 10, true);
         BoxCoulomb::new(b, cell, at, &CHARGES, egrid, spec)
@@ -556,7 +556,7 @@ fn the_hybrid_one_electron_gradient_is_its_derivative() {
     let (basis, atoms) = water_contracted([4.5, 4.5, 4.0]);
     let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
     let d = density(&overlap_kinetic(&basis, &cell).0);
-    let analytic = BoxSpec::new(PoissonSpec { radial: 30, theta: 8, lmax: 2, matrix_radial: 70, skip: 0.0 }, 1.5);
+    let analytic = BoxSpec::new(PoissonSpec { radial: 30, theta: 8, lmax: 2, matrix_radial: 70, skip: 0.0, ..PoissonSpec::default() }, 1.5);
     let hybrid = BoxSpec { grid_below: 1.0, ..analytic };
     let build = |b: &Basis, at: &[([f64; 3], f64)], spec: BoxSpec| BoxCoulomb::new(b, cell, at, &CHARGES, grid(&cell, at, 70, 12, true), spec);
     let change = |b: &Basis, at: &[([f64; 3], f64)]| build(b, at, hybrid).nuclear(b).dot(&d) - build(b, at, analytic).nuclear(b).dot(&d);

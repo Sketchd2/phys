@@ -44,7 +44,7 @@ fn main() {
     for x in d.a.iter_mut() {
         *x *= 10.0 / cnt;
     }
-    let ps = PoissonSpec { radial: 100, theta: 12, lmax: 6, matrix_radial: 70, skip: 0.0 };
+    let ps = PoissonSpec { radial: 100, theta: 12, lmax: 6, matrix_radial: 70, skip: 0.0, ..PoissonSpec::default() };
     let eps = 1e-4;
     let shift = |s: f64| {
         let mut m = d.clone();

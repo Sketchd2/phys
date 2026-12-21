@@ -32,7 +32,7 @@
 
 use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
-use super::super::linalg::{product_nt, product_nt_upper, Matrix};
+use super::super::linalg::{product_nt, product_nt_upper, DensityFactor, Matrix, DENSITY_CUTOFF};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values::at_shells;
 
@@ -44,11 +44,16 @@ use super::super::values::at_shells;
 /// same order, but each batch's `x = D phi` is one product over all its points
 /// (`linalg::product_nt`) rather than a matrix-vector product per point, which
 /// read the batch's whole `k x k` block of `D` once for every point.
-pub(super) fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: usize, skip: f64) -> (Vec<f64>, Work) {
+///
+/// With `cutoff` above zero the density is computed through `D`'s factor
+/// (`linalg::DensityFactor`) wherever that is thinner than half a batch:
+/// `rho = |phi L|^2` per point.
+pub(super) fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: usize, skip: f64, cutoff: f64) -> (Vec<f64>, Work) {
     // The matrix's size, not the basis's: a box's batches read the functions
     // of a basis holding images (`periodic::box_basis`) and name them by the
     // cell functions they stand for.
     let n = d.n;
+    let factor = DensityFactor::of(d, cutoff);
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         let mut out: Vec<(usize, f64)> = Vec::new();
         let mut work = Work::default();
@@ -63,6 +68,21 @@ pub(super) fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: u
             let keep = if skip > 0.0 { density_keep(&phi, np, k, funcs, d, n, skip) } else { (0..k).collect() };
             let kk = keep.len();
             work.add(k, kk);
+            if let Some(f) = factor.as_ref().filter(|f| f.fits(kk)) {
+                let kept_phi: Vec<f64>;
+                let ph: &[f64] = if kk == k {
+                    &phi
+                } else {
+                    kept_phi = (0..np).flat_map(|p| keep.iter().map(move |&ki| (p, ki))).map(|(p, ki)| phi[p * k + ki]).collect();
+                    &kept_phi
+                };
+                let kfuncs: Vec<usize> = keep.iter().map(|&ki| funcs[ki]).collect();
+                let a = f.project(ph, np, &f.rows(&kfuncs));
+                for (p, rho) in f.rho(&a, np).into_iter().enumerate() {
+                    out.push((batches.indices[bi][p], rho));
+                }
+                continue;
+            }
             let mut sub = vec![0.0; kk * kk];
             for (i, &ki) in keep.iter().enumerate() {
                 for (j, &kj) in keep.iter().enumerate() {
@@ -366,11 +386,17 @@ pub struct PoissonSpec {
     /// screened density's potential cannot be. Removed by the owner's decision
     /// of 2026-12-06.
     pub skip: f64,
+    /// The density matrix's factor cutoff (`linalg::DensityFactor`): the
+    /// density on the grid is computed through a pivoted-Cholesky factor of
+    /// `D`, which reproduces every element of `D` to within this times its
+    /// largest diagonal element. Zero computes it from `D` directly. The
+    /// default and its measurements are at `linalg::DENSITY_CUTOFF`.
+    pub density_cutoff: f64,
 }
 
 impl Default for PoissonSpec {
     fn default() -> PoissonSpec {
-        PoissonSpec { radial: 100, theta: 16, lmax: 12, matrix_radial: 100, skip: 0.0 }
+        PoissonSpec { radial: 100, theta: 16, lmax: 12, matrix_radial: 100, skip: 0.0, density_cutoff: DENSITY_CUTOFF }
     }
 }
 
@@ -514,7 +540,7 @@ impl GridCoulomb {
     /// The density of `d` on the Poisson grid, screened at this operator's
     /// `skip`, and the share of the work kept.
     pub fn density(&self, basis: &Basis, d: &Matrix) -> (Vec<f64>, Work) {
-        density_on(basis, &self.pbatches, d, self.pgrid.points.len(), self.spec.skip)
+        density_on(basis, &self.pbatches, d, self.pgrid.points.len(), self.spec.skip, self.spec.density_cutoff)
     }
 
     /// The share of the density work the last build kept.
@@ -527,7 +553,7 @@ impl GridCoulomb {
         let spec = self.spec;
         let nlm = (spec.lmax + 1) * (spec.lmax + 1);
         let n = spec.radial;
-        let (rho, work) = density_on(basis, &self.pbatches, d, self.pgrid.points.len(), self.spec.skip);
+        let (rho, work) = density_on(basis, &self.pbatches, d, self.pgrid.points.len(), self.spec.skip, self.spec.density_cutoff);
         *self.work.lock().expect("the work record") = work;
         // Project each atom's share: rho_lm[atom][shell][lm].
         let na = self.atoms.len();

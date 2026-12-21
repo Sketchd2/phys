@@ -38,7 +38,7 @@
 use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
 use super::super::integrals::{nuclear_screened_block, one_electron_pair_gradient};
-use super::super::linalg::{product_nt, Matrix};
+use super::super::linalg::{product_nt, DensityFactor, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::periodic::{self, BoxBasis, Cell};
 use super::poisson::{density_on, interval_integrals, potential_matrix_sized, radial_node, radial_solve, Harmonics, PoissonSpec};
@@ -466,7 +466,7 @@ impl BoxCoulomb {
         let ps = self.spec.poisson;
         let nlm = (ps.lmax + 1) * (ps.lmax + 1);
         let n = ps.radial;
-        let (rho, _) = density_on(&self.images.basis, &self.pbatches, d, self.pgrid.points.len(), 0.0);
+        let (rho, _) = density_on(&self.images.basis, &self.pbatches, d, self.pgrid.points.len(), 0.0, self.spec.poisson.density_cutoff);
         let na = self.atoms.len();
         let solved = parallel_interleaved(na, &|it: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
@@ -894,6 +894,8 @@ impl BoxCoulomb {
         let nw = self.waves.len();
         let nnw = self.nuclear_waves.len();
         let positions = self.atoms.clone();
+        // D's factor (`linalg::DensityFactor`), once for both grids' passes.
+        let factor = DensityFactor::of(d, self.spec.poisson.density_cutoff);
         let batch_fields = |batches: &Batches, bi: usize| {
             let (pts, _, funcs, _) = &batches.batches[bi];
             let k = funcs.len();
@@ -908,6 +910,11 @@ impl BoxCoulomb {
                         gr[e][p * k + i] = g3[3 * i + e];
                     }
                 }
+            }
+            if let Some(f) = factor.as_ref().filter(|f| f.fits(k)) {
+                let ls = f.rows(funcs);
+                let x = f.x(&f.project(&phi, np, &ls), np, &ls);
+                return (phi, gr, x);
             }
             let mut sub = vec![0.0; k * k];
             for (i, &fi) in funcs.iter().enumerate() {

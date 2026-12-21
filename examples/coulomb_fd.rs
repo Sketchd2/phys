@@ -32,7 +32,7 @@ fn main() {
     let positions: Vec<[f64; 3]> = snap.cluster(0, size).iter().flat_map(|(_, m)| m.iter().map(|v| [v.x, v.y, v.z])).collect();
     let build = |pos: &[[f64; 3]]| -> Problem { Molecule { z: z.clone(), positions: pos.to_vec(), charge: 0, unpaired: 0 }.problem(Functional::Pbe) };
     let (theta, lmax) = if radial >= 200 { (24, 20) } else if radial >= 150 { (20, 16) } else { (16, 12) };
-    let spec = PoissonSpec { radial, theta, lmax, matrix_radial: 100, skip: 0.0 };
+    let spec = PoissonSpec { radial, theta, lmax, matrix_radial: 100, skip: 0.0, ..PoissonSpec::default() };
     let p0 = build(&positions);
     let (s0, _) = linear_solve(&p0, 200, 1e-11, &Settings { grid_coulomb: Some(spec), ..Settings::default() });
     let mut d = s0.density_alpha.clone();
