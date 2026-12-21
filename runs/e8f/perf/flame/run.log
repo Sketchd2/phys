@@ -5,3 +5,4 @@ new (radial 100, theta 16, lmax 12, width 1.5): 39.04 s; points (914299, 521077,
 nuclear: 259.93 s (tr V D -64.948600); peak 2.593 GB
 build: 185.82 s (E_J 8.344319); peak 2.593 GB
 forces: one-electron 579.59 s, grid electrostatics 446.32 s (net 5.43e-13, first atom -1.244793 -0.204941 -0.570327); peak 2.593 GB
+xc: images and batches 5.02 s (86109 box functions, 4096 batches, 1255 functions each), exchange_correlation_screened 107.62 s (E_xc -27.438740); peak 2.593 GB
