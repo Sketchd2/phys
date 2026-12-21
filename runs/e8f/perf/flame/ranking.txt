@@ -1,0 +1,87 @@
+==== stage grid (--log-lines 2) ====
+1348 samples over 18 s; 1348 busy thread-samples, 0 idle or waiting
+   606   45.0%  src/electrons/linear/periodic.rs  share
+   325   24.1%  src/electrons/linear/periodic.rs  atoms_near
+   262   19.4%  src/electrons/grid.rs  stratmann_s
+   132    9.8%  src/electrons/linear/periodic.rs  {closure#1}
+    14    1.0%  src/electrons/linear/periodic.rs  {closure#0}
+     4    0.3%  src/electrons/linear/periodic.rs  cell_is_zero
+     3    0.2%  src/electrons/linear/periodic.rs  {closure#2}
+     1    0.1%  src/electrons/linear/periodic.rs  own_cell_is_whole
+     1    0.1%  src/electrons/linear/periodic.rs  grid
+
+==== stage new (--log-lines 3) ====
+2049 samples over 39 s; 2047 busy thread-samples, 2 idle or waiting
+   580   28.3%  src/electrons/linear/periodic.rs  share
+   343   16.8%  src/electrons/linear/periodic.rs  atoms_near
+   254   12.4%  src/electrons/grid.rs  stratmann_s
+   186    9.1%  src/electrons/scf.rs  shell_bound
+   163    8.0%  src/electrons/integrals.rs  new
+   136    6.6%  src/electrons/linear/periodic.rs  {closure#1}
+   133    6.5%  src/electrons/integrals.rs  overlap_kinetic_block
+    81    4.0%  src/electrons/scf.rs  new
+    49    2.4%  src/electrons/linear/box_coulomb.rs  {closure#1}
+    26    1.3%  src/electrons/linear/periodic.rs  {closure#0}
+    19    0.9%  src/electrons/integrals.rs  pairs_ext
+    16    0.8%  src/electrons/integrals.rs  get
+
+==== stage nuclear (--log-lines 4) ====
+18741 samples over 260 s; 18739 busy thread-samples, 2 idle or waiting
+  6663   35.6%  src/electrons/boys.rs  boys_tabulated
+  2397   12.8%  src/electrons/integrals.rs  hermite_from_seeds
+  2168   11.6%  src/electrons/linear/periodic.rs  images_within
+  1788    9.5%  src/electrons/integrals.rs  {closure#0}
+   903    4.8%  src/electrons/integrals.rs  hermite_coulomb_screened_into
+   903    4.8%  src/electrons/values.rs  at_shells
+   774    4.1%  src/electrons/integrals.rs  hermite_seeds
+   592    3.2%  src/electrons/linear/poisson.rs  {closure#0}
+   525    2.8%  src/electrons/linear/box_coulomb.rs  {closure#1}
+   492    2.6%  src/electrons/linalg.rs  product_nt_body
+   291    1.6%  src/electrons/integrals.rs  new
+   204    1.1%  src/electrons/integrals.rs  nuclear_screened_block
+
+==== stage build (--log-lines 5) ====
+12763 samples over 186 s; 12763 busy thread-samples, 0 idle or waiting
+  4701   36.8%  src/electrons/linalg.rs  product_nt_body
+  2791   21.9%  src/electrons/values.rs  at_shells
+  1348   10.6%  src/electrons/linear/poisson.rs  {closure#0}
+  1133    8.9%  src/electrons/linear/poisson.rs  at
+   999    7.8%  src/electrons/linear/box_coulomb.rs  at
+   431    3.4%  src/electrons/scf.rs  {closure#0}
+   350    2.7%  src/electrons/values.rs  powers
+   192    1.5%  src/electrons/linear/poisson.rs  potential_matrix_sized
+   187    1.5%  src/electrons/values.rs  table
+   186    1.5%  src/electrons/linear/box_coulomb.rs  {closure#0}
+   179    1.4%  src/electrons/basis.rs  size
+   165    1.3%  src/electrons/linalg.rs  product_nt_avx
+
+==== stage forces (--log-lines 6) ====
+75041 samples over 1025 s; 75040 busy thread-samples, 1 idle or waiting
+ 10868   14.5%  src/electrons/boys.rs  boys_tabulated
+ 10667   14.2%  src/electrons/linalg.rs  product_nt_body
+  9812   13.1%  src/electrons/integrals.rs  hermite_from_seeds
+  7351    9.8%  src/electrons/integrals.rs  one_electron_pair_gradient
+  5740    7.6%  src/electrons/values.rs  at_shells
+  4038    5.4%  src/electrons/integrals.rs  {closure#1}
+  3962    5.3%  src/electrons/integrals.rs  hermite_coulomb_screened_into
+  2426    3.2%  src/electrons/linear/periodic.rs  images_within
+  2109    2.8%  src/electrons/linear/box_coulomb.rs  gradient
+  2074    2.8%  src/electrons/linear/poisson.rs  {closure#0}
+  1254    1.7%  src/electrons/linear/poisson.rs  at_with_gradient
+  1243    1.7%  src/electrons/linear/box_coulomb.rs  {closure#4}
+
+==== stage xc (--log-lines 7) ====
+8047 samples over 117 s; 8047 busy thread-samples, 0 idle or waiting
+  3618   45.0%  src/electrons/linalg.rs  product_nt_body
+  1449   18.0%  src/electrons/values.rs  at_shells
+   558    6.9%  src/electrons/linear/xc.rs  batch_matrix
+   340    4.2%  src/electrons/linear/xc.rs  {closure#0}
+   334    4.2%  src/electrons/scf.rs  {closure#0}
+   317    3.9%  src/electrons/linear/xc.rs  batch_density
+   255    3.2%  src/electrons/integrals.rs  new
+   178    2.2%  src/electrons/linear/xc.rs  batch
+   155    1.9%  src/electrons/basis.rs  size
+   143    1.8%  src/electrons/linear/xc.rs  columns
+   117    1.5%  src/electrons/values.rs  powers
+    84    1.0%  src/electrons/linear/xc.rs  values
+
