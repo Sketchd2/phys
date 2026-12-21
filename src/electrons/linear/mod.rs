@@ -84,7 +84,7 @@ pub struct Settings {
     /// computed through a pivoted-Cholesky factor of `D` that reproduces every
     /// element to within this times `D`'s largest diagonal element
     /// (`linalg::DensityFactor`). Zero computes it from `D` directly. Default
-    /// `linalg::DENSITY_CUTOFF` (off), where the measurements are.
+    /// `linalg::DENSITY_CUTOFF` (1e-10, used only where the factor verifies), where the measurements are.
     pub density_cutoff: f64,
     /// `Some(periodic)`: the problem is one cell of a periodic box, solved at
     /// the Gamma point (`periodic`, `box_coulomb`). Needs `grid_coulomb`, whose
