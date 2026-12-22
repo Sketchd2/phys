@@ -86,6 +86,15 @@ pub struct Settings {
     /// (`linalg::DensityFactor`). Zero computes it from `D` directly. Default
     /// `linalg::DENSITY_CUTOFF` (1e-10, used only where the factor verifies), where the measurements are.
     pub density_cutoff: f64,
+    /// Rebuild each purified density from its projector's factor. The
+    /// projector `X` is clean in the orthonormal basis; `Z X Z^T` amplifies its
+    /// round-off where the basis is nearly dependent. With this set `X ~ U U^T`
+    /// is factored first, at exactly the electron count's rank, and the density
+    /// everywhere after is `D = (Z U)(Z U)^T`: positive semidefinite and of
+    /// that rank to rounding, which is what `density_cutoff`'s factor needs.
+    /// `L = Z U` is also made orthonormal in the overlap (`clean_density`).
+    /// Off by default (measured in `runs/e8f/perf/options/clean-factor.md`).
+    pub clean_density: bool,
     /// `Some(periodic)`: the problem is one cell of a periodic box, solved at
     /// the Gamma point (`periodic`, `box_coulomb`). Needs `grid_coulomb`, whose
     /// Poisson settings the box's electrostatics use.
@@ -139,7 +148,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, periodic: None }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: false, periodic: None }
     }
 }
 
@@ -188,14 +197,87 @@ impl Coulomb {
 /// The density (and energy-weighted density) for `count` electrons of one
 /// spin, from an atomic-basis Fock matrix: `P = Z X Z^T`, `X` the projector of
 /// `Z^T F Z`, and `W = P F P`.
-fn density_of(f: &Matrix, z: &Sparse, zt: &Sparse, layout: &Layout, count: f64, s: &Settings) -> (Matrix, Matrix, purify::Iterated) {
+fn density_of(f: &Matrix, overlap: &Matrix, z: &Sparse, zt: &Sparse, layout: &Layout, count: f64, s: &Settings) -> (Matrix, Matrix, purify::Iterated) {
     let pr = s.product();
     let fs = Sparse::from_dense(f, layout, s.filter);
     let fo = pr.mul(&pr.mul(zt, &fs), z);
     let (x, it) = purify::project(&fo, count, s.purifier, pr, s.max_steps);
+    if s.clean_density {
+        if let Some((p, w)) = clean_density(&x, z, overlap, f, count) {
+            return (p, w, it);
+        }
+    }
     let p = pr.mul(&pr.mul(z, &x), zt);
     let w = pr.mul(&pr.mul(&p, &fs), &p);
     (p.to_dense(), w.to_dense(), it)
+}
+
+/// The density and energy-weighted density from the projector's factor.
+///
+/// `X ~ U U^T` by pivoted Cholesky at rank `count`, `L = Z U`, and `L` made
+/// orthonormal in the overlap: `Z` leaves `L^T S L` off the identity by its
+/// whitening error (1e-7 at cut 0.05), and `count` by `count` Newton-Schulz
+/// steps take that to rounding. Then `D = L L^T` and `W = L (L^T F L) L^T`,
+/// where the direct route's `W = D F D` carries the density's noise twice.
+///
+/// `None` where `X` is not a projector of that rank to `ORTHONORMAL` (the
+/// purification did not finish, or there is nothing to factor). What is
+/// dropped is the projector's own noise, which the direct product would carry
+/// into the density amplified. Measured on two waters: 1e-12 to 2.5e-11 at cut
+/// 0.1, 2e-10 to 1e-9 at cut 0.05.
+fn clean_density(x: &Sparse, z: &Sparse, s: &Matrix, f: &Matrix, count: f64) -> Option<(Matrix, Matrix)> {
+    use super::linalg::{pivoted_factor, product_nt, transpose};
+    let r = count.round() as usize;
+    let (xd, zd) = (x.to_dense(), z.to_dense());
+    let n = xd.n;
+    let u = pivoted_factor(&xd, r)?;
+    let mut back = vec![0.0; n * n];
+    product_nt(&u, &u, n, n, r, &mut back);
+    let left = xd.a.iter().zip(&back).fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+    // a (rows by k) times b (k by cols), and a^T.
+    let times = |a: &[f64], b: &[f64], rows: usize, k: usize, cols: usize| {
+        let mut bt = vec![0.0; k * cols];
+        transpose(b, k, cols, &mut bt);
+        let mut out = vec![0.0; rows * cols];
+        product_nt(a, &bt, rows, cols, k, &mut out);
+        out
+    };
+    let turned = |a: &[f64], rows: usize, cols: usize| {
+        let mut out = vec![0.0; rows * cols];
+        transpose(a, rows, cols, &mut out);
+        out
+    };
+    let mut l = times(&zd.a, &u, n, n, r);
+    let mut off = [0.0f64; 3];
+    for step in &mut off {
+        // M = L^T S L, then L (3 I - M) / 2.
+        let sl = times(&s.a, &l, n, n, r);
+        let mut m = times(&turned(&l, n, r), &sl, r, n, r);
+        for i in 0..r {
+            for j in 0..r {
+                let e = m[i * r + j] - if i == j { 1.0 } else { 0.0 };
+                *step = step.max(e.abs());
+                m[i * r + j] = if i == j { 1.0 } else { 0.0 } - 0.5 * e;
+            }
+        }
+        l = times(&l, &m, n, r, r);
+    }
+    if std::env::var_os("PHYS_PROFILE").is_some() {
+        eprintln!("  clean density: projector less its rank-{r} factor {left:.1e}; L^T S L off the identity {:.1e}, {:.1e}, {:.1e}", off[0], off[1], off[2]);
+    }
+    if left > ORTHONORMAL || !(off[2] < ORTHONORMAL) {
+        return None;
+    }
+    let mut d = Matrix::zeros(n);
+    product_nt(&l, &l, n, n, r, &mut d.a);
+    let fl = times(&f.a, &l, n, n, r);
+    let e = times(&turned(&l, n, r), &fl, r, n, r);
+    // The energies in the occupied space are symmetric; keep W so to the bit.
+    let e: Vec<f64> = (0..r * r).map(|k| 0.5 * (e[k] + e[(k % r) * r + k / r])).collect();
+    let le = times(&l, &e, n, r, r);
+    let mut w = Matrix::zeros(n);
+    product_nt(&le, &l, n, n, r, &mut w.a);
+    Some((d, w))
 }
 
 /// The key a breakpoint of `problem` solved with `settings` carries: the
@@ -206,6 +288,9 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     let mut xc = if settings.xc_skip > 0.0 { format!(" xc_skip {:?}", settings.xc_skip.to_bits()) } else { String::new() };
     if settings.density_cutoff != super::linalg::DENSITY_CUTOFF {
         xc += &format!(" density_cutoff {:?}", settings.density_cutoff.to_bits());
+    }
+    if settings.clean_density {
+        xc += " clean_density";
     }
     // Likewise a box.
     let xc = match settings.periodic {
@@ -318,8 +403,8 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     let key = breakpoint_key(problem, settings);
     let saved = settings.breakpoint.as_deref().and_then(|p| checkpoint::load(p, &key));
     let resumed_from = saved.as_ref().map(|st| st.iterations);
-    let (ga, wa0, pa0) = density_of(&h, &z, &zt, &layout, problem.alpha, settings);
-    let (gb, wb0, pb0) = density_of(&h, &z, &zt, &layout, problem.beta, settings);
+    let (ga, wa0, pa0) = density_of(&h, &s, &z, &zt, &layout, problem.alpha, settings);
+    let (gb, wb0, pb0) = density_of(&h, &s, &z, &zt, &layout, problem.beta, settings);
     let mut purified = [pa0, pb0];
     let (mut wa, mut wb) = (wa0, wb0);
     let (mut da, mut db, mut hist, mut last, start) = match saved {
@@ -405,8 +490,8 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             hist.remove(0);
         }
         let (fa_x, fb_x) = if hist.len() >= 2 { super::scf::diis(&hist).unwrap_or((fa, fb)) } else { (fa, fb) };
-        let (pa, wa_new, ia) = density_of(&fa_x, &z, &zt, &layout, problem.alpha, settings);
-        let (pb, wb_new, ib) = if problem.alpha == problem.beta && fa_x == fb_x { (pa.clone(), wa_new.clone(), ia) } else { density_of(&fb_x, &z, &zt, &layout, problem.beta, settings) };
+        let (pa, wa_new, ia) = density_of(&fa_x, &s, &z, &zt, &layout, problem.alpha, settings);
+        let (pb, wb_new, ib) = if problem.alpha == problem.beta && fa_x == fb_x { (pa.clone(), wa_new.clone(), ia) } else { density_of(&fb_x, &s, &z, &zt, &layout, problem.beta, settings) };
         da = pa;
         db = pb;
         wa = wa_new;
@@ -612,6 +697,10 @@ fn coulomb_differences(problem: &Problem, d: &Matrix, spec: poisson::PoissonSpec
     }).collect()
 }
 
+/// How far from orthonormal the basis the purification works in may be, and
+/// how far from a projector what it finds there.
+const ORTHONORMAL: f64 = 1e-6;
+
 /// The inverse factor and `max |Z^T S Z - I|`. Each method's own residual is
 /// not comparable with the other's (Newton-Schulz checks `Z Y` with `Y` near
 /// `S^(1/2)`, which amplifies round-off once; `Z^T S Z` amplifies it twice, so
@@ -627,7 +716,7 @@ fn inverse_factor_checked(s: &Sparse, settings: &Settings) -> (Sparse, purify::I
     };
     let eye = Sparse::identity(&s.layout);
     let whitening = eye.combine(1.0, &z.transpose().mul(s, 0.0).mul(&z, 0.0), -1.0, 0.0).largest();
-    assert!(whitening < 1e-6, "the overlap's inverse factor ({:?}) leaves Z^T S Z off the identity by {whitening:.1e}: the basis is too nearly dependent for this solver", settings.inverse);
+    assert!(whitening < ORTHONORMAL, "the overlap's inverse factor ({:?}) leaves Z^T S Z off the identity by {whitening:.1e}: the basis is too nearly dependent for this solver", settings.inverse);
     (z, it, whitening)
 }
 
