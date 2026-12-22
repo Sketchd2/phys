@@ -1,6 +1,6 @@
 # Factoring the density before the noise is amplified (2026-12-22)
 
-**Setting:** `Settings::clean_density`, off by default. **Probe:** `examples/clean_factor.rs`.
+**Setting:** `Settings::clean_density`, on by default since 2026-12-22 by the owner's decision. **Probe:** `examples/clean_factor.rs`.
 
 The purified projector `X` is nearly clean in the orthonormal basis; `D = Z X Z^T` amplifies what noise it has
 where the basis is nearly dependent, and the density factor then refuses `D`. Here `X ~ U U^T` is factored first, at

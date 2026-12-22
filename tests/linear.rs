@@ -260,7 +260,7 @@ fn a_density_from_its_factor_is_the_same_density_and_a_cleaner_one() {
     let mut sh = p.basis.shells.clone();
     sh.extend(even_tempered(p.nuclei[0].1, 0, 0.13, 2.05, 9));
     p.basis = Basis::new(sh);
-    let (plain, rep) = linear_solve(&p, 60, 1e-9, &Settings::default());
+    let (plain, rep) = linear_solve(&p, 60, 1e-9, &Settings { clean_density: false, ..Settings::default() });
     let (clean, _) = linear_solve(&p, 60, 1e-9, &Settings { clean_density: true, ..Settings::default() });
     assert!(plain.converged && clean.converged);
     assert!((plain.energy - clean.energy).abs() < 1e-9, "{} against {}", plain.energy, clean.energy);

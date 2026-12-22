@@ -93,7 +93,10 @@ pub struct Settings {
     /// everywhere after is `D = (Z U)(Z U)^T`: positive semidefinite and of
     /// that rank to rounding, which is what `density_cutoff`'s factor needs.
     /// `L = Z U` is also made orthonormal in the overlap (`clean_density`).
-    /// Off by default (measured in `runs/e8f/perf/options/clean-factor.md`).
+    /// On by default, by the owner's decision of 2026-12-22: on two waters at
+    /// cut 0.05 the direct product's forces were 3.9e-5 off these, and these
+    /// were the ones that matched the energy's slope
+    /// (`runs/e8f/perf/options/clean-factor.md`).
     pub clean_density: bool,
     /// `Some(periodic)`: the problem is one cell of a periodic box, solved at
     /// the Gamma point (`periodic`, `box_coulomb`). Needs `grid_coulomb`, whose
@@ -148,7 +151,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: false, periodic: None }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, periodic: None }
     }
 }
 
@@ -289,6 +292,8 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     if settings.density_cutoff != super::linalg::DENSITY_CUTOFF {
         xc += &format!(" density_cutoff {:?}", settings.density_cutoff.to_bits());
     }
+    // Appended when set, though it is the default: a breakpoint saved before
+    // it existed holds densities from the direct product.
     if settings.clean_density {
         xc += " clean_density";
     }
