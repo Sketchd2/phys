@@ -652,6 +652,51 @@ mod tests {
         assert!(DensityFactor::of(&noisy, 1e-6).is_some(), "noise within the cutoff is");
     }
 
+    /// A projector's factor at its own rank gives the projector back.
+    #[test]
+    fn a_projectors_factor_gives_the_projector_back() {
+        let mut seed = 5u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        let (n, r) = (60, 7);
+        // Orthonormal columns by Gram-Schmidt, twice for rounding.
+        let mut q: Vec<Vec<f64>> = Vec::new();
+        for _ in 0..r {
+            let mut v: Vec<f64> = (0..n).map(|_| next()).collect();
+            for _ in 0..2 {
+                for w in &q {
+                    let d: f64 = v.iter().zip(w).map(|(a, b)| a * b).sum();
+                    v.iter_mut().zip(w).for_each(|(a, b)| *a -= d * b);
+                }
+                let m = v.iter().map(|a| a * a).sum::<f64>().sqrt();
+                v.iter_mut().for_each(|a| *a /= m);
+            }
+            q.push(v);
+        }
+        // The projector as purification leaves it: rounding-level noise.
+        let mut x = Matrix::zeros(n);
+        for i in 0..n {
+            for j in 0..=i {
+                let v = q.iter().map(|c| c[i] * c[j]).sum::<f64>() + 1e-13 * next();
+                x.a[i * n + j] = v;
+                x.a[j * n + i] = v;
+            }
+        }
+        let u = pivoted_factor(&x, r).expect("a projector");
+        let mut back = vec![0.0; n * n];
+        product_nt(&u, &u, n, n, r, &mut back);
+        let worst = x.a.iter().zip(&back).fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+        assert!(worst < 1e-11, "worst {worst:.2e}");
+        assert!(pivoted_factor(&x, 0).is_none());
+        // Rank one short leaves a whole state out, and the residue says so.
+        let u = pivoted_factor(&x, r - 1).expect("a smaller rank");
+        product_nt(&u, &u, n, n, r - 1, &mut back);
+        let worst = x.a.iter().zip(&back).fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+        assert!(worst > 1e-3, "worst {worst:.2e}");
+    }
+
     /// The upper triangle is what the full product gives, to the bit, for
     /// sizes on and off the four-by-four tiling.
     #[test]
@@ -704,6 +749,38 @@ mod tests {
 /// unless it is within the promise. 1e-10 clears the clean basis's noise by
 /// about 180x.
 pub const DENSITY_CUTOFF: f64 = 1e-10;
+
+/// `U`, `n` rows of `rank`, with `U U^T ~ X` for a projector `X` of that rank:
+/// pivoted Cholesky stopped at exactly `rank` columns. `None` when a pivot
+/// runs out first or `rank` is zero.
+pub fn pivoted_factor(x: &Matrix, rank: usize) -> Option<Vec<f64>> {
+    let n = x.n;
+    if rank == 0 || rank > n {
+        return None;
+    }
+    let mut diag: Vec<f64> = (0..n).map(|i| x.a[i * n + i]).collect();
+    let mut u = vec![0.0; n * rank];
+    let mut taken = vec![false; n];
+    for e in 0..rank {
+        let p = (0..n).filter(|&i| !taken[i]).max_by(|&i, &j| diag[i].total_cmp(&diag[j]))?;
+        if !(diag[p] > 0.0) {
+            return None;
+        }
+        taken[p] = true;
+        let root = diag[p].sqrt();
+        let up: Vec<f64> = u[p * rank..p * rank + e].to_vec();
+        for i in 0..n {
+            if taken[i] && i != p {
+                continue;
+            }
+            let s: f64 = u[i * rank..i * rank + e].iter().zip(&up).map(|(a, b)| a * b).sum();
+            let v = if i == p { root } else { (x.a[i * n + p] - s) / root };
+            u[i * rank + e] = v;
+            diag[i] -= v * v;
+        }
+    }
+    Some(u)
+}
 
 /// A density matrix as a thin factor, `D ~ L L^T`, so that a grid batch's
 /// `x = phi D` (np x k by k x k) becomes `(phi L_sub) L_sub^T`, two products
@@ -803,6 +880,9 @@ impl DensityFactor {
         // not assumed: the factor is used only where it reproduces every
         // element to within the cutoff.
         let rem = Self::remainder(d, &l, r);
+        if std::env::var_os("PHYS_PROFILE").is_some() {
+            eprintln!("  density factor: rank {r} of {n}, remainder {:.1e} of the largest diagonal, {}", rem / top, if rem > cutoff * top { "rejected" } else { "used" });
+        }
         if rem > cutoff * top {
             return None;
         }

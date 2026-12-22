@@ -249,6 +249,33 @@ fn a_bounded_product_is_within_its_bound() {
     }
 }
 
+/// The density rebuilt from its projector's factor (`Settings::clean_density`)
+/// solves the same problem, and what it leaves is a projector of the electron
+/// count in the overlap to rounding, with `W = D F D`'s own identity
+/// `D S W = W` kept: what the forces rest on.
+#[test]
+fn a_density_from_its_factor_is_the_same_density_and_a_cleaner_one() {
+    // Closely spaced exponents: a basis as nearly dependent as the solver takes.
+    let mut p = water();
+    let mut sh = p.basis.shells.clone();
+    sh.extend(even_tempered(p.nuclei[0].1, 0, 0.13, 2.05, 9));
+    p.basis = Basis::new(sh);
+    let (plain, rep) = linear_solve(&p, 60, 1e-9, &Settings::default());
+    let (clean, _) = linear_solve(&p, 60, 1e-9, &Settings { clean_density: true, ..Settings::default() });
+    assert!(plain.converged && clean.converged);
+    assert!((plain.energy - clean.energy).abs() < 1e-9, "{} against {}", plain.energy, clean.energy);
+    let (s, _, _) = phys::electrons::integrals::one_electron(&p.basis, &p.nuclei);
+    let dp = plain.density_alpha.mul(&s);
+    println!("whitening {:.1e}; direct: DSD - D {:.1e}, DSW - W {:.1e}", rep.whitening, worst(&dp.mul(&plain.density_alpha), &plain.density_alpha), worst(&dp.mul(&plain.weighted_alpha), &plain.weighted_alpha));
+    let ds = clean.density_alpha.mul(&s);
+    let electrons: f64 = (0..s.n).map(|i| ds.a[i * s.n + i]).sum();
+    let (idem, weighted) = (worst(&ds.mul(&clean.density_alpha), &clean.density_alpha), worst(&ds.mul(&clean.weighted_alpha), &clean.weighted_alpha));
+    println!("energy off {:.1e}, electrons off {:.1e}, DSD - D {idem:.1e}, DSW - W {weighted:.1e}", plain.energy - clean.energy, electrons - p.alpha);
+    // Measured 1.1e-11 and 1.7e-10; the direct route's are 3.2e-9 and 3.2e-8.
+    assert!((electrons - p.alpha).abs() < 1e-11);
+    assert!(idem < 1e-10 && weighted < 1.5e-9);
+}
+
 /// TRS4 is the same projector as SP2, and both are the exact one; how many
 /// products each takes is printed, which is the comparison that matters.
 #[test]
