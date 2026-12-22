@@ -742,23 +742,22 @@ impl BoxCoulomb {
                         sub[i * k + j] = d.a[fi * n + fj];
                     }
                 }
-                let mut phi = vec![0.0; k];
-                let mut g3 = vec![0.0; 3 * k];
+                let (phi_all, gr) = dbatches.by_point(&dimages.basis, bi, true);
                 let mut x = vec![0.0; k];
                 for (p, y) in pts.iter().enumerate() {
                     let gi = dbatches.indices[bi][p];
                     let (w, raw, own) = (egrid.weights[gi], egrid.raw[gi], egrid.owner[gi]);
-                    dbatches.values(&dimages.basis, bi, *y, &mut phi, Some(&mut g3));
+                    let phi = &phi_all[p * k..(p + 1) * k];
                     for i in 0..k {
                         x[i] = (0..k).map(|j| sub[i * k + j] * phi[j]).sum();
                     }
                     let rho: f64 = (0..k).map(|i| phi[i] * x[i]).sum();
-                    let grho: [f64; 3] = [0, 1, 2].map(|e| 2.0 * (0..k).map(|i| g3[3 * i + e] * x[i]).sum::<f64>());
+                    let grho: [f64; 3] = [0, 1, 2].map(|e| 2.0 * (0..k).map(|i| gr[e][p * k + i] * x[i]).sum::<f64>());
                     let uu = u[gi];
                     for i in 0..k {
                         let atom = fowner[funcs[i]];
                         for e in 0..3 {
-                            g[atom][e] -= 2.0 * w * uu * g3[3 * i + e] * x[i];
+                            g[atom][e] -= 2.0 * w * uu * gr[e][p * k + i] * x[i];
                         }
                     }
                     for e in 0..3 {
@@ -900,17 +899,7 @@ impl BoxCoulomb {
             let (pts, _, funcs, _) = &batches.batches[bi];
             let k = funcs.len();
             let np = pts.len();
-            let mut phi = vec![0.0; np * k];
-            let mut gr = [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]];
-            let mut g3 = vec![0.0; 3 * k];
-            for (p, pt) in pts.iter().enumerate() {
-                batches.values(ib, bi, *pt, &mut phi[p * k..(p + 1) * k], Some(&mut g3));
-                for i in 0..k {
-                    for e in 0..3 {
-                        gr[e][p * k + i] = g3[3 * i + e];
-                    }
-                }
-            }
+            let (phi, gr) = batches.by_point(ib, bi, true);
             if let Some(f) = factor.as_ref().filter(|f| f.fits(k)) {
                 let ls = f.rows(funcs);
                 let x = f.x(&f.project(&phi, np, &ls), np, &ls);

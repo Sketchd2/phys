@@ -2,6 +2,7 @@
 //! integral and a gradient-corrected functional need.
 
 use super::basis::{component_scale, components, Basis};
+use super::exponential::exp_neg;
 
 /// A primitive whose `a r^2` exceeds this is left out where it is evaluated:
 /// `exp(-60)` is 9e-27, below round-off on any function value even with the
@@ -30,15 +31,23 @@ fn table(l: usize) -> (&'static [[usize; 3]], &'static [f64]) {
     (c, s)
 }
 
-/// `d[e]^n` for `n = 0 ..= l` along each axis, each by `powi` as the
-/// component loop used to call it (one for `n = 0`), so the same bits: once
-/// per shell rather than up to six calls per component, which were 4-5% of
-/// the box's Coulomb build and exchange-correlation (`__powidf2`, measured).
+/// `d[e]^n` for `n = 0 ..= l` along each axis, once per shell. Each power is
+/// the product `powi` forms (the lower powers of two in `n`, then the
+/// highest), so the same bits without the call, which was 2-3% of the box's
+/// Coulomb build and exchange-correlation (`__powidf2`, measured).
+#[inline(always)]
 fn powers(d: [f64; 3], l: usize) -> [[f64; MAX_TABLED_L + 1]; 3] {
     let mut out = [[1.0; MAX_TABLED_L + 1]; 3];
     for e in 0..3 {
         for n in 1..=l {
-            out[e][n] = d[e].powi(n as i32);
+            let high = 1 << n.ilog2();
+            out[e][n] = if n == 1 {
+                d[e]
+            } else if n == high {
+                out[e][n / 2] * out[e][n / 2]
+            } else {
+                out[e][n - high] * out[e][high]
+            };
         }
     }
     out
@@ -48,6 +57,9 @@ fn powers(d: [f64; 3], l: usize) -> [[f64; MAX_TABLED_L + 1]; 3] {
 /// auxiliary set reaches (g, l = 4, for the auxiliary set of an f basis).
 const MAX_TABLED_L: usize = 12;
 
+/// The plain form of [`over_points`], one point and one library `exp` at a
+/// time: what the tests hold it to.
+///
 /// Values of the listed shells' functions at `p`, packed in list order into
 /// `out` (and `grad`, three per function) — what a screened batch needs,
 /// without evaluating shells that are zero there.
@@ -165,6 +177,216 @@ pub fn at_shells_hessian(basis: &Basis, shells: &[usize], p: [f64; 3], val: &mut
                 hess[6 * o + k] = scale * h[k];
             }
             o += 1;
+        }
+    }
+}
+
+/// Values of the listed shells' functions at every one of `pts`, by function:
+/// `phi[f * np + p]`, and each axis's derivative likewise in `grad`.
+///
+/// Shell `i`'s first component goes in function `slots[i]`, added to what other
+/// shells put there (a periodic box's images fold into the cell functions they
+/// stand for); without `slots`, in list order.
+///
+/// **One shell over all the points, not one point over all the shells.** In a
+/// box a point sees thousands of image shells (2,300 for 8 waters at basis cut
+/// 0.1), and fetching each shell's few numbers from memory again for every
+/// point cost as much as the arithmetic on them. This way they are fetched once
+/// a batch, a primitive past the last point it reaches is dropped once a batch,
+/// and the arithmetic, exponentials included (`exponential::exp_neg`), runs
+/// along the points, which is what the processor's vectors want. Taking a run
+/// of shells' exponentials together at one point, tried first, was 5-12%
+/// slower than `at_shells`: two thirds of them are negligible, and the memory
+/// traffic was unchanged.
+pub fn over_points(basis: &Basis, shells: &[usize], slots: Option<&[u32]>, pts: &[[f64; 3]], phi: &mut [f64], grad: Option<[&mut [f64]; 3]>) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::is_x86_feature_detected!("avx2") {
+            // Safety: the processor has just been found to support AVX2.
+            return unsafe { over_points_avx2(basis, shells, slots, pts, phi, grad) };
+        }
+    }
+    over_points_body(basis, shells, slots, pts, phi, grad);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn over_points_avx2(basis: &Basis, shells: &[usize], slots: Option<&[u32]>, pts: &[[f64; 3]], phi: &mut [f64], grad: Option<[&mut [f64]; 3]>) {
+    over_points_body(basis, shells, slots, pts, phi, grad);
+}
+
+/// Points taken together: a batch's most (`scf::Batches::MAX_POINTS`).
+const RUN: usize = 128;
+
+#[inline(always)]
+fn over_points_body(basis: &Basis, shells: &[usize], slots: Option<&[u32]>, pts: &[[f64; 3]], phi: &mut [f64], mut grad: Option<[&mut [f64]; 3]>) {
+    const ZERO: [f64; RUN] = [0.0; RUN];
+    let np = pts.len();
+    phi.fill(0.0);
+    if let Some(g) = &mut grad {
+        g.iter_mut().for_each(|x| x.fill(0.0));
+    }
+    // d[e]^n over the run: pows[n][e].
+    let mut pows = [[[1.0f64; RUN]; 3]; MAX_TABLED_L + 1];
+    let (mut rad, mut drad, mut r2) = (ZERO, ZERO, ZERO);
+    let mut xyz = [ZERO; 3];
+    for (c, run) in pts.chunks(RUN).enumerate() {
+        let (at, m) = (c * RUN, run.len());
+        for (p, q) in run.iter().enumerate() {
+            for e in 0..3 {
+                xyz[e][p] = q[e];
+            }
+        }
+        let mut next = 0;
+        for (i, &is) in shells.iter().enumerate() {
+            let sh = &basis.shells[is];
+            for e in 0..3 {
+                for (d, x) in pows[1][e][..m].iter_mut().zip(&xyz[e][..m]) {
+                    *d = x - sh.centre[e];
+                }
+            }
+            let [dx, dy, dz] = &pows[1];
+            for p in 0..m {
+                r2[p] = dx[p] * dx[p] + dy[p] * dy[p] + dz[p] * dz[p];
+            }
+            let nearest = r2[..m].iter().fold(f64::INFINITY, |a, b| a.min(*b));
+            rad[..m].fill(0.0);
+            drad[..m].fill(0.0);
+            for (a, c) in sh.exponents.iter().zip(&sh.coefficients) {
+                if a * nearest > NEGLIGIBLE_EXPONENT {
+                    continue;
+                }
+                for ((r, dr), r2) in rad[..m].iter_mut().zip(&mut drad[..m]).zip(&r2[..m]) {
+                    let x = a * r2;
+                    // Both computed, then one chosen: no branch.
+                    let g = exp_neg(x.min(NEGLIGIBLE_EXPONENT));
+                    let e = c * if x > NEGLIGIBLE_EXPONENT { 0.0 } else { g };
+                    *r += e;
+                    *dr -= 2.0 * a * e;
+                }
+            }
+            for n in 2..=sh.l {
+                let high = 1 << n.ilog2();
+                let (below, rest) = pows.split_at_mut(n);
+                let (u, v) = if n == high { (n / 2, n / 2) } else { (n - high, high) };
+                for e in 0..3 {
+                    for ((o, a), b) in rest[0][e][..m].iter_mut().zip(&below[u][e][..m]).zip(&below[v][e][..m]) {
+                        *o = a * b;
+                    }
+                }
+            }
+            let (comps, scales) = table(sh.l);
+            let slot = slots.map_or(next, |s| s[i] as usize);
+            next += comps.len();
+            for (k, (c, &scale)) in comps.iter().zip(scales).enumerate() {
+                let o = (slot + k) * np + at..(slot + k) * np + at + m;
+                let (px, py, pz) = (&pows[c[0]][0][..m], &pows[c[1]][1][..m], &pows[c[2]][2][..m]);
+                let (rad, drad) = (&rad[..m], &drad[..m]);
+                let out = &mut phi[o.clone()];
+                for p in 0..m {
+                    out[p] += scale * (px[p] * py[p] * pz[p]) * rad[p];
+                }
+                if let Some([gx, gy, gz]) = &mut grad {
+                    let (gx, gy, gz) = (&mut gx[o.clone()], &mut gy[o.clone()], &mut gz[o]);
+                    // n x^(n - 1), and nothing for n = 0.
+                    let lower = |e: usize| if c[e] == 0 { (0.0, &ZERO[..m]) } else { (c[e] as f64, &pows[c[e] - 1][e][..m]) };
+                    let ((nx, lx), (ny, ly), (nz, lz)) = (lower(0), lower(1), lower(2));
+                    let [dx, dy, dz] = &pows[1];
+                    let (dx, dy, dz) = (&dx[..m], &dy[..m], &dz[..m]);
+                    for p in 0..m {
+                        let ang = px[p] * py[p] * pz[p];
+                        gx[p] += scale * (nx * lx[p] * py[p] * pz[p] * rad[p] + ang * drad[p] * dx[p]);
+                        gy[p] += scale * (px[p] * (ny * ly[p]) * pz[p] * rad[p] + ang * drad[p] * dy[p]);
+                        gz[p] += scale * (px[p] * py[p] * (nz * lz[p]) * rad[p] + ang * drad[p] * dz[p]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// [`over_points`] laid out by point: `phi[p * k + f]` for `k` functions, and
+/// the three derivatives likewise (empty unless `grad`).
+pub fn by_point(basis: &Basis, shells: &[usize], slots: Option<&[u32]>, k: usize, pts: &[[f64; 3]], grad: bool) -> (Vec<f64>, [Vec<f64>; 3]) {
+    let np = pts.len();
+    let mut f = vec![0.0; np * k];
+    let mut g = if grad { [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]] } else { Default::default() };
+    let [gx, gy, gz] = &mut g;
+    over_points(basis, shells, slots, pts, &mut f, if grad { Some([gx, gy, gz]) } else { None });
+    let turned = |a: &[f64]| {
+        let mut out = vec![0.0; a.len()];
+        super::linalg::transpose(a, k, np, &mut out);
+        out
+    };
+    (turned(&f), g.map(|a| if grad { turned(&a) } else { a }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::electrons::basis::Shell;
+
+    /// `powers` gives `powi`'s bits.
+    #[test]
+    fn the_powers_are_powis() {
+        for d in [[0.3, -1.7, 2.9], [1e-3, 11.3, -0.77]] {
+            let p = powers(d, MAX_TABLED_L);
+            for e in 0..3 {
+                for n in 0..=MAX_TABLED_L {
+                    assert_eq!(p[e][n].to_bits(), d[e].powi(n as i32).to_bits(), "{} to the {n}", d[e]);
+                }
+            }
+        }
+    }
+
+    /// Shells taken over all the points give what each point gives on its own,
+    /// values and derivatives, to round-off: contracted shells and single ones
+    /// up to l = 5, tight primitives out to where they are left out, more
+    /// points than one run holds. Folded, the shells sharing a slot add up.
+    /// And both compilations agree to the bit.
+    #[test]
+    fn a_shell_over_the_points_is_each_point_on_its_own() {
+        let mut sh = Vec::new();
+        for a in 0..6 {
+            let c = [1.8 * a as f64, 0.4 * (a % 3) as f64, -0.7 * (a % 4) as f64];
+            sh.push(Shell { centre: c, l: 0, exponents: (0..9).map(|k| 0.1 * 4f64.powi(k)).collect(), coefficients: (0..9).map(|k| 1.0 - 0.17 * k as f64).collect() });
+            for l in 0..6 {
+                sh.push(Shell::primitive(c, l, 0.06 * 7f64.powi(l as i32 % 4)));
+            }
+        }
+        let b = Basis::new(sh);
+        let shells: Vec<usize> = (0..b.shells.len()).collect();
+        let pts: Vec<[f64; 3]> = (0..300).map(|i| i as f64 / 299.0).map(|t| [11.0 * t - 0.5, 1.3 * (7.0 * t).sin(), 1.9 * (5.0 * t).cos()]).collect();
+        let (n, np) = (b.size, pts.len());
+        // Half the atoms are the other half's images.
+        let half = b.offsets[b.shells.len() / 2];
+        let slots: Vec<u32> = b.offsets[..b.shells.len()].iter().map(|o| (o % half) as u32).collect();
+        for (k, slots) in [(n, None), (half, Some(&slots[..]))] {
+            let (phi, g) = by_point(&b, &shells, slots, k, &pts, true);
+            assert_eq!(by_point(&b, &shells, slots, k, &pts, false).0, phi);
+            let (mut worst, mut largest) = (0.0f64, 0.0f64);
+            for (p, pt) in pts.iter().enumerate() {
+                let (mut v, mut h) = (vec![0.0; n], vec![0.0; 3 * n]);
+                at_shells(&b, &shells, *pt, &mut v, Some(&mut h));
+                for f in 0..k {
+                    let sum = |a: &dyn Fn(usize) -> f64| (f..n).step_by(k).map(a).sum::<f64>();
+                    let pairs = [(phi[p * k + f], sum(&|i| v[i])), (g[0][p * k + f], sum(&|i| h[3 * i])), (g[1][p * k + f], sum(&|i| h[3 * i + 1])), (g[2][p * k + f], sum(&|i| h[3 * i + 2]))];
+                    for (x, y) in pairs {
+                        worst = worst.max((x - y).abs() / y.abs().max(1.0));
+                        largest = largest.max(y.abs());
+                    }
+                }
+            }
+            println!("{k} functions: worst {worst:.2e}, largest value {largest:.1e}");
+            assert!(worst < 3e-15, "{worst:.2e}");
+            let mut a = [vec![0.0; n * np], vec![0.0; n * np], vec![0.0; n * np], vec![0.0; n * np]];
+            let mut c = a.clone();
+            for (s, plain) in [(&mut a, true), (&mut c, false)] {
+                let [f, x, y, z] = s;
+                let r = Some([&mut x[..k * np], &mut y[..k * np], &mut z[..k * np]]);
+                if plain { over_points_body(&b, &shells, slots, &pts, &mut f[..k * np], r) } else { over_points(&b, &shells, slots, &pts, &mut f[..k * np], r) }
+            }
+            assert!(a.iter().flatten().zip(c.iter().flatten()).all(|(x, y)| x.to_bits() == y.to_bits()), "the vector build differs");
         }
     }
 }

@@ -13,6 +13,7 @@ pub mod atom;
 pub mod basis;
 pub mod element;
 pub mod boys;
+pub mod exponential;
 pub mod functional;
 pub mod gradient;
 pub mod grow;
