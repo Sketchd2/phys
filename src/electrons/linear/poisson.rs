@@ -34,7 +34,7 @@ use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
 use super::super::linalg::{product_nt, product_nt_upper, DensityFactor, Matrix, DENSITY_CUTOFF};
 use super::super::scf::{parallel_interleaved, Batches};
-use super::super::values::at_shells;
+use super::super::values::by_point;
 
 /// The density `rho(p) = sum_ij D_ij phi_i(p) phi_j(p)` at every point of the
 /// grid `batches` was built from, without its gradient: the Coulomb needs only
@@ -61,10 +61,7 @@ pub(super) fn density_on(basis: &Basis, batches: &Batches, d: &Matrix, points: u
             let (pts, _, funcs, _) = &batches.batches[bi];
             let k = funcs.len();
             let np = pts.len();
-            let mut phi = vec![0.0; np * k];
-            for (p, pt) in pts.iter().enumerate() {
-                batches.values(basis, bi, *pt, &mut phi[p * k..(p + 1) * k], None);
-            }
+            let (phi, _) = batches.by_point(basis, bi, false);
             let keep = if skip > 0.0 { density_keep(&phi, np, k, funcs, d, n, skip) } else { (0..k).collect() };
             let kk = keep.len();
             work.add(k, kk);
@@ -686,17 +683,7 @@ impl GridCoulomb {
                 if k == 0 {
                     continue;
                 }
-                let mut phi = vec![0.0; np * k];
-                let mut gr = [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]];
-                let mut g3 = vec![0.0; 3 * k];
-                for (p, pt) in pts.iter().enumerate() {
-                    at_shells(basis, shells, *pt, &mut phi[p * k..(p + 1) * k], Some(&mut g3));
-                    for i in 0..k {
-                        for e in 0..3 {
-                            gr[e][p * k + i] = g3[3 * i + e];
-                        }
-                    }
-                }
+                let (phi, gr) = by_point(basis, shells, None, k, pts, true);
                 let mut sub = vec![0.0; k * k];
                 for (i, &fi) in funcs.iter().enumerate() {
                     for (j, &fj) in funcs.iter().enumerate() {
@@ -765,17 +752,7 @@ impl GridCoulomb {
         let batch_fields = |pts: &[[f64; 3]], funcs: &[usize], shells: &[usize]| {
             let k = funcs.len();
             let np = pts.len();
-            let mut phi = vec![0.0; np * k];
-            let mut gr = [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]];
-            let mut g3 = vec![0.0; 3 * k];
-            for (p, pt) in pts.iter().enumerate() {
-                at_shells(basis, shells, *pt, &mut phi[p * k..(p + 1) * k], Some(&mut g3));
-                for i in 0..k {
-                    for e in 0..3 {
-                        gr[e][p * k + i] = g3[3 * i + e];
-                    }
-                }
-            }
+            let (phi, gr) = by_point(basis, shells, None, k, pts, true);
             let mut sub = vec![0.0; k * k];
             for (i, &fi) in funcs.iter().enumerate() {
                 for (j, &fj) in funcs.iter().enumerate() {
@@ -1068,20 +1045,9 @@ pub fn potential_matrix_sized(basis: &Basis, batches: &Batches, v: &[f64], n: us
                 let k = funcs.len();
                 let np = pts.len();
                 // By function: phi_t[m][p] = phi_m(p), wv_t[m][p] = w_p v(p) phi_m(p).
-                let mut phi_t = vec![0.0; k * np];
-                let mut wv_t = vec![0.0; k * np];
-                let mut phi = vec![0.0; k];
-                for (p, pt) in pts.iter().enumerate() {
-                    let wv = ws[p] * v[batches.indices[bi][p]];
-                    if wv == 0.0 {
-                        continue;
-                    }
-                    batches.values(basis, bi, *pt, &mut phi, None);
-                    for m in 0..k {
-                        phi_t[m * np + p] = phi[m];
-                        wv_t[m * np + p] = wv * phi[m];
-                    }
-                }
+                let phi_t = batches.by_function(basis, bi);
+                let wv: Vec<f64> = ws.iter().zip(&batches.indices[bi]).map(|(w, &i)| w * v[i]).collect();
+                let wv_t: Vec<f64> = phi_t.chunks(np).flat_map(|row| row.iter().zip(&wv).map(|(f, w)| w * f)).collect();
                 let kk = k;
                 let mut block = vec![0.0; kk * kk];
                 // The two triangles are the same sum rounded differently

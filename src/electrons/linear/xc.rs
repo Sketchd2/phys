@@ -65,18 +65,9 @@ struct Values {
 fn values(basis: &Basis, batches: &Batches, bi: usize, k: usize, grad: bool) -> Values {
     let pts = &batches.batches[bi].0;
     let b = pts.len();
-    let mut phi = vec![0.0; b * k];
-    let mut g = [vec![0.0; b * k], vec![0.0; b * k], vec![0.0; b * k]];
-    let mut g3 = vec![0.0; 3 * k];
-    for (p, pt) in pts.iter().enumerate() {
-        batches.values(basis, bi, *pt, &mut phi[p * k..p * k + k], if grad { Some(&mut g3) } else { None });
-        if grad {
-            for i in 0..k {
-                for d in 0..3 {
-                    g[d][p * k + i] = g3[3 * i + d];
-                }
-            }
-        }
+    let (phi, mut g) = batches.by_point(basis, bi, grad);
+    if !grad {
+        g.iter_mut().for_each(|x| x.resize(b * k, 0.0));
     }
     Values { phi, g }
 }

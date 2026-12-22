@@ -1100,7 +1100,7 @@ pub struct Batches {
     /// functions its first component adds into. A box's shells are images,
     /// and at the Gamma point a cell function is the sum of itself and its
     /// images, so each batch's functions are the distinct cell functions its
-    /// images stand for and [`Batches::values`] folds the images into them.
+    /// images stand for and the evaluation adds the images into them.
     pub(crate) folds: Option<Vec<Vec<u32>>>,
 }
 
@@ -1195,46 +1195,24 @@ impl Batches {
         Batches { batches, indices, folds: None }
     }
 
-    /// The values (and gradients, `3 k` of them) of batch `bi`'s functions at
-    /// `p`: `values::at_shells` over its shells, or for a box's batches the
-    /// images evaluated and added into the cell functions they stand for.
-    pub fn values(&self, basis: &Basis, bi: usize, p: [f64; 3], out: &mut [f64], grad: Option<&mut [f64]>) {
-        let shells = &self.batches[bi].3;
-        let folds = match &self.folds {
-            None => return super::values::at_shells(basis, shells, p, out, grad),
-            Some(f) => &f[bi],
-        };
-        UNFOLDED.with(|cell| {
-            let (v, g, _) = &mut *cell.borrow_mut();
-            let m: usize = shells.iter().map(|&s| basis.shells[s].size()).sum();
-            v.resize(m, 0.0);
-            let with_grad = grad.is_some();
-            if with_grad {
-                g.resize(3 * m, 0.0);
-            }
-            super::values::at_shells(basis, shells, p, v, if with_grad { Some(&mut g[..]) } else { None });
-            out.iter_mut().for_each(|x| *x = 0.0);
-            let mut gout = grad;
-            if let Some(go) = gout.as_deref_mut() {
-                go.iter_mut().for_each(|x| *x = 0.0);
-            }
-            let mut o = 0;
-            for (&s, &slot) in shells.iter().zip(folds) {
-                let slot = slot as usize;
-                for c in 0..basis.shells[s].size() {
-                    out[slot + c] += v[o + c];
-                    if let Some(go) = gout.as_deref_mut() {
-                        for e in 0..3 {
-                            go[3 * (slot + c) + e] += g[3 * (o + c) + e];
-                        }
-                    }
-                }
-                o += basis.shells[s].size();
-            }
-        });
+    /// The values of batch `bi`'s functions at all its points, by point
+    /// (`phi[p * k + f]`), and their derivatives if `grad` (`values::by_point`).
+    /// A box's images are added into the cell functions they stand for.
+    pub fn by_point(&self, basis: &Basis, bi: usize, grad: bool) -> (Vec<f64>, [Vec<f64>; 3]) {
+        let (pts, _, funcs, shells) = &self.batches[bi];
+        super::values::by_point(basis, shells, self.folds.as_ref().map(|f| &f[bi][..]), funcs.len(), pts, grad)
     }
 
-    /// [`Batches::values`] with second derivatives (`values::at_shells_hessian`).
+    /// The same values by function: `phi[f * np + p]`.
+    pub fn by_function(&self, basis: &Basis, bi: usize) -> Vec<f64> {
+        let (pts, _, funcs, shells) = &self.batches[bi];
+        let mut phi = vec![0.0; funcs.len() * pts.len()];
+        super::values::over_points(basis, shells, self.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, None);
+        phi
+    }
+
+    /// The values, gradients and second derivatives of batch `bi`'s functions
+    /// at one point (`values::at_shells_hessian`), images folded as above.
     pub fn values_hessian(&self, basis: &Basis, bi: usize, p: [f64; 3], val: &mut [f64], grad: &mut [f64], hess: &mut [f64]) {
         let shells = &self.batches[bi].3;
         let folds = match &self.folds {
@@ -1302,21 +1280,7 @@ fn xc_batch(basis: &Basis, f: Functional, da: &Matrix, db: &Matrix, same: bool, 
         }
     }
     // Basis values and gradients over the batch.
-    let mut phi = vec![0.0; b * k];
-    let mut gx = vec![0.0; b * k];
-    let mut gy = vec![0.0; b * k];
-    let mut gz = vec![0.0; b * k];
-    let mut g3 = vec![0.0; 3 * k];
-    for (p, pt) in pts.iter().enumerate() {
-        super::values::at_shells(basis, shells, *pt, &mut phi[p * k..p * k + k], if grad { Some(&mut g3) } else { None });
-        if grad {
-            for i in 0..k {
-                gx[p * k + i] = g3[3 * i];
-                gy[p * k + i] = g3[3 * i + 1];
-                gz[p * k + i] = g3[3 * i + 2];
-            }
-        }
-    }
+    let (phi, [gx, gy, gz]) = super::values::by_point(basis, shells, None, k, pts, grad);
     // X = Phi D, one per spin (the density is symmetric, so its rows serve).
     let mut x = [vec![0.0; b * k], vec![0.0; b * k]];
     for s in 0..spins {

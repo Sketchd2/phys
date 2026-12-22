@@ -292,18 +292,17 @@ pub fn density_and_gradient_on(basis: &super::basis::Basis, batches: &super::scf
                     sub[i * k + j] = d_total.a[fi * n + fj];
                 }
             }
-            let mut phi = vec![0.0; k];
-            let mut g3 = vec![0.0; 3 * k];
+            let (phi_all, gr) = batches.by_point(basis, bi, true);
             let mut x = vec![0.0; k];
-            for (p, pt) in pts.iter().enumerate() {
-                batches.values(basis, bi, *pt, &mut phi, Some(&mut g3));
+            for p in 0..pts.len() {
+                let phi = &phi_all[p * k..(p + 1) * k];
                 for i in 0..k {
                     x[i] = (0..k).map(|j| sub[i * k + j] * phi[j]).sum();
                 }
                 let rho: f64 = (0..k).map(|i| phi[i] * x[i]).sum();
                 let mut g = [0.0; 3];
                 for (dir, gd) in g.iter_mut().enumerate() {
-                    *gd = 2.0 * (0..k).map(|i| g3[3 * i + dir] * x[i]).sum::<f64>();
+                    *gd = 2.0 * (0..k).map(|i| gr[dir][p * k + i] * x[i]).sum::<f64>();
                 }
                 out.push((batches.indices[bi][p], rho, g));
             }
@@ -470,20 +469,19 @@ pub fn nonlocal_matrix_sized(basis: &super::basis::Basis, batches: &super::scf::
             let (pts, ws, funcs, _) = &batches.batches[bi];
             let k = funcs.len();
             let mut block = vec![0.0; k * k];
-            let mut phi = vec![0.0; k];
-            let mut g3 = vec![0.0; 3 * k];
+            let (phi_all, gr) = batches.by_point(basis, bi, true);
             let mut c = vec![0.0; k];
-            for (p, pt) in pts.iter().enumerate() {
+            for p in 0..pts.len() {
                 let at = batches.indices[bi][p];
                 let (vn, vg) = (nl.v_n[at], nl.v_g2[at]);
                 if vn == 0.0 && vg == 0.0 {
                     continue;
                 }
                 let gn = density[at].1;
-                batches.values(basis, bi, *pt, &mut phi, Some(&mut g3));
+                let phi = &phi_all[p * k..(p + 1) * k];
                 // V = sum_p w_p (phi_m c_n + c_m phi_n), c = v_n phi / 2 + 2 v_g2 grad n . grad phi.
                 for m in 0..k {
-                    c[m] = 0.5 * vn * phi[m] + 2.0 * vg * (gn[0] * g3[3 * m] + gn[1] * g3[3 * m + 1] + gn[2] * g3[3 * m + 2]);
+                    c[m] = 0.5 * vn * phi[m] + 2.0 * vg * (gn[0] * gr[0][p * k + m] + gn[1] * gr[1][p * k + m] + gn[2] * gr[2][p * k + m]);
                 }
                 let w = ws[p];
                 for m in 0..k {
