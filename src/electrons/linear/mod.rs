@@ -133,6 +133,27 @@ pub enum Inverse {
     NewtonSchulz,
     /// `Z^T S Z = I` by recursive inverse factorisation (`inverse::factor`).
     Recursive,
+    /// `S^(-1/2)` over the overlap's eigenvectors with eigenvalue at least this,
+    /// the rest left out: combinations of functions that the others already
+    /// make, to that accuracy. Every function stays, and nothing about it names
+    /// a substance or a function. The dense solver's rule (`scf::solve`, 1e-8),
+    /// for a basis too nearly dependent for the other two: a periodic box's
+    /// diffuse functions, repeated in every cell, add up to nearly constant
+    /// ones. Diagonalises the overlap, once a solve, which costs the cube of
+    /// the basis. Measured in `runs/e8f/perf/options/redundant.md`.
+    WithoutRedundant(f64),
+}
+
+/// The orthonormal basis the purification works in.
+struct Orthonormal {
+    z: Sparse,
+    zt: Sparse,
+    /// `Some((kept, left out))` when directions were left out: the projector
+    /// onto what is kept of the space `z` maps from, and onto the rest.
+    spaces: Option<(Sparse, Sparse)>,
+    dropped: usize,
+    /// The overlap's smallest eigenvalue, where it was diagonalised.
+    smallest: f64,
 }
 
 impl Settings {
@@ -200,10 +221,17 @@ impl Coulomb {
 /// The density (and energy-weighted density) for `count` electrons of one
 /// spin, from an atomic-basis Fock matrix: `P = Z X Z^T`, `X` the projector of
 /// `Z^T F Z`, and `W = P F P`.
-fn density_of(f: &Matrix, overlap: &Matrix, z: &Sparse, zt: &Sparse, layout: &Layout, count: f64, s: &Settings) -> (Matrix, Matrix, purify::Iterated) {
+fn density_of(f: &Matrix, overlap: &Matrix, o: &Orthonormal, layout: &Layout, count: f64, s: &Settings) -> (Matrix, Matrix, purify::Iterated) {
     let pr = s.product();
+    let (z, zt) = (&o.z, &o.zt);
     let fs = Sparse::from_dense(f, layout, s.filter);
-    let fo = pr.mul(&pr.mul(zt, &fs), z);
+    let mut fo = pr.mul(&pr.mul(zt, &fs), z);
+    if let Some((_, out)) = &o.spaces {
+        // What was left out has no level of its own (zero, among the occupied
+        // ones for all this knows): put it above every level there is.
+        let top = fo.gershgorin().1;
+        fo = fo.combine(1.0, out, top, 0.0);
+    }
     let (x, it) = purify::project(&fo, count, s.purifier, pr, s.max_steps);
     if s.clean_density {
         if let Some((p, w)) = clean_density(&x, z, overlap, f, count) {
@@ -403,13 +431,12 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     }
     let clock = std::time::Instant::now();
     let ss = Sparse::from_dense(&s, &layout, settings.filter);
-    let (z, inv, whitening) = inverse_factor_checked(&ss, settings);
-    let zt = z.transpose();
+    let (ortho, inv, whitening) = inverse_factor_checked(&s, &ss, settings);
     let key = breakpoint_key(problem, settings);
     let saved = settings.breakpoint.as_deref().and_then(|p| checkpoint::load(p, &key));
     let resumed_from = saved.as_ref().map(|st| st.iterations);
-    let (ga, wa0, pa0) = density_of(&h, &s, &z, &zt, &layout, problem.alpha, settings);
-    let (gb, wb0, pb0) = density_of(&h, &s, &z, &zt, &layout, problem.beta, settings);
+    let (ga, wa0, pa0) = density_of(&h, &s, &ortho, &layout, problem.alpha, settings);
+    let (gb, wb0, pb0) = density_of(&h, &s, &ortho, &layout, problem.beta, settings);
     let mut purified = [pa0, pb0];
     let (mut wa, mut wb) = (wa0, wb0);
     let (mut da, mut db, mut hist, mut last, start) = match saved {
@@ -478,7 +505,13 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             let ds = Sparse::from_dense(d, &layout, settings.filter);
             let fds = fs.mul(&ds, settings.filter).mul(&ss, settings.filter);
             let sdf = ss.mul(&ds, settings.filter).mul(&fs, settings.filter);
-            fds.combine(1.0, &sdf, -1.0, 0.0).to_dense().a
+            let e = fds.combine(1.0, &sdf, -1.0, 0.0);
+            // A direction left out is not solved for, so what the commutator
+            // has along it is not an error.
+            match &ortho.spaces {
+                Some((kept, _)) => kept.mul(&e, 0.0).mul(kept, 0.0).to_dense().a,
+                None => e.to_dense().a,
+            }
         };
         let mut e = err(&fa, &da);
         e.extend(err(&fb, &db));
@@ -495,8 +528,8 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             hist.remove(0);
         }
         let (fa_x, fb_x) = if hist.len() >= 2 { super::scf::diis(&hist).unwrap_or((fa, fb)) } else { (fa, fb) };
-        let (pa, wa_new, ia) = density_of(&fa_x, &s, &z, &zt, &layout, problem.alpha, settings);
-        let (pb, wb_new, ib) = if problem.alpha == problem.beta && fa_x == fb_x { (pa.clone(), wa_new.clone(), ia) } else { density_of(&fb_x, &s, &z, &zt, &layout, problem.beta, settings) };
+        let (pa, wa_new, ia) = density_of(&fa_x, &s, &ortho, &layout, problem.alpha, settings);
+        let (pb, wb_new, ib) = if problem.alpha == problem.beta && fa_x == fb_x { (pa.clone(), wa_new.clone(), ia) } else { density_of(&fb_x, &s, &ortho, &layout, problem.beta, settings) };
         da = pa;
         db = pb;
         wa = wa_new;
@@ -530,7 +563,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         }
         Coulomb::Exact(_) | Coulomb::Local(_) | Coulomb::Grid(..) | Coulomb::Box(_) => Vec::new(),
     };
-    let fill = (z.fill(), Sparse::from_dense(&da, &layout, settings.filter).fill());
+    let fill = (ortho.z.fill(), Sparse::from_dense(&da, &layout, settings.filter).fill());
     let solution = Solution {
         energy,
         converged,
@@ -548,8 +581,8 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         nonlocal: last_nonlocal,
         timing,
         history,
-        kept: n,
-        smallest_overlap: 0.0,
+        kept: n - ortho.dropped,
+        smallest_overlap: ortho.smallest,
         fitted,
     };
     (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening })
@@ -714,15 +747,62 @@ const ORTHONORMAL: f64 = 1e-6;
 /// and energy are unaffected at the solver's tolerance, which
 /// `tests/linear.rs` and `examples/linear_compare.rs` check against the dense
 /// solver.
-fn inverse_factor_checked(s: &Sparse, settings: &Settings) -> (Sparse, purify::Iterated, f64) {
+///
+/// Where redundant directions are left out, `Z^T S Z` is held to the projector
+/// onto the rest instead of to the identity.
+fn inverse_factor_checked(dense: &Matrix, s: &Sparse, settings: &Settings) -> (Orthonormal, purify::Iterated, f64) {
+    let eye = Sparse::identity(&s.layout);
+    let mut spaces = None;
+    let (mut dropped, mut smallest) = (0, 0.0);
     let (z, it) = match settings.inverse {
         Inverse::NewtonSchulz => purify::inverse_sqrt_with(s, settings.product(), settings.max_steps),
         Inverse::Recursive => inverse::factor(s, settings.product(), settings.max_steps),
+        Inverse::WithoutRedundant(least) => {
+            let (z, kept, values) = without_redundant(dense, least);
+            dropped = values.iter().filter(|v| **v < least).count();
+            smallest = values.first().copied().unwrap_or(0.0);
+            if std::env::var_os("PHYS_PROFILE").is_some() {
+                let near = |lo: f64, hi: f64| values.iter().filter(|v| **v >= lo && **v < hi).count();
+                eprintln!("  overlap: {dropped} of {} directions left out below {least:.0e}; eigenvalues {smallest:.2e} to {:.2e}, {} within a factor of 2 of the threshold", values.len(), values.last().copied().unwrap_or(0.0), near(0.5 * least, 2.0 * least));
+            }
+            let kept = Sparse::from_dense(&kept, &s.layout, 0.0);
+            if dropped > 0 {
+                let out = eye.combine(1.0, &kept, -1.0, 0.0);
+                spaces = Some((kept, out));
+            }
+            (Sparse::from_dense(&z, &s.layout, 0.0), purify::Iterated { steps: 1, products: 0, residual: 0.0 })
+        }
     };
-    let eye = Sparse::identity(&s.layout);
-    let whitening = eye.combine(1.0, &z.transpose().mul(s, 0.0).mul(&z, 0.0), -1.0, 0.0).largest();
+    let zt = z.transpose();
+    let target = spaces.as_ref().map_or(&eye, |(kept, _)| kept);
+    let whitening = target.combine(1.0, &zt.mul(s, 0.0).mul(&z, 0.0), -1.0, 0.0).largest();
     assert!(whitening < ORTHONORMAL, "the overlap's inverse factor ({:?}) leaves Z^T S Z off the identity by {whitening:.1e}: the basis is too nearly dependent for this solver", settings.inverse);
-    (z, it, whitening)
+    (Orthonormal { z, zt, spaces, dropped, smallest }, it, whitening)
+}
+
+/// `V v^(-1/2) V^T` and `V V^T` over the eigenvectors of `s` with eigenvalue at
+/// least `least`, and all the eigenvalues, ascending.
+fn without_redundant(s: &Matrix, least: f64) -> (Matrix, Matrix, Vec<f64>) {
+    use super::linalg::{eigh, product_nt};
+    let n = s.n;
+    let (values, vectors) = eigh(s);
+    let first = values.iter().take_while(|v| **v < least).count();
+    let m = n - first;
+    // The kept vectors as n rows of m, and scaled by v^(-1/4) so that the
+    // product with its own transpose is symmetric to the bit.
+    let mut v = vec![0.0; n * m];
+    let mut w = vec![0.0; n * m];
+    for i in 0..n {
+        for k in 0..m {
+            let x = vectors.a[i * n + first + k];
+            v[i * m + k] = x;
+            w[i * m + k] = x / values[first + k].sqrt().sqrt();
+        }
+    }
+    let (mut z, mut kept) = (Matrix::zeros(n), Matrix::zeros(n));
+    product_nt(&w, &w, n, n, m, &mut z.a);
+    product_nt(&v, &v, n, n, m, &mut kept.a);
+    (z, kept, values)
 }
 
 /// The grid Coulomb's settings in a checkpoint key, written as they were

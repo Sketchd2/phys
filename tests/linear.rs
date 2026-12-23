@@ -4,6 +4,7 @@
 
 use phys::electrons::basis::{Basis, Shell};
 use phys::electrons::functional::Functional;
+use phys::electrons::integrals::one_electron;
 use phys::electrons::linalg::{eigh, Matrix};
 use phys::electrons::linear::sparse::{Layout, Sparse};
 use phys::electrons::linear::purify::{Product, Purifier};
@@ -274,6 +275,34 @@ fn a_density_from_its_factor_is_the_same_density_and_a_cleaner_one() {
     // Measured 1.1e-11 and 1.7e-10; the direct route's are 3.2e-9 and 3.2e-8.
     assert!((electrons - p.alpha).abs() < 1e-11);
     assert!(idem < 1e-10 && weighted < 1.5e-9);
+}
+
+/// A basis the other inverse factors refuse solves with its redundant
+/// directions left out (`Inverse::WithoutRedundant`), to the dense solver's
+/// energy: it leaves out the same directions by the same rule. And where
+/// nothing is redundant it is the Newton-Schulz solve.
+#[test]
+fn a_redundant_basis_solves_with_the_redundant_directions_left_out() {
+    let at = |inverse| Settings { inverse, ..Settings::default() };
+    let p = water();
+    let (plain, _) = linear_solve(&p, 60, 1e-9, &at(Inverse::NewtonSchulz));
+    let (same, _) = linear_solve(&p, 60, 1e-9, &at(Inverse::WithoutRedundant(1e-8)));
+    println!("nothing redundant: {:.1e} apart, {} of {} kept, smallest {:.1e}", same.energy - plain.energy, same.kept, p.basis.size, same.smallest_overlap);
+    assert_eq!(same.kept, p.basis.size);
+    assert!((same.energy - plain.energy).abs() < 1e-9);
+    // Nine s functions crowded among the oxygen's eight.
+    let mut q = water();
+    let mut sh = q.basis.shells.clone();
+    sh.extend(even_tempered(q.nuclei[0].1, 0, 0.13, 1.6, 9));
+    q.basis = Basis::new(sh);
+    assert!(std::panic::catch_unwind(|| linear_solve(&q, 1, 1e-9, &at(Inverse::NewtonSchulz))).is_err(), "the basis is one the others refuse");
+    let dense = solve(&q, 100, 1e-9);
+    let (lin, rep) = linear_solve(&q, 100, 1e-9, &at(Inverse::WithoutRedundant(1e-8)));
+    println!("redundant: {} of {} kept (dense {}), {:.1e} from the dense energy, whitening {:.1e}", lin.kept, q.basis.size, dense.kept, lin.energy - dense.energy, rep.whitening);
+    assert!(lin.converged && lin.kept < q.basis.size);
+    assert_eq!(lin.kept, dense.kept);
+    assert!((lin.energy - dense.energy).abs() < 1e-8, "{} against {}", lin.energy, dense.energy);
+    assert!(worst(&lin.density_alpha.mul(&one_electron(&q.basis, &q.nuclei).0), &dense.density_alpha.mul(&one_electron(&q.basis, &q.nuclei).0)) < 1e-3);
 }
 
 /// TRS4 is the same projector as SP2, and both are the exact one; how many
