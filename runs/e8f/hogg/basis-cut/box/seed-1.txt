@@ -1,0 +1,3 @@
+8 waters, cut 0.1: 137 functions a water, smallest eigenvalue 1.93e-10, gate 9.4e-7 passes, 42 steps
+8 waters, cut 0.105: 125 functions a water, smallest eigenvalue 3.43e-8, gate 3.4e-9 passes, 37 steps
+8 waters, cut 0.12: 124 functions a water, smallest eigenvalue 3.51e-8, gate 3.1e-9 passes, 38 steps

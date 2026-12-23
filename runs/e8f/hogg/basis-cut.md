@@ -116,3 +116,48 @@ A cut at 0.05 costs 4e-6 hartree a water, 0.0003 kcal/mol of the hydrogen bond, 
 0.07% of the polarisability; it passes the eight-water gate with a factor of 14 to spare and does 53% less
 exchange-correlation work at 16 waters (reach estimate). A cut at 0.1 costs 10 to 30 times more on these
 measures (still under 1% of each), and does 79% less. Which, if either, the liquid uses is the owner's decision.
+
+## Cuts just above 0.1, for the periodic box (2026-12-23, owner's request)
+
+Section 3 above was a cluster. In a periodic box at the liquid's density each water also meets the images, and the
+gate is harder. `examples/cut_gate.rs`: 8 waters (11.75 bohr, 203 cubic bohr a water), four sets of orientations,
+and 27 waters (17.63 bohr), one set. Allowed: 1e-6. "less H p" is `PHYS_BASIS_DROP=1:0.1`: cut at 0.1, then
+hydrogen's p functions of exponent 0.1 left out too; "less O d" is `2:0.1`, oxygen's d.
+
+| basis | functions a water | gate, 8 waters | gate, 27 |
+|---|---|---|---|
+| 0.1 | 137 | 1.6e-6, 9.4e-7, 6.2e-7, 2.0e-6: **refused in two of four** | not run |
+| **0.1 less H p** | 131 | 2.7e-8, 2.0e-8 (two sets) | 4.1e-8 |
+| 0.1 less O d | 131 | 1.1e-7, 7.1e-8 (two sets) | 1.4e-7 |
+| 0.105 (both left out) | 125 | 3.8e-9, 3.4e-9, 3.2e-9, 3.9e-9 | 6.4e-9 |
+| 0.12 | 124 | 5.2e-9, 3.1e-9, 3.1e-9, 4.1e-9 | |
+| 0.125 / 0.15 / 0.2 / 0.22 | 121 / 119 / 107 / 97 | 5.1e-9 / 3.0e-9 / 9.1e-11 / 2.5e-10 (one set) | |
+| 0.08 | 147 | 1.0, refused, with either left out too | |
+
+What each costs, as in the tables above (S22 dimer; polarisability is MP2's mean):
+
+| basis | E(water A) change | binding CP (uncut -4.9364) | raw | dipole A (D) | polarisability |
+|---|---|---|---|---|---|
+| 0.1 | +9.2e-5 | -4.9269 | -4.9850 | 1.7972 (-0.1%) | 9.8361 (-0.7%) |
+| **0.1 less H p** | +1.43e-4 | -4.9292 | -4.9918 | 1.8001 (+0.1%) | 9.8103 (-1.0%) |
+| 0.1 less O d | +1.04e-4 | -4.9257 | -4.9647 | 1.7947 (-0.2%) | 9.7673 (-1.4%) |
+| 0.105 | +2.36e-4 | -4.9327 | -5.0391 | 1.8209 (+1.2%) | 9.4610 (-4.5%) |
+| 0.12 | +2.68e-4 | -4.9337 | -5.0593 | 1.8204 (+1.2%) | 9.3260 (-5.9%) |
+| 0.15 | +1.74e-3 | -4.8945 | -5.3296 | 1.7973 (-0.1%) | not run |
+| 0.2 | +2.88e-3 | -4.9965 | -5.6054 | 1.8736 (+4.1%) | not run |
+
+The snapshot pair: binding CP -1.1393 at 0.105 and -1.1390 at 0.12 (uncut -1.1370).
+
+- **Either 0.1 function alone can go; not both.** They stand in for each other: without one the polarisability loses
+  1.0-1.4%, without both 4.5%. The gate only needs one gone.
+- Leaving out hydrogen's p is the better of the two: it passes by more and moves the dipole and the polarisability
+  less.
+- It is a choice of functions to leave out by hand for water, not a rule. A rule that would find it, for any
+  substance, is not worked out here. Which basis the liquid uses is still the owner's decision.
+
+**Eight waters solved in the box** with "0.1 less H p" (1,048 functions; `clean_factor` with `WATERS=8`): converged to
+1e-9 in 25 steps, -611.0383907603 hartree, 35 min on 4 cores (Coulomb 1,418 s, exchange-correlation 502 s,
+purification 91 s; about 80 s a step). The gate read 2.7e-8, and the density factor was accepted at every step.
+Steps 4 to 12 made almost no progress: the probe starts from the bare nuclei, not from the engine's atomic guess.
+
+Logs: `basis-cut/box/`.

@@ -60,7 +60,7 @@ fn dedup_basis(basis: &Basis) -> Basis {
 
 fn cut_problem(mut p: Problem, cut: f64) -> Problem {
     if cut > 0.0 {
-        p.basis = cut_basis(&p.basis, cut);
+        p.basis = cut_basis(&p.basis, cut).cut_by(cut, &std::env::var("PHYS_BASIS_DROP").unwrap_or_default());
     }
     if std::env::var_os("DEDUP").is_some() {
         p.basis = dedup_basis(&p.basis);

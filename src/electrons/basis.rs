@@ -131,6 +131,34 @@ impl Basis {
         Basis::new(shells)
     }
 
+    /// This basis without the primitives of angular momentum `l` and exponent
+    /// `a` (to 1e-6 of it), as `without_below` drops them. For measuring what one
+    /// function is worth (`runs/e8f/hogg/basis-cut.md`); nothing in the engine
+    /// calls it.
+    pub fn without_one(&self, l: usize, a: f64) -> Basis {
+        let mut shells = Vec::new();
+        for sh in &self.shells {
+            let kept: Vec<(f64, f64)> = sh.exponents.iter().zip(&sh.coefficients).filter(|(x, _)| sh.l != l || (**x - a).abs() > 1e-6 * a).map(|(x, c)| (*x, c / primitive_norm(*x, sh.l))).collect();
+            if kept.len() == sh.exponents.len() {
+                shells.push(sh.clone());
+            } else if !kept.is_empty() {
+                shells.push(Shell::contracted(sh.centre, sh.l, kept.iter().map(|x| x.0).collect(), kept.iter().map(|x| x.1).collect()));
+            }
+        }
+        Basis::new(shells)
+    }
+
+    /// `without_below(cut)`, then `without_one` for each `l:exponent` of a
+    /// comma-separated list: the measuring programs' `PHYS_BASIS_DROP`.
+    pub fn cut_by(&self, cut: f64, drop: &str) -> Basis {
+        let mut b = self.without_below(cut);
+        for d in drop.split(',').filter(|d| !d.is_empty()) {
+            let (l, a) = d.split_once(':').expect("l:exponent");
+            b = b.without_one(l.parse().expect("an angular momentum"), a.parse().expect("an exponent"));
+        }
+        b
+    }
+
     /// This basis without the single-primitive shells that repeat an exponent
     /// of a contracted shell on the same centre with the same `l`. For testing
     /// whether those repeats make the basis nearly dependent; nothing in the
