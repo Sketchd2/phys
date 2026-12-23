@@ -161,3 +161,25 @@ purification 91 s; about 80 s a step). The gate read 2.7e-8, and the density fac
 Steps 4 to 12 made almost no progress: the probe starts from the bare nuclei, not from the engine's atomic guess.
 
 Logs: `basis-cut/box/`.
+
+**Decided (the owner, 2026-12-23): hydrogen's p stays.** The method is for any substance, so no function is left out
+by hand for water. What follows is what a general remedy has to deal with.
+
+### What a general remedy has to deal with (2026-12-23)
+
+Eight waters in the 11.75 bohr box, all functions of the cut kept. Overlap eigenvalues below each threshold, and
+the gate under three inverse factors:
+
+| cut | functions | below 1e-10 / 1e-9 / 1e-8 / 1e-7 / 1e-6 | Newton-Schulz (now) | with one polishing step | recursive factor |
+|---|---|---|---|---|---|
+| 0.1, orientations 0 | 1,096 | 1 / 7 / 24 / 65 / 101 | 1.6e-6 | 7.0e-7 | 3.5e-1 |
+| 0.1, orientations 3 | 1,096 | 0 / 5 / 23 / 64 / 100 | 2.0e-6 | 5.8e-7 | 3.2e-1 |
+| 0.05 | 1,320 | 155 / 188 / 229 / 266 / 321 | 1.0 | 1.0 | 6.3e-1 |
+| uncut (cut 1e-4) | 1,712 | 546 / 579 / 621 / 657 / 719 | 1.0 | 1.0 | 1.0 |
+
+- A polishing step (`Z <- Z (3 I - Z^T S Z) / 2`, nothing filtered) brings 0.1 under 1e-6, by a factor of 1.4 to 1.7;
+  further steps do not lower it steadily (2.6e-7 to 7.0e-7). That is round-off's floor, not a remedy with room in it.
+- Below 0.1 no inverse factor can work: the smallest eigenvalue comes out negative (-8e-12), so a tenth of the
+  functions at 0.05 and a third uncut say nothing the others do not, to round-off. Diffuse functions repeated in every
+  cell add up to nearly constant ones.
+
