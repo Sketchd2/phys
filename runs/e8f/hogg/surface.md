@@ -69,7 +69,31 @@ surface for 64 waters took 65 ms in unoptimised Python: 1.3 million are a day. A
 - A molecule keeps its atoms: no reactions.
 - It is not specific to water: nothing in the learner names a substance, but every new substance needs its own boxes.
 
-## Proposed next step
+## The pilot on the engine's own electrons (2026-12-23/24): it missed the mark
 
-A real pilot: 30 to 50 boxes of 8 waters with the engine's solver, a held-out ten, and the same learning curve. If 30
-real boxes come near the stand-in's 0.06 kcal/mol a water, the full set is worth its cost; if not, it stops there.
+Forty boxes of 8 waters (`examples/surface_box.rs`: PBE, cut 0.1, every function, redundant directions left out), on
+eight machines: all converged in 10 to 12 steps, 32 to 55 min a box with forces. 105 lone molecules, fitted to 0.015
+kcal/mol on held-out ones. The mark set beforehand: near the stand-in's 0.06 kcal/mol a water from 30 boxes.
+
+Error on the ten test boxes (300 and 400 K; rms, kcal/mol a water and kcal/mol/A):
+
+| boxes learned | real electrons: energy, force of 4.9 | the stand-in on the same boxes: energy, force of 8.1 |
+|---|---|---|
+| 8 | 0.314, 1.96 | 0.096, 1.27 |
+| 15 | 0.288, 1.60 | 0.092, 0.92 |
+| **30** | **0.291, 1.44** | **0.050, 0.61** |
+| 30, settings picked by cross-validation | 0.260, 1.36 | 0.031, 0.38 |
+
+- **Six times the stand-in's energy error, and not falling with more boxes.** The force error falls, slowly: about a
+  quarter from 8 boxes to 30. Carried on at that rate, half of 1.44 would take some 600 boxes.
+- It leaves 1.2 of 4.4 on a whole molecule's force even on boxes it has seen.
+- **The solver is not at fault.** Finer angular, radial and multipole grids move two arrangements' difference by
+  1e-6, 5e-6 and 1e-5 Ha. A lone molecule turned keeps its energy to 0.001 kcal/mol (0.045 in the box). In the box
+  of 8, the energy's change along a path agrees with the forces to 0.2% (`restart.md`).
+- What did not help: more radial functions, reach 4 or 6 A, explicit pair terms, charges that respond to their
+  neighbours, leaving out the odd box below.
+- **The stand-in was too easy a test**, and it chose the boxes: one at 600 K has hydrogens of two molecules 1.14 A
+  apart, because it has no repulsion between them.
+
+So the full set of 800 is **not** recommended with this learner. The forty boxes and lone molecules are kept
+(`surface/pilot/`).

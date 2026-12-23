@@ -1,0 +1,7 @@
+step0 cold 1e-9: -152.7704147530 in 10 iterations (true); set-up 59 s, iterations 138 s
+step1 cold 1e-9: -152.7705681200 in 10 iterations (true); set-up 58 s, iterations 135 s
+step2 cold 1e-9: -152.7710639439 in 9 iterations (true); set-up 56 s, iterations 126 s
+step3 cold 1e-9: -152.7716411523 in 9 iterations (true); set-up 56 s, iterations 88 s
+step4 cold 1e-9: -152.7720615428 in 9 iterations (true); set-up 29 s, iterations 66 s
+step5 cold 1e-9: -152.7722436839 in 9 iterations (true); set-up 29 s, iterations 73 s
+step6 cold 1e-9: -152.7722819374 in 9 iterations (true); set-up 30 s, iterations 80 s
