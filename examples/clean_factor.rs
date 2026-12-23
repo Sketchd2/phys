@@ -97,7 +97,7 @@ fn main() {
     let mut p = Molecule { z, positions, charge: 0, unpaired: 0 }.problem(Functional::Pbe);
     p.guess = None;
     if cut > 0.0 {
-        p.basis = p.basis.without_below(cut);
+        p.basis = p.basis.cut_by(cut, &std::env::var("PHYS_BASIS_DROP").unwrap_or_default());
     }
     let cell = Cell::cubic(edge);
     println!("{} waters, box {edge:.3} bohr, cut {cut}, {} functions, {} density, factor cutoff {cutoff:e}", p.nuclei.len() / 3, p.basis.size, a[1]);

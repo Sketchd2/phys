@@ -1,0 +1,1 @@
+27 waters, cut 0.105: 125 functions a water, smallest eigenvalue NaN, gate 6.4e-9 passes, 36 steps

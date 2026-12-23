@@ -1,0 +1,2 @@
+# cut functions(monomer) functions(dimer) smallest_overlap(monomer) smallest_overlap(dimer) E_A E_B E_AB bind_raw_kcal bind_cp_kcal dipole_A_D dipole_B_D kept_dimer
+0.2 107 214 4.105e-6 3.818e-6 -76.3848489924 -76.3848186763 -152.7786004388 -5.6054 -4.9965 1.8736 1.8695 214   (66 s)

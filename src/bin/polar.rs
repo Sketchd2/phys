@@ -39,7 +39,7 @@ fn main() {
     // uncut one's fields; run it in a directory of its own, since a key that
     // does not match starts the file afresh.
     if let Some(cut) = std::env::var("PHYS_BASIS_CUT").ok().and_then(|v| v.parse::<f64>().ok()) {
-        p.basis = p.basis.without_below(cut);
+        p.basis = p.basis.cut_by(cut, &std::env::var("PHYS_BASIS_DROP").unwrap_or_default());
         p.guess = None;
     }
     if std::env::var_os("PHYS_BASIS_DEDUP").is_some() {
