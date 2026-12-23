@@ -29,10 +29,11 @@ print("lone molecule: %d solves, %d terms; held-out energy rms %.4f kcal/mol, fo
 CL=jnp.array(fit(ids)); lone=lambda R:(jax.vmap(basis)(R.reshape(-1,3,3))@CL).sum()
 # --- the long range: charges that give the lone molecule's own dipole (1.7972 D, this basis)
 truth.Q0=1.7972/4.80320/(2*0.9578*np.cos(np.radians(104.5/2))); print("charge on H",truth.Q0)
+truth.ETA=float(os.environ.get('ETA','1.1'))
 import learn_real as LR
 def make2(nw,L,fixed=False,alone=False):
     if alone: return lone
-    t=truth.make(nw,L,charges=True); return lambda R:lone(R)+t(R)
+    t=truth.make(nw,L,respond=True) if os.environ.get('RESPOND') else truth.make(nw,L,charges=True); return lambda R:lone(R)+t(R)
 LR.make=make2
 if __name__=="__main__":
     W=arrangements(PI+"/boxes.txt"); R=results(sys.argv[1]); tr=sorted(k for k in R if k[:2]=="tr"); te=sorted(k for k in R if k[:2]=="te")

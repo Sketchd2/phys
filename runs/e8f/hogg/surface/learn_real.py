@@ -5,8 +5,8 @@ spectrum). No interaction form is assumed. Optionally the long-range Coulomb
 energy of the lone molecule's own charges is taken out first ("lr")."""
 import sys,time,numpy as np,jax,jax.numpy as jnp
 from truth import *
-RC=float(__import__("os").environ.get("RC","5.0")); NR=7; ZETA=3
-CEN=jnp.linspace(0.9,RC-0.4,NR); WID=(RC-1.3)/(NR-1)*0.9
+RC=float(__import__("os").environ.get("RC","5.0")); NR=int(__import__("os").environ.get("NR","7")); ZETA=int(__import__("os").environ.get("ZETA","3")); WF=float(__import__("os").environ.get("WF","0.9"))
+CEN=jnp.linspace(0.9,RC-0.4,NR); WID=(RC-1.3)/(NR-1)*WF
 def ylm(u):
     x,y,z=u[...,0],u[...,1],u[...,2]; s=jnp.sqrt
     return [jnp.ones(x.shape+(1,)), s(3.)*u, jnp.stack([s(15.)*x*y,s(15.)*y*z,s(5.)/2*(3*z*z-1),s(15.)*x*z,s(15.)/2*(x*x-y*y)],-1),
@@ -28,6 +28,18 @@ def describe(nw,L):
             out.append(p[:,IU[0],IU[1]]*np.where(IU[0]==IU[1],1,np.sqrt(2)))
         x=jnp.concatenate(out,1); return x/jnp.linalg.norm(x,axis=1,keepdims=True)
     return f
+NP=int(__import__("os").environ.get("NP","0")); RP=float(__import__("os").environ.get("RP","6.0"))
+def pairs(nw,L):
+    """Sums over pairs of atoms in different molecules (images included) of
+    smooth functions of their distance: O-O, O-H and H-H, NP of each."""
+    n=3*nw; T=jnp.array(np.array(np.meshgrid(*[np.arange(-1,2)]*3)).reshape(3,-1).T*L); o=np.arange(n)%3==0
+    kind=jnp.array(np.stack([np.outer(o,o),np.outer(o,~o)|np.outer(~o,o),np.outer(~o,~o)])*0.5); mol=np.arange(n)//3
+    own=jnp.array(mol[:,None]==mol[None])[...,None]&(jnp.abs(T).sum(1)==0); c=jnp.linspace(1.2,RP-0.3,max(NP,2)); w=(RP-1.5)/(max(NP,2)-1)
+    def f(R):
+        d=R[None]-R[:,None]; k=jnp.round((R[::3][None]-R[::3][:,None])/L); k=jnp.repeat(jnp.repeat(k,3,0),3,1)
+        d=(d-L*k)[:,:,None]+T; r2=(d**2).sum(-1); on=(r2<RP*RP)&~own; r=jnp.sqrt(jnp.where(on,r2,1.0)); fc=jnp.where(on,(1-(r/RP)**2)**2,0.0)
+        return jnp.einsum("pij,ijtn->pn",kind,jnp.exp(-0.5*((r[...,None]-c)/w)**2)*fc[...,None]).reshape(-1)
+    return f
 class Surface:
     def __init__(s,mode,M=400): s.mode,s.M=mode,M
     def tools(s,nw,L):
@@ -43,10 +55,11 @@ class Surface:
             Xs=X[sp==q]; Xs=Xs[rng.permutation(len(Xs))[:4000]]; k=[0]; d=1-Xs@Xs[0]
             for _ in range(s.M-1): j=int(np.argmax(d)); k.append(j); d=np.minimum(d,1-Xs@Xs[j])
             s.P.append(jnp.array(Xs[k]))
-        nb=2*s.M+2; A=jnp.zeros((nb,nb)); b=jnp.zeros(nb)
+        nb=2*s.M+2+3*NP; A=jnp.zeros((nb,nb)); b=jnp.zeros(nb)
         s.e0=sum(E.sum() for *_,E,F in sets)/sum(len(E)*nw for nw,L,R,E,F in sets) if s.mode!="lr" else None
         for nw,L,R,E,F in sets:
             f,base=s.tools(nw,L); O=np.arange(3*nw)%3==0; n=3*nw
+            pf=pairs(nw,L)
             @jax.jit
             def rows(Rc,e,fo):
                 eb,gb=jax.value_and_grad(base)(Rc)
@@ -56,21 +69,22 @@ class Surface:
                     k=x[sel]@P.T; KE_.append((k**ZETA).sum(0))
                     G=jnp.einsum("iD,iDc->ic",x[sel]*0,J[sel]) if False else None
                     JP=jnp.einsum("iDc,mD->imc",J[sel],P); KF.append(jnp.einsum("im,imc->cm",ZETA*k**(ZETA-1),JP))
-                re=jnp.concatenate(KE_+[jnp.array([nw*1.0,2.0*nw*0])])
-                rf=-jnp.concatenate(KF+[jnp.zeros((3*n,2))],1)
+                re=jnp.concatenate(KE_+[jnp.array([nw*1.0,2.0*nw*0])]+([pf(Rc)] if NP else []))
+                rf=-jnp.concatenate(KF+[jnp.zeros((3*n,2))]+([jax.jacrev(pf)(Rc).reshape(3*NP,-1).T] if NP else []),1)
                 we=1/(sE*nw); wf=1/sF; te=(e-eb); tf=(fo+gb).reshape(-1)
                 return we**2*jnp.outer(re,re)+wf**2*rf.T@rf, we**2*re*te+wf**2*rf.T@tf
             for i in range(len(R)):
                 a_,b_=rows(jnp.array(R[i]),E[i],jnp.array(F[i])); A+=a_; b+=b_
         s.A,s.b=np.array(A),np.array(b); s.solve(); return s
-    def solve(s,var=100.0):
+    def solve(s,var=float(__import__('os').environ.get('VAR','100'))):
         reg=np.zeros_like(s.A); M=s.M
         for q in (0,1): K=np.array((s.P[q]@s.P[q].T)**ZETA); reg[q*M:(q+1)*M,q*M:(q+1)*M]=K/var+1e-9*np.eye(M)
-        reg[-2:,-2:]=1e-8*np.eye(2); s.w=jnp.array(np.linalg.solve(s.A+reg,s.b))
+        reg[2*M:2*M+2,2*M:2*M+2]=1e-8*np.eye(2); reg[2*M+2:,2*M+2:]=np.eye(3*NP)/float(__import__('os').environ.get('VP','25')); s.w=jnp.array(np.linalg.solve(s.A+reg,s.b))
     def energy(s,nw,L):
         f,base=s.tools(nw,L); O=np.where(np.arange(3*nw)%3==0)[0]; H=np.where(np.arange(3*nw)%3>0)[0]; M=s.M
+        pf=pairs(nw,L)
         def e(R):
-            x=f(R); return base(R)+((x[O]@s.P[0].T)**ZETA@s.w[:M]).sum()+((x[H]@s.P[1].T)**ZETA@s.w[M:2*M]).sum()+s.w[-2]*nw
+            x=f(R); return base(R)+((x[O]@s.P[0].T)**ZETA@s.w[:M]).sum()+((x[H]@s.P[1].T)**ZETA@s.w[M:2*M]).sum()+s.w[2*M]*nw+((pf(R)@s.w[2*M+2:]) if NP else 0.0)
         return e
 def load(p,k=None):
     d=np.load(p); L=float(d["L"]); R=d["R"]; nw=R.shape[1]//3; i=np.random.default_rng(5).permutation(len(R))[:k]

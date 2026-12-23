@@ -13,7 +13,7 @@ def kvec(L,a):
     v=v[(v[:,0]>0)|((v[:,0]==0)&((v[:,1]>0)|((v[:,1]==0)&(v[:,2]>0))))]
     k=2*np.pi*v/L; k=k[(k**2).sum(1)<kmax**2]
     return jnp.array(k)
-def make(nw,L,fixed=False,alone=False,charges=False):
+def make(nw,L,fixed=False,alone=False,charges=False,respond=False):
     n=3*nw; a=4.5/L; k=kvec(L,a); k2=(k**2).sum(1); pref=2*4*jnp.pi/L**3*jnp.exp(-k2/(4*a*a))/k2
     t=np.arange(-1,2); T=jnp.array(np.array(np.meshgrid(t,t,t)).reshape(3,-1).T*L)
     mol=np.arange(n)//3; same=jnp.array(mol[:,None]==mol[None,:]); q0=jnp.array([-2*Q0,Q0,Q0]*nw)
@@ -55,6 +55,7 @@ def make(nw,L,fixed=False,alone=False,charges=False):
         if fixed: return 0.5*q0@g+bonded(R)
         M=B.T@(A+KQ*eye)@B; b=B.T@g
         s=-jnp.linalg.solve(M,b)
+        if respond: return 0.5*q0@g+0.5*b@s
         return 0.5*q0@g+0.5*b@s+bonded(R)+lj(R)
     return energy
 def start(side,L,rng):
