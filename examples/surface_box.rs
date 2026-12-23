@@ -1,0 +1,63 @@
+//! The electrons' energy and forces for listed arrangements of nuclei: what a
+//! stored energy surface is learned from (`runs/e8f/hogg/surface.md`).
+//!
+//! PBE in the engine's own basis cut at 0.1, every function kept and the
+//! redundant combinations left out (`Inverse::WithoutRedundant(1e-8)`), from
+//! the free atoms' densities. An edge of 0 is an isolated molecule.
+//!
+//! ```sh
+//! cargo run --release --example surface_box -- BOXES.txt OUT ID...
+//! ```
+//! `BOXES.txt` holds, for each arrangement, `box ID EDGE ATOMS` and then a line
+//! `Z x y z` an atom, in bohr. Each result goes to `OUT/ID.txt` when it is done;
+//! one already there is skipped, and one cut off resumes from its breakpoint,
+//! so the same command is simply run again.
+use phys::electrons::functional::Functional;
+use phys::electrons::linear::periodic::Cell;
+use phys::electrons::linear::poisson::PoissonSpec;
+use phys::electrons::linear::{gradient, solve, CoulombGradient, Inverse, Periodic, Settings};
+use phys::electrons::molecule::Molecule;
+use std::fmt::Write;
+
+fn main() {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    let text = std::fs::read_to_string(&a[0]).expect("the arrangements");
+    std::fs::create_dir_all(&a[1]).expect("a directory for the results");
+    let mut lines = text.lines();
+    while let Some(head) = lines.next() {
+        let h: Vec<&str> = head.split_whitespace().collect();
+        assert_eq!(h[0], "box");
+        let (id, edge, n) = (h[1], h[2].parse::<f64>().expect("an edge"), h[3].parse::<usize>().expect("a count"));
+        let atoms: Vec<Vec<f64>> = lines.by_ref().take(n).map(|l| l.split_whitespace().map(|x| x.parse().expect("a number")).collect()).collect();
+        let done = format!("{}/{id}.txt", a[1]);
+        if !a[2..].iter().any(|w| w == id) || std::path::Path::new(&done).exists() {
+            continue;
+        }
+        let clock = std::time::Instant::now();
+        let z = atoms.iter().map(|x| x[0] as u32).collect();
+        let mut p = Molecule { z, positions: atoms.iter().map(|x| [x[1], x[2], x[3]]).collect(), charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+        p.without_primitives_below(0.1);
+        let saved = std::path::PathBuf::from(format!("{}/{id}.part", a[1]));
+        let settings = Settings {
+            inverse: Inverse::WithoutRedundant(1e-8),
+            grid_coulomb: Some(PoissonSpec::default()),
+            periodic: (edge > 0.0).then(|| Periodic::new(Cell::cubic(edge), 1.5)),
+            breakpoint: Some(saved.clone()),
+            ..Settings::default()
+        };
+        let (s, rep) = solve(&p, 80, 1e-9, &settings);
+        let solved = clock.elapsed().as_secs_f64();
+        let g = gradient(&p, &s, &settings, CoulombGradient::Exact);
+        let mut out = format!(
+            "box {id} edge {edge} atoms {n}\nenergy {:.12}\nconverged {} steps {} kept {} of {} gate {:.1e} resumed {:?}\nseconds solve {solved:.0} forces {:.0}\n",
+            s.energy, s.converged, s.iterations, s.kept, p.basis.size, rep.whitening, rep.resumed_from, clock.elapsed().as_secs_f64() - solved
+        );
+        for x in &g {
+            writeln!(out, "gradient {:.12} {:.12} {:.12}", x[0], x[1], x[2]).expect("a string");
+        }
+        std::fs::write(format!("{done}.new"), &out).expect("the result");
+        std::fs::rename(format!("{done}.new"), &done).expect("the result");
+        std::fs::remove_file(&saved).ok();
+        println!("{id}: {:.10} in {} steps, {:.0} s", s.energy, s.iterations, clock.elapsed().as_secs_f64());
+    }
+}
