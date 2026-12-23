@@ -10,7 +10,7 @@ use phys::electrons::functional::Functional;
 use phys::electrons::linalg::Matrix;
 use phys::electrons::linear::periodic::{overlap_kinetic, Cell};
 use phys::electrons::linear::poisson::PoissonSpec;
-use phys::electrons::linear::{gradient, solve, CoulombGradient, Periodic, Settings};
+use phys::electrons::linear::{gradient, solve, CoulombGradient, Inverse, Periodic, Settings};
 use phys::electrons::molecule::Molecule;
 
 struct Rng(u64);
@@ -102,7 +102,9 @@ fn main() {
     let cell = Cell::cubic(edge);
     println!("{} waters, box {edge:.3} bohr, cut {cut}, {} functions, {} density, factor cutoff {cutoff:e}", p.nuclei.len() / 3, p.basis.size, a[1]);
     let clock = std::time::Instant::now();
-    let settings = Settings { grid_coulomb: Some(PoissonSpec::default()), periodic: Some(Periodic::new(cell, 1.5)), clean_density: clean, density_cutoff: cutoff, ..Settings::default() };
+    // REDUNDANT=1e-8 leaves out the overlap's directions below it.
+    let inverse = std::env::var("REDUNDANT").ok().map_or(Inverse::NewtonSchulz, |v| Inverse::WithoutRedundant(v.parse().expect("a threshold")));
+    let settings = Settings { inverse, grid_coulomb: Some(PoissonSpec::default()), periodic: Some(Periodic::new(cell, 1.5)), clean_density: clean, density_cutoff: cutoff, ..Settings::default() };
     let (s, rep) = solve(&p, steps, 1e-9, &settings);
     let (sm, _) = overlap_kinetic(&p.basis, &cell);
     let ds = mul(&s.density_alpha, &sm);
@@ -111,8 +113,8 @@ fn main() {
     let top = (0..sm.n).map(|i| s.density_alpha.a[i * sm.n + i]).fold(0.0, f64::max);
     let tr: f64 = (0..sm.n).map(|i| ds.a[i * sm.n + i]).sum();
     println!(
-        "energy {:.12} ({} steps, converged {}); whitening {:.1e}; electrons off {:.1e}; DSD - D {:.1e} of a largest diagonal {top:.2e}; Coulomb {:.1} s, xc {:.1} s, purification {:.1} s; all {:.0} s",
-        s.energy, s.iterations, s.converged, rep.whitening, tr - p.alpha, worst(&dsd, &s.density_alpha), s.timing[2], s.timing[3], s.timing[4], clock.elapsed().as_secs_f64()
+        "kept {} of {}; energy {:.12} ({} steps, converged {}); whitening {:.1e}; electrons off {:.1e}; DSD - D {:.1e} of a largest diagonal {top:.2e}; Coulomb {:.1} s, xc {:.1} s, purification {:.1} s; all {:.0} s",
+        s.kept, sm.n, s.energy, s.iterations, s.converged, rep.whitening, tr - p.alpha, worst(&dsd, &s.density_alpha), s.timing[2], s.timing[3], s.timing[4], clock.elapsed().as_secs_f64()
     );
     // The forces, from the same density and its energy-weighted one.
     if a.get(4).is_some_and(|x| x == "forces") {

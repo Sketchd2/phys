@@ -1,0 +1,13 @@
+8 waters, box 11.754 bohr, cut 0, 1712 functions, clean density, factor cutoff 1e-10
+  overlap: 621 of 1712 directions left out below 1e-8; eigenvalues -8.39e-11 to 8.54e2, 15 within a factor of 2 of the threshold
+  clean density: projector less its rank-40 factor 6.3e-11; L^T S L off the identity 1.2e-11, 3.6e-13, 4.5e-13
+  clean density: projector less its rank-40 factor 6.3e-11; L^T S L off the identity 1.2e-11, 3.6e-13, 4.5e-13
+  density factor: rank 40 of 1712, remainder 7.4e-16 of the largest diagonal, used
+  density factor: rank 40 of 1712, remainder 4.9e-16 of the largest diagonal, used
+  clean density: projector less its rank-40 factor 2.0e-11; L^T S L off the identity 2.0e-10, 4.8e-14, 4.0e-14
+  linear step 1: energy -484.6685692416, commutator 7.9e-1; so far Coulomb 131.1 s, exchange-correlation 84.2 s, purification 61.5 s
+  density factor: rank 40 of 1712, remainder 5.9e-16 of the largest diagonal, used
+  density factor: rank 40 of 1712, remainder 6.6e-16 of the largest diagonal, used
+  clean density: projector less its rank-40 factor 1.4e-11; L^T S L off the identity 1.8e-10, 4.0e-14, 4.0e-14
+  linear step 2: energy -533.1624027488, commutator 6.6e-1; so far Coulomb 260.8 s, exchange-correlation 166.1 s, purification 79.9 s
+kept 1091 of 1712; energy -533.162402748758 (2 steps, converged false); whitening 3.1e-8; electrons off 3.6e-14; DSD - D 2.1e-12 of a largest diagonal 2.08e1; Coulomb 260.8 s, xc 166.1 s, purification 79.9 s; all 2461 s

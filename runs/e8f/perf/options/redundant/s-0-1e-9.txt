@@ -1,0 +1,95 @@
+2 waters, box 11.754 bohr, cut 0, 428 functions, clean density, factor cutoff 1e-10
+  overlap: 72 of 428 directions left out below 1e-9; eigenvalues -1.90e-11 to 2.14e2, 5 within a factor of 2 of the threshold
+  clean density: projector less its rank-10 factor 3.3e-10; L^T S L off the identity 1.7e-10, 1.2e-12, 7.0e-13
+  clean density: projector less its rank-10 factor 3.3e-10; L^T S L off the identity 1.7e-10, 1.2e-12, 7.0e-13
+  density factor: rank 10 of 428, remainder 4.1e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 4.1e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 1.9e-10; L^T S L off the identity 8.9e-10, 8.5e-13, 7.1e-13
+  linear step 1: energy -120.5871481792, commutator 7.9e-1; so far Coulomb 14.2 s, exchange-correlation 4.7 s, purification 2.0 s
+  density factor: rank 10 of 428, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 2.3e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 2.7e-10; L^T S L off the identity 1.9e-9, 7.0e-13, 4.3e-13
+  linear step 2: energy -128.2784844205, commutator 9.1e-1; so far Coulomb 28.1 s, exchange-correlation 9.5 s, purification 2.8 s
+  density factor: rank 10 of 428, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 2.5e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 3.2e-10; L^T S L off the identity 3.2e-9, 8.6e-13, 6.6e-13
+  linear step 3: energy -139.6083417582, commutator 7.2e-1; so far Coulomb 42.0 s, exchange-correlation 14.3 s, purification 3.7 s
+  density factor: rank 10 of 428, remainder 1.4e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 2.1e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 3.4e-10; L^T S L off the identity 2.2e-9, 5.3e-13, 1.1e-12
+  linear step 4: energy -141.7400479810, commutator 7.1e-1; so far Coulomb 55.7 s, exchange-correlation 19.3 s, purification 4.6 s
+  density factor: rank 10 of 428, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 4.1e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 3.8e-10; L^T S L off the identity 2.4e-9, 7.5e-13, 6.5e-13
+  linear step 5: energy -141.7227460368, commutator 7.1e-1; so far Coulomb 69.3 s, exchange-correlation 24.5 s, purification 5.4 s
+  density factor: rank 10 of 428, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.7e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 4.5e-10; L^T S L off the identity 2.1e-9, 6.6e-13, 8.0e-13
+  linear step 6: energy -141.7969840706, commutator 7.1e-1; so far Coulomb 83.1 s, exchange-correlation 29.2 s, purification 6.2 s
+  density factor: rank 10 of 428, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 2.1e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 2.2e-10; L^T S L off the identity 2.3e-9, 5.2e-13, 7.8e-13
+  linear step 7: energy -141.5406145405, commutator 6.9e-1; so far Coulomb 97.1 s, exchange-correlation 34.2 s, purification 7.1 s
+  density factor: rank 10 of 428, remainder 4.2e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.7e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 3.0e-10; L^T S L off the identity 1.8e-9, 8.9e-13, 7.1e-13
+  linear step 8: energy -141.4651523347, commutator 7.0e-1; so far Coulomb 111.2 s, exchange-correlation 39.4 s, purification 7.9 s
+  density factor: rank 10 of 428, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 2.1e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 4.4e-10; L^T S L off the identity 2.0e-9, 3.7e-13, 7.2e-13
+  linear step 9: energy -141.2076859884, commutator 7.0e-1; so far Coulomb 125.1 s, exchange-correlation 44.3 s, purification 8.8 s
+  density factor: rank 10 of 428, remainder 4.2e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 3.4e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 3.3e-10; L^T S L off the identity 2.5e-9, 9.2e-13, 4.6e-13
+  linear step 10: energy -141.2436141471, commutator 7.0e-1; so far Coulomb 139.0 s, exchange-correlation 49.3 s, purification 9.6 s
+  density factor: rank 10 of 428, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.8e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 5.4e-10; L^T S L off the identity 1.1e-10, 6.9e-13, 4.9e-13
+  linear step 11: energy -141.9821836568, commutator 7.2e-1; so far Coulomb 153.1 s, exchange-correlation 54.4 s, purification 10.3 s
+  density factor: rank 10 of 428, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.2e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 2.5e-10; L^T S L off the identity 2.7e-10, 1.3e-13, 5.6e-14
+  linear step 12: energy -145.5488139126, commutator 7.2e-1; so far Coulomb 167.5 s, exchange-correlation 59.3 s, purification 11.1 s
+  density factor: rank 10 of 428, remainder 4.5e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 3.4e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 4.3e-10; L^T S L off the identity 1.3e-10, 4.4e-14, 4.5e-14
+  linear step 13: energy -151.5307372571, commutator 3.6e-1; so far Coulomb 181.6 s, exchange-correlation 64.2 s, purification 11.9 s
+  density factor: rank 10 of 428, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 2.8e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 4.8e-10; L^T S L off the identity 4.4e-10, 5.9e-14, 6.7e-14
+  linear step 14: energy -152.2701709971, commutator 2.5e-1; so far Coulomb 196.2 s, exchange-correlation 69.3 s, purification 12.7 s
+  density factor: rank 10 of 428, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 4.0e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 3.6e-10; L^T S L off the identity 2.0e-10, 5.1e-14, 7.1e-14
+  linear step 15: energy -152.5040134023, commutator 1.9e-1; so far Coulomb 210.5 s, exchange-correlation 74.2 s, purification 13.5 s
+  density factor: rank 10 of 428, remainder 2.0e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 4.9e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 8.6e-10; L^T S L off the identity 3.9e-10, 3.7e-14, 2.4e-14
+  linear step 16: energy -152.7239585253, commutator 1.0e-1; so far Coulomb 225.7 s, exchange-correlation 79.2 s, purification 14.3 s
+  density factor: rank 10 of 428, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.8e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 5.2e-10; L^T S L off the identity 1.1e-10, 4.5e-14, 4.1e-14
+  linear step 17: energy -152.7779911663, commutator 2.4e-2; so far Coulomb 240.3 s, exchange-correlation 84.2 s, purification 15.0 s
+  density factor: rank 10 of 428, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.9e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 2.9e-10; L^T S L off the identity 1.3e-10, 4.1e-14, 2.8e-14
+  linear step 18: energy -152.7813512064, commutator 4.8e-3; so far Coulomb 254.2 s, exchange-correlation 89.5 s, purification 15.8 s
+  density factor: rank 10 of 428, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.9e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 5.7e-10; L^T S L off the identity 1.3e-10, 3.6e-14, 3.3e-14
+  linear step 19: energy -152.7814760129, commutator 8.4e-4; so far Coulomb 269.2 s, exchange-correlation 94.9 s, purification 16.5 s
+  density factor: rank 10 of 428, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.9e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 2.5e-10; L^T S L off the identity 1.3e-10, 6.2e-14, 4.0e-14
+  linear step 20: energy -152.7814808444, commutator 9.9e-5; so far Coulomb 282.0 s, exchange-correlation 100.3 s, purification 17.2 s
+  density factor: rank 10 of 428, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.4e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 4.5e-10; L^T S L off the identity 1.8e-10, 5.9e-14, 5.6e-14
+  linear step 21: energy -152.7814809067, commutator 2.7e-5; so far Coulomb 297.5 s, exchange-correlation 105.9 s, purification 18.0 s
+  density factor: rank 10 of 428, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.9e-16 of the largest diagonal, used
+  clean density: projector less its rank-10 factor 4.7e-10; L^T S L off the identity 1.6e-10, 5.7e-14, 3.4e-14
+  linear step 22: energy -152.7814809081, commutator 6.2e-6; so far Coulomb 312.9 s, exchange-correlation 111.4 s, purification 18.8 s
+  density factor: rank 10 of 428, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 10 of 428, remainder 1.9e-16 of the largest diagonal, used
+kept 356 of 428; energy -152.781480907199 (23 steps, converged true); whitening 1.2e-7; electrons off 1.2e-13; DSD - D 2.2e-12 of a largest diagonal 3.80e1; Coulomb 328.6 s, xc 116.8 s, purification 19.0 s; all 570 s
