@@ -37,16 +37,27 @@ fn main() {
         let z = atoms.iter().map(|x| x[0] as u32).collect();
         let mut p = Molecule { z, positions: atoms.iter().map(|x| [x[1], x[2], x[3]]).collect(), charge: 0, unpaired: 0 }.problem(Functional::Pbe);
         p.without_primitives_below(0.1);
+        // GRID=radial,angular,lmax for a check of the grids themselves.
+        let mut spec = PoissonSpec::default();
+        if let Ok(g) = std::env::var("GRID") {
+            let g: Vec<usize> = g.split(',').map(|x| x.parse().expect("a count")).collect();
+            (p.radial, p.theta) = (g[0], g[1]);
+            spec = PoissonSpec { radial: g[0], theta: g[1], lmax: g[2], matrix_radial: g[0], ..spec };
+        }
         let saved = std::path::PathBuf::from(format!("{}/{id}.part", a[1]));
         let settings = Settings {
             inverse: Inverse::WithoutRedundant(1e-8),
-            grid_coulomb: Some(PoissonSpec::default()),
+            grid_coulomb: Some(spec),
             periodic: (edge > 0.0).then(|| Periodic::new(Cell::cubic(edge), 1.5)),
             breakpoint: Some(saved.clone()),
             ..Settings::default()
         };
         let (s, rep) = solve(&p, 80, 1e-9, &settings);
         let solved = clock.elapsed().as_secs_f64();
+        if std::env::var_os("ENERGY").is_some() {
+            println!("{id}: {:.12} in {} steps, {solved:.0} s", s.energy, s.iterations);
+            continue;
+        }
         let g = gradient(&p, &s, &settings, CoulombGradient::Exact);
         let mut out = format!(
             "box {id} edge {edge} atoms {n}\nenergy {:.12}\nconverged {} steps {} kept {} of {} gate {:.1e} resumed {:?}\nseconds solve {solved:.0} forces {:.0}\n",
