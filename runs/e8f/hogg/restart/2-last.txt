@@ -1,0 +1,7 @@
+step0 last 1e-9: -152.7704147530 in 10 iterations (true); set-up 57 s, iterations 139 s
+step1 last 1e-9: -152.7705681200 in 8 iterations (true); set-up 58 s, iterations 112 s
+step2 last 1e-9: -152.7710639431 in 7 iterations (true); set-up 55 s, iterations 96 s
+step3 last 1e-9: -152.7716411516 in 8 iterations (true); set-up 56 s, iterations 103 s
+step4 last 1e-9: -152.7720615421 in 8 iterations (true); set-up 28 s, iterations 58 s
+step5 last 1e-9: -152.7722436832 in 8 iterations (true); set-up 29 s, iterations 60 s
+step6 last 1e-9: -152.7722819363 in 7 iterations (true); set-up 30 s, iterations 59 s

@@ -1,0 +1,7 @@
+step0 path2 1e-9: -152.7704147530 in 10 iterations (true); set-up 29 s, iterations 61 s
+step1 path2 1e-9: -152.7705681200 in 8 iterations (true); set-up 22 s, iterations 41 s
+step2 path2 1e-9: -152.7710639427 in 6 iterations (true); set-up 20 s, iterations 28 s
+step3 path2 1e-9: -152.7716411515 in 6 iterations (true); set-up 19 s, iterations 36 s
+step4 path2 1e-9: -152.7720615416 in 6 iterations (true); set-up 17 s, iterations 26 s
+step5 path2 1e-9: -152.7722436828 in 6 iterations (true); set-up 17 s, iterations 24 s
+step6 path2 1e-9: -152.7722819366 in 6 iterations (true); set-up 20 s, iterations 29 s
