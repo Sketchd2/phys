@@ -59,6 +59,9 @@ compressed out** of a summary, a handoff or this file. The owner's words:
 > steps tbd) and pressures of -20 bar to 1000 bar (steps tbd). These
 > properties are then stored for the main simulation to on to use as
 > shortcuts, instead of running molecular/nuclear dynamics for all materials.
+>
+> The properties just need to work across that range, we don't have to
+> simulate the entire range if it is not necessary.
 
 And, earlier the same week: the properties are heat capacity, boiling point and
 the others that follow from the intermolecular forces; and the method is a
