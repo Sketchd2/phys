@@ -47,6 +47,24 @@ caveat attached, and a commit message saying something was "left for later".
 Each of those is a decision about what the project owes, taken without asking —
 and by the time it is written down, the deferral has already happened.
 
+## The end goal of the liquid work
+
+**Keep this section whole: the owner asked, on 2026-12-24, that it never be
+compressed out** of a summary, a handoff or this file. The owner's words:
+
+> The end goal is using the N molecules, periodically tiled, where N is the
+> number of molecules determined to tile appropriately, running a simulation
+> to determine the properties of that solution, under liquid and gaseous
+> states of matter, from temperatures of 1 kelvin to 5000 kelvin (appropriate
+> steps tbd) and pressures of -20 bar to 1000 bar (steps tbd). These
+> properties are then stored for the main simulation to on to use as
+> shortcuts, instead of running molecular/nuclear dynamics for all materials.
+
+And, earlier the same week: the properties are heat capacity, boiling point and
+the others that follow from the intermolecular forces; and the method is a
+general one for any substance, so no function, constant or rule is chosen by
+hand for water. `runs/e8f/hogg/GOAL.md` holds this with the open questions.
+
 ## The axioms
 
 These are not preferences. Code that breaks one of them is wrong even if it
