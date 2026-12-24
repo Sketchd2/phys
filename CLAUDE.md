@@ -63,6 +63,16 @@ compressed out** of a summary, a handoff or this file. The owner's words:
 > The properties just need to work across that range, we don't have to
 > simulate the entire range if it is not necessary.
 
+And later the same day, on the hot end and on solids:
+
+> we will eventually need this to work with mixtures of materials (eg. carbon
+> dioxide dissolved in water) so getting it generalised now for multiple
+> components is good.
+>
+> For the solids, we only need to determine when it becomes a solid, for the
+> heat of fusion, and the temp/pressure of freezing. After it is a solid, other
+> calculations for material strength would take over.
+
 And, earlier the same week: the properties are heat capacity, boiling point and
 the others that follow from the intermolecular forces; and the method is a
 general one for any substance, so no function, constant or rule is chosen by
