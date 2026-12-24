@@ -1,0 +1,4 @@
+box ww030 edge 0 atoms 6
+energy -152.775191654490
+converged true steps 10 kept 274 of 274 gate 4.1e-9 resumed None
+seconds solve 8 forces 0
