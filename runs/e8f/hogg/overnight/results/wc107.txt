@@ -1,0 +1,4 @@
+box wc107 edge 0 atoms 6
+energy -264.878751593695
+converged true steps 11 kept 330 of 330 gate 2.1e-9 resumed None
+seconds solve 13 forces 0

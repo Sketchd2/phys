@@ -1,0 +1,4 @@
+box wc234 edge 0 atoms 6
+energy -264.879142271937
+converged true steps 11 kept 330 of 330 gate 5.8e-10 resumed None
+seconds solve 16 forces 0
