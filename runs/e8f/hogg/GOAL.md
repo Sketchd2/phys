@@ -38,4 +38,5 @@ What follows from that:
   where it is metastable? (Asked 2026-12-24, not answered.)
 - The steps in temperature and pressure.
 - N: not 8 (its pressure is thousands of bar off), and 27 agrees with 64, on the stand-in's liquid at 300 K
-  (`faster.md`, 5). To be asked again hot and of the real electrons.
+  (`faster.md`, 5). To be asked again hot and of the real electrons. A 27-water solve is an estimated hour and a quarter
+  on the cloud machine (`forces-time.md`).

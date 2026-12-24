@@ -1,0 +1,15 @@
+  set-up: overlap and kinetic energy by 7.3 s
+  set-up: exchange-correlation grid by 23.3 s
+  set-up: electrostatics by 86.9 s
+  set-up: nuclear attraction by 369.0 s
+  overlap: 78 of 3699 directions left out below 1e-8; eigenvalues 1.21e-10 to 4.77e1, 40 within a factor of 2 of the threshold
+  set-up: the overlap's inverse factor by 391.3 s
+  set-up: first density and coarse grids by 516.1 s
+    coarse step 1: commutator 8.7e-1, change 0.00e0; Coulomb 30.6 s, exchange-correlation 106.3 s, purification 68.5 s
+    coarse step 2: commutator 1.2e-1, change 1.22e0; Coulomb 23.4 s, exchange-correlation 116.6 s, purification 107.8 s
+    coarse step 3: commutator 2.2e-1, change 4.39e0; Coulomb 35.1 s, exchange-correlation 138.9 s, purification 86.1 s
+    coarse step 4: commutator 1.6e-2, change -4.08e-1; Coulomb 29.6 s, exchange-correlation 162.0 s, purification 109.9 s
+    coarse step 5: commutator 1.5e-2, change -4.12e-1; Coulomb 40.2 s, exchange-correlation 172.2 s, purification 106.2 s
+    coarse step 6: commutator 1.4e-3, change -4.18e-1; Coulomb 34.7 s, exchange-correlation 731.2 s, purification 98.7 s
+    coarse step 7: commutator 5.4e-4, change -4.18e-1; Coulomb 588.6 s, exchange-correlation 146.4 s, purification 95.7 s
+    coarse step 1: commutator 1.0e-3, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 66.7 s

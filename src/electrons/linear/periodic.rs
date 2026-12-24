@@ -625,7 +625,8 @@ pub fn box_basis(basis: &Basis, cell: &Cell, lo: [f64; 3], hi: [f64; 3]) -> BoxB
 /// all), its shells as the box basis's, which is what the exchange-correlation
 /// and density code read (`linear::xc`).
 pub fn box_batches(bb: &BoxBasis, grid: &Grid) -> Batches {
-    let mut b = Batches::new(&bb.basis, grid);
+    let cell_functions = bb.cell_function.iter().max().map_or(0, |m| m + 1);
+    let mut b = Batches::of_at_most(Batches::most_points(cell_functions), &bb.basis, grid);
     let mut folds = Vec::with_capacity(b.batches.len());
     for batch in b.batches.iter_mut() {
         // Each image shell's cell functions are consecutive (a cell shell's

@@ -541,7 +541,7 @@ pub fn generalised(f: &Matrix, x: &[f64], m: usize) -> (Vec<f64>, Vec<f64>) {
 /// numbers by the library, slowly.
 pub fn product_nt(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
     assert!(a.len() >= m * kd && b.len() >= n * kd && out.len() >= m * n);
-    product::<false>(a, b, m, n, kd, 0, out);
+    product::<false>(a, b, n, kd, std::slice::from_ref(&(0..m)), out);
 }
 
 /// [`product_nt`] for a square result of which only the upper triangle
@@ -551,32 +551,41 @@ pub fn product_nt(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut
 /// below the diagonal are left as they were or written, unspecified.
 pub fn product_nt_upper(a: &[f64], b: &[f64], n: usize, kd: usize, out: &mut [f64]) {
     assert!(a.len() >= n * kd && b.len() >= n * kd && out.len() >= n * n);
-    product::<true>(a, b, n, n, kd, 0, out);
+    product::<true>(a, b, n, kd, std::slice::from_ref(&(0..n)), out);
 }
 
-/// `first`: which row of the whole result `a`'s first is, for `UPPER`.
-fn product<const UPPER: bool>(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, first: usize, out: &mut [f64]) {
+/// The rows `rows` of `a b^T` (all of them, or a share), on as many threads as
+/// there are pieces of `rows`.
+#[allow(clippy::too_many_arguments)]
+fn product<const UPPER: bool>(a: &[f64], b: &[f64], n: usize, kd: usize, pieces: &[std::ops::Range<usize>], out: &mut [f64]) {
     #[cfg(target_arch = "x86_64")]
     {
         if std::is_x86_feature_detected!("avx512f") {
             // SAFETY: the tile's feature has just been found.
-            tiles::<UPPER, 8, 16>(a, b, m, n, kd, first, out, &|a, b, s| unsafe { tile_avx512(a, b, s) });
+            tiles::<UPPER, 8, 16>(a, b, n, kd, pieces, out, &|a, b, s| unsafe { tile_avx512(a, b, s) });
             return;
         }
         if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
             // SAFETY: the tile's features have just been found.
-            tiles::<UPPER, 6, 8>(a, b, m, n, kd, first, out, &|a, b, s| unsafe { tile_avx2(a, b, s) });
+            tiles::<UPPER, 6, 8>(a, b, n, kd, pieces, out, &|a, b, s| unsafe { tile_avx2(a, b, s) });
             return;
         }
     }
-    tiles::<UPPER, 4, 4>(a, b, m, n, kd, first, out, &tile);
+    tiles::<UPPER, 4, 4>(a, b, n, kd, pieces, out, &tile);
 }
 
-/// [`product_nt`]'s tiles, each made by `tile(rows of a, packed columns of b)`.
-/// The last tiles are filled up: rows with a repeat of the last one, columns
-/// with zeros.
+/// [`product_nt`]'s tiles, each made by `tile(rows of a, packed columns of b, the
+/// sums so far)`. The last tiles are filled up: rows with a repeat of the last
+/// one, columns with zeros.
+///
+/// `b` is packed once, for every thread. The sums are taken [`DEEP`] terms at a
+/// time so that a tile's columns of `b` stay in the nearest cache, and all of
+/// a band of rows' terms before the next band's, so that the band of the result
+/// stays in the next: taken instead for the whole result at each depth, a large
+/// product was mostly spent carrying the result to memory and back.
 #[allow(clippy::too_many_arguments)]
-fn tiles<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, first: usize, out: &mut [f64], tile: &dyn Fn([&[f64]; R], &[[f64; C]], [[f64; C]; R]) -> [[f64; C]; R]) {
+fn tiles<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], b: &[f64], n: usize, kd: usize, pieces: &[std::ops::Range<usize>], out: &mut [f64], tile: &(dyn Fn([&[f64]; R], &[[f64; C]], [[f64; C]; R]) -> [[f64; C]; R] + Sync)) {
+    let m = pieces.last().map_or(0, |p| p.end);
     if m == 0 || n == 0 {
         return;
     }
@@ -584,101 +593,106 @@ fn tiles<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], b: &[f64]
         out[..m * n].fill(0.0);
         return;
     }
+    // b's rows C at a time, interleaved, a depth after another:
+    // panel[from blocks + jb deep + p][c] = b[C jb + c][from + p].
     let blocks = n.div_ceil(C);
-    let mut panel = vec![[0.0; C]; blocks * kd.min(DEEP)];
+    let mut panel = vec![[0.0; C]; blocks * kd];
     for from in (0..kd).step_by(DEEP) {
         let deep = DEEP.min(kd - from);
-        // b's rows C at a time, interleaved: panel[jb deep + p][c] = b[C jb + c][from + p].
-        if n % C != 0 {
-            panel[(blocks - 1) * deep..blocks * deep].fill([0.0; C]);
-        }
         for (j, row) in b.chunks_exact(kd).take(n).enumerate() {
             let (jb, c) = (j / C, j % C);
-            for (to, y) in panel[jb * deep..(jb + 1) * deep].iter_mut().zip(&row[from..from + deep]) {
+            let at = from * blocks + jb * deep;
+            for (to, y) in panel[at..at + deep].iter_mut().zip(&row[from..from + deep]) {
                 to[c] = *y;
             }
         }
-        for i in (0..m).step_by(R) {
-            let rows: [&[f64]; R] = std::array::from_fn(|r| {
-                let i = (i + r).min(m - 1);
-                &a[i * kd + from..i * kd + from + deep]
-            });
-            for (jb, columns) in panel[..blocks * deep].chunks_exact(deep).enumerate() {
-                // A tile wholly below the diagonal: its last column is left of
-                // its first row.
-                if UPPER && C * jb + C - 1 < first + i {
-                    continue;
-                }
-                let j = C * jb;
-                let wide = C.min(n - j);
-                let so_far = |r: usize| (i + r) * n + j..(i + r) * n + j + wide;
-                let mut s = [[0.0; C]; R];
-                if from > 0 {
-                    for (r, s) in s.iter_mut().enumerate().take(m - i) {
-                        s[..wide].copy_from_slice(&out[so_far(r)]);
+    }
+    let panel = &panel;
+    let work = move |rows: std::ops::Range<usize>, out: &mut [f64]| {
+        for band in rows.clone().step_by(6 * R) {
+            let end = (band + 6 * R).min(rows.end);
+            for from in (0..kd).step_by(DEEP) {
+                let deep = DEEP.min(kd - from);
+                for i in (band..end).step_by(R) {
+                    let of: [&[f64]; R] = std::array::from_fn(|r| {
+                        let i = (i + r).min(end - 1);
+                        &a[i * kd + from..i * kd + from + deep]
+                    });
+                    let high = R.min(end - i);
+                    for (jb, columns) in panel[from * blocks..(from + deep) * blocks].chunks_exact(deep).enumerate() {
+                        // A tile wholly below the diagonal: its last column is
+                        // left of its first row.
+                        if UPPER && C * jb + C - 1 < i {
+                            continue;
+                        }
+                        let j = C * jb;
+                        let wide = C.min(n - j);
+                        let place = |r: usize| (i - rows.start + r) * n + j..(i - rows.start + r) * n + j + wide;
+                        let mut s = [[0.0; C]; R];
+                        if from > 0 {
+                            for (r, s) in s.iter_mut().enumerate().take(high) {
+                                s[..wide].copy_from_slice(&out[place(r)]);
+                            }
+                        }
+                        for (r, row) in tile(of, columns, s).iter().enumerate().take(high) {
+                            out[place(r)].copy_from_slice(&row[..wide]);
+                        }
                     }
-                }
-                for (r, row) in tile(rows, columns, s).iter().enumerate().take(m - i) {
-                    out[so_far(r)].copy_from_slice(&row[..wide]);
                 }
             }
         }
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    if pieces.len() > 1 {
+        std::thread::scope(|scope| {
+            let mut rest = &mut out[..m * n];
+            for piece in pieces {
+                let (mine, others) = rest.split_at_mut(piece.len() * n);
+                rest = others;
+                let (work, piece) = (&work, piece.clone());
+                scope.spawn(move || work(piece, mine));
+            }
+        });
+        return;
     }
+    work(0..m, &mut out[..m * n]);
 }
 
-/// How many terms of [`product_nt`]'s sums are taken at a time, so that a tile's
-/// columns of `b` stay in the nearest cache. Each sum goes on from where it was,
-/// so its terms are still added in order.
+/// How many terms of [`product_nt`]'s sums are taken at a time. Each sum goes on
+/// from where it was, so its terms are still added in order.
 const DEEP: usize = 192;
+
+/// The rows below which a share `t` of `of` of the work lies: of a whole
+/// product, or of its upper triangle.
+fn shares(rows: usize, of: usize, upper: bool) -> Vec<std::ops::Range<usize>> {
+    let edge = |t: usize| {
+        let x = t as f64 / of as f64;
+        if t == of { rows } else { ((rows as f64 * if upper { 1.0 - (1.0 - x).sqrt() } else { x }) as usize).next_multiple_of(48).min(rows) }
+    };
+    (0..of).map(|t| edge(t)..edge(t + 1)).collect()
+}
+
+fn threads(work: usize) -> usize {
+    #[cfg(not(target_arch = "wasm32"))]
+    if work >= 1_000_000 {
+        return std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1);
+    }
+    let _ = work;
+    1
+}
 
 /// [`product_nt`] with the rows of the result shared among threads: the same
 /// bits, each element being one thread's.
 pub fn product_nt_shared(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let workers = std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1);
-        if workers > 1 && m * n * kd >= 1_000_000 {
-            // Whole tiles of the tallest kind to a thread.
-            let rows = m.div_ceil(workers).next_multiple_of(24);
-            std::thread::scope(|scope| {
-                for (t, chunk) in out[..m * n].chunks_mut(rows * n).enumerate() {
-                    let mr = chunk.len() / n;
-                    let a = &a[t * rows * kd..(t * rows + mr) * kd];
-                    scope.spawn(move || product_nt(a, b, mr, n, kd, chunk));
-                }
-            });
-            return;
-        }
-    }
-    product_nt(a, b, m, n, kd, out);
+    assert!(a.len() >= m * kd && b.len() >= n * kd && out.len() >= m * n);
+    product::<false>(a, b, n, kd, &shares(m, threads(m * n * kd), false), out);
 }
 
 /// `x x` for a symmetric `x`, `n` square, into `out`: the upper triangle, its
 /// rows shared among threads by area, and its mirror.
 pub fn symmetric_square(x: &[f64], n: usize, out: &mut [f64]) {
     assert!(x.len() >= n * n && out.len() >= n * n);
-    #[cfg(not(target_arch = "wasm32"))]
-    let workers = if n >= 128 { std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1) } else { 1 };
-    #[cfg(target_arch = "wasm32")]
-    let workers = 1;
-    // The rows above which a share `t / workers` of the triangle lies.
-    let edge = |t: usize| if t == workers { n } else { ((n as f64 * (1.0 - (1.0 - t as f64 / workers as f64).sqrt())) as usize).next_multiple_of(24).min(n) };
-    #[cfg(not(target_arch = "wasm32"))]
-    std::thread::scope(|scope| {
-        let mut rest = &mut out[..n * n];
-        for t in 0..workers {
-            let (from, to) = (edge(t), edge(t + 1));
-            let (mine, others) = rest.split_at_mut((to - from) * n);
-            rest = others;
-            let mut work = move || product::<true>(&x[from * n..to * n], x, to - from, n, n, from, mine);
-            if t + 1 == workers { work() } else { scope.spawn(work); }
-        }
-    });
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = edge;
-        product::<true>(x, x, n, n, n, 0, out);
-    }
+    product::<true>(x, x, n, n, &shares(n, threads(n * n * n), true), out);
     // A block at a time, so that the reads down the columns stay in the cache.
     const SIDE: usize = 32;
     for i in (0..n).step_by(SIDE) {
@@ -1044,11 +1058,11 @@ mod tests {
             };
             assert_eq!(of(&|out| product_nt(&a, &b, m, n, kd, out)), plain);
             assert_eq!(of(&|out| product_nt_shared(&a, &b, m, n, kd, out)), plain);
-            assert_eq!(of(&|out| tiles::<false, 4, 4>(&a, &b, m, n, kd, 0, out, &tile)), plain);
+            assert_eq!(of(&|out| tiles::<false, 4, 4>(&a, &b, n, kd, &[0..m], out, &tile)), plain);
             #[cfg(target_arch = "x86_64")]
             if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
                 // SAFETY: the features have just been found.
-                assert_eq!(of(&|out| tiles::<false, 6, 8>(&a, &b, m, n, kd, 0, out, &|a, b, s| unsafe { tile_avx2(a, b, s) })), plain);
+                assert_eq!(of(&|out| tiles::<false, 6, 8>(&a, &b, n, kd, &[0..m], out, &|a, b, s| unsafe { tile_avx2(a, b, s) })), plain);
             }
         }
     }

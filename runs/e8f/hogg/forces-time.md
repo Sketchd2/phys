@@ -62,3 +62,33 @@ A coarse step went from 30 s to 7, a visit to the full grids from 165 to about 4
 
 What did *not* help, so that it is not tried again: loads split by the compiler for old processors (there are few); vectors
 of 512 bits in the multipoles (no faster than 256); fewer multipoles far from an atom (they are needed to the edge).
+
+## 27 waters
+
+17.63 bohr, 3,699 functions: the smallest box whose pressure agreed with a larger one (`faster.md`, 5). Never run
+before. **It was not finished**: 7 coarse iterations and one visit to the full grids, on the cloud machine's four threads
+(two physical cores), other work beside it part of the time (`faster/coarse/27-waters-partial.log`; two of its lines have
+a pause inside them).
+
+| | 27 waters | 8 waters |
+|---|---|---|
+| set-up | 7.5 min | 1 min |
+| a coarse iteration | 3.0 to 3.6 min undisturbed | 7 s |
+| a visit to the full grids | about 14 min | 45 s |
+| memory | 9 GB | 2 |
+
+Twelve coarse iterations and two visits to 1e-7 would be **about an hour and a quarter a solve**, some eighteen times eight
+waters; that sum is an estimate, and the forces have not been run. Two thirds or more of it is dense matrix products (the
+potential's matrix, and purification), which is what a graphics card is best at, in single precision on the changes only
+(`faster.md`, 6).
+
+Found and mended on the way there: the overlap's eigensolve took 540 s on one thread, now 17; the batches' lists and a
+history that held equal spins twice would have run past 16 GB; adding batches' blocks was 38% of the matrix builds.
+
+## Checked
+
+The full suite: nothing fails that did not before (`boiling_points`, `a_branch_lands`, `rain_on_a_basin`, `zz_scan`,
+`zz_wallcheck`; `frames_stay_within_budget`, also known, passed). The ten slow box tests pass: each gradient is the slope
+of its energy, 1.5e-9 for the exchange-correlation and 1.9e-9 for the one-electron part. One test's limit was loosened,
+with its reason beside it: `a_density_from_its_factor...` compares with a route whose own round-off is 1.2e-9, and
+asked for 1e-9.
