@@ -196,6 +196,16 @@ pub enum Functional {
     /// correlation. Here only to check the non-local implementation against
     /// published vdW-DF2 binding energies; its constants are refit.
     Rpw86XLdaC,
+    /// The semilocal part of rev-vdW-DF2 (Hamada 2014): B86b's form with the
+    /// gradient expansion's `mu = 10/81` and `kappa = 0.7114` from the
+    /// large-gradient behaviour of B88 exchange, and LDA correlation. Here to be
+    /// measured beside the others (`runs/e8f/hogg/partners.md`).
+    B86rXLdaC,
+    /// The semilocal part of vdW-DF-cx (Berland and Hyldgaard 2014): exchange
+    /// that follows the kernel's own gradient expansion, `-Z_ab / 9`, at small
+    /// gradients and refit PW86 at large, and LDA correlation. Here to be
+    /// measured beside the others.
+    CxXLdaC,
 }
 
 /// How exchange depends on the reduced gradient `s`.
@@ -205,6 +215,10 @@ enum Enhancement {
     Pbe { kappa: f64 },
     /// Refit PW86.
     Rpw86,
+    /// `1 + mu s^2 / (1 + mu s^2 / kappa)^(4/5)`.
+    B86r,
+    /// `(1 + mu s^2) / (1 + a s^6) + a s^6 / (b + a s^6) F_rPW86`.
+    Cx,
 }
 
 impl Functional {
@@ -218,6 +232,8 @@ impl Functional {
             Functional::Pbe | Functional::PbeXLdaC => Some(Enhancement::Pbe { kappa: 0.804 }),
             Functional::RevPbeXLdaC => Some(Enhancement::Pbe { kappa: 1.245 }),
             Functional::Rpw86XLdaC => Some(Enhancement::Rpw86),
+            Functional::B86rXLdaC => Some(Enhancement::B86r),
+            Functional::CxXLdaC => Some(Enhancement::Cx),
         }
     }
 
@@ -266,6 +282,11 @@ pub fn lda_correlation_per_electron_and_slope(n: f64) -> (f64, f64) {
     (e.v, e.d[0])
 }
 
+/// Refit PW86's enhancement factor.
+fn rpw86(s2: D) -> D {
+    (1.0 + 1.851 * s2 + 17.33 * s2 * s2 + 0.163 * s2 * s2 * s2).powf(1.0 / 15.0)
+}
+
 /// Exchange energy density of a spin-unpolarised density `n` with
 /// `|grad n|^2 = g2`, per volume: the spin-scaling relation builds the
 /// polarised case from two of these.
@@ -281,7 +302,15 @@ fn exchange_unpolarised(n: D, g2: Option<(D, Enhancement)>) -> D {
                     let mu = 0.2195149727645171;
                     1.0 + kappa - kappa / (1.0 + mu * s2 / kappa)
                 }
-                Enhancement::Rpw86 => (1.0 + 1.851 * s2 + 17.33 * s2 * s2 + 0.163 * s2 * s2 * s2).powf(1.0 / 15.0),
+                Enhancement::Rpw86 => rpw86(s2),
+                Enhancement::B86r => {
+                    let x = 10.0 / 81.0 * s2;
+                    1.0 + x * (1.0 + x / 0.7114).powf(-0.8)
+                }
+                Enhancement::Cx => {
+                    let a = 0.02178 * s2 * s2 * s2;
+                    (1.0 + 0.8491 / 9.0 * s2) / (1.0 + a) + a / (1.15 + a) * rpw86(s2)
+                }
             };
             ex_unif * fx
         }

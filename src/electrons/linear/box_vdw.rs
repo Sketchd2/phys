@@ -25,7 +25,7 @@
 //! sum on the same grid, the tail vanishing with `1 / Omega`.
 
 use super::super::grid::Grid;
-use super::super::vdw::{q0_and_slopes, KernelTable, Nonlocal, NonlocalForces, ASYMPTOTE_C};
+use super::super::vdw::{q0_and_slopes, Columns, KernelTable, RowPart, Nonlocal, NonlocalForces, ASYMPTOTE_C};
 use super::super::scf::parallel_interleaved;
 use super::periodic::Cell;
 
@@ -64,7 +64,7 @@ pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_
         })
         .collect();
     // Every kept point and image that can be within the cutoff of a kept
-    // point: (point, position), lattice vector by lattice vector, the zero
+    // point, lattice vector by lattice vector, the zero
     // vector first.
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
@@ -85,42 +85,25 @@ pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_
             }
         }
     }
-    let mut images: Vec<(usize, [f64; 3])> = Vec::new();
+    let mut images = Columns::default();
     for t in &lattice {
         let tv = [t[0] as f64 * cell.lengths[0], t[1] as f64 * cell.lengths[1], t[2] as f64 * cell.lengths[2]];
-        for (j, p) in points.iter().enumerate() {
+        for p in &points {
             let y = [p.r[0] + tv[0], p.r[1] + tv[1], p.r[2] + tv[2]];
             let outside: f64 = (0..3).map(|k| if y[k] < lo[k] { lo[k] - y[k] } else if y[k] > hi[k] { y[k] - hi[k] } else { 0.0 }).map(|x| x * x).sum::<f64>().sqrt();
             if outside <= cutoff {
-                images.push((j, y));
+                images.push(y, p.wn, p.q);
             }
         }
     }
     let volume: f64 = cell.lengths.iter().product();
     let spread = 4.0 * std::f64::consts::PI / (3.0 * volume * cutoff.powi(3));
-    let c2 = cutoff * cutoff;
+    let what = if with_c { RowPart::Forces } else { RowPart::Field };
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         idx.map(|i| {
             let a = &points[i];
-            let (mut sa, mut sb, mut sc) = (0.0, 0.0, [0.0; 3]);
-            for (j, y) in &images {
-                let b = &points[*j];
-                let d = [a.r[0] - y[0], a.r[1] - y[1], a.r[2] - y[2]];
-                let r2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-                if r2 > c2 {
-                    continue;
-                }
-                let r = r2.sqrt();
-                let (f, f1, f2) = table.phi_and_slopes(a.q * r, b.q * r);
-                sa += b.wn * f;
-                sb += b.wn * r * f1;
-                if with_c && r > 0.0 {
-                    let radial = b.wn * (a.q * f1 + b.q * f2) / r;
-                    for k in 0..3 {
-                        sc[k] += radial * d[k];
-                    }
-                }
-            }
+            let row = table.row(a.r, a.q, &images, 0, cutoff, what);
+            let (mut sa, mut sb, sc) = (row.a, row.b, row.c);
             // Beyond the cutoff: the asymptote over a uniform spread of images.
             let qi2 = a.q * a.q;
             for b in &points {

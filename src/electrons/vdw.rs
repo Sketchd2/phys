@@ -149,6 +149,10 @@ pub struct KernelTable {
     pub d_max: f64,
     /// `phi` at `(u_i, u_j)`, row-major, symmetric.
     pub values: Vec<f64>,
+    /// The interpolant as each cell's own polynomial, `sum_kl c[k][l] tx^k ty^l`
+    /// in the cell's fractions, row-major over `(m - 1) x (m - 1)` cells: what
+    /// [`KernelTable::row`] reads, in one place where the nodes are in four.
+    cells: Vec<[[f64; 4]; 4]>,
 }
 
 impl KernelTable {
@@ -179,7 +183,16 @@ impl KernelTable {
                 values[j * m + i] = v;
             }
         }
-        KernelTable { m, d_max, values }
+        let mut table = KernelTable { m, d_max, values, cells: Vec::new() };
+        // Catmull-Rom's weights by powers of the fraction.
+        const W: [[f64; 4]; 4] = [[0.0, 1.0, 0.0, 0.0], [-0.5, 0.0, 0.5, 0.0], [1.0, -2.5, 2.0, -0.5], [-0.5, 1.5, -1.5, 0.5]];
+        table.cells = (0..(m - 1) * (m - 1)).map(|at| {
+            let (i, j) = ((at / (m - 1)) as isize, (at % (m - 1)) as isize);
+            let v: [[f64; 4]; 4] = std::array::from_fn(|p| std::array::from_fn(|q| table.at(i - 1 + p as isize, j - 1 + q as isize)));
+            let half: [[f64; 4]; 4] = std::array::from_fn(|k| std::array::from_fn(|q| (0..4).map(|p| W[k][p] * v[p][q]).sum()));
+            std::array::from_fn(|k| std::array::from_fn(|l| (0..4).map(|q| W[l][q] * half[k][q]).sum()))
+        }).collect();
+        table
     }
 
     /// `phi(d1, d2)`: the asymptote where both are at least
@@ -220,6 +233,143 @@ impl KernelTable {
         self.bicubic_with_slopes(x, y).0
     }
 
+    /// The value at a node, the grid continued one past either edge by linear
+    /// extrapolation.
+    fn at(&self, a: isize, b: isize) -> f64 {
+        let m = self.m;
+        let ext = |k: isize| -> (usize, usize, f64) {
+            if k < 0 {
+                (0, 1, -1.0)
+            } else if k as usize >= m {
+                (m - 1, m - 2, -1.0)
+            } else {
+                (k as usize, k as usize, 0.0)
+            }
+        };
+        let (a0, a1, fa) = ext(a);
+        let (b0, b1, fb) = ext(b);
+        let v = |p: usize, q: usize| self.values[p * m + q];
+        let base = v(a0, b0);
+        let da = if fa != 0.0 { base - v(a1, b0) } else { 0.0 };
+        let db = if fb != 0.0 { base - v(a0, b1) } else { 0.0 };
+        base + da + db
+    }
+
+    /// One row of the double sum over the columns from `from` on within `reach`
+    /// of the point at `r` (infinite for all of them): [`RowSums`]'s `a`, and `b`
+    /// and `c` as `what` asks. Each kernel value is [`KernelTable::phi_and_slopes`]'s,
+    /// eight columns at a time.
+    pub fn row(&self, r: [f64; 3], q: f64, columns: &Columns, from: usize, reach: f64, what: RowPart) -> RowSums {
+        #[cfg(target_arch = "x86_64")]
+        {
+            if std::is_x86_feature_detected!("avx2") {
+                // Safety: the processor has just been found to support AVX2.
+                return unsafe { self.row_avx2(r, q, columns, from, reach, what) };
+            }
+        }
+        self.row_body(r, q, columns, from, reach, what)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn row_avx2(&self, r: [f64; 3], q: f64, columns: &Columns, from: usize, reach: f64, what: RowPart) -> RowSums {
+        self.row_body(r, q, columns, from, reach, what)
+    }
+
+    #[inline(always)]
+    fn row_body(&self, r: [f64; 3], q: f64, columns: &Columns, from: usize, reach: f64, what: RowPart) -> RowSums {
+        const L: usize = 8;
+        let n = columns.wn.len();
+        let reach2 = reach * reach;
+        let side = self.m - 1;
+        let scale = side as f64 / Self::u_max(self.d_max);
+        let (mut a, mut b, mut c) = ([0.0f64; L], [0.0f64; L], [[0.0f64; L]; 3]);
+        let mut start = from;
+        while start < n {
+            let count = (n - start).min(L);
+            // The columns, the last few filled up with ones that add nothing.
+            let take = |v: &[f64], fill: f64| -> [f64; L] {
+                if count == L { v[start..start + L].try_into().expect("eight") } else { std::array::from_fn(|l| if l < count { v[start + l] } else { fill }) }
+            };
+            let (x, y, z) = (take(&columns.r[0], r[0]), take(&columns.r[1], r[1]), take(&columns.r[2], r[2]));
+            let (qj, wn) = (take(&columns.q, 1.0), take(&columns.wn, 0.0));
+            start += L;
+            let mut d = [[0.0; L]; 3];
+            let (mut dist, mut d1, mut d2, mut within) = ([0.0; L], [0.0; L], [0.0; L], [0.0; L]);
+            for l in 0..L {
+                d[0][l] = r[0] - x[l];
+                d[1][l] = r[1] - y[l];
+                d[2][l] = r[2] - z[l];
+                let r2 = d[0][l] * d[0][l] + d[1][l] * d[1][l] + d[2][l] * d[2][l];
+                within[l] = if r2 <= reach2 { wn[l] } else { 0.0 };
+                dist[l] = r2.sqrt();
+                d1[l] = q * dist[l];
+                d2[l] = qj[l] * dist[l];
+            }
+            // The asymptote, good where both are past it.
+            let (mut f, mut f1, mut f2) = ([0.0; L], [0.0; L], [0.0; L]);
+            let mut near = [false; L];
+            for l in 0..L {
+                near[l] = !(d1[l] >= ASYMPTOTIC_FROM && d2[l] >= ASYMPTOTIC_FROM) && within[l] != 0.0;
+                let (e1, e2) = (d1[l].max(1e-3), d2[l].max(1e-3));
+                let (p1, p2) = (e1 * e1, e2 * e2);
+                let over = 1.0 / (p1 + p2);
+                f[l] = -ASYMPTOTE_C * over / (p1 * p2);
+                f1[l] = f[l] * (-2.0 / e1 - 2.0 * e1 * over);
+                f2[l] = f[l] * (-2.0 / e2 - 2.0 * e2 * over);
+            }
+            if near.iter().any(|x| *x) {
+                let (mut u, mut v, mut gu, mut gv) = ([0.0; L], [0.0; L], [0.0; L], [0.0; L]);
+                for l in 0..L {
+                    let (c1, c2) = (d1[l].min(self.d_max), d2[l].min(self.d_max));
+                    let (t1, t2) = (1.0 / (1.0 + c1), 1.0 / (1.0 + c2));
+                    u[l] = (c1 * t1 * scale).min(side as f64);
+                    v[l] = (c2 * t2 * scale).min(side as f64);
+                    gu[l] = if d1[l] < self.d_max { scale * t1 * t1 } else { 0.0 };
+                    gv[l] = if d2[l] < self.d_max { scale * t2 * t2 } else { 0.0 };
+                }
+                for l in 0..L {
+                    if !near[l] {
+                        continue;
+                    }
+                    let (i, j) = ((u[l] as usize).min(side - 1), (v[l] as usize).min(side - 1));
+                    let (tu, tv) = (u[l] - i as f64, v[l] - j as f64);
+                    let cell = &self.cells[i * side + j];
+                    let mut along = [0.0; 4];
+                    for (e, x) in along.iter_mut().enumerate() {
+                        *x = ((cell[3][e] * tu + cell[2][e]) * tu + cell[1][e]) * tu + cell[0][e];
+                    }
+                    f[l] = ((along[3] * tv + along[2]) * tv + along[1]) * tv + along[0];
+                    if what != RowPart::Energy {
+                        let mut turning = [0.0; 4];
+                        for (e, x) in turning.iter_mut().enumerate() {
+                            *x = (3.0 * cell[3][e] * tu + 2.0 * cell[2][e]) * tu + cell[1][e];
+                        }
+                        f1[l] = (((turning[3] * tv + turning[2]) * tv + turning[1]) * tv + turning[0]) * gu[l];
+                        f2[l] = ((3.0 * along[3] * tv + 2.0 * along[2]) * tv + along[1]) * gv[l];
+                    }
+                }
+            }
+            for l in 0..L {
+                a[l] += within[l] * f[l];
+            }
+            if what != RowPart::Energy {
+                for l in 0..L {
+                    b[l] += within[l] * dist[l] * f1[l];
+                }
+            }
+            if what == RowPart::Forces {
+                for l in 0..L {
+                    let radial = if dist[l] > 0.0 { within[l] * (q * f1[l] + qj[l] * f2[l]) / dist[l] } else { 0.0 };
+                    c[0][l] += radial * d[0][l];
+                    c[1][l] += radial * d[1][l];
+                    c[2][l] += radial * d[2][l];
+                }
+            }
+        }
+        RowSums { a: a.iter().sum(), b: b.iter().sum(), c: c.map(|c| c.iter().sum()) }
+    }
+
     /// Catmull-Rom bicubic interpolation at fractional node position `(x, y)`,
     /// with the grid continued past its edges by linear extrapolation.
     fn bicubic_with_slopes(&self, x: f64, y: f64) -> (f64, f64, f64) {
@@ -228,25 +378,6 @@ impl KernelTable {
         let (x, y) = (x.clamp(0.0, (m - 1) as f64), y.clamp(0.0, (m - 1) as f64));
         let (i, j) = (x.floor().min(last) as isize, y.floor().min(last) as isize);
         let (tx, ty) = (x - i as f64, y - j as f64);
-        let at = |a: isize, b: isize| -> f64 {
-            // Linear extrapolation one node beyond either edge.
-            let ext = |k: isize| -> (usize, usize, f64) {
-                if k < 0 {
-                    (0, 1, -1.0)
-                } else if k as usize >= m {
-                    (m - 1, m - 2, -1.0)
-                } else {
-                    (k as usize, k as usize, 0.0)
-                }
-            };
-            let (a0, a1, fa) = ext(a);
-            let (b0, b1, fb) = ext(b);
-            let v = |p: usize, q: usize| self.values[p * m + q];
-            let base = v(a0, b0);
-            let da = if fa != 0.0 { base - v(a1, b0) } else { 0.0 };
-            let db = if fb != 0.0 { base - v(a0, b1) } else { 0.0 };
-            base + da + db
-        };
         let w = |t: f64| -> [f64; 4] {
             let (t2, t3) = (t * t, t * t * t);
             [-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2]
@@ -259,7 +390,7 @@ impl KernelTable {
         let (mut s, mut sx, mut sy) = (0.0, 0.0, 0.0);
         for p in 0..4 {
             for q in 0..4 {
-                let v = at(i - 1 + p as isize, j - 1 + q as isize);
+                let v = self.at(i - 1 + p as isize, j - 1 + q as isize);
                 s += wx[p] * wy[q] * v;
                 sx += dwx[p] * wy[q] * v;
                 sy += wx[p] * dwy[q] * v;
@@ -366,16 +497,12 @@ pub fn sites(grid: &super::grid::Grid, density: &[(f64, f64)], z_ab: f64, floor:
 /// its own, added in row order, so the result does not depend on the thread
 /// count.
 pub fn nonlocal_energy(sites: &[Site], table: &KernelTable) -> f64 {
+    let mut columns = Columns::default();
+    sites.iter().for_each(|p| columns.push(p.r, p.wn, p.q));
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         idx.map(|i| {
             let a = &sites[i];
-            let mut row = 0.5 * a.wn * a.wn * table.phi(0.0, 0.0);
-            for b in &sites[i + 1..] {
-                let d = [a.r[0] - b.r[0], a.r[1] - b.r[1], a.r[2] - b.r[2]];
-                let r = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-                row += a.wn * b.wn * table.phi(a.q * r, b.q * r);
-            }
-            (i, row)
+            (i, a.wn * (0.5 * a.wn * table.phi(0.0, 0.0) + table.row(a.r, a.q, &columns, i + 1, f64::INFINITY, RowPart::Energy).a))
         }).collect::<Vec<_>>()
     };
     let mut rows = vec![0.0; sites.len()];
@@ -609,6 +736,32 @@ pub struct RowPoint {
     pub q: f64,
 }
 
+/// What a row is asked for: `a`; `a` and `b`; or all three.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RowPart {
+    Energy,
+    Field,
+    Forces,
+}
+
+/// Points as [`KernelTable::row`] reads them, each number in a list of its own.
+#[derive(Debug, Clone, Default)]
+pub struct Columns {
+    pub r: [Vec<f64>; 3],
+    pub wn: Vec<f64>,
+    pub q: Vec<f64>,
+}
+
+impl Columns {
+    pub fn push(&mut self, r: [f64; 3], wn: f64, q: f64) {
+        for (to, x) in self.r.iter_mut().zip(r) {
+            to.push(x);
+        }
+        self.wn.push(wn);
+        self.q.push(q);
+    }
+}
+
 /// One row of the double sum, over every point `j` (the row's own included):
 /// `a = sum_j w_j n_j phi(q_i r, q_j r)`, `b = sum_j w_j n_j r d1phi`, and,
 /// when asked for, `c = sum_j w_j n_j (q_i d1phi + q_j d2phi) (r_i - r_j) / r`.
@@ -638,26 +791,10 @@ pub struct CpuRows;
 
 impl RowEngine for CpuRows {
     fn rows(&self, points: &[RowPoint], table: &KernelTable, with_c: bool) -> Vec<RowSums> {
-        let job = |idx: &mut dyn Iterator<Item = usize>| {
-            idx.map(|i| {
-                let a = &points[i];
-                let (mut sa, mut sb, mut sc) = (0.0, 0.0, [0.0; 3]);
-                for b in points {
-                    let d = [a.r[0] - b.r[0], a.r[1] - b.r[1], a.r[2] - b.r[2]];
-                    let r = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-                    let (f, f1, f2) = table.phi_and_slopes(a.q * r, b.q * r);
-                    sa += b.wn * f;
-                    sb += b.wn * r * f1;
-                    if with_c && r > 0.0 {
-                        let radial = b.wn * (a.q * f1 + b.q * f2) / r;
-                        for k in 0..3 {
-                            sc[k] += radial * d[k];
-                        }
-                    }
-                }
-                (i, RowSums { a: sa, b: sb, c: sc })
-            }).collect::<Vec<_>>()
-        };
+        let mut columns = Columns::default();
+        points.iter().for_each(|p| columns.push(p.r, p.wn, p.q));
+        let what = if with_c { RowPart::Forces } else { RowPart::Field };
+        let job = |idx: &mut dyn Iterator<Item = usize>| idx.map(|i| (i, table.row(points[i].r, points[i].q, &columns, 0, f64::INFINITY, what))).collect::<Vec<_>>();
         let mut rows = vec![RowSums::default(); points.len()];
         for part in super::scf::parallel_interleaved(points.len(), &job) {
             for (i, r) in part {

@@ -198,14 +198,20 @@ fn the_double_sum_approaches_c6_over_r6_as_the_size_of_the_atoms_says() {
 /// LDA's is the uniform gas's exchange times `F(s) - 1`. The forms are written
 /// out here independently of `functional.rs`: PBE's with `kappa = 0.804`,
 /// revPBE's with `kappa = 1.245`, and refit PW86's
-/// `(1 + 1.851 s^2 + 17.33 s^4 + 0.163 s^6)^(1/15)`.
+/// `(1 + 1.851 s^2 + 17.33 s^4 + 0.163 s^6)^(1/15)`; and those of rev-vdW-DF2 and
+/// vdW-DF-cx.
 #[test]
 fn the_exchange_partners_are_the_published_forms() {
     use phys::electrons::functional::{evaluate, Functional};
     let mu = 0.2195149727645171;
     let pbe = |k: f64| move |s2: f64| 1.0 + k - k / (1.0 + mu * s2 / k);
     let rpw86 = |s2: f64| (1.0 + 1.851 * s2 + 17.33 * s2 * s2 + 0.163 * s2 * s2 * s2).powf(1.0 / 15.0);
-    let forms: [(Functional, &dyn Fn(f64) -> f64); 3] = [(Functional::PbeXLdaC, &pbe(0.804)), (Functional::RevPbeXLdaC, &pbe(1.245)), (Functional::Rpw86XLdaC, &rpw86)];
+    let b86r = |s2: f64| 1.0 + 10.0 / 81.0 * s2 / (1.0 + 10.0 / 81.0 * s2 / 0.7114).powf(0.8);
+    let cx = |s2: f64| {
+        let s6 = s2.powi(3);
+        (1.0 + 0.8491 / 9.0 * s2) / (1.0 + 0.02178 * s6) + 0.02178 * s6 / (1.15 + 0.02178 * s6) * rpw86(s2)
+    };
+    let forms: [(Functional, &dyn Fn(f64) -> f64); 5] = [(Functional::B86rXLdaC, &b86r), (Functional::CxXLdaC, &cx), (Functional::PbeXLdaC, &pbe(0.804)), (Functional::RevPbeXLdaC, &pbe(1.245)), (Functional::Rpw86XLdaC, &rpw86)];
     for &(n, s) in &[(0.3, 0.2), (0.05, 1.0), (0.002, 2.5)] {
         let kf = (3.0 * PI * PI * n).powf(1.0 / 3.0);
         let g2 = (2.0 * kf * n * s).powi(2);
@@ -308,4 +314,53 @@ fn a_ghosted_partner_starts_with_its_own_electrons() {
     };
     println!("  the guess holds {count:.6} electrons for the partner, {whole:.6} for the dimer");
     assert!((count - 10.0).abs() < 1e-6 * whole, "the partner's guess holds {count} electrons");
+}
+
+/// The rows eight columns at a time are the sums of the table's own values:
+/// near and far columns, one at the row's own place, arguments held at the
+/// table's edge, a cutoff, and a count that is no multiple of eight.
+#[test]
+fn a_row_in_lanes_is_the_sum_of_the_tables_values() {
+    use phys::electrons::vdw::{kernel_table, Columns, RowPart};
+    let table = kernel_table();
+    let mut rng = 12345u64;
+    let mut next = || {
+        rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (rng >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut columns = Columns::default();
+    let at = [0.3, -0.2, 0.1];
+    columns.push(at, 0.7, 2.0);
+    for _ in 0..1000 {
+        let far = 40.0 * next().powi(3);
+        let r = [at[0] + far * (next() - 0.5), at[1] + far * (next() - 0.5), at[2] + far * (next() - 0.5)];
+        columns.push(r, next(), 0.2 + 25.0 * next().powi(4));
+    }
+    for q in [0.15, 1.3, 20.0] {
+        for (from, reach) in [(0, f64::INFINITY), (3, 7.0)] {
+            let (mut a, mut b, mut c, mut size) = (0.0, 0.0, [0.0; 3], [0.0f64; 3]);
+            for j in from..columns.wn.len() {
+                let d: [f64; 3] = std::array::from_fn(|k| at[k] - columns.r[k][j]);
+                let r = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                if r > reach {
+                    continue;
+                }
+                let (f, f1, f2) = table.phi_and_slopes(q * r, columns.q[j] * r);
+                a += columns.wn[j] * f;
+                b += columns.wn[j] * r * f1;
+                size[0] += (columns.wn[j] * f).abs();
+                size[1] += (columns.wn[j] * r * f1).abs();
+                if r > 0.0 {
+                    let radial = columns.wn[j] * (q * f1 + columns.q[j] * f2) / r;
+                    (0..3).for_each(|k| c[k] += radial * d[k]);
+                    size[2] += (radial * r).abs();
+                }
+            }
+            let got = table.row(at, q, &columns, from, reach, RowPart::Forces);
+            let off = [(got.a - a).abs() / size[0], (got.b - b).abs() / size[1], (0..3).map(|k| (got.c[k] - c[k]).abs()).fold(0.0, f64::max) / size[2]];
+            println!("  q {q}, from {from}, reach {reach}: a {a:.6e}, off by {off:?} of the terms' size");
+            assert!(off.iter().all(|x| *x < 1e-12), "{off:?}");
+            assert_eq!(table.row(at, q, &columns, from, reach, RowPart::Energy).a, got.a);
+        }
+    }
 }
