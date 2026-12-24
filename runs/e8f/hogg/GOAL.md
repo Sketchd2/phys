@@ -7,6 +7,8 @@
 > matter, from temperatures of 1 kelvin to 5000 kelvin (appropriate steps tbd) and pressures of -20 bar to 1000 bar
 > (steps tbd). These properties are then stored for the main simulation to on to use as shortcuts, instead of running
 > molecular/nuclear dynamics for all materials.
+>
+> The properties just need to work across that range, we don't have to simulate the entire range if it is not necessary.
 
 Said before it, and still standing:
 - "The end goal of this part of the simulation is to determine the coefficients of heat capacity, boiling point, etc
