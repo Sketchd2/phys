@@ -1157,41 +1157,61 @@ impl Batches {
             stack.push(upper);
             stack.push(idx);
         }
-        let mut batches = Vec::with_capacity(groups.len());
-        let mut indices = Vec::with_capacity(groups.len());
-        for group in groups {
-            let pts: Vec<[f64; 3]> = group.iter().map(|&i| grid.points[i]).collect();
-            let ws: Vec<f64> = group.iter().map(|&i| grid.weights[i]).collect();
-            // Bounding box of the batch.
-            let mut lo = [f64::INFINITY; 3];
-            let mut hi = [f64::NEG_INFINITY; 3];
-            for p in &pts {
-                for d in 0..3 {
-                    lo[d] = lo[d].min(p[d]);
-                    hi[d] = hi[d].max(p[d]);
-                }
+        // How far each shell counts: where its bound falls to `NEGLIGIBLE`,
+        // which it does once, going out.
+        let reach: Vec<f64> = basis.shells.iter().map(|sh| {
+            let bound = |d: f64| sh.exponents.iter().zip(&sh.coefficients).map(|(a, c)| shell_bound(sh.l, *a, *c, d)).sum::<f64>();
+            let mut out = 1.0;
+            while bound(out) > NEGLIGIBLE {
+                out *= 2.0;
             }
-            let mut funcs = Vec::new();
-            let mut shell_list = Vec::new();
-            for (is, sh) in basis.shells.iter().enumerate() {
-                let mut d2 = 0.0;
-                for d in 0..3 {
-                    let x = sh.centre[d];
-                    let gap = if x < lo[d] { lo[d] - x } else if x > hi[d] { x - hi[d] } else { 0.0 };
-                    d2 += gap * gap;
-                }
-                let dist = d2.sqrt();
-                let bound: f64 = sh.exponents.iter().zip(&sh.coefficients).map(|(a, c)| shell_bound(sh.l, *a, *c, dist)).sum();
-                if bound > NEGLIGIBLE {
-                    shell_list.push(is);
-                    for k in 0..sh.size() {
-                        funcs.push(basis.offsets[is] + k);
+            let mut within = 0.0;
+            if bound(within) <= NEGLIGIBLE {
+                return -1.0;
+            }
+            while out - within > 1e-12 * out {
+                let mid = 0.5 * (within + out);
+                if bound(mid) > NEGLIGIBLE { within = mid } else { out = mid }
+            }
+            within
+        }).collect();
+        let done = parallel_interleaved(groups.len(), &|it: &mut dyn Iterator<Item = usize>| {
+            it.map(|g| {
+                let group = &groups[g];
+                let pts: Vec<[f64; 3]> = group.iter().map(|&i| grid.points[i]).collect();
+                let ws: Vec<f64> = group.iter().map(|&i| grid.weights[i]).collect();
+                // Bounding box of the batch.
+                let mut lo = [f64::INFINITY; 3];
+                let mut hi = [f64::NEG_INFINITY; 3];
+                for p in &pts {
+                    for d in 0..3 {
+                        lo[d] = lo[d].min(p[d]);
+                        hi[d] = hi[d].max(p[d]);
                     }
                 }
-            }
-            batches.push((pts, ws, funcs, shell_list));
-            indices.push(group);
-        }
+                let mut funcs = Vec::new();
+                let mut shell_list = Vec::new();
+                for (is, sh) in basis.shells.iter().enumerate() {
+                    let mut d2 = 0.0;
+                    for d in 0..3 {
+                        let x = sh.centre[d];
+                        let gap = if x < lo[d] { lo[d] - x } else if x > hi[d] { x - hi[d] } else { 0.0 };
+                        d2 += gap * gap;
+                    }
+                    if d2.sqrt() <= reach[is] {
+                        shell_list.push(is);
+                        for k in 0..sh.size() {
+                            funcs.push(basis.offsets[is] + k);
+                        }
+                    }
+                }
+                (g, (pts, ws, funcs, shell_list))
+            }).collect::<Vec<_>>()
+        });
+        let mut done: Vec<_> = done.into_iter().flatten().collect();
+        done.sort_by_key(|x| x.0);
+        let batches = done.into_iter().map(|x| x.1).collect();
+        let indices = groups;
         Batches { batches, indices, folds: None }
     }
 

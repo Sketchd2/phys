@@ -28,6 +28,7 @@
 //! fractionally (the count must be an integer), or treat a system with no gap
 //! (a metal), which would need a finite-temperature (Fermi operator) form.
 
+use super::super::linalg::{symmetric_square, Matrix};
 use super::sparse::{Layout, Sparse};
 
 /// How products are truncated.
@@ -151,12 +152,44 @@ pub fn sp2(f: &Sparse, count: f64, filter: f64, max_steps: usize) -> (Sparse, It
     sp2_with(f, count, Product::Filter(filter), max_steps)
 }
 
+/// [`sp2_with`] for a matrix with nothing to skip: the same recursion from the
+/// same start on dense matrices, each step half a product, `x` being symmetric.
+fn sp2_dense(mut x: Matrix, count: f64, max_steps: usize) -> (Matrix, Iterated) {
+    let n = x.n;
+    let mut x2 = Matrix::zeros(n);
+    let trace = |m: &Matrix| (0..n).map(|i| m.a[i * n + i]).sum::<f64>();
+    let mut errors: Vec<f64> = Vec::new();
+    let mut steps = 0;
+    for k in 0..max_steps {
+        steps = k + 1;
+        symmetric_square(&x.a, n, &mut x2.a);
+        let (tx, tx2) = (trace(&x), trace(&x2));
+        errors.push((tx - tx2).abs());
+        if (tx2 - count).abs() < ((2.0 * tx - tx2) - count).abs() {
+            std::mem::swap(&mut x, &mut x2);
+        } else {
+            for (x, y) in x.a.iter_mut().zip(&x2.a) {
+                *x = 2.0 * *x - y;
+            }
+        }
+        if settled(&errors, n as f64) {
+            break;
+        }
+    }
+    let residual = (trace(&x) - x.a.iter().map(|x| x * x).sum::<f64>()).abs();
+    (x, Iterated { steps, products: steps, residual })
+}
+
 pub fn sp2_with(f: &Sparse, count: f64, product: Product, max_steps: usize) -> (Sparse, Iterated) {
     if let Some(x) = checked_count(&f.layout, count) {
         return (x, Iterated { steps: 0, products: 0, residual: 0.0 });
     }
     let n = f.layout.size() as f64;
     let mut x = start(f, product.filter());
+    if x.is_full() {
+        let (x, it) = sp2_dense(x.to_dense(), count, max_steps);
+        return (Sparse::from_dense(&x, &f.layout, product.filter()), it);
+    }
     let mut errors: Vec<f64> = Vec::new();
     let (mut steps, mut products) = (0, 0);
     for k in 0..max_steps {

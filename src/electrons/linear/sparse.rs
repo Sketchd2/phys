@@ -75,6 +75,9 @@ fn largest(v: &[f64]) -> f64 {
     v.iter().fold(0.0f64, |a, x| a.max(x.abs()))
 }
 
+/// The share of blocks stored beyond which a product is done as a dense one.
+const FULL: f64 = 0.7;
+
 impl Sparse {
     pub fn zeros(layout: &Layout) -> Sparse {
         Sparse { layout: layout.clone(), rows: vec![Vec::new(); layout.blocks()] }
@@ -144,6 +147,12 @@ impl Sparse {
         self.rows.iter().map(|r| r.len()).sum::<usize>() as f64 / (b * b).max(1) as f64
     }
 
+    /// Whether so many of the blocks are stored that skipping the rest is not
+    /// worth the bookkeeping.
+    pub fn is_full(&self) -> bool {
+        self.fill() > FULL
+    }
+
     /// `a * self + b * other`, blocks below `filter` dropped.
     pub fn combine(&self, a: f64, other: &Sparse, b: f64, filter: f64) -> Sparse {
         assert_eq!(self.layout, other.layout);
@@ -204,8 +213,20 @@ impl Sparse {
     ///   through `linalg::product_nt`, the engine's packed, vectorised
     ///   product (about peak per core, AVX where the processor has it). It
     ///   takes `A B^T`, so each block of `other` is transposed once up front.
+    ///
+    /// Where nearly every block is there ([`FULL`]) there is nothing to skip,
+    /// and it is one dense product.
     pub fn mul(&self, other: &Sparse, filter: f64) -> Sparse {
         assert_eq!(self.layout, other.layout);
+        if self.is_full() && other.is_full() {
+            let n = self.layout.size();
+            let (a, b) = (self.to_dense(), other.to_dense());
+            let mut bt = vec![0.0; n * n];
+            super::super::linalg::transpose(&b.a, n, n, &mut bt);
+            let mut out = Matrix::zeros(n);
+            super::super::linalg::product_nt_shared(&a.a, &bt, n, n, n, &mut out.a);
+            return Sparse::from_dense(&out, &self.layout, filter);
+        }
         let layout = &self.layout;
         let nb = layout.blocks();
         let frob = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
