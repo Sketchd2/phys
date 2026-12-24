@@ -1124,6 +1124,16 @@ impl Batches {
     /// Most points in one batch.
     const MAX_POINTS: usize = 128;
 
+    /// Most points in one batch for a matrix of `n` functions. A batch's block
+    /// has as many numbers as its functions squared, whatever its points; for a
+    /// large matrix, adding it on took longer than making it (27 waters, 3,699
+    /// functions: 38% of the matrix builds against 46% in the products), so the
+    /// batches are larger there. At 1,096 functions their size made no
+    /// difference from 256 to 1,024.
+    pub fn most_points(n: usize) -> usize {
+        if n < 2000 { Self::MAX_POINTS } else { 4 * Self::MAX_POINTS }
+    }
+
     /// Points split by recursive bisection — each group halved at its median
     /// along its widest extent until it holds at most `MAX_POINTS` — and each
     /// batch given the shells that are not negligible anywhere in its box.
@@ -1134,10 +1144,15 @@ impl Batches {
     /// scattering a batch's 174 x 174 slice of the density for four points
     /// cost far more than the arithmetic on them.
     pub fn new(basis: &Basis, grid: &Grid) -> Batches {
+        Batches::of_at_most(Self::MAX_POINTS, basis, grid)
+    }
+
+    /// [`Batches::new`] with at most `points` to a batch.
+    pub fn of_at_most(points: usize, basis: &Basis, grid: &Grid) -> Batches {
         let mut groups: Vec<Vec<usize>> = Vec::new();
         let mut stack: Vec<Vec<usize>> = vec![(0..grid.points.len()).collect()];
         while let Some(mut idx) = stack.pop() {
-            if idx.len() <= Self::MAX_POINTS {
+            if idx.len() <= points {
                 if !idx.is_empty() {
                     groups.push(idx);
                 }

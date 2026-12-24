@@ -26,12 +26,17 @@ perhaps ten to fifteen (three or four temperatures, three or four densities). Th
 
 - **Gas at ordinary density needs no boxes:** one molecule's own levels and the pair (second virial coefficient, then
   the third) give it. *Measured with the real electrons*, second virial coefficient in cm3/mol from the overnight
-  run's first pairs (11 to 16 s a pair on the PC):
+  run (11 to 25 s a pair on the PC):
 
   | | 300 K | 400 K | 600 K | 1,200 K |
   |---|---|---|---|---|
-  | water with water, 300 pairs | -1,227 +- 144 | -375 +- 41 | -112 +- 16 | -16 +- 7 |
-  | water with carbon dioxide, 94 of 300 | -144 +- 27 | -80 +- 18 | -32 +- 12 | 4 +- 9 |
+  | water with water | -1,227 +- 144 | -375 +- 41 | -112 +- 16 | -16 +- 7 |
+  | water with carbon dioxide | -119 +- 17 | -60 +- 11 | -17 +- 7 | 12 +- 5 |
+  | carbon dioxide with itself | -35 +- 9 | -8 +- 8 | 16 +- 7 | 35 +- 5 |
+
+  300 pairs each. Carbon dioxide has no dipole: what should pull two of them together is mostly dispersion, which is not
+  in these solves, so its row is expected to be far too weak. The published values could not be fetched from this machine;
+  the comparison is still to be made.
 
   One set of pairs serves every temperature, and the mixed set is all a gas mixture needs beyond the pure ones. Rigid
   molecules, classical nuclei, PBE without dispersion; the errors are the sampling's only. (`overnight/b2.py`)
@@ -77,7 +82,7 @@ instead of 34. The set-up (17 s) is untouched. Over eight arrangements the coars
 a scatter of 0.22: steady enough to turn away most bad proposals before the full grid is touched. A coarser one
 (35/8/6) scatters by 0.69: too much. At 8 waters one box was 18.7 off; its scatter there is not measured.
 
-### Built into the solver: `Settings::coarse`, off by default
+### Built into the solver: `Settings::coarse`, on by default since 2026-12-25 (the owner's decision)
 
 The coarse grids do the iterating and the full ones only say what the coarse ones lack. At a visit the full grids give
 `F[D]` and the coarse ones `F_c[D]`; the coarse iterations then run on `F_c[D'] + (F[D] - F_c[D])` until they settle.
@@ -99,7 +104,8 @@ Where they settle `D' = D`, the correction is exact, and nothing of the coarse g
 
 **Eight waters, in seconds, this machine on one evening:** a full visit 165, a coarse iteration 30, the set-up 205. To
 1e-7 that is 2 visits and 12 coarse iterations, some 900 with the set-up, where ten full iterations are some 1,850:
-**half**. The two-water runs gain about as much (47 -> 24 s iterating). The forces are not touched, and are now the largest part.
+**half**. The two-water runs gain about as much (47 -> 24 s iterating). (The same night's other changes made every part
+of this several times faster again: `forces-time.md`.)
 
 At 1e-9 the energy is within 2e-10 of the known one and every force within 4e-6 hartree a bohr (they are some 0.01).
 
@@ -136,7 +142,7 @@ response (`faster/size/`; energies kcal/mol a water, pressures bar):
   better; this one is not good enough to make 8 molecules serve.
 
 One temperature, one density, a stand-in: the gas and the hot dense fluid have to be asked again. What a 27-water solve
-costs has not been measured; the overlap's eigensolve alone grows as the cube of the size (some 40 times that of 8).
+costs: `forces-time.md`.
 
 ## 6. The graphics card, in single precision after all
 
