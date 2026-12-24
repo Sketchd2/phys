@@ -690,7 +690,8 @@ fn three_centre_integrals_match_the_general_routine() {
     assert!(worst_g < 1e-11, "three-centre gradient differs by {worst_g:e}");
 }
 
-/// The blocked product is the plain triple loop to the last bit — on shapes
+/// The blocked product is the plain triple loop with a fused multiply-add,
+/// to the last bit — on shapes
 /// that are not multiples of its block, and whichever vector width the
 /// processor chose — because it sums each element in the same order.
 #[test]
@@ -705,7 +706,7 @@ fn the_blocked_product_is_the_plain_loop_exactly() {
             for j in 0..n {
                 let mut t = 0.0;
                 for p in 0..kd {
-                    t += a[i * kd + p] * b[j * kd + p];
+                    t = a[i * kd + p].mul_add(b[j * kd + p], t);
                 }
                 assert_eq!(fast[i * n + j].to_bits(), t.to_bits(), "{m}x{n}x{kd} at ({i},{j})");
             }

@@ -416,10 +416,15 @@ fn fields(eri: &Coulomb, xc_basis: &super::basis::Basis, batches: &Batches, func
     let (j, ej) = eri.build(&dt);
     timing[2] += clock.elapsed().as_secs_f64();
     let clock = std::time::Instant::now();
-    let (exc, vxa, vxb, xd) = xc::exchange_correlation_factored(xc_basis, batches, functional, da, db, settings.xc_skip, settings.density_cutoff);
-    if settings.xc_skip > 0.0 && std::env::var_os("PHYS_PROFILE").is_some() {
-        eprintln!("  exchange-correlation: {:.3} of the density work kept", xd.fraction());
-    }
+    let (exc, vxa, vxb) = if settings.xc_skip > 0.0 || settings.density_cutoff <= 0.0 {
+        let (exc, vxa, vxb, xd) = xc::exchange_correlation_factored(xc_basis, batches, functional, da, db, settings.xc_skip, settings.density_cutoff);
+        if settings.xc_skip > 0.0 && std::env::var_os("PHYS_PROFILE").is_some() {
+            eprintln!("  exchange-correlation: {:.3} of the density work kept", xd.fraction());
+        }
+        (exc, vxa, vxb)
+    } else {
+        xc::exchange_correlation_and(xc_basis, batches, functional, da, db, settings.density_cutoff, None)
+    };
     timing[3] += clock.elapsed().as_secs_f64();
     (j, ej, exc, vxa, vxb)
 }
@@ -485,14 +490,30 @@ impl CoarseLevel {
         }
     }
 
-    /// `h + J + V_xc` of each spin on the coarse grids.
+    /// `h + J + V_xc` of each spin on the coarse grids. Both potentials are on
+    /// one grid here, so they are added there and one matrix is made.
     fn fock(&self, h: &Matrix, problem: &Problem, da: &Matrix, db: &Matrix, settings: &Settings, timing: &mut [f64; 5]) -> (Matrix, Matrix) {
-        let (j, _, _, mut fa, mut fb) = fields(&self.eri, self.images.as_ref().unwrap_or(&problem.basis), &self.batches, problem.functional, da, db, settings, timing);
+        let dt = Matrix { n: da.n, a: da.a.iter().zip(&db.a).map(|(a, b)| a + b).collect() };
+        let clock = std::time::Instant::now();
+        let (v, constant) = match &self.eri {
+            Coulomb::Box(c) => c.potential_of(&dt),
+            Coulomb::Grid(g, basis) => (g.potential_of(basis, &dt), 0.0),
+            _ => unreachable!("a coarse level's Coulomb is on a grid"),
+        };
+        timing[2] += clock.elapsed().as_secs_f64();
+        let clock = std::time::Instant::now();
+        let (_, mut fa, mut fb) = xc::exchange_correlation_and(self.images.as_ref().unwrap_or(&problem.basis), &self.batches, problem.functional, da, db, settings.density_cutoff, Some(&v));
         for f in [&mut fa, &mut fb] {
-            for ((x, h), j) in f.a.iter_mut().zip(&h.a).zip(&j.a) {
-                *x += h + j;
+            for (x, h) in f.a.iter_mut().zip(&h.a) {
+                *x += h;
+            }
+            if let Coulomb::Box(c) = &self.eri {
+                for (x, s) in f.a.iter_mut().zip(&c.overlap().a) {
+                    *x += constant * s;
+                }
             }
         }
+        timing[3] += clock.elapsed().as_secs_f64();
         (fa, fb)
     }
 
