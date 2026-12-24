@@ -36,4 +36,6 @@ What follows from that:
 
 - **Negative pressure.** Only a liquid can be under it, and only until it cavitates. Is a stretched liquid wanted
   where it is metastable? (Asked 2026-12-24, not answered.)
-- The steps in temperature and pressure, and N.
+- The steps in temperature and pressure.
+- N: not 8 (its pressure is thousands of bar off), and 27 agrees with 64, on the stand-in's liquid at 300 K
+  (`faster.md`, 5). To be asked again hot and of the real electrons.
