@@ -1,0 +1,4 @@
+box wc113 edge 0 atoms 6
+energy -264.878648088634
+converged true steps 11 kept 330 of 330 gate 8.6e-10 resumed None
+seconds solve 14 forces 0

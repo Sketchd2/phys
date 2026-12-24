@@ -1,0 +1,4 @@
+box wc299 edge 0 atoms 6
+energy -264.867402895376
+converged true steps 11 kept 330 of 330 gate 1.3e-9 resumed None
+seconds solve 19 forces 0

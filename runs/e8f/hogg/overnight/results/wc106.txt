@@ -1,0 +1,4 @@
+box wc106 edge 0 atoms 6
+energy -264.878819461875
+converged true steps 11 kept 330 of 330 gate 8.8e-10 resumed None
+seconds solve 12 forces 0

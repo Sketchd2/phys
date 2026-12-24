@@ -1,0 +1,4 @@
+box wc245 edge 0 atoms 6
+energy -264.669828948741
+converged true steps 12 kept 330 of 330 gate 8.4e-10 resumed None
+seconds solve 21 forces 0
