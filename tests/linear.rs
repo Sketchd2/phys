@@ -305,6 +305,49 @@ fn a_redundant_basis_solves_with_the_redundant_directions_left_out() {
     assert!(worst(&lin.density_alpha.mul(&one_electron(&q.basis, &q.nuclei).0), &dense.density_alpha.mul(&one_electron(&q.basis, &q.nuclei).0)) < 1e-3);
 }
 
+/// Iterating on coarse grids with the correction to the full ones
+/// (`Settings::coarse`) gives the full grids' answer, in open space, in a box
+/// and with an electron unpaired, though the coarse grids alone are 3.5e-3
+/// hartree off; and it visits the full grids at most half as often.
+#[test]
+fn iterating_on_coarse_grids_gives_the_full_grids_answer() {
+    use phys::electrons::linear::periodic::Cell;
+    use phys::electrons::linear::poisson::PoissonSpec;
+    use phys::electrons::linear::{CoarseGrid, Periodic};
+    let coarse = CoarseGrid { radial: 40, angular: 8, lmax: 6 };
+    let cases = [("open space", 5.0, None), ("a box", 5.0, Some(Periodic::new(Cell::cubic(12.0), 1.5))), ("an electron short", 4.0, None)];
+    std::thread::scope(|scope| {
+        for (name, beta, periodic) in cases {
+            scope.spawn(move || {
+                let mut p = water();
+                (p.beta, p.auxiliary, p.radial, p.theta) = (beta, None, 80, 14);
+                let spec = |radial, theta, lmax| PoissonSpec { radial, theta, lmax, matrix_radial: radial, ..PoissonSpec::default() };
+                let full = Settings { grid_coulomb: Some(spec(80, 14, 10)), periodic, ..Settings::default() };
+                let (a, _) = linear_solve(&p, 60, 1e-9, &full);
+                let (b, _) = linear_solve(&p, 60, 1e-9, &Settings { coarse: Some(coarse), ..full.clone() });
+                let mut q = p.clone();
+                (q.radial, q.theta) = (coarse.radial, coarse.angular);
+                let (c, _) = linear_solve(&q, 60, 1e-9, &Settings { grid_coulomb: Some(spec(coarse.radial, coarse.angular, coarse.lmax)), ..full });
+                println!("  {name}: coarse {:.1e} off by itself, {:.1e} corrected, density {:.1e}; {} visits to the full grids against {}", c.energy - a.energy, b.energy - a.energy, worst(&a.density_alpha, &b.density_alpha), b.iterations, a.iterations);
+                assert!(a.converged && b.converged);
+                assert!((c.energy - a.energy).abs() > 1e-5);
+                assert!((b.energy - a.energy).abs() < 1e-8);
+                assert!(2 * b.iterations <= a.iterations);
+                // A tolerance the first visit misses by a factor of two while its
+                // commutator passes: only the predicted change says to go on.
+                if name == "open space" {
+                    let (first, commutator) = b.history[0];
+                    let loose = 0.5 * (first - a.energy).abs();
+                    assert!(commutator < loose.sqrt(), "{commutator:.1e} against {loose:.1e}");
+                    let (d, _) = linear_solve(&p, 60, loose, &Settings { coarse: Some(coarse), grid_coulomb: Some(spec(80, 14, 10)), periodic, ..Settings::default() });
+                    println!("  to {loose:.1e}: {:.1e} off after {} visits", d.energy - a.energy, d.iterations);
+                    assert!(d.converged && (d.energy - a.energy).abs() < loose);
+                }
+            });
+        }
+    });
+}
+
 /// TRS4 is the same projector as SP2, and both are the exact one; how many
 /// products each takes is printed, which is the comparison that matters.
 #[test]

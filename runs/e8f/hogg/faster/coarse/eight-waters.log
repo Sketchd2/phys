@@ -1,0 +1,20 @@
+  overlap: 21 of 1096 directions left out below 1e-8; eigenvalues 2.07e-10 to 4.65e1, 13 within a factor of 2 of the threshold
+    coarse step 1: commutator 8.2e-1, change 0.00e0; Coulomb 12.3 s, exchange-correlation 11.0 s, purification 5.6 s
+    coarse step 2: commutator 1.2e-1, change 2.37e-1; Coulomb 13.0 s, exchange-correlation 9.5 s, purification 6.7 s
+    coarse step 3: commutator 2.1e-1, change 1.19e0; Coulomb 13.5 s, exchange-correlation 10.8 s, purification 6.0 s
+    coarse step 4: commutator 1.5e-2, change -2.55e-1; Coulomb 14.7 s, exchange-correlation 9.8 s, purification 6.1 s
+    coarse step 5: commutator 1.6e-2, change -2.56e-1; Coulomb 13.4 s, exchange-correlation 10.5 s, purification 5.8 s
+    coarse step 6: commutator 1.1e-3, change -2.58e-1; Coulomb 12.9 s, exchange-correlation 10.9 s, purification 5.9 s
+    coarse step 7: commutator 4.6e-4, change -2.58e-1; Coulomb 12.6 s, exchange-correlation 10.0 s, purification 6.0 s
+    coarse step 1: commutator 4.6e-4, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 6.0 s
+    coarse step 2: commutator 1.6e-4, change -1.17e-4; Coulomb 13.1 s, exchange-correlation 11.0 s, purification 6.1 s
+    coarse step 3: commutator 1.4e-4, change -1.17e-4; Coulomb 13.5 s, exchange-correlation 12.0 s, purification 6.1 s
+    coarse step 4: commutator 6.8e-5, change -1.17e-4; Coulomb 12.6 s, exchange-correlation 10.7 s, purification 6.5 s
+    coarse step 5: commutator 4.1e-6, change -1.17e-4; Coulomb 13.1 s, exchange-correlation 10.7 s, purification 6.6 s
+  full step 1: energy -611.1387710232, commutator 4.6e-4, then 5 coarse steps to -1.2e-4 from here; so far Coulomb 258.2 s, exchange-correlation 167.5 s, purification 88.5 s
+    coarse step 1: commutator 3.8e-6, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 6.1 s
+    coarse step 2: commutator 2.1e-6, change -7.22e-9; Coulomb 13.6 s, exchange-correlation 11.0 s, purification 6.3 s
+    coarse step 3: commutator 2.6e-6, change -7.26e-9; Coulomb 13.5 s, exchange-correlation 10.3 s, purification 6.5 s
+  full step 2: energy -611.1388900374, commutator 3.8e-6, then 3 coarse steps to -7.3e-9 from here; so far Coulomb 407.9 s, exchange-correlation 240.4 s, purification 110.6 s
+    coarse step 1: commutator 9.3e-7, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 12.4 s
+  full step 3: energy -611.1388900313, commutator 9.3e-7, then 2 coarse steps to -1.5e-11 from here; so far Coulomb 597.1 s, exchange-correlation 344.9 s, purification 127.9 s

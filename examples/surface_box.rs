@@ -16,7 +16,7 @@
 use phys::electrons::functional::Functional;
 use phys::electrons::linear::periodic::Cell;
 use phys::electrons::linear::poisson::PoissonSpec;
-use phys::electrons::linear::{gradient, solve, CoulombGradient, Inverse, Periodic, Settings};
+use phys::electrons::linear::{gradient, solve, CoarseGrid, CoulombGradient, Inverse, Periodic, Settings};
 use phys::electrons::molecule::Molecule;
 use std::fmt::Write;
 
@@ -45,10 +45,13 @@ fn main() {
             (p.radial, p.theta) = (g[0], g[1]);
             spec = PoissonSpec { radial: g[0], theta: g[1], lmax: g[2], matrix_radial: g[0], ..spec };
         }
+        // COARSE=1 iterates on the coarse grids (`Settings::coarse`).
+        let coarse = std::env::var_os("COARSE").map(|_| CoarseGrid::HALF);
         let saved = std::path::PathBuf::from(format!("{}/{id}.part", a[1]));
         let settings = Settings {
             inverse: Inverse::WithoutRedundant(1e-8),
             grid_coulomb: Some(spec),
+            coarse,
             periodic: (edge > 0.0).then(|| Periodic::new(Cell::cubic(edge), 1.5)),
             breakpoint: Some(saved.clone()),
             ..Settings::default()

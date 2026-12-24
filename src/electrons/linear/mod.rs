@@ -98,6 +98,11 @@ pub struct Settings {
     /// were the ones that matched the energy's slope
     /// (`runs/e8f/perf/options/clean-factor.md`).
     pub clean_density: bool,
+    /// `Some`: the iterations run on this coarser grid, corrected to the full
+    /// one, which is visited only to measure the correction and to check
+    /// (`CoarseGrid`). Needs `grid_coulomb`. The answer is the full grid's to
+    /// the solve's tolerance; `None` iterates on the full grid throughout.
+    pub coarse: Option<CoarseGrid>,
     /// `Some(periodic)`: the problem is one cell of a periodic box, solved at
     /// the Gamma point (`periodic`, `box_coulomb`). Needs `grid_coulomb`, whose
     /// Poisson settings the box's electrostatics use.
@@ -124,6 +129,32 @@ impl Periodic {
     pub fn new(cell: periodic::Cell, width: f64) -> Periodic {
         Periodic { cell, width, nuclear_width: width, grid_below: 0.0 }
     }
+}
+
+/// The grids of the cheap iterations: radial points, angular order, and the
+/// potential's highest multipole, for the exchange-correlation and the Coulomb
+/// alike.
+///
+/// A step on the full grid gives the Fock matrix `F[D]`; the same step on the
+/// coarse one `F_c[D]`. Their difference is the grids' and hardly depends on
+/// `D`, so the coarse iterations are run with `F_c[D'] + (F[D] - F_c[D])` until
+/// they settle, and only then is the full grid asked again. At the fixed point
+/// `D' = D` the correction is exact, so nothing of the coarse grid is left in
+/// the answer. The one-electron matrix is the full grid's at both levels, and a
+/// non-local functional is part of the correction. Measured in
+/// `runs/e8f/hogg/faster.md`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CoarseGrid {
+    pub radial: usize,
+    pub angular: usize,
+    pub lmax: usize,
+}
+
+impl CoarseGrid {
+    /// Half the full grid's points along each direction, near enough: 1.3
+    /// kcal/mol a pair of waters off it uncorrected, scattering by 0.22 over
+    /// eight arrangements. (35, 8, 6) scatters by 0.69.
+    pub const HALF: CoarseGrid = CoarseGrid { radial: 50, angular: 10, lmax: 8 };
 }
 
 /// How the overlap's inverse factor is found.
@@ -172,7 +203,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, periodic: None }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: None, periodic: None }
     }
 }
 
@@ -325,6 +356,9 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     if settings.clean_density {
         xc += " clean_density";
     }
+    if let Some(c) = settings.coarse {
+        xc += &format!(" coarse {} {} {}", c.radial, c.angular, c.lmax);
+    }
     // Likewise a box.
     let xc = match settings.periodic {
         Some(p) => xc + &format!(" box {:?} {:?}", p.cell.lengths.map(f64::to_bits), p.width.to_bits()),
@@ -332,6 +366,189 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     };
     format!("{} {:?} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())), PoissonKey(settings.grid_coulomb)) + &xc
 }
+
+/// The Coulomb and exchange-correlation matrices of a density on one level's
+/// grids: `J`, its energy, `E_xc` and each spin's `V_xc`.
+#[allow(clippy::too_many_arguments)]
+fn fields(eri: &Coulomb, xc_basis: &super::basis::Basis, batches: &Batches, functional: super::functional::Functional, da: &Matrix, db: &Matrix, settings: &Settings, timing: &mut [f64; 5]) -> (Matrix, f64, f64, Matrix, Matrix) {
+    let mut dt = da.clone();
+    for (x, y) in dt.a.iter_mut().zip(&db.a) {
+        *x += y;
+    }
+    let clock = std::time::Instant::now();
+    let (j, ej) = eri.build(&dt);
+    timing[2] += clock.elapsed().as_secs_f64();
+    let clock = std::time::Instant::now();
+    let (exc, vxa, vxb, xd) = xc::exchange_correlation_factored(xc_basis, batches, functional, da, db, settings.xc_skip, settings.density_cutoff);
+    if settings.xc_skip > 0.0 && std::env::var_os("PHYS_PROFILE").is_some() {
+        eprintln!("  exchange-correlation: {:.3} of the density work kept", xd.fraction());
+    }
+    timing[3] += clock.elapsed().as_secs_f64();
+    (j, ej, exc, vxa, vxb)
+}
+
+/// The commutator `FDS - SDF`, by sparse products.
+fn commutator(f: &Matrix, d: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, filter: f64) -> Vec<f64> {
+    let fs = Sparse::from_dense(f, layout, filter);
+    let ds = Sparse::from_dense(d, layout, filter);
+    let fds = fs.mul(&ds, filter).mul(ss, filter);
+    let sdf = ss.mul(&ds, filter).mul(&fs, filter);
+    let e = fds.combine(1.0, &sdf, -1.0, 0.0);
+    // A direction left out is not solved for, so what the commutator has along
+    // it is not an error.
+    match &ortho.spaces {
+        Some((kept, _)) => kept.mul(&e, 0.0).mul(kept, 0.0).to_dense().a,
+        None => e.to_dense().a,
+    }
+}
+
+/// Both spins' commutators, one after the other; computed once where the spins
+/// are the same.
+fn commutators(f: [&Matrix; 2], d: [&Matrix; 2], ss: &Sparse, ortho: &Orthonormal, layout: &Layout, filter: f64) -> Vec<f64> {
+    let mut e = commutator(f[0], d[0], ss, ortho, layout, filter);
+    if f[0] == f[1] && d[0] == d[1] {
+        e.extend_from_within(..);
+    } else {
+        e.extend(commutator(f[1], d[1], ss, ortho, layout, filter));
+    }
+    e
+}
+
+/// The coarse level's grids and Coulomb operator (`CoarseGrid`).
+struct CoarseLevel {
+    batches: Batches,
+    images: Option<super::basis::Basis>,
+    eri: Coulomb,
+}
+
+/// A step's densities, their energy-weighted ones and how each was purified.
+type Densities = (Matrix, Matrix, Matrix, Matrix, [purify::Iterated; 2]);
+
+impl CoarseLevel {
+    fn new(problem: &Problem, settings: &Settings, c: CoarseGrid) -> CoarseLevel {
+        let basis = &problem.basis;
+        let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
+        let spec = settings.coulomb_spec().expect("coarse iterations need the grid Coulomb");
+        let spec = poisson::PoissonSpec { radial: c.radial, theta: c.angular, lmax: c.lmax, matrix_radial: c.radial, ..spec };
+        match settings.periodic {
+            Some(p) => {
+                let grid = periodic::grid(&p.cell, &atoms, c.radial, c.angular, problem.prune);
+                let (lo, hi) = periodic::extent(&grid);
+                let images = periodic::box_basis(basis, &p.cell, lo, hi);
+                let batches = periodic::box_batches(&images, &grid);
+                let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
+                let eri = Coulomb::Box(box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 }));
+                CoarseLevel { batches, images: Some(images.basis), eri }
+            }
+            None => {
+                let grid = molecular_pruned(&atoms, c.radial, c.angular, problem.prune);
+                let batches = Batches::new(basis, &grid);
+                CoarseLevel { batches, images: None, eri: Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid, spec), basis.clone()) }
+            }
+        }
+    }
+
+    /// `h + J + V_xc` of each spin on the coarse grids.
+    fn fock(&self, h: &Matrix, problem: &Problem, da: &Matrix, db: &Matrix, settings: &Settings, timing: &mut [f64; 5]) -> (Matrix, Matrix) {
+        let (j, _, _, mut fa, mut fb) = fields(&self.eri, self.images.as_ref().unwrap_or(&problem.basis), &self.batches, problem.functional, da, db, settings, timing);
+        for f in [&mut fa, &mut fb] {
+            for ((x, h), j) in f.a.iter_mut().zip(&h.a).zip(&j.a) {
+                *x += h + j;
+            }
+        }
+        (fa, fb)
+    }
+
+    /// Iterates on the coarse grids, with `shift` added to each spin's matrix,
+    /// from the densities given until the commutator is below `enough`, or, if a
+    /// `tolerance` is given, until the predicted change is steady to a tenth of
+    /// it. `past` is what earlier settlings visited, matrices without a shift:
+    /// they hold for any shift, so the extrapolation starts from them.
+    ///
+    /// Returns the last densities made (`None` if the predicted change is
+    /// within the tolerance: the caller is done with the ones it has), how many
+    /// steps it took, and what the full grid's energy at the first density has
+    /// still to change by: the shifted matrix integrated from the first density
+    /// to the settled one, by the trapezoid. Infinite if it did not settle. Not
+    /// the difference of the coarse energies, which was nine times too large at
+    /// the last visit: the coarse Coulomb matrix is not quite the derivative of
+    /// the coarse Coulomb energy, and that error is of the first order in the
+    /// change.
+    #[allow(clippy::too_many_arguments)]
+    fn settle(&self, h: &Matrix, shift: Option<&(Matrix, Matrix)>, problem: &Problem, mut da: Matrix, mut db: Matrix, first: Option<(Matrix, Matrix)>, past: &mut Vec<[(Matrix, Matrix); 2]>, enough: f64, tolerance: Option<f64>, s: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, settings: &Settings, timing: &mut [f64; 5]) -> (Option<Densities>, usize, f64) {
+        // The trace of both ends' matrices with the change of the density.
+        let along = |(f0, d0): &(Matrix, Matrix), f: &Matrix, d: &Matrix| -> f64 { (0..f.a.len()).map(|k| (f0.a[k] + f.a[k]) * (d.a[k] - d0.a[k])).sum() };
+        let shifted = |mut f: Matrix, spin: usize| {
+            if let Some(sh) = shift {
+                f.a.iter_mut().zip(&[&sh.0, &sh.1][spin].a).for_each(|(x, y)| *x += y);
+            }
+            f
+        };
+        let clock = std::time::Instant::now();
+        let mut hist: Vec<(Matrix, Matrix, Vec<f64>)> = Vec::new();
+        for [(fa, da), (fb, db)] in past.iter() {
+            let (fa, fb) = (shifted(fa.clone(), 0), shifted(fb.clone(), 1));
+            let e = commutators([&fa, &fb], [da, db], ss, ortho, layout, settings.filter);
+            hist.push((fa, fb, e));
+        }
+        timing[4] += clock.elapsed().as_secs_f64();
+        let mut known = first;
+        let mut began: Option<[(Matrix, Matrix); 2]> = None;
+        let mut change = f64::INFINITY;
+        for step in 1.. {
+            let before = *timing;
+            let (fa, fb) = known.take().unwrap_or_else(|| self.fock(h, problem, &da, &db, settings, timing));
+            let clock = std::time::Instant::now();
+            past.push([(fa.clone(), da.clone()), (fb.clone(), db.clone())]);
+            if past.len() > REMEMBERED {
+                past.remove(0);
+            }
+            let (fa, fb) = (shifted(fa, 0), shifted(fb, 1));
+            let began = began.get_or_insert_with(|| [(fa.clone(), da.clone()), (fb.clone(), db.clone())]);
+            let e = commutators([&fa, &fb], [&da, &db], ss, ortho, layout, settings.filter);
+            let emax = e.iter().fold(0.0f64, |a, b| a.max(b.abs()));
+            hist.push((fa.clone(), fb.clone(), e));
+            if hist.len() > 10 {
+                hist.remove(0);
+            }
+            let was = change;
+            change = 0.5 * (along(&began[0], &fa, &da) + along(&began[1], &fb, &db));
+            let steady = step > 1 && tolerance.is_some_and(|t| (change - was).abs() < 0.1 * t);
+            let settled = emax < enough || steady;
+            if steady && change.abs() < tolerance.unwrap_or(0.0) {
+                timing[4] += clock.elapsed().as_secs_f64();
+                return (None, step, change);
+            }
+            let done = settled || step >= COARSE_STEPS;
+            let (fa, fb) = if hist.len() >= 2 { super::scf::diis(&hist).unwrap_or((fa, fb)) } else { (fa, fb) };
+            let (pa, wa, ia) = density_of(&fa, s, ortho, layout, problem.alpha, settings);
+            let (pb, wb, ib) = if problem.alpha == problem.beta && fa == fb { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings) };
+            timing[4] += clock.elapsed().as_secs_f64();
+            if std::env::var_os("PHYS_PROFILE").is_some() {
+                eprintln!("    coarse step {step}: commutator {emax:.1e}, change {change:.2e}; Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", timing[2] - before[2], timing[3] - before[3], timing[4] - before[4]);
+            }
+            if done {
+                return (Some((pa, pb, wa, wb, [ia, ib])), step, if settled { change } else { f64::INFINITY });
+            }
+            (da, db) = (pa, pb);
+        }
+        unreachable!("the loop returns")
+    }
+}
+
+/// How many of the coarse iterations' matrices are carried from one settling
+/// to the next.
+const REMEMBERED: usize = 6;
+
+/// How far below the full grid's commutator a settling goes. The next visit's
+/// commutator follows it down: on two waters 4e-6 asked gave 2e-7 there, 3e-5
+/// gave 5e-5.
+const SETTLED: f64 = 0.03;
+
+/// Coarse steps between two visits to the full grid, at most: a coarse
+/// problem that will not settle is handed back rather than waited for, and the
+/// full grid's own check decides.
+const COARSE_STEPS: usize = 30;
 
 /// Solves `problem` without an eigensolver; the same answer as
 /// `scf::solve(problem, max_iterations, tolerance)` to its tolerance.
@@ -447,6 +664,18 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         },
     };
     timing[4] += clock.elapsed().as_secs_f64();
+    let coarse = settings.coarse.map(|c| {
+        let clock = std::time::Instant::now();
+        let level = CoarseLevel::new(problem, settings, c);
+        timing[1] += clock.elapsed().as_secs_f64();
+        level
+    });
+    let mut past = Vec::new();
+    if let (Some(c), None) = (&coarse, resumed_from) {
+        // To where the grids' difference is what is left, and no further.
+        let (made, _, _) = c.settle(&h, None, problem, da, db, None, &mut past, 1e-3, None, &s, &ss, &ortho, &layout, settings, &mut timing);
+        (da, db, wa, wb, purified) = made.expect("without a tolerance the densities are made");
+    }
     let mut energy = 0.0;
     let mut converged = false;
     let mut iterations = start;
@@ -460,14 +689,8 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         for k in 0..n * n {
             dt.a[k] += db.a[k];
         }
+        let (j, ej, exc, mut vxa, mut vxb) = fields(&eri, xc_basis, &batches, problem.functional, &da, &db, settings, &mut timing);
         let clock = std::time::Instant::now();
-        let (j, ej) = eri.build(&dt);
-        timing[2] += clock.elapsed().as_secs_f64();
-        let clock = std::time::Instant::now();
-        let (exc, mut vxa, mut vxb, xd) = xc::exchange_correlation_factored(xc_basis, &batches, problem.functional, &da, &db, settings.xc_skip, settings.density_cutoff);
-        if settings.xc_skip > 0.0 && std::env::var_os("PHYS_PROFILE").is_some() {
-            eprintln!("  exchange-correlation: {:.3} of the density work kept", xd.fraction());
-        }
         let mut enl = 0.0;
         if let Some((spec, g, b)) = &nonlocal {
             let dens = super::vdw::density_and_gradient_on(basis, b, &dt, g.points.len());
@@ -499,22 +722,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         energy = e1 + ej + exc + enl + e_nn;
         last_nonlocal = enl;
         parts = (e1, ej, exc);
-        // The commutator FDS - SDF, by sparse products.
-        let err = |f: &Matrix, d: &Matrix| {
-            let fs = Sparse::from_dense(f, &layout, settings.filter);
-            let ds = Sparse::from_dense(d, &layout, settings.filter);
-            let fds = fs.mul(&ds, settings.filter).mul(&ss, settings.filter);
-            let sdf = ss.mul(&ds, settings.filter).mul(&fs, settings.filter);
-            let e = fds.combine(1.0, &sdf, -1.0, 0.0);
-            // A direction left out is not solved for, so what the commutator
-            // has along it is not an error.
-            match &ortho.spaces {
-                Some((kept, _)) => kept.mul(&e, 0.0).mul(kept, 0.0).to_dense().a,
-                None => e.to_dense().a,
-            }
-        };
-        let mut e = err(&fa, &da);
-        e.extend(err(&fb, &db));
+        let e = commutators([&fa, &fb], [&da, &db], &ss, &ortho, &layout, settings.filter);
         let emax = e.iter().fold(0.0f64, |a, b| a.max(b.abs()));
         history.push((energy, emax));
         if ((energy - last).abs() < tolerance && emax < tolerance.sqrt()) || emax < COMMUTATOR_CONVERGED {
@@ -523,6 +731,34 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             break;
         }
         last = energy;
+        if let Some(c) = &coarse {
+            timing[4] += clock.elapsed().as_secs_f64();
+            // What the full grid's matrix has that the coarse one's lacks, at
+            // this density; then the coarse iterations with that added.
+            let (ca, cb) = c.fock(&h, problem, &da, &db, settings, &mut timing);
+            let less = |f: &Matrix, c: &Matrix| Matrix { n, a: f.a.iter().zip(&c.a).map(|(x, y)| x - y).collect() };
+            let shift = (less(&fa, &ca), less(&fb, &cb));
+            let enough = (SETTLED * emax).max(COMMUTATOR_CONVERGED);
+            let near = (emax < tolerance.sqrt()).then_some(tolerance);
+            let (made, steps, change) = c.settle(&h, Some(&shift), problem, da.clone(), db.clone(), Some((ca, cb)), &mut past, enough, near, &s, &ss, &ortho, &layout, settings, &mut timing);
+            if std::env::var_os("PHYS_PROFILE").is_some() {
+                eprintln!("  full step {}: energy {energy:.10}, commutator {emax:.1e}, then {steps} coarse steps to {change:.1e} from here; so far Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", it + 1, timing[2], timing[3], timing[4]);
+            }
+            // The same test as two visits agreeing, without the second: what is
+            // left to change is measured on the coarse grids: right to a tenth of
+            // itself at the first visit and to 1e-8 hartree at the last, over
+            // three pairs (`runs/e8f/hogg/faster.md`).
+            if emax < tolerance.sqrt() && change.abs() < tolerance {
+                converged = true;
+                break;
+            }
+            (da, db, wa, wb, purified) = made.expect("a change above the tolerance comes with densities");
+            if let Some(path) = &settings.breakpoint {
+                let st = checkpoint::State { iterations: it + 1, last, da: da.clone(), db: db.clone(), history: Vec::new() };
+                checkpoint::save(path, &key, &st).expect("the breakpoint can be written");
+            }
+            continue;
+        }
         hist.push((fa.clone(), fb.clone(), e));
         if hist.len() > 10 {
             hist.remove(0);
