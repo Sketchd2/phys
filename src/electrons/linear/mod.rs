@@ -649,6 +649,13 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let n = basis.size;
     let layout = Layout::of_basis(basis);
     let mut timing = [0.0f64; 5];
+    let start = std::time::Instant::now();
+    let profile = std::env::var_os("PHYS_PROFILE").is_some();
+    let lap = |name: &str| {
+        if profile {
+            eprintln!("  set-up: {name} by {:.1} s", start.elapsed().as_secs_f64());
+        }
+    };
     let clock = std::time::Instant::now();
     let (s, t, v) = match settings.periodic {
         // In a box the attraction comes with the electrostatics, below.
@@ -674,6 +681,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         (Some(aux), None) => Some(Coulomb::Fitted(Fitted::new(basis, aux, &s))),
     };
     timing[0] = clock.elapsed().as_secs_f64();
+    lap("overlap and kinetic energy");
     let clock = std::time::Instant::now();
     let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
     let (grid, batches, images) = match settings.periodic {
@@ -690,6 +698,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             (grid, batches, None)
         }
     };
+    lap("exchange-correlation grid");
     // The functions the exchange-correlation's batches name: the cell's and
     // their images in a box.
     let xc_basis = images.as_ref().unwrap_or(basis);
@@ -701,7 +710,9 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             let egrid = if spec.matrix_radial == problem.radial { grid.clone() } else { periodic::grid(&p.cell, &atoms, spec.matrix_radial, problem.theta, problem.prune) };
             let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
             let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: p.grid_below });
+            lap("electrostatics");
             let v = c.nuclear(basis);
+            lap("nuclear attraction");
             for k in 0..n * n {
                 h.a[k] += v.a[k];
             }
@@ -737,6 +748,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let clock = std::time::Instant::now();
     let ss = Sparse::from_dense(&s, &layout, settings.filter);
     let (ortho, inv, whitening) = inverse_factor_checked(&s, &ss, settings);
+    lap("the overlap's inverse factor");
     let key = breakpoint_key(problem, settings);
     let saved = settings.breakpoint.as_deref().and_then(|p| checkpoint::load(p, &key));
     let resumed_from = saved.as_ref().map(|st| st.iterations);
@@ -758,6 +770,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         timing[1] += clock.elapsed().as_secs_f64();
         level
     });
+    lap("first density and coarse grids");
     let mut past = Vec::new();
     if let (Some(c), None) = (&coarse, resumed_from) {
         // To where the grids' difference is what is left, and no further.

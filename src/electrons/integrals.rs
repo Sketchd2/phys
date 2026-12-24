@@ -245,6 +245,50 @@ fn hermite_screened_body(lmax: usize, p: f64, ps: f64, f: f64, b: &Charges, scra
     }
 }
 
+/// What of a nucleus's pull is left out for its distance, hartree per bohr a
+/// unit charge ([`one_electron_pair_gradient`]): a box of eight waters has some
+/// half a million primitive pairs, so all of it together is far below 1e-10.
+const PULL_TAIL: f64 = 1e-17;
+
+/// From a block's table: each entry's sum over the charges, added to `sum`, and
+/// for each charge the three contractions `sum_i x_i table[at_i[k]]` of
+/// `up = (x, at)`.
+fn contract_lanes(table: &[Lane], z: &Lane, up: &[(f64, [usize; 3])], sum: &mut [f64]) -> [Lane; 3] {
+    #[cfg(target_arch = "x86_64")]
+    if std::is_x86_feature_detected!("avx2") {
+        // SAFETY: the processor has the feature the function is compiled for.
+        return unsafe { contract_avx2(table, z, up, sum) };
+    }
+    contract_body(table, z, up, sum)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn contract_avx2(table: &[Lane], z: &Lane, up: &[(f64, [usize; 3])], sum: &mut [f64]) -> [Lane; 3] {
+    contract_body(table, z, up, sum)
+}
+
+#[inline(always)]
+fn contract_body(table: &[Lane], z: &Lane, up: &[(f64, [usize; 3])], sum: &mut [f64]) -> [Lane; 3] {
+    for (s, x) in sum.iter_mut().zip(table) {
+        let mut half = [0.0; LANES / 2];
+        for q in 0..LANES / 2 {
+            half[q] = x[q] * z[q] + x[q + LANES / 2] * z[q + LANES / 2];
+        }
+        *s += (half[0] + half[1]) + (half[2] + half[3]);
+    }
+    let mut own = [[0.0; LANES]; 3];
+    for (dh, up) in up {
+        for (own, i) in own.iter_mut().zip(up) {
+            let x = &table[*i];
+            for q in 0..LANES {
+                own[q] += dh * x[q];
+            }
+        }
+    }
+    own
+}
+
 /// `(-2p)^n F_n(p PC^2)` for `n = 0 ..= lmax`: the `(0, 0, 0)` entry of each
 /// level of the Hermite recursion.
 fn hermite_seeds(lmax: usize, p: f64, pc: [f64; 3], seed: &mut [f64; 32]) {
@@ -429,16 +473,21 @@ pub(crate) fn overlap_kinetic_block(a: &Shell, b: &Shell) -> Vec<[f64; 2]> {
 /// a diffuse pair (`p = 0.2`, the box's `omega = 0.47`) that is 19 bohr
 /// against 26, some two fifths of the charges.
 pub(crate) fn screened_reach(p: f64, omega: f64, n: usize, reach: f64) -> f64 {
+    screened_reach_to(p, omega, n, reach, 36.0)
+}
+
+/// [`screened_reach`] to where the attraction has fallen by `exp(-tail)`.
+fn screened_reach_to(p: f64, omega: f64, n: usize, reach: f64, tail: f64) -> f64 {
     let sum = reach + (36.0 / p).sqrt();
     if !reach.is_finite() {
         return sum;
     }
     let w2 = omega * omega;
     let ps = p * w2 / (p + w2);
-    // x = 36 + (n/2) ln(x ps/p), by fixed point from above.
-    let mut x: f64 = 36.0 + 4.0 * n as f64;
+    // x = tail + (n/2) ln(x ps/p), by fixed point from above.
+    let mut x: f64 = tail + 4.0 * n as f64;
     for _ in 0..20 {
-        x = 36.0 + 0.5 * n as f64 * (x * ps / p).ln().max(0.0);
+        x = tail + 0.5 * n as f64 * (x * ps / p).ln().max(0.0);
     }
     (x / ps).sqrt().min(sum)
 }
@@ -504,9 +553,7 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
             Charges::within(nuclei, pr.centre, limit, |b| {
                 hermite_screened_lanes(lsum, pr.p, ps, f, b, &mut scratch, &mut full);
                 let sum = acc.get_or_insert_with(|| vec![0.0; full.len()]);
-                for (s_, x) in sum.iter_mut().zip(&full) {
-                    *s_ += x.iter().zip(&b.z).map(|(x, z)| x * z).sum::<f64>();
-                }
+                contract_lanes(&full, &b.z, &[], sum);
             });
             acc
         })
@@ -1248,7 +1295,6 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
             continue;
         }
         let norm = (pi / pr.p).powf(1.5);
-        let limit = omega.map_or(f64::INFINITY, |om| screened_reach(pr.p, om, lsum + 1, reach));
         let wd = lsum + 2;
         // The density-weighted Hermite coefficients, sum over components of
         // D_mn c sc E^x_t E^y_u E^z_v: all that a nucleus's own pull needs of
@@ -1289,9 +1335,22 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
         // (as in `nuclear_screened_block`), so the component loop below runs
         // once per primitive pair and not once per nucleus in reach (hundreds
         // of images in a box).
+        let scale = 2.0 * pi / pr.p;
+        // How much of a unit charge's pull the pair can carry: its Hermite
+        // coefficients against the table's own size, `sqrt(p)` an order. The
+        // charges are taken out to where what is left of it is [`PULL_TAIL`],
+        // so a pair the density hardly holds meets few or none.
+        let carried: f64 = scale * dherm.iter().enumerate().filter(|(_, x)| **x != 0.0).map(|(i, x)| x.abs() * pr.p.powf(0.5 * (i / (wd * wd) + i / wd % wd + i % wd + 1) as f64)).sum::<f64>();
+        let limit = match omega {
+            Some(om) if reach.is_finite() => {
+                let tail = (carried / PULL_TAIL).ln().min(36.0);
+                if tail > 0.0 { screened_reach_to(pr.p, om, lsum + 1, reach, tail) } else { -1.0 }
+            }
+            Some(om) => screened_reach(pr.p, om, lsum + 1, reach),
+            None => f64::INFINITY,
+        };
         let mut tsum: Option<Vec<f64>> = None;
-        if !left_out {
-            let scale = 2.0 * pi / pr.p;
+        if !left_out && limit > 0.0 {
             Charges::within(nuclei, pr.centre, limit, |b| {
                 match omega {
                     None => {
@@ -1310,17 +1369,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                     }
                 }
                 let sum = tsum.get_or_insert_with(|| vec![0.0; full.len()]);
-                for (s_, x) in sum.iter_mut().zip(&full) {
-                    *s_ += x.iter().zip(&b.z).map(|(x, z)| x * z).sum::<f64>();
-                }
-                let mut own = [[0.0; LANES]; 3];
-                for (dh, up) in &up {
-                    for (own, i) in own.iter_mut().zip(up) {
-                        for (o, x) in own.iter_mut().zip(&full[*i]) {
-                            *o += dh * x;
-                        }
-                    }
-                }
+                let own = contract_lanes(&full, &b.z, &up, sum);
                 for q in 0..b.n {
                     for dir in 0..3 {
                         pull[b.which[q]][dir] += b.z[q] * scale * own[dir][q];

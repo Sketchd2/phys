@@ -213,7 +213,6 @@ impl Block {
 struct Sum {
     harmonics: HarmonicsBlock,
     y: Vec<Lane>,
-    g: [Vec<Lane>; 3],
     radial: Vec<Lane>,
     slope: Vec<Lane>,
     /// The radial part and its slope point by point, before they are lanes.
@@ -234,7 +233,7 @@ impl Sum {
     fn new(lmax: usize) -> Sum {
         let nlm = (lmax + 1) * (lmax + 1);
         let z = || vec![[0.0; LANES]; nlm];
-        Sum { harmonics: HarmonicsBlock::new(lmax), y: z(), g: [z(), z(), z()], radial: z(), slope: z(), rows: [vec![0.0; LANES * nlm], vec![0.0; LANES * nlm]], turned: vec![0.0; LANES * nlm], v: [0.0; LANES], grad: [[0.0; LANES]; 3], node: [0; LANES], weight: [[0.0; 4]; LANES], singular: [false; LANES] }
+        Sum { harmonics: HarmonicsBlock::new(lmax), y: z(), radial: z(), slope: z(), rows: [vec![0.0; LANES * nlm], vec![0.0; LANES * nlm]], turned: vec![0.0; LANES * nlm], v: [0.0; LANES], grad: [[0.0; LANES]; 3], node: [0; LANES], weight: [[0.0; 4]; LANES], singular: [false; LANES] }
     }
 }
 
@@ -248,16 +247,20 @@ fn lane_dot(a: &[Lane], b: &[Lane]) -> Lane {
     for (a, b) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
         for ((s, a), b) in sums.iter_mut().zip(a).zip(b) {
             for q in 0..LANES {
-                s[q] += a[q] * b[q];
+                s[q] = a[q].mul_add(b[q], s[q]);
             }
         }
     }
     for (a, b) in ra.iter().zip(rb) {
         for q in 0..LANES {
-            sums[0][q] += a[q] * b[q];
+            sums[0][q] = a[q].mul_add(b[q], sums[0][q]);
         }
     }
-    std::array::from_fn(|q| (sums[0][q] + sums[1][q]) + (sums[2][q] + sums[3][q]))
+    let mut out = [0.0; LANES];
+    for q in 0..LANES {
+        out[q] = (sums[0][q] + sums[1][q]) + (sums[2][q] + sums[3][q]);
+    }
+    out
 }
 
 /// [`LANES`] rows of `n` turned so that `out[i][q] = rows[q * n + i]`.
@@ -332,16 +335,17 @@ impl Short {
     /// harmonic's gradient.
     fn sum<const GRADIENT: bool>(&self, b: &Block, s: &mut Sum) {
         #[cfg(target_arch = "x86_64")]
-        if std::arch::is_x86_feature_detected!("avx2") {
-            // SAFETY: the processor has the feature the function is compiled for.
-            unsafe { self.sum_avx2::<GRADIENT>(b, s) };
-            return;
+        {
+            if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
+                // SAFETY: the processor has the features the function is compiled for.
+                return unsafe { self.sum_avx2::<GRADIENT>(b, s) };
+            }
         }
         self.sum_body::<GRADIENT>(b, s);
     }
 
     #[cfg(target_arch = "x86_64")]
-    #[target_feature(enable = "avx2")]
+    #[target_feature(enable = "avx2,fma")]
     unsafe fn sum_avx2<const GRADIENT: bool>(&self, b: &Block, s: &mut Sum) {
         self.sum_body::<GRADIENT>(b, s);
     }
@@ -351,16 +355,17 @@ impl Short {
     /// `s` holds the block's harmonics and nodes from [`Short::sum`].
     fn spread(&self, n: usize, a: &Lane, s: &mut Sum, src: &mut [f64]) {
         #[cfg(target_arch = "x86_64")]
-        if std::arch::is_x86_feature_detected!("avx2") {
-            // SAFETY: the processor has the feature the function is compiled for.
-            unsafe { self.spread_avx2(n, a, s, src) };
-            return;
+        {
+            if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
+                // SAFETY: the processor has the features the function is compiled for.
+                return unsafe { self.spread_avx2(n, a, s, src) };
+            }
         }
         self.spread_body(n, a, s, src);
     }
 
     #[cfg(target_arch = "x86_64")]
-    #[target_feature(enable = "avx2")]
+    #[target_feature(enable = "avx2,fma")]
     unsafe fn spread_avx2(&self, n: usize, a: &Lane, s: &mut Sum, src: &mut [f64]) {
         self.spread_body(n, a, s, src);
     }
@@ -378,10 +383,10 @@ impl Short {
             let (r1, rest) = rest.split_at_mut(nlm);
             let (r2, r3) = rest.split_at_mut(nlm);
             for (((y, r0), r1), (r2, r3)) in s.turned[q * nlm..(q + 1) * nlm].iter().zip(r0).zip(r1).zip(r2.iter_mut().zip(r3)) {
-                *r0 += w[0] * y;
-                *r1 += w[1] * y;
-                *r2 += w[2] * y;
-                *r3 += w[3] * y;
+                *r0 = w[0].mul_add(*y, *r0);
+                *r1 = w[1].mul_add(*y, *r1);
+                *r2 = w[2].mul_add(*y, *r2);
+                *r3 = w[3].mul_add(*y, *r3);
             }
         }
     }
@@ -399,7 +404,6 @@ impl Short {
                 (dir[0][q], dir[1][q], dir[2][q]) = (0.0, 0.0, 1.0);
             }
         }
-        s.harmonics.at::<GRADIENT>(&dir, &mut s.y, &mut s.g);
         let h = std::f64::consts::PI / (self.n + 1) as f64;
         for q in 0..b.n {
             let r = b.r[q];
@@ -415,24 +419,30 @@ impl Short {
             let (u0, u1, u2, u3) = self.rows(j0);
             let (u0, u1, u2, u3) = (&u0[..nlm], &u1[..nlm], &u2[..nlm], &u3[..nlm]);
             // Each point's row by itself, then all of them turned into lanes.
-            for (lm, to) in s.rows[0][q * nlm..(q + 1) * nlm].iter_mut().enumerate() {
-                *to = w[0] * u0[lm] + w[1] * u1[lm] + w[2] * u2[lm] + w[3] * u3[lm];
-            }
             if GRADIENT {
                 s.singular[q] = 1.0 - x * x < 1e-12;
                 let dsdr = -1.0 / h / (1.0 - x * x).max(1e-12).sqrt() * 2.0 * self.scale / ((r + self.scale) * (r + self.scale));
                 let dw = [-(c * d + b * d + b * c) / 6.0, (c * d + a * d + a * c) / 2.0, -(b * d + a * d + a * b) / 2.0, (b * c + a * c + a * b) / 6.0].map(|x| x * dsdr);
-                for (lm, to) in s.rows[1][q * nlm..(q + 1) * nlm].iter_mut().enumerate() {
-                    *to = dw[0] * u0[lm] + dw[1] * u1[lm] + dw[2] * u2[lm] + dw[3] * u3[lm];
+                let [radial, slope] = &mut s.rows;
+                for (lm, (to, ds)) in radial[q * nlm..(q + 1) * nlm].iter_mut().zip(&mut slope[q * nlm..(q + 1) * nlm]).enumerate() {
+                    let (u0, u1, u2, u3) = (u0[lm], u1[lm], u2[lm], u3[lm]);
+                    *to = w[3].mul_add(u3, w[2].mul_add(u2, w[1].mul_add(u1, w[0] * u0)));
+                    *ds = dw[3].mul_add(u3, dw[2].mul_add(u2, dw[1].mul_add(u1, dw[0] * u0)));
+                }
+            } else {
+                for (lm, to) in s.rows[0][q * nlm..(q + 1) * nlm].iter_mut().enumerate() {
+                    *to = w[3].mul_add(u3[lm], w[2].mul_add(u2[lm], w[1].mul_add(u1[lm], w[0] * u0[lm])));
                 }
             }
         }
         into_lanes(&s.rows[0], nlm, &mut s.radial);
-        s.v = lane_dot(&s.y, &s.radial);
-        if GRADIENT {
+        if !GRADIENT {
+            s.harmonics.at(&dir, &mut s.y);
+            s.v = lane_dot(&s.y, &s.radial);
+        } else {
             into_lanes(&s.rows[1], nlm, &mut s.slope);
-            let along = lane_dot(&s.y, &s.slope);
-            let g = [0, 1, 2].map(|e| lane_dot(&s.g[e], &s.radial));
+            let (v, along, g) = s.harmonics.contract(&dir, &s.radial, &s.slope, &mut s.y);
+            s.v = v;
             for q in 0..LANES {
                 let out = g[0][q] * dir[0][q] + g[1][q] * dir[1][q] + g[2][q] * dir[2][q];
                 for e in 0..3 {
@@ -2038,14 +2048,26 @@ mod tests {
         let all = |vs: &[[f64; 3]]| {
             let mut h = HarmonicsBlock::new(lmax);
             let z = || vec![[0.0; LANES]; nlm];
-            let (mut y, mut g) = (z(), [z(), z(), z()]);
+            let mut y = z();
             let mut out = Vec::new();
             for b in blocks(vs) {
                 let n: [Lane; 3] = std::array::from_fn(|e| std::array::from_fn(|q| b.d[e][q] / b.r[q]));
-                h.at::<true>(&n, &mut y, &mut g);
+                h.at(&n, &mut y);
+                // One harmonic at a time, each against a coefficient of one.
+                let of: Vec<(Lane, [Lane; 3])> = (0..nlm).map(|lm| {
+                    let (mut one, mut two, mut again) = (z(), z(), z());
+                    one[lm] = [1.0; LANES];
+                    two[lm] = [2.0; LANES];
+                    let (v, s, g) = h.contract(&n, &one, &two, &mut again);
+                    assert_eq!(again, y);
+                    for q in 0..LANES {
+                        assert!((v[q] - y[lm][q]).abs() < 1e-14 && (s[q] - 2.0 * v[q]).abs() < 1e-14);
+                    }
+                    (v, g)
+                }).collect();
                 for q in 0..b.n {
                     out.push((0..nlm).map(|lm| {
-                        let gn: [f64; 3] = std::array::from_fn(|e| g[e][lm][q]);
+                        let gn: [f64; 3] = std::array::from_fn(|e| of[lm].1[e][q]);
                         let along: f64 = (0..3).map(|e| gn[e] * n[e][q]).sum();
                         (y[lm][q], std::array::from_fn(|e| (gn[e] - n[e][q] * along) / b.r[q]))
                     }).collect::<Vec<(f64, [f64; 3])>>());
