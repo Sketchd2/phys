@@ -17,14 +17,23 @@ Said before it, and still standing:
 
 Left open by the owner: the steps in temperature, the steps in pressure, and N (to be determined, not assumed).
 
-## Questions the goal raises, for the owner
+## Decided by the owner, 2026-12-24
 
-Not decided here; each is the owner's.
+> And for the hot end, we will eventually need this to work with mixtures of materials (eg. carbon dioxide dissolved in
+> water) so getting it generalised now for multiple components is good.
+>
+> For the solids, we only need to determine when it becomes a solid, for the heat of fusion, and the temp/pressure of
+> freezing. After it is a solid, other calculations for material strength would take over.
 
-1. **Where a substance is neither liquid nor gas.** At 1 K nearly everything is solid. Is the liquid followed down as a
-   supercooled one as far as it can be, or does the store say "solid" and stop?
-2. **Where molecules come apart.** Water is largely broken up well before 5000 K at ordinary pressure, so what is there
-   is a mixture of its fragments. Does the store then hold that mixture's properties (the engine's reaction equilibrium
-   with each fragment's own gas), or stop at the molecule's limit?
-3. **Negative pressure.** Only a liquid can be under it, and only until it cavitates. Is a stretched liquid wanted
-   where it is metastable?
+What follows from that:
+- **The stored thing is a function of composition as well as of temperature and density**, from the start. A pure
+  substance is one composition. Where molecules come apart, what is there is a mixture like any other.
+- **The solid is wanted for its edge only:** the freezing curve in temperature and pressure and the heat of fusion.
+  Both need the solid's free energy *at* that edge, so its energy and structure there; nothing colder. The cold end of
+  the range is then "solid" wherever the freezing curve says so.
+
+## Still open
+
+- **Negative pressure.** Only a liquid can be under it, and only until it cavitates. Is a stretched liquid wanted
+  where it is metastable? (Asked 2026-12-24, not answered.)
+- The steps in temperature and pressure, and N.
