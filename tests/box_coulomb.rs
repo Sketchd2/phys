@@ -303,6 +303,36 @@ fn the_box_one_electron_and_repulsion_gradients_are_their_derivatives() {
     assert!(worst < 1e-6 && net < 1e-8, "{worst:.2e} {net:.2e}");
 }
 
+/// The exchange-correlation gradient through the densities' factors is the one
+/// through the density matrices, with the spins equal and with them different.
+#[test]
+fn the_exchange_correlation_gradient_through_the_factor_is_the_same() {
+    use phys::electrons::functional::Functional;
+    use phys::electrons::linalg::DENSITY_CUTOFF;
+    use phys::electrons::linear::periodic::xc_gradient;
+    let cell = Cell::cubic(9.0);
+    let (basis, atoms) = water([4.5, 4.5, 4.0]);
+    let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
+    // Three orbitals, made up: few enough for the factor to be taken.
+    let n = basis.size;
+    let mut a = Matrix::zeros(n);
+    for i in 0..n {
+        for j in 0..n {
+            a.a[i * n + j] = (0..3).map(|o| 0.09 * ((i * (o + 2)) as f64).cos() * ((j * (o + 2)) as f64).cos()).sum();
+        }
+    }
+    let mut b = a.clone();
+    b.a.iter_mut().for_each(|x| *x *= 0.7);
+    for (name, b) in [("equal", &a), ("different", &b)] {
+        let of = |cutoff| xc_gradient(&basis, &cell, &atoms, &owner, 24, 8, true, Functional::Pbe, &a, b, cutoff);
+        let (whole, thin) = (of(0.0), of(DENSITY_CUTOFF));
+        let worst = whole.iter().flatten().zip(thin.iter().flatten()).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+        let largest = whole.iter().flatten().map(|x| x.abs()).fold(0.0, f64::max);
+        println!("  spins {name}: {worst:.1e} apart, largest {largest:.2}");
+        assert!(worst < 1e-8 && worst > 0.0 && largest > 0.01, "{worst:.1e} {largest:.1e}");
+    }
+}
+
 /// The exchange-correlation energy in a 9 bohr box differentiates to its
 /// analytic gradient (`periodic::xc_gradient`): functions and their images
 /// moving with their atoms, points with theirs, Stratmann's partition over
@@ -329,7 +359,7 @@ fn the_box_exchange_correlation_gradient_is_its_derivative() {
         let bb = box_basis(b, &cell, lo, hi);
         exchange_correlation_screened(&bb.basis, &box_batches(&bb, &g), f, &half, &half, 0.0).0
     };
-    let g = xc_gradient(&basis, &cell, &atoms, &owner, radial, theta, true, f, &half, &half);
+    let g = xc_gradient(&basis, &cell, &atoms, &owner, radial, theta, true, f, &half, &half, 0.0);
     let h = 1e-4;
     let mut worst = 0.0f64;
     for a in 0..3 {
@@ -449,7 +479,7 @@ fn electrostatic_gradient_against_differences(nuclear_width: f64) {
 #[ignore = "slow: three solves in a 9 bohr box, about 28 minutes; run with --ignored"]
 fn the_force_in_a_box_is_the_slope_of_its_energy() {
     use phys::electrons::functional::Functional;
-    use phys::electrons::linear::{gradient, solve, CoulombGradient, Periodic, Settings};
+    use phys::electrons::linear::{gradient, solve, solve_with_gradient, CoulombGradient, Periodic, Settings};
     use phys::electrons::scf::Problem;
     let problem = |shift: f64| {
         let (mut basis, mut atoms) = water([4.5, 4.5, 4.0]);
@@ -483,6 +513,8 @@ fn the_force_in_a_box_is_the_slope_of_its_energy() {
     let (s0, _) = solve(&p0, 60, 1e-11, &settings);
     assert!(s0.converged);
     let g = gradient(&p0, &s0, &settings, CoulombGradient::Exact);
+    // And on what the solve kept, to the bit.
+    assert_eq!(solve_with_gradient(&p0, 60, 1e-11, &settings).2, g);
     let h = 2e-3;
     let e = |x: f64| {
         let (s, _) = solve(&problem(x), 60, 1e-11, &settings);

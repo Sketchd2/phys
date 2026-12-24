@@ -16,7 +16,7 @@
 use phys::electrons::functional::Functional;
 use phys::electrons::linear::periodic::Cell;
 use phys::electrons::linear::poisson::PoissonSpec;
-use phys::electrons::linear::{gradient, solve, CoarseGrid, CoulombGradient, Inverse, Periodic, Settings};
+use phys::electrons::linear::{solve, solve_with_gradient, Coarse, Inverse, Periodic, Settings};
 use phys::electrons::molecule::Molecule;
 use std::fmt::Write;
 
@@ -45,8 +45,8 @@ fn main() {
             (p.radial, p.theta) = (g[0], g[1]);
             spec = PoissonSpec { radial: g[0], theta: g[1], lmax: g[2], matrix_radial: g[0], ..spec };
         }
-        // COARSE=1 iterates on the coarse grids (`Settings::coarse`).
-        let coarse = std::env::var_os("COARSE").map(|_| CoarseGrid::HALF);
+        // FULL=1 iterates on the full grid throughout.
+        let coarse = if std::env::var_os("FULL").is_some() { Coarse::Never } else { Coarse::Derived };
         let saved = std::path::PathBuf::from(format!("{}/{id}.part", a[1]));
         let settings = Settings {
             inverse: Inverse::WithoutRedundant(1e-8),
@@ -56,13 +56,17 @@ fn main() {
             breakpoint: Some(saved.clone()),
             ..Settings::default()
         };
-        let (s, rep) = solve(&p, 80, 1e-9, &settings);
-        let solved = clock.elapsed().as_secs_f64();
         // ENERGY=1 leaves the forces out.
-        let g = if std::env::var_os("ENERGY").is_some() { Vec::new() } else { gradient(&p, &s, &settings, CoulombGradient::Exact) };
+        let (s, rep, g) = if std::env::var_os("ENERGY").is_some() {
+            let (s, rep) = solve(&p, 80, 1e-9, &settings);
+            (s, rep, Vec::new())
+        } else {
+            solve_with_gradient(&p, 80, 1e-9, &settings)
+        };
+        let solved = clock.elapsed().as_secs_f64() - rep.gradient_seconds;
         let mut out = format!(
             "box {id} edge {edge} atoms {n}\nenergy {:.12}\nconverged {} steps {} kept {} of {} gate {:.1e} resumed {:?}\nseconds solve {solved:.0} forces {:.0}\n",
-            s.energy, s.converged, s.iterations, s.kept, p.basis.size, rep.whitening, rep.resumed_from, clock.elapsed().as_secs_f64() - solved
+            s.energy, s.converged, s.iterations, s.kept, p.basis.size, rep.whitening, rep.resumed_from, rep.gradient_seconds
         );
         for x in &g {
             writeln!(out, "gradient {:.12} {:.12} {:.12}", x[0], x[1], x[2]).expect("a string");

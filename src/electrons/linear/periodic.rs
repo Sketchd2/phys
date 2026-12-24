@@ -175,25 +175,117 @@ impl Cell {
 
 /// Every atom or image of an atom within `reach` of `p`, as `(atom, position,
 /// distance)`, the atoms in order and each atom's images in order of their
-/// lattice vector: `atoms` are positions in the cell.
+/// lattice vector: `atoms` are positions in the cell. A row of images is taken
+/// only where the sphere cuts it, a little wider than it does; the distance
+/// itself then decides.
 fn atoms_near(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], reach: f64) -> Vec<(usize, [f64; 3], f64)> {
     let mut out = Vec::new();
+    let r2max = reach * reach * (1.0 + 1e-9);
+    let l = cell.lengths;
     for (a, x) in atoms.iter().enumerate() {
-        let lo: [i64; 3] = std::array::from_fn(|k| ((p[k] - reach - x[k]) / cell.lengths[k]).floor() as i64);
-        let hi: [i64; 3] = std::array::from_fn(|k| ((p[k] + reach - x[k]) / cell.lengths[k]).ceil() as i64);
+        let lo: [i64; 2] = std::array::from_fn(|k| ((p[k] - reach - x[k]) / l[k]).floor() as i64);
+        let hi: [i64; 2] = std::array::from_fn(|k| ((p[k] + reach - x[k]) / l[k]).ceil() as i64);
         for i in lo[0]..=hi[0] {
+            let yx = x[0] + i as f64 * l[0];
+            let sx = (p[0] - yx) * (p[0] - yx);
+            if sx > r2max {
+                continue;
+            }
             for j in lo[1]..=hi[1] {
-                for k in lo[2]..=hi[2] {
-                    let y = [x[0] + i as f64 * cell.lengths[0], x[1] + j as f64 * cell.lengths[1], x[2] + k as f64 * cell.lengths[2]];
-                    let d = ((p[0] - y[0]).powi(2) + (p[1] - y[1]).powi(2) + (p[2] - y[2]).powi(2)).sqrt();
+                let yy = x[1] + j as f64 * l[1];
+                let sxy = sx + (p[1] - yy) * (p[1] - yy);
+                if sxy > r2max {
+                    continue;
+                }
+                let half = (r2max - sxy).sqrt() + 1e-9 * reach;
+                for k in ((p[2] - half - x[2]) / l[2]).ceil() as i64..=((p[2] + half - x[2]) / l[2]).floor() as i64 {
+                    let yz = x[2] + k as f64 * l[2];
+                    let d = (sxy + (p[2] - yz) * (p[2] - yz)).sqrt();
                     if d <= reach {
-                        out.push((a, y, d));
+                        out.push((a, [yx, yy, yz], d));
                     }
                 }
             }
         }
     }
     out
+}
+
+/// The atoms round a point, laid out to be compared many at a time.
+struct Around {
+    atoms: Vec<(usize, [f64; 3], f64)>,
+    x: [Vec<f64>; 3],
+    r: Vec<f64>,
+}
+
+impl Around {
+    fn new(atoms: Vec<(usize, [f64; 3], f64)>) -> Around {
+        let x = std::array::from_fn(|e| atoms.iter().map(|a| a.1[e]).collect());
+        let r = atoms.iter().map(|a| a.2).collect();
+        Around { atoms, x, r }
+    }
+
+    /// The atoms, in order, whose factor in the cell function of the atom at
+    /// `xk`, `rk` from the point, may be anything but one: `mu > -a`, that is
+    /// `r_j - r_k < a R_kj`, asked of the squares, so without a root or a
+    /// division, and a hair generously. The factor itself is computed after.
+    fn factors(&self, xk: [f64; 3], rk: f64, out: &mut Vec<u32>) {
+        out.clear();
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: the processor has the feature the function is compiled for.
+            unsafe { self.factors_avx2(xk, rk, out) };
+            return;
+        }
+        self.factors_body(xk, rk, out);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn factors_avx2(&self, xk: [f64; 3], rk: f64, out: &mut Vec<u32>) {
+        self.factors_body(xk, rk, out);
+    }
+
+    #[inline(always)]
+    fn factors_body(&self, xk: [f64; 3], rk: f64, out: &mut Vec<u32>) {
+        const LANES: usize = 8;
+        let a2 = STRATMANN_A * STRATMANN_A * (1.0 + 1e-9);
+        let n = self.r.len();
+        let test = |j: usize| {
+            let (dx, dy, dz) = (self.x[0][j] - xk[0], self.x[1][j] - xk[1], self.x[2][j] - xk[2]);
+            let t = (self.r[j] - rk).max(0.0);
+            // <= so that the atom itself and anything as near pass.
+            t * t <= a2 * (dx * dx + dy * dy + dz * dz)
+        };
+        let whole = n / LANES * LANES;
+        let (x, y, z, r) = (&self.x[0][..n], &self.x[1][..n], &self.x[2][..n], &self.r[..n]);
+        for start in (0..whole).step_by(LANES) {
+            let (x, y, z, r) = (&x[start..start + LANES], &y[start..start + LANES], &z[start..start + LANES], &r[start..start + LANES]);
+            let mut over = [0.0f64; LANES];
+            for l in 0..LANES {
+                let (dx, dy, dz) = (x[l] - xk[0], y[l] - xk[1], z[l] - xk[2]);
+                let t = r[l] - rk;
+                let t = if t > 0.0 { t } else { 0.0 };
+                over[l] = t * t - a2 * (dx * dx + dy * dy + dz * dz);
+            }
+            let mut any = false;
+            for l in 0..LANES {
+                any |= over[l] <= 0.0;
+            }
+            if any {
+                for (l, o) in over.iter().enumerate() {
+                    if *o <= 0.0 {
+                        out.push((start + l) as u32);
+                    }
+                }
+            }
+        }
+        for j in whole..n {
+            if test(j) {
+                out.push(j as u32);
+            }
+        }
+    }
 }
 
 /// Stratmann's screening: whether the point's own atom's cell function is
@@ -225,6 +317,72 @@ fn own_cell_is_whole(all: &[(usize, [f64; 3], f64)], owner: [f64; 3], r_own: f64
     true
 }
 
+/// The distance from `p` to the nearest atom or image: each atom's nearest
+/// image, by the minimum-image separation, with no images enumerated (the
+/// grid's outer shells reach thousands of bohr, where enumerating them all is
+/// hopeless). `r_own` is the owner's own distance, an upper bound.
+fn nearest(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], r_own: f64) -> f64 {
+    atoms.iter().map(|x| {
+        let mut d2 = 0.0;
+        for k in 0..3 {
+            let l = cell.lengths[k];
+            let mut u = (p[k] - x[k]).rem_euclid(l);
+            if u > 0.5 * l {
+                u -= l;
+            }
+            d2 += u * u;
+        }
+        d2.sqrt()
+    }).fold(r_own, f64::min)
+}
+
+/// What decides a point's share.
+enum Contest {
+    /// The owner's cell function is exactly zero there.
+    Lost,
+    /// It is exactly one and everybody else's zero.
+    Whole,
+    /// The atoms whose cell functions are not zero for a reason found cheaply,
+    /// and every atom that can enter their products.
+    Between(Vec<(usize, [f64; 3], f64)>, Around),
+}
+
+/// The atoms and images that decide `p`'s share, as [`share`] and
+/// [`share_gradient`] both need them. Only the atoms within `q` times the
+/// nearest distance compete; most of those are zero by a factor of one of the
+/// others ([`cell_is_zero`]); and a competitor's product needs the atoms within
+/// `q` times its own distance. So the images are enumerated out to the furthest
+/// *surviving* competitor's reach, not to `q^2` times the nearest distance,
+/// and of those a product only computes the factors that are not one
+/// ([`Around::factors`]). Before, that search was most of the grids' and the
+/// forces' time (`runs/e8f/hogg/forces-time.md`). The products meet the same
+/// factors in the same order, so the shares keep their bits.
+fn contest(cell: &Cell, atoms: &[[f64; 3]], owner: [f64; 3], p: [f64; 3]) -> Contest {
+    let q = STRATMANN_RATIO;
+    let r_own = ((p[0] - owner[0]).powi(2) + (p[1] - owner[1]).powi(2) + (p[2] - owner[2]).powi(2)).sqrt();
+    let r_min = nearest(cell, atoms, p, r_own);
+    if r_own >= q * r_min {
+        return Contest::Lost;
+    }
+    // The owner's cell is whole only if nobody is nearer, and then everybody
+    // within q times its distance is here.
+    let mut near = atoms_near(cell, atoms, p, q * r_min);
+    near.retain(|x| x.2 < q * r_min);
+    if r_own == r_min && own_cell_is_whole(&near, owner, r_own) {
+        return Contest::Whole;
+    }
+    if cell_is_zero(&near, owner, r_own) {
+        return Contest::Lost;
+    }
+    // Whoever zeroes a cell is most often the nearest: asked in that order.
+    let mut sorted = near.clone();
+    sorted.sort_unstable_by(|a, b| a.2.total_cmp(&b.2));
+    let left: Vec<_> = near.iter().filter(|x| !cell_is_zero(&sorted, x.1, x.2)).copied().collect();
+    let furthest = left.iter().map(|x| x.2).fold(r_own, f64::max);
+    let all = atoms_near(cell, atoms, p, q * furthest);
+    Contest::Between(left, Around::new(all))
+}
+
 /// Whether a competing atom `k`'s cell function is exactly zero because one of
 /// the atoms nearer the point than `q` times the nearest distance (`near`)
 /// gives it a factor of exactly zero (`mu_kj >= a`). Only an atom nearer the
@@ -246,41 +404,18 @@ fn cell_is_zero(near: &[(usize, [f64; 3], f64)], xk: [f64; 3], rk: f64) -> bool 
 /// cell functions need only the atoms within `q` times their own distance.
 pub fn share(cell: &Cell, atoms: &[[f64; 3]], owner: [f64; 3], p: [f64; 3]) -> f64 {
     let q = STRATMANN_RATIO;
-    let r_own = ((p[0] - owner[0]).powi(2) + (p[1] - owner[1]).powi(2) + (p[2] - owner[2]).powi(2)).sqrt();
-    // The nearest atom: each atom's nearest image, by the minimum-image
-    // separation, with no images enumerated (the grid's outer shells reach
-    // thousands of bohr, where enumerating them all is hopeless).
-    let r_min = atoms.iter().map(|x| {
-        let mut d2 = 0.0;
-        for k in 0..3 {
-            let l = cell.lengths[k];
-            let mut u = (p[k] - x[k]).rem_euclid(l);
-            if u > 0.5 * l {
-                u -= l;
-            }
-            d2 += u * u;
-        }
-        d2.sqrt()
-    }).fold(r_own, f64::min);
-    if r_own >= q * r_min {
-        return 0.0;
-    }
-    let all = atoms_near(cell, atoms, p, q * q * r_min);
-    if own_cell_is_whole(&all, owner, r_own) {
-        return 1.0;
-    }
+    let (left, all) = match contest(cell, atoms, owner, p) {
+        Contest::Lost => return 0.0,
+        Contest::Whole => return 1.0,
+        Contest::Between(left, all) => (left, all),
+    };
     let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
-    let near: Vec<(usize, [f64; 3], f64)> = all.iter().filter(|x| x.2 < q * r_min).copied().collect();
     let (mut mine, mut total) = (0.0, 0.0);
-    for (_, xk, rk) in &all {
-        if *rk >= q * r_min {
-            continue;
-        }
-        if cell_is_zero(&near, *xk, *rk) {
-            continue;
-        }
+    let mut which = Vec::new();
+    for (_, xk, rk) in &left {
         let mut pk = 1.0;
-        for (_, xj, rj) in &all {
+        all.factors(*xk, *rk, &mut which);
+        for (_, xj, rj) in which.iter().map(|j| &all.atoms[*j as usize]) {
             if xj == xk || *rj >= q * rk {
                 continue;
             }
@@ -457,9 +592,8 @@ pub fn extent(grid: &Grid) -> ([f64; 3], [f64; 3]) {
 
 /// How [`share`] at a point of atom `owner` (the point moving with it) changes
 /// as each atom moves, every image with it, analytically: the same competing
-/// atoms and images as [`share`] (within `q^2` times the nearest distance,
-/// beyond which Stratmann's cells are exactly one or zero, so the cost does not
-/// grow with the box), each cell function's product differentiated factor by
+/// atoms and images as [`share`] ([`contest`], so the cost does not grow with
+/// the box), each cell function's product differentiated factor by
 /// factor. `atoms` are positions in the cell; an atom the point's share does
 /// not depend on is left out.
 ///
@@ -476,26 +610,10 @@ pub fn extent(grid: &Grid) -> ([f64; 3], [f64; 3]) {
 pub fn share_gradient(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]) -> Vec<(usize, [f64; 3])> {
     let q = STRATMANN_RATIO;
     let o = atoms[owner];
-    let r_own = ((p[0] - o[0]).powi(2) + (p[1] - o[1]).powi(2) + (p[2] - o[2]).powi(2)).sqrt();
-    let r_min = atoms.iter().map(|x| {
-        let mut d2 = 0.0;
-        for k in 0..3 {
-            let l = cell.lengths[k];
-            let mut u = (p[k] - x[k]).rem_euclid(l);
-            if u > 0.5 * l {
-                u -= l;
-            }
-            d2 += u * u;
-        }
-        d2.sqrt()
-    }).fold(r_own, f64::min);
-    if r_own >= q * r_min {
-        return Vec::new();
-    }
-    let all = atoms_near(cell, atoms, p, q * q * r_min);
-    if own_cell_is_whole(&all, o, r_own) {
-        return Vec::new();
-    }
+    let (left, all) = match contest(cell, atoms, o, p) {
+        Contest::Lost | Contest::Whole => return Vec::new(),
+        Contest::Between(left, all) => (left, all),
+    };
     let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
     // Each competing cell function and its gradient, per atom moved.
     let add = |acc: &mut Vec<(usize, [f64; 3])>, c: usize, v: [f64; 3], f: f64| {
@@ -513,16 +631,14 @@ pub fn share_gradient(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]
     let (mut mine, mut total) = (0.0, 0.0);
     let mut d_mine: Vec<(usize, [f64; 3])> = Vec::new();
     let mut d_total: Vec<(usize, [f64; 3])> = Vec::new();
-    let near: Vec<(usize, [f64; 3], f64)> = all.iter().filter(|x| x.2 < q * r_min).copied().collect();
-    for (ak, xk, rk) in &all {
-        if *rk >= q * r_min || cell_is_zero(&near, *xk, *rk) {
-            continue;
-        }
+    let mut which = Vec::new();
+    for (ak, xk, rk) in &left {
         let mut pk = 1.0;
         // d ln P_k, per atom moved.
         let mut dlog: Vec<(usize, [f64; 3])> = Vec::new();
         let uk = [(p[0] - xk[0]) / rk, (p[1] - xk[1]) / rk, (p[2] - xk[2]) / rk];
-        for (aj, xj, rj) in &all {
+        all.factors(*xk, *rk, &mut which);
+        for (aj, xj, rj) in which.iter().map(|j| &all.atoms[*j as usize]) {
             if xj == xk || *rj >= q * rk {
                 continue;
             }
@@ -625,11 +741,18 @@ pub fn share_gradient_by_differences(cell: &Cell, atoms: &[[f64; 3]], owner: usi
 /// every function moving with its atom) with [`share_gradient`]. `atoms` with
 /// their grid scales, `owner[shell]` the atom each shell sits on.
 #[allow(clippy::too_many_arguments)]
-pub fn xc_gradient(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)], owner: &[usize], radial: usize, theta: usize, prune: bool, f: super::super::functional::Functional, da: &Matrix, db: &Matrix) -> Vec<[f64; 3]> {
+pub fn xc_gradient(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)], owner: &[usize], radial: usize, theta: usize, prune: bool, f: super::super::functional::Functional, da: &Matrix, db: &Matrix, cutoff: f64) -> Vec<[f64; 3]> {
     let g = grid(cell, atoms, radial, theta, prune);
     let (lo, hi) = extent(&g);
     let bb = box_basis(basis, cell, lo, hi);
     let batches = box_batches(&bb, &g);
+    xc_gradient_on_grid(basis, cell, atoms, owner, &g, &bb.basis, &batches, f, da, db, cutoff)
+}
+
+/// [`xc_gradient`] on a grid already made, with its batches and the basis of
+/// images they name.
+#[allow(clippy::too_many_arguments)]
+pub fn xc_gradient_on_grid(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)], owner: &[usize], g: &Grid, images: &Basis, batches: &Batches, f: super::super::functional::Functional, da: &Matrix, db: &Matrix, cutoff: f64) -> Vec<[f64; 3]> {
     let mut fowner = vec![0usize; basis.size];
     for (is, sh) in basis.shells.iter().enumerate() {
         for k in 0..sh.size() {
@@ -638,5 +761,5 @@ pub fn xc_gradient(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)], owner:
     }
     let positions: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
     let sg = |own: usize, pt: [f64; 3]| share_gradient(cell, &positions, own, pt);
-    super::super::gradient::xc_gradient_on(&bb.basis, &batches, &g, atoms.len(), &fowner, f, da, db, &sg)
+    super::super::gradient::xc_gradient_on(images, batches, g, atoms.len(), &fowner, f, da, db, cutoff, &sg)
 }

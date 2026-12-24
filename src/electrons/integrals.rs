@@ -11,7 +11,7 @@
 //! handles an `s` shell on hydrogen and a `g` shell on uranium.
 
 use super::basis::{components, component_scale, Basis, Shell};
-use super::boys::boys_tabulated;
+use super::boys::{boys_lanes, boys_tabulated, LANES};
 use super::linalg::Matrix;
 
 /// Hermite expansion coefficients in one dimension:
@@ -114,6 +114,135 @@ pub(crate) fn hermite_coulomb_screened_into(lmax: usize, p: f64, ps: f64, f: f64
         full[n] -= f * long[n];
     }
     hermite_from_seeds(lmax, pc, &full, scratch, out);
+}
+
+/// A number for each of the charges taken together.
+type Lane = [f64; LANES];
+
+/// The charges in reach of a primitive pair, [`LANES`] at a time.
+struct Charges {
+    /// Which charge each lane holds, how many hold one, its charge (zero in a
+    /// lane left over) and the product's centre from it.
+    which: [usize; LANES],
+    n: usize,
+    z: Lane,
+    pc: [Lane; 3],
+}
+
+impl Charges {
+    fn none() -> Charges {
+        Charges { which: [0; LANES], n: 0, z: [0.0; LANES], pc: [[0.0; LANES]; 3] }
+    }
+
+    /// Calls `with` on the charges of `nuclei` within `limit` of `centre`, a
+    /// block at a time, in order.
+    fn within(nuclei: &[(f64, [f64; 3])], centre: [f64; 3], limit: f64, mut with: impl FnMut(&Charges)) {
+        let mut b = Charges::none();
+        for (k, (z, c)) in nuclei.iter().enumerate() {
+            let pc = [centre[0] - c[0], centre[1] - c[1], centre[2] - c[2]];
+            if pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit {
+                continue;
+            }
+            b.which[b.n] = k;
+            b.z[b.n] = *z;
+            for e in 0..3 {
+                b.pc[e][b.n] = pc[e];
+            }
+            b.n += 1;
+            if b.n == LANES {
+                with(&b);
+                b = Charges::none();
+            }
+        }
+        if b.n > 0 {
+            with(&b);
+        }
+    }
+}
+
+/// [`hermite_coulomb_screened_into`] for a block of charges, along the
+/// processor's vectors: `out[((t (lmax+1) + u) (lmax+1) + v)][q]`.
+fn hermite_screened_lanes(lmax: usize, p: f64, ps: f64, f: f64, b: &Charges, scratch: &mut Vec<Lane>, out: &mut Vec<Lane>) {
+    #[cfg(target_arch = "x86_64")]
+    if std::is_x86_feature_detected!("avx2") {
+        // SAFETY: the processor has the feature the function is compiled for.
+        unsafe { hermite_screened_avx2(lmax, p, ps, f, b, scratch, out) };
+        return;
+    }
+    hermite_screened_body(lmax, p, ps, f, b, scratch, out);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn hermite_screened_avx2(lmax: usize, p: f64, ps: f64, f: f64, b: &Charges, scratch: &mut Vec<Lane>, out: &mut Vec<Lane>) {
+    hermite_screened_body(lmax, p, ps, f, b, scratch, out);
+}
+
+#[inline(always)]
+fn hermite_screened_body(lmax: usize, p: f64, ps: f64, f: f64, b: &Charges, scratch: &mut Vec<Lane>, out: &mut Vec<Lane>) {
+    let zero = [0.0; LANES];
+    let (mut full, mut long) = ([zero; 32], [zero; 32]);
+    let [x, y, z] = &b.pc;
+    let (mut t, mut ts) = (zero, zero);
+    for q in 0..LANES {
+        let r2 = x[q] * x[q] + y[q] * y[q] + z[q] * z[q];
+        (t[q], ts[q]) = (p * r2, ps * r2);
+    }
+    boys_lanes(lmax, &t, &mut full);
+    boys_lanes(lmax, &ts, &mut long);
+    // The two tables' seeds, differenced before the recursion.
+    let (mut a, mut c) = (1.0, f);
+    for (full, long) in full[..=lmax].iter_mut().zip(&long) {
+        for q in 0..LANES {
+            full[q] = a * full[q] - c * long[q];
+        }
+        a *= -2.0 * p;
+        c *= -2.0 * ps;
+    }
+    let n1 = lmax + 1;
+    let at = |t: usize, u: usize, v: usize| (t * n1 + u) * n1 + v;
+    let layer = n1 * n1 * n1;
+    scratch.resize(scratch.len().max(2 * layer), zero);
+    out.clear();
+    out.resize(layer, zero);
+    if lmax == 0 {
+        out[0] = full[0];
+        return;
+    }
+    // `r = lower * below2 + w * below1` along the lanes.
+    #[inline(always)]
+    fn step(r: &mut Lane, lower: f64, below2: &Lane, w: &Lane, below1: &Lane) {
+        for q in 0..LANES {
+            r[q] = lower * below2[q] + w[q] * below1[q];
+        }
+    }
+    let (mut prev, mut cur) = scratch.split_at_mut(layer);
+    prev[0] = full[lmax];
+    for n in (0..lmax).rev() {
+        let top = lmax - n;
+        let r: &mut [Lane] = if n == 0 { &mut out[..] } else { &mut cur[..] };
+        let pv: &[Lane] = prev;
+        r[0] = full[n];
+        for t in 1..=top {
+            for u in 0..=(top - t) {
+                for v in 0..=(top - t - u) {
+                    let below2 = if t > 1 { &pv[at(t - 2, u, v)] } else { &zero };
+                    step(&mut r[at(t, u, v)], (t - 1) as f64, below2, x, &pv[at(t - 1, u, v)]);
+                }
+            }
+        }
+        for u in 1..=top {
+            for v in 0..=(top - u) {
+                let below2 = if u > 1 { &pv[at(0, u - 2, v)] } else { &zero };
+                step(&mut r[at(0, u, v)], (u - 1) as f64, below2, y, &pv[at(0, u - 1, v)]);
+            }
+        }
+        for v in 1..=top {
+            let below2 = if v > 1 { &pv[at(0, 0, v - 2)] } else { &zero };
+            step(&mut r[at(0, 0, v)], (v - 1) as f64, below2, z, &pv[at(0, 0, v - 1)]);
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
 }
 
 /// `(-2p)^n F_n(p PC^2)` for `n = 0 ..= lmax`: the `(0, 0, 0)` entry of each
@@ -372,17 +501,13 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
                 return None;
             }
             let mut acc: Option<Vec<f64>> = None;
-            for (zc, c) in nuclei {
-                let pc = [pr.centre[0] - c[0], pr.centre[1] - c[1], pr.centre[2] - c[2]];
-                if pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit {
-                    continue;
-                }
-                hermite_coulomb_screened_into(lsum, pr.p, ps, f, pc, &mut scratch, &mut full);
+            Charges::within(nuclei, pr.centre, limit, |b| {
+                hermite_screened_lanes(lsum, pr.p, ps, f, b, &mut scratch, &mut full);
                 let sum = acc.get_or_insert_with(|| vec![0.0; full.len()]);
                 for (s_, x) in sum.iter_mut().zip(&full) {
-                    *s_ += zc * x;
+                    *s_ += x.iter().zip(&b.z).map(|(x, z)| x * z).sum::<f64>();
                 }
-            }
+            });
             acc
         })
         .collect();
@@ -1111,8 +1236,8 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
     let prs = pairs_ext(a, b, 1, 2);
     let lsum = a.l + 1 + b.l;
     let mut bra = [0.0; 3];
-    let (mut tab_of, mut tab): (Vec<(usize, f64)>, Vec<f64>) = (Vec::new(), Vec::new());
-    let (mut scratch, mut full) = (Vec::new(), Vec::new());
+    let (mut scratch, mut full): (Vec<Lane>, Vec<Lane>) = (Vec::new(), Vec::new());
+    let (mut one_scratch, mut one, mut dherm) = (Vec::new(), Vec::new(), Vec::new());
     let mut pull = vec![[0.0; 3]; nuclei.len()];
     let ab2 = (a.centre[0] - b.centre[0]).powi(2) + (a.centre[1] - b.centre[1]).powi(2) + (a.centre[2] - b.centre[2]).powi(2);
     for pr in &prs {
@@ -1125,49 +1250,85 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
         }
         let norm = (pi / pr.p).powf(1.5);
         let limit = omega.map_or(f64::INFINITY, |om| screened_reach(pr.p, om, lsum + 1, reach));
-        // The nuclei in this primitive pair's reach only, each with its index
-        // (for its pull), its charge and its table. The basis functions'
-        // pull needs only their charge-weighted sum, and each nucleus's own
-        // pull only the density-weighted Hermite coefficients, which do not
-        // depend on the nucleus: as in `nuclear_screened_block`, the component
-        // loop then runs once per primitive pair rather than once per nucleus
-        // in reach (tens to hundreds of images in a box). The same terms in a
-        // different order, so the gradient agrees to rounding, not to the bit.
-        // Flat, reused across primitive pairs and calls: one vector per
-        // nucleus image was a tenth of the box's one-electron gradient.
-        tab_of.clear();
-        tab.clear();
-        let mut size = 0;
-        for (k, (z, cpos)) in nuclei.iter().enumerate() {
-            let pc = [pr.centre[0] - cpos[0], pr.centre[1] - cpos[1], pr.centre[2] - cpos[2]];
-            if omega.is_some() && (pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2] > limit * limit || (pr.alpha < skip_below && pr.beta < skip_below)) {
-                continue;
-            }
-            match omega {
-                None => hermite_coulomb_into(lsum + 1, pr.p, pc, &mut scratch, &mut full),
-                Some(om) => {
-                    let w2 = om * om;
-                    let f = (w2 / (pr.p + w2)).sqrt();
-                    hermite_coulomb_screened_into(lsum + 1, pr.p, pr.p * w2 / (pr.p + w2), f, pc, &mut scratch, &mut full);
-                }
-            }
-            size = full.len();
-            tab.extend_from_slice(&full);
-            tab_of.push((k, *z));
-        }
-        let tables = || tab_of.iter().zip(tab.chunks_exact(size.max(1))).map(|(&(k, z), t)| (k, z, t));
         let wd = lsum + 2;
-        let tsum: Option<Vec<f64>> = (!tab_of.is_empty()).then(|| {
-            let mut acc = vec![0.0; size];
-            for (_, z, t) in tables() {
-                for (a_, x_) in acc.iter_mut().zip(t) {
-                    *a_ += z * x_;
+        // The density-weighted Hermite coefficients, sum over components of
+        // D_mn c sc E^x_t E^y_u E^z_v: all that a nucleus's own pull needs of
+        // the functions.
+        let left_out = omega.is_some() && pr.alpha < skip_below && pr.beta < skip_below;
+        dherm.clear();
+        dherm.resize(wd * wd * wd, 0.0);
+        for (ka, x) in ca.iter().enumerate() {
+            for (kb, y) in cb.iter().enumerate() {
+                let dmn = d[ka * cb.len() + kb];
+                if dmn == 0.0 || left_out {
+                    continue;
+                }
+                let f = dmn * pr.coef * component_scale(a.l, *x) * component_scale(b.l, *y);
+                for t in 0..=(x[0] + y[0]) {
+                    let ex = pr.hx.get(x[0], y[0], t);
+                    if ex == 0.0 {
+                        continue;
+                    }
+                    for u in 0..=(x[1] + y[1]) {
+                        let ey = pr.hy.get(x[1], y[1], u);
+                        if ey == 0.0 {
+                            continue;
+                        }
+                        for v in 0..=(x[2] + y[2]) {
+                            dherm[(t * wd + u) * wd + v] += f * ex * ey * pr.hz.get(x[2], y[2], v);
+                        }
+                    }
                 }
             }
-            acc
-        });
-        // sum over components of D_mn c sc E^x_t E^y_u E^z_v, for the pulls.
-        let mut dherm = vec![0.0; wd * wd * wd];
+        }
+        // Its entries that are not zero, each with where its three neighbours
+        // up are in a nucleus's table.
+        let up: Vec<(f64, [usize; 3])> = dherm.iter().enumerate().filter(|(_, x)| **x != 0.0).map(|(i, x)| (*x, [i + wd * wd, i + wd, i + 1])).collect();
+        // The nuclei in this primitive pair's reach only, a block at a time.
+        // Each table gives its nuclei's own pulls at once and is then added,
+        // by charge, to the sum that is all the basis functions' pull needs
+        // (as in `nuclear_screened_block`), so the component loop below runs
+        // once per primitive pair and not once per nucleus in reach (hundreds
+        // of images in a box).
+        let mut tsum: Option<Vec<f64>> = None;
+        if !left_out {
+            let scale = 2.0 * pi / pr.p;
+            Charges::within(nuclei, pr.centre, limit, |b| {
+                match omega {
+                    None => {
+                        full.clear();
+                        full.resize(wd * wd * wd, [0.0; LANES]);
+                        for q in 0..b.n {
+                            hermite_coulomb_into(lsum + 1, pr.p, [b.pc[0][q], b.pc[1][q], b.pc[2][q]], &mut one_scratch, &mut one);
+                            for (to, x) in full.iter_mut().zip(&one) {
+                                to[q] = *x;
+                            }
+                        }
+                    }
+                    Some(om) => {
+                        let w2 = om * om;
+                        hermite_screened_lanes(lsum + 1, pr.p, pr.p * w2 / (pr.p + w2), (w2 / (pr.p + w2)).sqrt(), b, &mut scratch, &mut full);
+                    }
+                }
+                let sum = tsum.get_or_insert_with(|| vec![0.0; full.len()]);
+                for (s_, x) in sum.iter_mut().zip(&full) {
+                    *s_ += x.iter().zip(&b.z).map(|(x, z)| x * z).sum::<f64>();
+                }
+                let mut own = [[0.0; LANES]; 3];
+                for (dh, up) in &up {
+                    for (own, i) in own.iter_mut().zip(up) {
+                        for (o, x) in own.iter_mut().zip(&full[*i]) {
+                            *o += dh * x;
+                        }
+                    }
+                }
+                for q in 0..b.n {
+                    for dir in 0..3 {
+                        pull[b.which[q]][dir] += b.z[q] * scale * own[dir][q];
+                    }
+                }
+            });
+        }
         for (ka, x) in ca.iter().enumerate() {
             for (kb, y) in cb.iter().enumerate() {
                 let (dmn, wmn) = (d[ka * cb.len() + kb], w[ka * cb.len() + kb]);
@@ -1232,47 +1393,6 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
                     }
                     bra[dir] += 2.0 * pr.coef * sc * (dmn * (dt + dv) - wmn * ds);
                 }
-                if !tab_of.is_empty() && dmn != 0.0 {
-                    let f = dmn * pr.coef * sc;
-                    for t in 0..=(x[0] + y[0]) {
-                        let ex = pr.hx.get(x[0], y[0], t);
-                        if ex == 0.0 {
-                            continue;
-                        }
-                        for u in 0..=(x[1] + y[1]) {
-                            let ey = pr.hy.get(x[1], y[1], u);
-                            if ey == 0.0 {
-                                continue;
-                            }
-                            for v in 0..=(x[2] + y[2]) {
-                                dherm[(t * wd + u) * wd + v] += f * ex * ey * pr.hz.get(x[2], y[2], v);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // The three directions in one pass, over the entries that can be
-        // nonzero (t + u + v <= lsum, since t <= la_x + lb_x and so on); each
-        // sum takes its terms in the same order as a pass per direction over
-        // the whole cube did, so the same bits, at a third of the traversal.
-        for (k, z, table) in tables() {
-            let mut sum = [0.0; 3];
-            for t in 0..=lsum {
-                for u in 0..=lsum - t {
-                    for v in 0..=lsum - t - u {
-                        let dh = dherm[(t * wd + u) * wd + v];
-                        if dh == 0.0 {
-                            continue;
-                        }
-                        sum[0] += dh * table[((t + 1) * wd + u) * wd + v];
-                        sum[1] += dh * table[(t * wd + u + 1) * wd + v];
-                        sum[2] += dh * table[(t * wd + u) * wd + v + 1];
-                    }
-                }
-            }
-            for dir in 0..3 {
-                pull[k][dir] += z * 2.0 * pi / pr.p * sum[dir];
             }
         }
     }

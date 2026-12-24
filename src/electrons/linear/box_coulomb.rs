@@ -38,10 +38,11 @@
 use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
 use super::super::integrals::{nuclear_screened_block, one_electron_pair_gradient, screened_reach};
-use super::super::linalg::{product_nt, DensityFactor, Matrix};
+use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
+use super::super::values;
 use super::periodic::{self, BoxBasis, Cell};
-use super::poisson::{density_on, interval_integrals, potential_matrix_sized, radial_node, radial_solve, Harmonics, PoissonSpec};
+use super::poisson::{density_on, interval_integrals, potential_matrix_sized, radial_node, radial_solve, Harmonics, HarmonicsBlock, Lane, PoissonSpec, LANES};
 
 /// The Poisson grid's settings (as the cluster's) and the width of the
 /// compensating Gaussians, bohr. The width trades the short sum's reach (about
@@ -104,6 +105,11 @@ const RECIPROCAL_TAIL: f64 = 1e-17;
 /// this fraction of its largest value there.
 const GAUSSIAN_TAIL: f64 = 1e-18;
 
+/// A short potential is taken as nothing where the sum over its multipoles
+/// cannot pass this, hartree: some two hundred images reach a point, so what
+/// is left out of the energy is below `1e-12` an electron.
+const SHORT_TAIL: f64 = 1e-14;
+
 /// `erfc(x)` is below about `1e-17` from here.
 const ERFC_REACH: f64 = 5.9;
 
@@ -139,45 +145,27 @@ impl Short {
         Short { centre, scale, n, nlm, u, reach }
     }
 
-    /// The potential's gradient at `v` from the centre (`r = |v|`), given the
-    /// harmonics `y` at its direction and their gradients `gy`
-    /// ([`Harmonics::at_with_gradient`]): the interpolant's slope in `r` along
-    /// the direction, plus each radial value times its harmonic's gradient.
-    /// `None` where `t = acos(x)` is singular in `r` (a point within about
-    /// 1e-6 of the centre, or so far that `x` is 1), for the caller to
-    /// difference instead.
-    fn gradient(&self, r: f64, v: [f64; 3], y: &[f64], gy: &[[f64; 3]]) -> Option<[f64; 3]> {
-        let x = (r - self.scale) / (r + self.scale);
-        if 1.0 - x * x < 1e-12 {
-            return None;
-        }
-        let t = x.acos();
-        let h = std::f64::consts::PI / (self.n + 1) as f64;
-        let s = t / h;
-        let j0 = (s.floor() as isize - 1).clamp(0, self.n as isize + 2 - 4) as usize;
-        let w: [f64; 4] = std::array::from_fn(|a| (0..4).filter(|&b| b != a).map(|b| (s - (j0 + b) as f64) / (a as f64 - b as f64)).product());
-        // d w_a / ds: the product rule over the factors.
-        let dw: [f64; 4] = std::array::from_fn(|a| {
-            (0..4)
-                .filter(|&c| c != a)
-                .map(|c| (0..4).filter(|&b| b != a && b != c).map(|b| (s - (j0 + b) as f64) / (a as f64 - b as f64)).product::<f64>() / (a as f64 - c as f64))
-                .sum()
-        });
-        // ds/dr = (1/h) dt/dx dx/dr, dt/dx = -1/sqrt(1 - x^2), dx/dr = 2 scale / (r + scale)^2.
-        let dsdr = -1.0 / h / (1.0 - x * x).sqrt() * 2.0 * self.scale / ((r + self.scale) * (r + self.scale));
-        let n = [v[0] / r, v[1] / r, v[2] / r];
-        let mut g = [0.0; 3];
-        let nlm = self.nlm;
-        let (u0, u1, u2, u3) = self.rows(j0);
-        for lm in 0..nlm {
-            let u = [u0[lm], u1[lm], u2[lm], u3[lm]];
-            let val = w[0] * u[0] + w[1] * u[1] + w[2] * u[2] + w[3] * u[3];
-            let slope = (dw[0] * u[0] + dw[1] * u[1] + dw[2] * u[2] + dw[3] * u[3]) * dsdr;
-            for e in 0..3 {
-                g[e] += slope * y[lm] * n[e] + val * gy[lm][e];
+    /// The potential's gradient at `y` from the image at `c`, by differences:
+    /// for the few points where the interpolation's variable is singular in `r`
+    /// (within about 1e-6 of the centre, or so far that it is at its end).
+    fn differences(&self, y: [f64; 3], c: [f64; 3], hb: &mut Harmonics, yb: &mut [f64]) -> [f64; 3] {
+        let step = 1e-6;
+        let mut at = |yy: [f64; 3]| {
+            let dv = [yy[0] - c[0], yy[1] - c[1], yy[2] - c[2]];
+            let r = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]).sqrt();
+            if r > self.reach {
+                return 0.0;
             }
-        }
-        Some(g)
+            let dir = if r > 0.0 { [dv[0] / r, dv[1] / r, dv[2] / r] } else { [0.0, 0.0, 1.0] };
+            hb.at(dir, yb);
+            self.at(r, yb)
+        };
+        std::array::from_fn(|e| {
+            let (mut p, mut m) = (y, y);
+            p[e] += step;
+            m[e] -= step;
+            (at(p) - at(m)) / (2.0 * step)
+        })
     }
 
     /// The potential at distance `r` in direction harmonics `y`.
@@ -204,12 +192,314 @@ impl Short {
     }
 }
 
+/// Up to [`LANES`] points within reach of one image of an atom.
+struct Block {
+    /// Which of the batch's points, and how many.
+    point: [usize; LANES],
+    n: usize,
+    /// From the image to each, and how far.
+    d: [Lane; 3],
+    r: Lane,
+}
+
+impl Block {
+    fn new() -> Block {
+        // The lanes left over in a block that is not full: a harmless point.
+        Block { point: [0; LANES], n: 0, d: [[0.0; LANES], [0.0; LANES], [1.0; LANES]], r: [1.0; LANES] }
+    }
+}
+
+/// What [`Short::sum`] makes of a block, and its working space.
+struct Sum {
+    harmonics: HarmonicsBlock,
+    y: Vec<Lane>,
+    g: [Vec<Lane>; 3],
+    radial: Vec<Lane>,
+    slope: Vec<Lane>,
+    /// The potential at each point and its gradient there.
+    v: Lane,
+    grad: [Lane; 3],
+    /// The nodes each point reads, from which, and their weights.
+    node: [usize; LANES],
+    weight: [[f64; 4]; LANES],
+    /// Where the gradient has no closed form ([`Short::differences`]).
+    singular: [bool; LANES],
+}
+
+impl Sum {
+    fn new(lmax: usize) -> Sum {
+        let nlm = (lmax + 1) * (lmax + 1);
+        let z = || vec![[0.0; LANES]; nlm];
+        Sum { harmonics: HarmonicsBlock::new(lmax), y: z(), g: [z(), z(), z()], radial: z(), slope: z(), v: [0.0; LANES], grad: [[0.0; LANES]; 3], node: [0; LANES], weight: [[0.0; 4]; LANES], singular: [false; LANES] }
+    }
+}
+
+impl Short {
+    /// The potential at each of a block's points, with `GRADIENT` its gradient
+    /// too: [`Short::at`] eight points at a time, and the interpolant's
+    /// slope in `r` along the direction plus each radial value times its
+    /// harmonic's gradient.
+    fn sum<const GRADIENT: bool>(&self, b: &Block, s: &mut Sum) {
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: the processor has the feature the function is compiled for.
+            unsafe { self.sum_avx2::<GRADIENT>(b, s) };
+            return;
+        }
+        self.sum_body::<GRADIENT>(b, s);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn sum_avx2<const GRADIENT: bool>(&self, b: &Block, s: &mut Sum) {
+        self.sum_body::<GRADIENT>(b, s);
+    }
+
+    /// The transpose of reading the potential at a block's points: `a[q]` times
+    /// each harmonic and node weight added to the nodes read, `src[j nlm + lm]`.
+    /// `s` holds the block's harmonics and nodes from [`Short::sum`].
+    fn spread(&self, n: usize, a: &Lane, s: &Sum, src: &mut [f64]) {
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: the processor has the feature the function is compiled for.
+            unsafe { self.spread_avx2(n, a, s, src) };
+            return;
+        }
+        self.spread_body(n, a, s, src);
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn spread_avx2(&self, n: usize, a: &Lane, s: &Sum, src: &mut [f64]) {
+        self.spread_body(n, a, s, src);
+    }
+
+    #[inline(always)]
+    fn spread_body(&self, n: usize, a: &Lane, s: &Sum, src: &mut [f64]) {
+        let nlm = self.nlm;
+        for q in 0..n {
+            if a[q] == 0.0 {
+                continue;
+            }
+            let (rows, w) = (&mut src[s.node[q] * nlm..(s.node[q] + 4) * nlm], s.weight[q].map(|w| w * a[q]));
+            let (r0, rest) = rows.split_at_mut(nlm);
+            let (r1, rest) = rest.split_at_mut(nlm);
+            let (r2, r3) = rest.split_at_mut(nlm);
+            for (((y, r0), r1), (r2, r3)) in s.y[..nlm].iter().zip(r0).zip(r1).zip(r2.iter_mut().zip(r3)) {
+                let y = y[q];
+                *r0 += w[0] * y;
+                *r1 += w[1] * y;
+                *r2 += w[2] * y;
+                *r3 += w[3] * y;
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn sum_body<const GRADIENT: bool>(&self, b: &Block, s: &mut Sum) {
+        let nlm = self.nlm;
+        let mut dir = b.d;
+        for q in 0..LANES {
+            if b.r[q] > 0.0 {
+                for d in dir.iter_mut() {
+                    d[q] /= b.r[q];
+                }
+            } else {
+                (dir[0][q], dir[1][q], dir[2][q]) = (0.0, 0.0, 1.0);
+            }
+        }
+        s.harmonics.at::<GRADIENT>(&dir, &mut s.y, &mut s.g);
+        let h = std::f64::consts::PI / (self.n + 1) as f64;
+        for q in 0..b.n {
+            let r = b.r[q];
+            let x = (r - self.scale) / (r + self.scale);
+            let at = x.clamp(-1.0, 1.0).acos() / h;
+            let j0 = (at.floor() as isize - 1).clamp(0, self.n as isize + 2 - 4) as usize;
+            // Lagrange through four nodes, `f` the point's place among them.
+            let f = at - j0 as f64;
+            let (a, b, c, d) = (f, f - 1.0, f - 2.0, f - 3.0);
+            let w = [-b * c * d / 6.0, a * c * d / 2.0, -a * b * d / 2.0, a * b * c / 6.0];
+            s.node[q] = j0;
+            s.weight[q] = w;
+            let (u0, u1, u2, u3) = self.rows(j0);
+            let (u0, u1, u2, u3) = (&u0[..nlm], &u1[..nlm], &u2[..nlm], &u3[..nlm]);
+            for (lm, to) in s.radial[..nlm].iter_mut().enumerate() {
+                to[q] = w[0] * u0[lm] + w[1] * u1[lm] + w[2] * u2[lm] + w[3] * u3[lm];
+            }
+            if GRADIENT {
+                s.singular[q] = 1.0 - x * x < 1e-12;
+                let dsdr = -1.0 / h / (1.0 - x * x).max(1e-12).sqrt() * 2.0 * self.scale / ((r + self.scale) * (r + self.scale));
+                let dw = [-(c * d + b * d + b * c) / 6.0, (c * d + a * d + a * c) / 2.0, -(b * d + a * d + a * b) / 2.0, (b * c + a * c + a * b) / 6.0].map(|x| x * dsdr);
+                for (lm, to) in s.slope[..nlm].iter_mut().enumerate() {
+                    to[q] = dw[0] * u0[lm] + dw[1] * u1[lm] + dw[2] * u2[lm] + dw[3] * u3[lm];
+                }
+            }
+        }
+        let mut v = [0.0; LANES];
+        for (y, u) in s.y[..nlm].iter().zip(&s.radial[..nlm]) {
+            for q in 0..LANES {
+                v[q] += u[q] * y[q];
+            }
+        }
+        s.v = v;
+        if GRADIENT {
+            let mut along = [0.0; LANES];
+            for (y, u) in s.y[..nlm].iter().zip(&s.slope[..nlm]) {
+                for q in 0..LANES {
+                    along[q] += u[q] * y[q];
+                }
+            }
+            let mut g = [[0.0; LANES]; 3];
+            for (to, gy) in g.iter_mut().zip(&s.g) {
+                let mut sum = [0.0; LANES];
+                for (y, u) in gy[..nlm].iter().zip(&s.radial[..nlm]) {
+                    for q in 0..LANES {
+                        sum[q] += u[q] * y[q];
+                    }
+                }
+                *to = sum;
+            }
+            for q in 0..LANES {
+                let out = g[0][q] * dir[0][q] + g[1][q] * dir[1][q] + g[2][q] * dir[2][q];
+                for e in 0..3 {
+                    s.grad[e][q] = along[q] * dir[e][q] + (g[e][q] - dir[e][q] * out) / b.r[q];
+                }
+            }
+        }
+    }
+}
+
 /// A reciprocal vector of the half space (`G` and `-G` counted once), by its
 /// integer indices, with `|G|`.
 struct Wave {
     index: [i64; 3],
     g: [f64; 3],
     norm: f64,
+}
+
+/// Coefficients on a set of reciprocal vectors laid out for summing at a point:
+/// the vectors come in runs of consecutive `G_z` at one `(G_x, G_y)`, and a run
+/// is summed along `z` first, many terms at a time.
+struct Series<'a> {
+    waves: &'a [Wave],
+    /// `(first, one past the last)` of each run.
+    runs: Vec<(usize, usize)>,
+    re: Vec<f64>,
+    im: Vec<f64>,
+    gz: Vec<f64>,
+}
+
+/// `e^{i m a}` for `|m| <= n` along each edge, real and imaginary parts, with
+/// `m = 0` at `n`.
+struct Phases {
+    n: [i64; 3],
+    re: [Vec<f64>; 3],
+    im: [Vec<f64>; 3],
+}
+
+impl Phases {
+    fn new(n: [i64; 3]) -> Phases {
+        let z = || n.map(|n| vec![0.0; 2 * n as usize + 1]);
+        Phases { n, re: z(), im: z() }
+    }
+
+    /// The phases at `p`, each from the one before by the angle's addition.
+    fn at(&mut self, p: [f64; 3], lengths: [f64; 3]) {
+        for e in 0..3 {
+            let n = self.n[e] as usize;
+            let (s, c) = (2.0 * std::f64::consts::PI * p[e] / lengths[e]).sin_cos();
+            let (mut x, mut y) = (1.0, 0.0);
+            let (re, im) = (&mut self.re[e], &mut self.im[e]);
+            for m in 0..=n {
+                (re[n + m], im[n + m], re[n - m], im[n - m]) = (x, y, x, -y);
+                (x, y) = (x * c - y * s, x * s + y * c);
+            }
+        }
+    }
+}
+
+impl<'a> Series<'a> {
+    fn new(waves: &'a [Wave], c: &[[f64; 2]]) -> Series<'a> {
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for (i, w) in waves.iter().enumerate() {
+            match runs.last_mut() {
+                Some(r) if r.1 == i && waves[i - 1].index == [w.index[0], w.index[1], w.index[2] - 1] => r.1 = i + 1,
+                _ => runs.push((i, i + 1)),
+            }
+        }
+        Series { waves, runs, re: c.iter().map(|c| c[0]).collect(), im: c.iter().map(|c| c[1]).collect(), gz: waves.iter().map(|w| w.g[2]).collect() }
+    }
+
+    /// `sum_G Re[c(G) e^{iG.p}]` at the point `at` holds the phases of, and with
+    /// `GRADIENT` its gradient; `weight` times each `e^{iG.p}` is then added to
+    /// `structure` (real parts, imaginary parts).
+    fn sum<const GRADIENT: bool>(&self, at: &Phases, weight: f64, structure: &mut [Vec<f64>; 2]) -> (f64, [f64; 3]) {
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("avx2") {
+            // SAFETY: the processor has the feature the function is compiled for.
+            return unsafe { self.sum_avx2::<GRADIENT>(at, weight, structure) };
+        }
+        self.sum_body::<GRADIENT>(at, weight, structure)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn sum_avx2<const GRADIENT: bool>(&self, at: &Phases, weight: f64, structure: &mut [Vec<f64>; 2]) -> (f64, [f64; 3]) {
+        self.sum_body::<GRADIENT>(at, weight, structure)
+    }
+
+    #[inline(always)]
+    fn sum_body<const GRADIENT: bool>(&self, at: &Phases, weight: f64, structure: &mut [Vec<f64>; 2]) -> (f64, [f64; 3]) {
+        const N: usize = 4;
+        let (mut value, mut grad) = (0.0, [0.0; 3]);
+        for &(from, to) in &self.runs {
+            let w = &self.waves[from];
+            let (ix, iy, iz) = ((w.index[0] + at.n[0]) as usize, (w.index[1] + at.n[1]) as usize, (w.index[2] + at.n[2]) as usize);
+            let (xr, xi, yr, yi) = (at.re[0][ix], at.im[0][ix], at.re[1][iy], at.im[1][iy]);
+            let (pr, pi) = (xr * yr - xi * yi, xr * yi + xi * yr);
+            let m = to - from;
+            let (zr, zi) = (&at.re[2][iz..iz + m], &at.im[2][iz..iz + m]);
+            let (cr, ci, gz) = (&self.re[from..to], &self.im[from..to], &self.gz[from..to]);
+            // The run's sum of c e^{i G_z z}, and of G_z times it.
+            let mut four = [[0.0; N]; 4];
+            let whole = m / N * N;
+            for k in (0..whole).step_by(N) {
+                let (zr, zi, cr, ci, gz) = (&zr[k..k + N], &zi[k..k + N], &cr[k..k + N], &ci[k..k + N], &gz[k..k + N]);
+                for l in 0..N {
+                    let (re, im) = (cr[l] * zr[l] - ci[l] * zi[l], cr[l] * zi[l] + ci[l] * zr[l]);
+                    four[0][l] += re;
+                    four[1][l] += im;
+                    if GRADIENT {
+                        four[2][l] += gz[l] * re;
+                        four[3][l] += gz[l] * im;
+                    }
+                }
+            }
+            let mut s = four.map(|f| f.iter().sum::<f64>());
+            for k in whole..m {
+                let (re, im) = (cr[k] * zr[k] - ci[k] * zi[k], cr[k] * zi[k] + ci[k] * zr[k]);
+                s[0] += re;
+                s[1] += im;
+                s[2] += gz[k] * re;
+                s[3] += gz[k] * im;
+            }
+            value += pr * s[0] - pi * s[1];
+            if GRADIENT {
+                // d/dp Re[c e^{iGp}] = -G Im[c e^{iGp}].
+                let im = pr * s[1] + pi * s[0];
+                grad[0] -= w.g[0] * im;
+                grad[1] -= w.g[1] * im;
+                grad[2] -= pr * s[3] + pi * s[2];
+                let (qr, qi) = (weight * pr, weight * pi);
+                let [sr, si] = structure;
+                for (((sr, si), zr), zi) in sr[from..to].iter_mut().zip(&mut si[from..to]).zip(zr).zip(zi) {
+                    *sr += qr * zr - qi * zi;
+                    *si += qr * zi + qi * zr;
+                }
+            }
+        }
+        (value, grad)
+    }
 }
 
 /// The box's electrostatics for one cell, basis and set of nuclei.
@@ -386,26 +676,13 @@ impl BoxCoulomb {
         }).collect();
         let lengths = self.cell.lengths;
         let pts = &self.egrid.points;
+        let series = Series::new(waves, &coef);
         let parts = parallel_interleaved(pts.len(), &|it: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
-            let mut tables: [Vec<[f64; 2]>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+            let mut phases = Phases::new(span);
             for p in it {
-                let pt = pts[p];
-                for k in 0..3 {
-                    let n = span[k];
-                    let a = 2.0 * std::f64::consts::PI * pt[k] / lengths[k];
-                    tables[k] = (-n..=n).map(|m| [(m as f64 * a).cos(), (m as f64 * a).sin()]).collect();
-                }
-                let mut v = 0.0;
-                for (w, c) in waves.iter().zip(&coef) {
-                    let x = tables[0][(w.index[0] + span[0]) as usize];
-                    let y = tables[1][(w.index[1] + span[1]) as usize];
-                    let z = tables[2][(w.index[2] + span[2]) as usize];
-                    let xy = [x[0] * y[0] - x[1] * y[1], x[0] * y[1] + x[1] * y[0]];
-                    let e = [xy[0] * z[0] - xy[1] * z[1], xy[0] * z[1] + xy[1] * z[0]];
-                    v += c[0] * e[0] - c[1] * e[1];
-                }
-                out.push((p, v));
+                phases.at(pts[p], lengths);
+                out.push((p, series.sum::<false>(&phases, 0.0, &mut [Vec::new(), Vec::new()]).0));
             }
             out
         });
@@ -485,7 +762,6 @@ impl BoxCoulomb {
                 let scale = self.sizes[a];
                 let mut u = vec![Vec::new(); nlm];
                 let mut kappa = vec![0.0; nlm];
-                let mut outermost = n;
                 let mut second = 0.0;
                 for l in 0..=ps.lmax {
                     let (g, tg) = self.gaussian(a, l);
@@ -494,9 +770,6 @@ impl BoxCoulomb {
                         let (_, tf) = radial_solve(l, scale, &proj[lm]);
                         let k = tf / tg;
                         let f: Vec<f64> = proj[lm].iter().zip(&g).map(|(x, y)| x - k * y).collect();
-                        if let Some(s) = f.iter().position(|&x| x != 0.0) {
-                            outermost = outermost.min(s);
-                        }
                         if lm == 0 {
                             second = second_moment(scale, &f);
                         }
@@ -504,9 +777,14 @@ impl BoxCoulomb {
                         kappa[lm] = k;
                     }
                 }
-                // Zero beyond the outermost node holding any charge; one node
-                // further for the interpolation's stencil.
-                let reach = if outermost >= n { 0.0 } else { radial_node(scale, n, outermost.max(1)) };
+                // Out to one node past the outermost where the potential can be
+                // more than [`SHORT_TAIL`] in any direction (nodes run inwards).
+                // It vanishes well inside the outermost node holding any
+                // charge, which was the reach before: 15 bohr for 17 on a
+                // water's oxygen, 16 for 20 on its hydrogens, and the images in
+                // reach go as the cube.
+                let most = |j: usize| (0..nlm).map(|lm| u[lm][j].abs() * ((2 * (lm.isqrt()) + 1) as f64 / (4.0 * std::f64::consts::PI)).sqrt()).sum::<f64>();
+                let reach = (1..=n).find(|&j| most(j) > SHORT_TAIL).map_or(0.0, |j| radial_node(scale, n, (j - 1).max(1)));
                 out.push((a, Short::new(self.atoms[a], scale, n, u, reach), kappa, second));
             }
             out
@@ -584,50 +862,86 @@ impl BoxCoulomb {
     /// The short potentials summed over every atom and image in reach, at each
     /// matrix grid point.
     fn short_potential(&self, shorts: &[Short]) -> Vec<f64> {
-        let lmax = self.spec.poisson.lmax;
-        let nlm = (lmax + 1) * (lmax + 1);
-        let pts = &self.egrid.points;
-        let cell = self.cell;
-        let parts = parallel_interleaved(pts.len(), &|it: &mut dyn Iterator<Item = usize>| {
+        let eb = &self.ebatches;
+        let parts = parallel_interleaved(eb.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
-            let mut h = Harmonics::new(lmax);
-            let mut y = vec![0.0; nlm];
-            for k in it {
-                let p = pts[k];
-                let mut v = 0.0;
-                for s in shorts {
-                    if s.reach == 0.0 {
-                        continue;
+            let mut sum = Sum::new(self.spec.poisson.lmax);
+            for bi in it {
+                let pts = &eb.batches[bi].0;
+                let mut v = vec![0.0; pts.len()];
+                self.near_images(pts, shorts, |_, short, _, block| {
+                    short.sum::<false>(block, &mut sum);
+                    for q in 0..block.n {
+                        v[block.point[q]] += sum.v[q];
                     }
-                    let lo: [i64; 3] = std::array::from_fn(|e| ((p[e] - s.reach - s.centre[e]) / cell.lengths[e]).floor() as i64);
-                    let hi: [i64; 3] = std::array::from_fn(|e| ((p[e] + s.reach - s.centre[e]) / cell.lengths[e]).ceil() as i64);
-                    for i in lo[0]..=hi[0] {
-                        for j in lo[1]..=hi[1] {
-                            for kk in lo[2]..=hi[2] {
-                                let c = [s.centre[0] + i as f64 * cell.lengths[0], s.centre[1] + j as f64 * cell.lengths[1], s.centre[2] + kk as f64 * cell.lengths[2]];
-                                let dv = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
-                                let r = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]).sqrt();
-                                if r > s.reach {
-                                    continue;
-                                }
-                                let dir = if r > 0.0 { [dv[0] / r, dv[1] / r, dv[2] / r] } else { [0.0, 0.0, 1.0] };
-                                h.at(dir, &mut y);
-                                v += s.at(r, &y);
-                            }
-                        }
-                    }
-                }
-                out.push((k, v));
+                });
+                out.push((bi, v));
             }
             out
         });
-        let mut v = vec![0.0; pts.len()];
-        for part in parts {
-            for (k, x) in part {
-                v[k] = x;
+        let mut v = vec![0.0; self.egrid.points.len()];
+        for (bi, x) in parts.into_iter().flatten() {
+            for (&gi, x) in eb.indices[bi].iter().zip(x) {
+                v[gi] = x;
             }
         }
         v
+    }
+
+    /// Calls `with(atom, short, image centre, block)` until every pair of a
+    /// point of `pts` and an image of a short potential that reaches it has been
+    /// in one block. The points are a batch, near one another, so an image
+    /// out of reach of the box round them is passed over once for all.
+    fn near_images<'a>(&self, pts: &[[f64; 3]], shorts: &'a [Short], mut with: impl FnMut(usize, &'a Short, [f64; 3], &Block)) {
+        let l = self.cell.lengths;
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for p in pts {
+            for e in 0..3 {
+                lo[e] = lo[e].min(p[e]);
+                hi[e] = hi[e].max(p[e]);
+            }
+        }
+        for (b, s) in shorts.iter().enumerate() {
+            if s.reach == 0.0 {
+                continue;
+            }
+            let from: [i64; 3] = std::array::from_fn(|e| ((lo[e] - s.reach - s.centre[e]) / l[e]).floor() as i64);
+            let to: [i64; 3] = std::array::from_fn(|e| ((hi[e] + s.reach - s.centre[e]) / l[e]).ceil() as i64);
+            for i in from[0]..=to[0] {
+                for j in from[1]..=to[1] {
+                    for k in from[2]..=to[2] {
+                        let c = [s.centre[0] + i as f64 * l[0], s.centre[1] + j as f64 * l[1], s.centre[2] + k as f64 * l[2]];
+                        let gap: f64 = (0..3).map(|e| (lo[e] - c[e]).max(c[e] - hi[e]).max(0.0).powi(2)).sum();
+                        if gap > s.reach * s.reach * (1.0 + 1e-9) {
+                            continue;
+                        }
+                        let mut block = Block::new();
+                        for (p, y) in pts.iter().enumerate() {
+                            let d = [y[0] - c[0], y[1] - c[1], y[2] - c[2]];
+                            let r = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                            if r > s.reach {
+                                continue;
+                            }
+                            let q = block.n;
+                            block.point[q] = p;
+                            block.r[q] = r;
+                            for e in 0..3 {
+                                block.d[e][q] = d[e];
+                            }
+                            block.n += 1;
+                            if block.n == LANES {
+                                with(b, s, c, &block);
+                                block = Block::new();
+                            }
+                        }
+                        if block.n > 0 {
+                            with(b, s, c, &block);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The Coulomb matrix and energy `1/2 tr(D J)` of the total density `d`
@@ -842,12 +1156,9 @@ impl BoxCoulomb {
                 fowner[basis.offsets[is] + k] = owner[is];
             }
         }
+        // The electrons' potential itself is summed below, in the same pass as
+        // its gradient.
         let (shorts, kappa, second) = self.solve(d);
-        let mut v = self.short_potential(&shorts);
-        let smooth = self.reciprocal_potential(&self.waves, self.span, &self.compensation_transform(&kappa));
-        for (x, y) in v.iter_mut().zip(&smooth) {
-            *x += y;
-        }
         // The nuclei's Gaussians' transform, as `new` made it, on their own
         // reciprocal vectors.
         let sigma_n = self.spec.nuclear_width;
@@ -895,15 +1206,28 @@ impl BoxCoulomb {
         let positions = self.atoms.clone();
         // D's factor (`linalg::DensityFactor`), once for both grids' passes.
         let factor = DensityFactor::of(d, self.spec.poisson.density_cutoff);
-        let batch_fields = |batches: &Batches, bi: usize| {
-            let (pts, _, funcs, _) = &batches.batches[bi];
+        let total = Series::new(&self.waves, &total_coef);
+        let of_nuclei = Series::new(&self.nuclear_waves, &nuclear_coef);
+        // One table of phases serves both sets.
+        let wide: [i64; 3] = std::array::from_fn(|e| span[e].max(nspan[e]));
+        // Each function's gradient and `X = D phi`, by function, and the density
+        // at each point.
+        let batch_fields = |batches: &Batches, bi: usize| -> ([Vec<f64>; 3], Vec<f64>, Vec<f64>) {
+            let (pts, _, funcs, shells) = &batches.batches[bi];
             let k = funcs.len();
             let np = pts.len();
-            let (phi, gr) = batches.by_point(ib, bi, true);
+            let mut phi = vec![0.0; np * k];
+            let mut gr = [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]];
+            let [gx, gy, gz] = &mut gr;
+            values::over_points(ib, shells, batches.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, Some([gx, gy, gz]));
+            let mut by_point = vec![0.0; np * k];
+            transpose(&phi, k, np, &mut by_point);
+            let mut x = vec![0.0; np * k];
             if let Some(f) = factor.as_ref().filter(|f| f.fits(k)) {
                 let ls = f.rows(funcs);
-                let x = f.x(&f.project(&phi, np, &ls), np, &ls);
-                return (phi, gr, x);
+                let p = f.project(&by_point, np, &ls);
+                product_nt(&ls, &p, k, np, f.r, &mut x);
+                return (gr, x, f.rho(&p, np));
             }
             let mut sub = vec![0.0; k * k];
             for (i, &fi) in funcs.iter().enumerate() {
@@ -911,11 +1235,37 @@ impl BoxCoulomb {
                     sub[i * k + j] = d.a[fi * n + fj];
                 }
             }
-            let mut x = vec![0.0; np * k];
-            product_nt(&phi, &sub, np, k, k, &mut x);
-            (phi, gr, x)
+            product_nt(&sub, &by_point, k, np, k, &mut x);
+            let mut rho = vec![0.0; np];
+            for i in 0..k {
+                for ((r, a), b) in rho.iter_mut().zip(&phi[i * np..(i + 1) * np]).zip(&x[i * np..(i + 1) * np]) {
+                    *r += a * b;
+                }
+            }
+            (gr, x, rho)
         };
-        let dstep = 1e-6;
+        // The density's gradient against a weight `t` at each point: each
+        // function moving with its atom, and each point with its own, `at`
+        // giving the atom.
+        let pull = |g: &mut [[f64; 3]], funcs: &[usize], gr: &[Vec<f64>; 3], x: &[f64], t: &[f64], at: &dyn Fn(usize) -> usize| {
+            let np = t.len();
+            for (e, gr) in gr.iter().enumerate() {
+                let mut points = vec![0.0; np];
+                for (i, &f) in funcs.iter().enumerate() {
+                    let row = i * np..(i + 1) * np;
+                    let mut sum = 0.0;
+                    for (((p, t), a), b) in points.iter_mut().zip(t).zip(&gr[row.clone()]).zip(&x[row]) {
+                        let v = 2.0 * t * a * b;
+                        *p += v;
+                        sum += v;
+                    }
+                    g[fowner[f]][e] -= sum;
+                }
+                for (p, v) in points.iter().enumerate() {
+                    g[at(p)][e] += v;
+                }
+            }
+        };
         let egrid = &self.egrid;
         let eb = &self.ebatches;
         // The matrix grid: the explicit terms, the adjoint sources at the
@@ -925,153 +1275,77 @@ impl BoxCoulomb {
             // Node-major, `src[b][j * nlm + lm]`: each point adds into four
             // neighbouring nodes for every `lm`, so the four rows are
             // contiguous (lm-major, as the merge below keeps it, they were
-            // 4 nlm scattered lines per point). Same additions in the same
-            // order, so the same bits.
+            // 4 nlm scattered lines per point).
             let mut src = vec![vec![0.0; (nr + 2) * nlm]; na];
-            let mut structure = vec![[0.0; 2]; nw];
-            let mut nstructure = vec![[0.0; 2]; nnw];
+            let mut structure = [vec![0.0; nw], vec![0.0; nw]];
+            let mut nstructure = [vec![0.0; nnw], vec![0.0; nnw]];
+            let mut sum = Sum::new(lmax);
+            let mut phases = Phases::new(wide);
             let mut hb = Harmonics::new(lmax);
             let mut yb = vec![0.0; nlm];
-            let mut yg = vec![[0.0; 3]; nlm];
-            let mut tables: [Vec<[f64; 2]>; 3] = [Vec::new(), Vec::new(), Vec::new()];
             for bi in idx {
                 let (pts, _, funcs, _) = &eb.batches[bi];
-                let k = funcs.len();
-                if k == 0 {
+                if funcs.is_empty() {
                     continue;
                 }
-                let (phi, gr, x) = batch_fields(eb, bi);
-                for (p, y) in pts.iter().enumerate() {
-                    let gi = eb.indices[bi][p];
-                    let (w, raw, own) = (egrid.weights[gi], egrid.raw[gi], egrid.owner[gi]);
-                    let r = p * k..(p + 1) * k;
-                    let rho: f64 = phi[r.clone()].iter().zip(&x[r.clone()]).map(|(a, b)| a * b).sum();
-                    let grho: [f64; 3] = [0, 1, 2].map(|e| 2.0 * gr[e][r.clone()].iter().zip(&x[r.clone()]).map(|(a, b)| a * b).sum::<f64>());
-                    let u = 0.5 * v[gi] - self.nuclear_smooth[gi];
-                    let b_e = w * u;
-                    let a_e = 0.5 * w * rho;
-                    for i in 0..k {
-                        let q = p * k + i;
-                        let atom = fowner[funcs[i]];
-                        for e in 0..3 {
-                            g[atom][e] -= 2.0 * b_e * gr[e][q] * x[q];
-                        }
+                let np = pts.len();
+                let of = &eb.indices[bi];
+                let (gr, x, rho) = batch_fields(eb, bi);
+                let a: Vec<f64> = (0..np).map(|p| 0.5 * egrid.weights[of[p]] * rho[p]).collect();
+                let mut v = vec![0.0; np];
+                // The short potentials, every image in reach.
+                self.near_images(pts, &shorts, |b, sh, c, block| {
+                    let mut weight = [0.0; LANES];
+                    let mut others = false;
+                    for q in 0..block.n {
+                        weight[q] = a[block.point[q]];
+                        others |= egrid.owner[of[block.point[q]]] != b;
                     }
-                    for e in 0..3 {
-                        g[own][e] += b_e * grho[e];
-                    }
-                    for (c, sg) in periodic::share_gradient(&cell, &positions, own, *y) {
-                        for e in 0..3 {
-                            g[c][e] += raw * sg[e] * u * rho;
-                        }
-                    }
-                    if a_e == 0.0 {
-                        continue;
-                    }
-                    // The short potentials, every image in reach.
-                    for (b, sh) in shorts.iter().enumerate() {
-                        if sh.reach == 0.0 {
+                    if others { sh.sum::<true>(block, &mut sum) } else { sh.sum::<false>(block, &mut sum) }
+                    sh.spread(block.n, &weight, &sum, &mut src[b]);
+                    for q in 0..block.n {
+                        let p = block.point[q];
+                        v[p] += sum.v[q];
+                        // The expansion moving relative to the point (none for
+                        // the point's own atom's images, which move with it).
+                        let own = egrid.owner[of[p]];
+                        if own == b || weight[q] == 0.0 {
                             continue;
                         }
-                        let lo: [i64; 3] = std::array::from_fn(|e| ((y[e] - sh.reach - sh.centre[e]) / cell.lengths[e]).floor() as i64);
-                        let hi: [i64; 3] = std::array::from_fn(|e| ((y[e] + sh.reach - sh.centre[e]) / cell.lengths[e]).ceil() as i64);
-                        for i in lo[0]..=hi[0] {
-                            for j in lo[1]..=hi[1] {
-                                for kk in lo[2]..=hi[2] {
-                                    let c = [sh.centre[0] + i as f64 * cell.lengths[0], sh.centre[1] + j as f64 * cell.lengths[1], sh.centre[2] + kk as f64 * cell.lengths[2]];
-                                    let dv = [y[0] - c[0], y[1] - c[1], y[2] - c[2]];
-                                    let rr = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]).sqrt();
-                                    if rr > sh.reach {
-                                        continue;
-                                    }
-                                    // The expansion moving relative to the point
-                                    // (none for the point's own atom's images,
-                                    // which move with it).
-                                    // Whether yb already holds the harmonics at this point.
-                                    let mut have = false;
-                                    if b != own {
-                                        hb.at_with_gradient(dv, &mut yb, &mut yg);
-                                        have = true;
-                                        if let Some(gv) = sh.gradient(rr, dv, &yb, &yg) {
-                                            for e in 0..3 {
-                                                g[own][e] += a_e * gv[e];
-                                                g[b][e] -= a_e * gv[e];
-                                            }
-                                        } else {
-                                        let at = |yy: [f64; 3], hb: &mut Harmonics, yb: &mut [f64]| {
-                                            let dv = [yy[0] - c[0], yy[1] - c[1], yy[2] - c[2]];
-                                            let r = (dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]).sqrt();
-                                            if r > sh.reach {
-                                                return 0.0;
-                                            }
-                                            let dir = if r > 0.0 { [dv[0] / r, dv[1] / r, dv[2] / r] } else { [0.0, 0.0, 1.0] };
-                                            hb.at(dir, yb);
-                                            sh.at(r, yb)
-                                        };
-                                        for e in 0..3 {
-                                            let (mut yp, mut ym) = (*y, *y);
-                                            yp[e] += dstep;
-                                            ym[e] -= dstep;
-                                            let gv = (at(yp, &mut hb, &mut yb) - at(ym, &mut hb, &mut yb)) / (2.0 * dstep);
-                                            g[own][e] += a_e * gv;
-                                            g[b][e] -= a_e * gv;
-                                        }
-                                        have = false;
-                                        }
-                                    }
-                                    // Where this point reads atom b's nodes.
-                                    if !have {
-                                        let dir = if rr > 0.0 { [dv[0] / rr, dv[1] / rr, dv[2] / rr] } else { [0.0, 0.0, 1.0] };
-                                        hb.at(dir, &mut yb);
-                                    }
-                                    let xx = (rr - sh.scale) / (rr + sh.scale);
-                                    let t = xx.clamp(-1.0, 1.0).acos();
-                                    let h = pi / (sh.n + 1) as f64;
-                                    let sx = t / h;
-                                    let j0 = (sx.floor() as isize - 1).clamp(0, sh.n as isize + 2 - 4) as usize;
-                                    for a in 0..4 {
-                                        let wc: f64 = (0..4).filter(|&bb| bb != a).map(|bb| (sx - (j0 + bb) as f64) / (a as f64 - bb as f64)).product();
-                                        let row = &mut src[b][(j0 + a) * nlm..(j0 + a + 1) * nlm];
-                                        for lm in 0..nlm {
-                                            row[lm] += a_e * yb[lm] * wc;
-                                        }
-                                    }
-                                }
-                            }
+                        let gv = if sum.singular[q] { sh.differences(pts[p], c, &mut hb, &mut yb) } else { [sum.grad[0][q], sum.grad[1][q], sum.grad[2][q]] };
+                        for e in 0..3 {
+                            g[own][e] += weight[q] * gv[e];
+                            g[b][e] -= weight[q] * gv[e];
                         }
                     }
+                });
+                let mut t = vec![0.0; np];
+                for (p, y) in pts.iter().enumerate() {
+                    if a[p] == 0.0 {
+                        continue;
+                    }
+                    let gi = of[p];
+                    let own = egrid.owner[gi];
                     // The smooth potential: the point moving, and the weights'
                     // structure factor for the centres and the adjoint.
-                    let mut grad = [0.0; 3];
-                    for (ws, sp, coef, st) in [(&self.waves, span, &total_coef, &mut structure), (&self.nuclear_waves, nspan, &nuclear_coef, &mut nstructure)] {
-                        for e in 0..3 {
-                            let nn = sp[e].max(span[e]).max(nspan[e]);
-                            let ang = 2.0 * pi * y[e] / cell.lengths[e];
-                            tables[e] = (-nn..=nn).map(|m| [(m as f64 * ang).cos(), (m as f64 * ang).sin()]).collect();
-                        }
-                        let off: [i64; 3] = [0, 1, 2].map(|e| sp[e].max(span[e]).max(nspan[e]));
-                        for (wi, wv) in ws.iter().enumerate() {
-                            let tx = tables[0][(wv.index[0] + off[0]) as usize];
-                            let ty = tables[1][(wv.index[1] + off[1]) as usize];
-                            let tz = tables[2][(wv.index[2] + off[2]) as usize];
-                            let xy = [tx[0] * ty[0] - tx[1] * ty[1], tx[0] * ty[1] + tx[1] * ty[0]];
-                            let ph = [xy[0] * tz[0] - xy[1] * tz[1], xy[0] * tz[1] + xy[1] * tz[0]];
-                            st[wi][0] += a_e * ph[0];
-                            st[wi][1] += a_e * ph[1];
-                            let c = coef[wi];
-                            // d/dy Re[c e^{iGy}] = -G Im[c e^{iGy}].
-                            let im = c[0] * ph[1] + c[1] * ph[0];
-                            for e in 0..3 {
-                                grad[e] -= wv.g[e] * im;
-                            }
-                        }
-                    }
+                    phases.at(*y, cell.lengths);
+                    let (smooth, ga) = total.sum::<true>(&phases, a[p], &mut structure);
+                    let (_, gb) = of_nuclei.sum::<true>(&phases, a[p], &mut nstructure);
                     for e in 0..3 {
-                        g[own][e] += a_e * grad[e];
+                        g[own][e] += a[p] * (ga[e] + gb[e]);
+                    }
+                    let u = 0.5 * (v[p] + smooth) - self.nuclear_smooth[gi];
+                    t[p] = egrid.weights[gi] * u;
+                    for (c, sg) in periodic::share_gradient(&cell, &positions, own, *y) {
+                        for e in 0..3 {
+                            g[c][e] += egrid.raw[gi] * sg[e] * u * rho[p];
+                        }
                     }
                 }
+                pull(&mut g, funcs, &gr, &x, &t, &|p| egrid.owner[of[p]]);
             }
-            (g, src, structure, nstructure)
+            let together = |s: [Vec<f64>; 2]| -> Vec<[f64; 2]> { s[0].iter().zip(&s[1]).map(|(a, b)| [*a, *b]).collect() };
+            (g, src, together(structure), together(nstructure))
         };
         let mut g = vec![[0.0; 3]; na];
         let mut src = vec![vec![vec![0.0; nr + 2]; nlm]; na];
@@ -1204,35 +1478,25 @@ impl BoxCoulomb {
             let mut g = vec![[0.0; 3]; na];
             for bi in idx {
                 let (pts, _, funcs, _) = &pb.batches[bi];
-                let k = funcs.len();
-                if k == 0 {
+                if funcs.is_empty() {
                     continue;
                 }
-                let (phi, gr, x) = batch_fields(pb, bi);
+                let (gr, x, rho) = batch_fields(pb, bi);
+                let mut t = vec![0.0; pts.len()];
                 for (p, y) in pts.iter().enumerate() {
-                    let qi = pb.indices[bi][p];
-                    let (atom, shell, wa, dir, share) = self.layout[qi];
+                    let (atom, shell, wa, dir, share) = self.layout[pb.indices[bi][p]];
                     let c: f64 = wa * adj[atom][shell].iter().zip(&self.harmonics[dir]).map(|(a, h)| a * h).sum::<f64>();
                     if c == 0.0 {
                         continue;
                     }
-                    let r = p * k..(p + 1) * k;
-                    let rho: f64 = phi[r.clone()].iter().zip(&x[r.clone()]).map(|(a, b)| a * b).sum();
-                    for i in 0..k {
-                        let q = p * k + i;
-                        let o = fowner[funcs[i]];
-                        for e in 0..3 {
-                            let t = 2.0 * gr[e][q] * x[q];
-                            g[o][e] -= c * share * t;
-                            g[atom][e] += c * share * t;
-                        }
-                    }
+                    t[p] = c * share;
                     for (cc, sg) in periodic::share_gradient(&cell, &positions, atom, *y) {
                         for e in 0..3 {
-                            g[cc][e] += c * rho * sg[e];
+                            g[cc][e] += c * rho[p] * sg[e];
                         }
                     }
                 }
+                pull(&mut g, funcs, &gr, &x, &t, &|p| self.layout[pb.indices[bi][p]].0);
             }
             g
         };
@@ -1619,55 +1883,78 @@ mod tests {
         (*seed >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// The harmonics' gradient (`Harmonics::at_with_gradient`) is the derivative
-    /// of its values, and its values are `Harmonics::at`'s: 300 directions at
-    /// random lengths, with the poles and the axes among them, against central
-    /// differences at a step of 1e-5. Differences at that step are good to
-    /// about 1e-9 here, and the largest gradient component is order ten, so a
-    /// term dropped or a sign wrong shows. One direction 1e-9 off the pole is
-    /// compared apart: there `at` takes sin(theta) as sqrt(1 - cos^2), which
-    /// rounds to zero, so `at` is 1e-8 out and the polynomial form is not
-    /// (measured).
+    /// Points in blocks: each, and the lane it is in.
+    fn blocks(vs: &[[f64; 3]]) -> Vec<Block> {
+        vs.chunks(LANES).enumerate().map(|(c, vs)| {
+            let mut b = Block::new();
+            b.n = vs.len();
+            for (q, v) in vs.iter().enumerate() {
+                b.point[q] = c * LANES + q;
+                b.r[q] = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+                for e in 0..3 {
+                    b.d[e][q] = v[e];
+                }
+            }
+            b
+        }).collect()
+    }
+
+    /// The harmonics eight at a time (`HarmonicsBlock`) are `Harmonics::at`'s,
+    /// and their gradient, projected across the direction and over the length,
+    /// is the derivative of their values: 300 directions at random lengths,
+    /// with the poles and the axes among them, against central differences at a
+    /// step of 1e-5. Differences at that step are good to about 1e-9 here, and
+    /// the largest gradient component is order ten, so a term dropped or a sign
+    /// wrong shows. One direction 1e-9 off the pole is compared apart: there
+    /// `at` takes sin(theta) as sqrt(1 - cos^2), which rounds to zero, so `at`
+    /// is 1e-8 out and the polynomial form is not (measured).
     #[test]
     fn the_harmonics_gradient_is_their_derivative() {
         let lmax = 12;
         let nlm = (lmax + 1) * (lmax + 1);
-        let mut h = Harmonics::new(lmax);
-        let (mut y, mut yg, mut a, mut b) = (vec![0.0; nlm], vec![[0.0; 3]; nlm], vec![0.0; nlm], vec![0.0; nlm]);
-        let (mut ga, mut gb) = (vec![[0.0; 3]; nlm], vec![[0.0; 3]; nlm]);
         let mut seed = 77u64;
         let mut vs: Vec<[f64; 3]> = vec![[0.0, 0.0, 1.3], [0.0, 0.0, -0.7], [2.0, 0.0, 0.0], [0.0, -1.5, 0.0], [1e-9, 0.0, 1.0]];
         for _ in 0..300 {
-            let v = [lcg(&mut seed) * 4.0 - 2.0, lcg(&mut seed) * 4.0 - 2.0, lcg(&mut seed) * 4.0 - 2.0];
-            vs.push(v);
+            vs.push([lcg(&mut seed) * 4.0 - 2.0, lcg(&mut seed) * 4.0 - 2.0, lcg(&mut seed) * 4.0 - 2.0]);
         }
-        let unit = |v: [f64; 3]| {
-            let r = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-            [v[0] / r, v[1] / r, v[2] / r]
-        };
-        let (mut worst_v, mut near_pole, mut worst_g, mut largest): (f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0);
-        let step = 1e-5;
-        for v in vs {
-            h.at_with_gradient(v, &mut y, &mut yg);
-            h.at(unit(v), &mut a);
-            let off_axis = (v[0] * v[0] + v[1] * v[1]).sqrt() / (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-            for lm in 0..nlm {
-                let d = (y[lm] - a[lm]).abs();
-                if off_axis > 0.0 && off_axis < 1e-6 {
-                    near_pole = near_pole.max(d);
-                } else {
-                    worst_v = worst_v.max(d);
+        // Every value and gradient, `[point][lm]`.
+        let all = |vs: &[[f64; 3]]| {
+            let mut h = HarmonicsBlock::new(lmax);
+            let z = || vec![[0.0; LANES]; nlm];
+            let (mut y, mut g) = (z(), [z(), z(), z()]);
+            let mut out = Vec::new();
+            for b in blocks(vs) {
+                let n: [Lane; 3] = std::array::from_fn(|e| std::array::from_fn(|q| b.d[e][q] / b.r[q]));
+                h.at::<true>(&n, &mut y, &mut g);
+                for q in 0..b.n {
+                    out.push((0..nlm).map(|lm| {
+                        let gn: [f64; 3] = std::array::from_fn(|e| g[e][lm][q]);
+                        let along: f64 = (0..3).map(|e| gn[e] * n[e][q]).sum();
+                        (y[lm][q], std::array::from_fn(|e| (gn[e] - n[e][q] * along) / b.r[q]))
+                    }).collect::<Vec<(f64, [f64; 3])>>());
                 }
             }
-            for e in 0..3 {
-                let (mut vp, mut vm) = (v, v);
-                vp[e] += step;
-                vm[e] -= step;
-                h.at_with_gradient(vp, &mut a, &mut ga);
-                h.at_with_gradient(vm, &mut b, &mut gb);
+            out
+        };
+        let at = all(&vs);
+        let mut one = Harmonics::new(lmax);
+        let mut a = vec![0.0; nlm];
+        let (mut worst_v, mut near_pole, mut worst_g, mut largest): (f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0);
+        for (v, got) in vs.iter().zip(&at) {
+            let r = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            one.at([v[0] / r, v[1] / r, v[2] / r], &mut a);
+            let off_axis = (v[0] * v[0] + v[1] * v[1]).sqrt() / r;
+            let worst = got.iter().zip(&a).map(|(x, y)| (x.0 - y).abs()).fold(0.0, f64::max);
+            if off_axis > 0.0 && off_axis < 1e-6 { near_pole = near_pole.max(worst) } else { worst_v = worst_v.max(worst) }
+        }
+        let step = 1e-5;
+        for e in 0..3 {
+            let moved = |s: f64| vs.iter().map(|v| { let mut v = *v; v[e] += s; v }).collect::<Vec<_>>();
+            let (p, m) = (all(&moved(step)), all(&moved(-step)));
+            for ((p, m), at) in p.iter().zip(&m).zip(&at) {
                 for lm in 0..nlm {
-                    let fd = (a[lm] - b[lm]) / (2.0 * step);
-                    worst_g = worst_g.max((fd - yg[lm][e]).abs());
+                    let fd = (p[lm].0 - m[lm].0) / (2.0 * step);
+                    worst_g = worst_g.max((fd - at[lm].1[e]).abs());
                     largest = largest.max(fd.abs());
                 }
             }
@@ -1678,10 +1965,11 @@ mod tests {
         assert!(worst_g < 1e-6, "gradient {worst_g:.1e}");
     }
 
-    /// A short potential's gradient (`Short::gradient`) is the derivative of
-    /// `Short::at` along with the harmonics: a made-up smooth radial table
-    /// on 40 nodes, 200 points between 0.05 and 6 bohr, against central
-    /// differences at 1e-6.
+    /// A short potential eight points at a time (`Short::sum`) is `Short::at`
+    /// at each, its gradient is the derivative of that, and `Short::spread` is
+    /// its transpose (`sum_q a_q v_q` is the nodes' values against what is
+    /// spread on them): a made-up smooth radial table on 40 nodes, 203 points
+    /// between 0.05 and 6 bohr, against central differences at 1e-6.
     #[test]
     fn a_short_potentials_gradient_is_its_derivative() {
         let lmax = 6;
@@ -1696,32 +1984,82 @@ mod tests {
             .collect();
         let sh = Short::new([0.0; 3], 1.5, n, u, 100.0);
         let mut h = Harmonics::new(lmax);
-        let (mut y, mut yg) = (vec![0.0; nlm], vec![[0.0; 3]; nlm]);
-        let value = |v: [f64; 3], h: &mut Harmonics, y: &mut [f64]| {
+        let mut y = vec![0.0; nlm];
+        let mut value = |v: [f64; 3]| {
             let r = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-            h.at([v[0] / r, v[1] / r, v[2] / r], y);
-            sh.at(r, y)
+            h.at([v[0] / r, v[1] / r, v[2] / r], &mut y);
+            sh.at(r, &y)
         };
-        let (mut worst, mut largest): (f64, f64) = (0.0, 0.0);
-        let step = 1e-6;
-        for _ in 0..200 {
+        let vs: Vec<[f64; 3]> = (0..203).map(|_| {
             let r = 0.05 + 5.95 * lcg(&mut seed);
             let d = [lcg(&mut seed) - 0.5, lcg(&mut seed) - 0.5, lcg(&mut seed) - 0.5];
             let dn = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-            let v = [r * d[0] / dn, r * d[1] / dn, r * d[2] / dn];
-            h.at_with_gradient(v, &mut y, &mut yg);
-            let g = sh.gradient(r, v, &y, &yg).expect("regular");
-            for e in 0..3 {
-                let (mut vp, mut vm) = (v, v);
-                vp[e] += step;
-                vm[e] -= step;
-                let fd = (value(vp, &mut h, &mut y) - value(vm, &mut h, &mut y)) / (2.0 * step);
-                worst = worst.max((fd - g[e]).abs());
-                largest = largest.max(fd.abs());
+            [r * d[0] / dn, r * d[1] / dn, r * d[2] / dn]
+        }).collect();
+        let mut s = Sum::new(lmax);
+        let mut src = vec![0.0; (n + 2) * nlm];
+        let (mut weighted, mut worst_v, mut worst, mut largest): (f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0);
+        let step = 1e-6;
+        for b in blocks(&vs) {
+            sh.sum::<true>(&b, &mut s);
+            let a: Lane = std::array::from_fn(|q| 0.3 + q as f64);
+            sh.spread(b.n, &a, &s, &mut src);
+            for q in 0..b.n {
+                let v = vs[b.point[q]];
+                weighted += a[q] * s.v[q];
+                worst_v = worst_v.max((s.v[q] - value(v)).abs());
+                assert!(!s.singular[q]);
+                for e in 0..3 {
+                    let (mut vp, mut vm) = (v, v);
+                    vp[e] += step;
+                    vm[e] -= step;
+                    let fd = (value(vp) - value(vm)) / (2.0 * step);
+                    worst = worst.max((fd - s.grad[e][q]).abs());
+                    largest = largest.max(fd.abs());
+                }
             }
         }
-        println!("  gradient against differences: {worst:.1e}, largest component {largest:.2}");
+        let read: f64 = src.iter().zip(&sh.u).map(|(a, b)| a * b).sum();
+        println!("  values {worst_v:.1e}, transpose {:.1e}, gradient against differences {worst:.1e}, largest component {largest:.2}", read - weighted);
         assert!(largest > 0.1, "no gradient tested");
+        assert!(worst_v < 1e-13, "values {worst_v:.1e}");
+        assert!((read - weighted).abs() < 1e-11 * weighted.abs().max(1.0), "transpose {:.1e}", read - weighted);
         assert!(worst < 1e-6, "gradient {worst:.1e}");
+    }
+
+    /// The reciprocal sum in runs (`Series::sum`) is the sum over the vectors
+    /// one by one: value, gradient and the structure factor added.
+    #[test]
+    fn a_series_in_runs_is_the_sum_over_its_vectors() {
+        let cell = Cell { lengths: [9.0, 11.0, 12.5] };
+        let (waves, span) = reciprocal_vectors(&cell, 1.5, 4);
+        let mut seed = 3u64;
+        let c: Vec<[f64; 2]> = waves.iter().map(|_| [lcg(&mut seed) - 0.5, lcg(&mut seed) - 0.5]).collect();
+        let series = Series::new(&waves, &c);
+        assert!(series.runs.len() < waves.len() / 3, "the vectors come in runs");
+        let mut at = Phases::new(span.map(|n| n + 2));
+        let mut worst = 0.0f64;
+        for _ in 0..20 {
+            let p = [20.0 * lcg(&mut seed) - 5.0, 20.0 * lcg(&mut seed) - 5.0, 20.0 * lcg(&mut seed) - 5.0];
+            at.at(p, cell.lengths);
+            let mut st = [vec![0.0; waves.len()], vec![0.0; waves.len()]];
+            let (v, g) = series.sum::<true>(&at, 0.7, &mut st);
+            assert!((v - series.sum::<false>(&at, 0.0, &mut [Vec::new(), Vec::new()]).0).abs() < 1e-13);
+            let (mut v0, mut g0) = (0.0, [0.0; 3]);
+            for (i, (w, c)) in waves.iter().zip(&c).enumerate() {
+                let (s, k) = (w.g[0] * p[0] + w.g[1] * p[1] + w.g[2] * p[2]).sin_cos();
+                v0 += c[0] * k - c[1] * s;
+                for e in 0..3 {
+                    g0[e] -= w.g[e] * (c[0] * s + c[1] * k);
+                }
+                worst = worst.max((st[0][i] - 0.7 * k).abs()).max((st[1][i] - 0.7 * s).abs());
+            }
+            worst = worst.max((v - v0).abs());
+            for e in 0..3 {
+                worst = worst.max((g[e] - g0[e]).abs());
+            }
+        }
+        println!("  {} vectors in {} runs: worst {worst:.1e}", waves.len(), series.runs.len());
+        assert!(worst < 1e-11, "{worst:.1e}");
     }
 }

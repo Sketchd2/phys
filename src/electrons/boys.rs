@@ -20,6 +20,7 @@
 //! [`boys`] stays as the reference the table is built from and checked
 //! against.
 
+use super::exponential::exp_neg;
 use std::sync::OnceLock;
 
 /// Where the table ends and the asymptotic form takes over, in [`boys`] as
@@ -101,6 +102,55 @@ pub fn boys_tabulated(nmax: usize, t: f64, out: &mut [f64]) {
         out[n - 1] = (2.0 * t * out[n] + et) / (2 * n - 1) as f64;
     }
 }
+
+/// [`boys_tabulated`] at [`LANES`] arguments at once: `F_n(t[q])` into
+/// `out[n][q]`. The highest order is each lane's own look-up; the exponentials
+/// and the recursion down run along the lanes. Beyond the table the recursion
+/// is given no exponential, which is what the asymptotic form satisfies.
+#[inline(always)]
+pub(crate) fn boys_lanes(nmax: usize, t: &[f64; LANES], out: &mut [[f64; LANES]]) {
+    assert!(nmax < TABLE_ORDERS && out.len() > nmax);
+    let table = table();
+    let mut et = [0.0; LANES];
+    for q in 0..LANES {
+        let e = exp_neg(t[q].min(TABLE_END));
+        et[q] = if t[q] > TABLE_END { 0.0 } else { e };
+    }
+    for q in 0..LANES {
+        let t = t[q];
+        if t > TABLE_END {
+            let mut f = 0.5 * (std::f64::consts::PI / t).sqrt();
+            let half = 0.5 / t;
+            for n in 0..nmax {
+                f *= (2 * n + 1) as f64 * half;
+            }
+            out[nmax][q] = f;
+            continue;
+        }
+        let i = (t / TABLE_STEP).round() as usize;
+        let row = &table[i * COLUMNS + nmax..i * COLUMNS + nmax + TAYLOR_TERMS + 1];
+        let d = -(t - i as f64 * TABLE_STEP);
+        // The Taylor series by Horner's rule, smallest term first.
+        let mut top = row[TAYLOR_TERMS];
+        for k in (0..TAYLOR_TERMS).rev() {
+            top = row[k] + top * d * INVERSE[k + 1];
+        }
+        out[nmax][q] = top;
+    }
+    for n in (1..=nmax).rev() {
+        let over = 1.0 / (2 * n - 1) as f64;
+        let above = out[n];
+        let to = &mut out[n - 1];
+        for q in 0..LANES {
+            to[q] = (2.0 * t[q] * above[q] + et[q]) * over;
+        }
+    }
+}
+
+/// How many arguments [`boys_lanes`] takes together.
+pub(crate) const LANES: usize = 8;
+
+const INVERSE: [f64; TAYLOR_TERMS + 1] = [0.0, 1.0, 1.0 / 2.0, 1.0 / 3.0, 1.0 / 4.0, 1.0 / 5.0, 1.0 / 6.0];
 
 /// `F_0(T) ... F_nmax(T)` into `out[0..=nmax]`, to round-off.
 pub fn boys(nmax: usize, t: f64, out: &mut [f64]) {
