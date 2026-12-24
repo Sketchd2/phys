@@ -11,4 +11,4 @@ stand-in gives +0.005, +0.010 and +0.008 kcal/mol a pair for 1, 3 and 5, scatter
     ENERGY=1 target/release/examples/surface_box runs/e8f/hogg/beads/real/rings.txt runs/e8f/hogg/beads/real/results r00 r01
 
 Finished ones are skipped, so the same command carries on after a stop. The PC works from `r00` up on the branch
-`claude/beads-pc`; the cloud from `r15` down and `alone.txt`.
+`claude/beads-pc`; the lone molecules (`alone/`) are solved in the cloud.
