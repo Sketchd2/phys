@@ -13,6 +13,9 @@ The same answer: the energy within 3e-10 Ha of the pilot's and of the PC's, ever
 some 0.01; the difference is where each solve stopped). The forces at a *fixed* density are within 7e-13 of the code
 they replace. The machine's speed wanders by 10 to 15% from run to run.
 
+With everything below in, and to the 1e-7 that is enough for the forces (`restart.md`): **280 s** (solve 208, forces 72), against
+1,521 before (`restart.md`, step 0).
+
 Measured with `examples/force_time.rs`, which stores one solved density and times each part of the forces from it.
 
 ## The forces
