@@ -1,0 +1,4 @@
+box ww174 edge 0 atoms 6
+energy -152.778380297258
+converged true steps 10 kept 274 of 274 gate 2.9e-9 resumed None
+seconds solve 13 forces 0
