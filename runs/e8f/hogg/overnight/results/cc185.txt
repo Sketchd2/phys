@@ -1,0 +1,4 @@
+box cc185 edge 0 atoms 6
+energy -376.982182233282
+converged true steps 11 kept 386 of 386 gate 2.4e-10 resumed None
+seconds solve 22 forces 0

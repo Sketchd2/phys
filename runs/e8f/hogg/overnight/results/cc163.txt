@@ -1,0 +1,4 @@
+box cc163 edge 0 atoms 6
+energy -375.803254165573
+converged true steps 38 kept 386 of 386 gate 2.2e-9 resumed None
+seconds solve 98 forces 0

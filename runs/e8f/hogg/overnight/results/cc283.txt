@@ -1,0 +1,4 @@
+box cc283 edge 0 atoms 6
+energy -376.982245554021
+converged true steps 11 kept 386 of 386 gate 2.6e-10 resumed None
+seconds solve 19 forces 0
