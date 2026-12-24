@@ -25,9 +25,16 @@ perhaps ten to fifteen (three or four temperatures, three or four densities). Th
 ## 2. Different physics in different parts of the range
 
 - **Gas at ordinary density needs no boxes:** one molecule's own levels and the pair (second virial coefficient, then
-  the third) give it. *First measured*, on the first 117 of the 300 water pairs of the overnight run (11.5 s a pair on
-  the PC): -1,406 +- 216 cm3/mol at 300 K, -427 +- 67 at 400, -126 +- 27 at 600, -20 +- 13 at 1,200. One set of pairs
-  serves every temperature. Rigid molecules, classical nuclei, PBE without dispersion. (`overnight/b2.py`)
+  the third) give it. *Measured with the real electrons*, second virial coefficient in cm3/mol from the overnight
+  run's first pairs (11 to 16 s a pair on the PC):
+
+  | | 300 K | 400 K | 600 K | 1,200 K |
+  |---|---|---|---|---|
+  | water with water, 300 pairs | -1,227 +- 144 | -375 +- 41 | -112 +- 16 | -16 +- 7 |
+  | water with carbon dioxide, 94 of 300 | -144 +- 27 | -80 +- 18 | -32 +- 12 | 4 +- 9 |
+
+  One set of pairs serves every temperature, and the mixed set is all a gas mixture needs beyond the pure ones. Rigid
+  molecules, classical nuclei, PBE without dispersion; the errors are the sampling's only. (`overnight/b2.py`)
 - **Hot enough, the molecules come apart**, and the mixture of fragments follows from their energies and the engine's
   reaction equilibrium.
 - **Cold**, the ring needs beads as 1/T (32 at 300 K is some 10,000 at 1 K): follow the free energy down from the
@@ -111,9 +118,25 @@ the predicted change set to nothing.
 
 ## 5. Size: small boxes for the electrons, large ones for the cheap surface
 
-What the electrons add to the cheap part is short-ranged once both carry the same charges, so it should settle in a
-smaller box than the liquid does. Solve 8 to 27 molecules; take the step to a large N from the cheap surface at both
-sizes. N is then found by running the cheap one larger until nothing moves. Not measured.
+The idea: solve few molecules with the electrons, and take the step to many from a cheap surface run at both sizes.
+*Measured on the stand-in* at 300 K and one density, classical nuclei, against a cheap liquid with fixed charges and no
+response (`faster/size/`; energies kcal/mol a water, pressures bar):
+
+| molecules | stand-in: energy, pressure | cheap: energy, pressure | difference: energy, pressure |
+|---|---|---|---|
+| 8 (87 ps) | -4.857 +- 0.017, **-155 +- 109** | -6.856 +- 0.014, **-2,345 +- 127** | 1.999 +- 0.023, 2,190 +- 168 |
+| 27 (70 ps) | -4.925 +- 0.013, 4,391 +- 95 | -7.098 +- 0.015, 2,732 +- 160 | 2.173 +- 0.020, 1,659 +- 186 |
+| 64 (8 ps) | -4.913 +- 0.014, 4,497 +- 158 | -7.092 +- 0.018, 2,593 +- 275 | 2.178 +- 0.023, 1,903 +- 317 |
+
+- **Eight molecules are too few.** The energy is 0.06 off, but the pressure is 4,600 bar off, in a range that ends at
+  1,000. A density or a boiling point from an 8-molecule box would be wrong.
+- **27 are enough** to these errors, in both: 27 and 64 agree.
+- **The cheap surface mends the pressure and not the energy.** From 8 molecules, 4,600 bar become some 300 to 500; but the
+  energy's difference moves by 0.17, three times what it was meant to mend. A cheap surface nearer the electrons' may do
+  better; this one is not good enough to make 8 molecules serve.
+
+One temperature, one density, a stand-in: the gas and the hot dense fluid have to be asked again. What a 27-water solve
+costs has not been measured; the overlap's eigensolve alone grows as the cube of the size (some 40 times that of 8).
 
 ## 6. The graphics card, in single precision after all
 
