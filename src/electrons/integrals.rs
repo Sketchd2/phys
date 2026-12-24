@@ -1219,7 +1219,7 @@ pub fn eri_three_gradient_block(a: &Shell, b: &Shell, aux: &Shell, d: &[f64], c:
 /// that place `b` and the charges themselves (a periodic image,
 /// `linear::box_coulomb`): the derivative with respect to `a`'s centre of
 /// `2 sum (D (T + V) - W S)` over the pair's components, and each charge's own
-/// pull (Hellmann-Feynman), `d` and `w` being the pair's blocks (`a`'s
+/// pull (Hellmann-Feynman), added to `pull`, `d` and `w` being the pair's blocks (`a`'s
 /// components by `b`'s). The attraction is screened at `omega`
 /// (`erfc(omega r) / r`, as [`nuclear_screened_block`]) when it is `Some`,
 /// and the overlap and kinetic terms are left out when `with_overlap_kinetic`
@@ -1229,7 +1229,7 @@ pub fn eri_three_gradient_block(a: &Shell, b: &Shell, aux: &Shell, d: &[f64], c:
 #[allow(clippy::too_many_arguments)]
 /// Primitive pairs with both exponents below `skip_below` are left out of the
 /// attraction, as [`nuclear_screened_block`] leaves them out.
-pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: Option<f64>, reach: f64, skip_below: f64, d: &[f64], w: &[f64], with_overlap_kinetic: bool) -> ([f64; 3], Vec<[f64; 3]>) {
+pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [f64; 3])], omega: Option<f64>, reach: f64, skip_below: f64, d: &[f64], w: &[f64], with_overlap_kinetic: bool, pull: &mut [[f64; 3]]) -> [f64; 3] {
     let pi = std::f64::consts::PI;
     let ca = components(a.l);
     let cb = components(b.l);
@@ -1238,7 +1238,6 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
     let mut bra = [0.0; 3];
     let (mut scratch, mut full): (Vec<Lane>, Vec<Lane>) = (Vec::new(), Vec::new());
     let (mut one_scratch, mut one, mut dherm) = (Vec::new(), Vec::new(), Vec::new());
-    let mut pull = vec![[0.0; 3]; nuclei.len()];
     let ab2 = (a.centre[0] - b.centre[0]).powi(2) + (a.centre[1] - b.centre[1]).powi(2) + (a.centre[2] - b.centre[2]).powi(2);
     for pr in &prs {
         // A primitive pair whose own overlap is below exp(-36) contributes
@@ -1396,7 +1395,7 @@ pub(crate) fn one_electron_pair_gradient(a: &Shell, b: &Shell, nuclei: &[(f64, [
             }
         }
     }
-    (bra, pull)
+    bra
 }
 
 /// Gradient contributions of the one-electron energy, given the total density
@@ -1555,8 +1554,10 @@ mod tests {
                 let big = all.iter().fold(0.0f64, |m, x| m.max(x.abs()));
                 worst = worst.max(all.iter().zip(&near).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max) / big);
                 let (d, w) = (vec![1.0; all.len()], vec![0.0; all.len()]);
-                let (ga, pa) = one_electron_pair_gradient(&a, &b, &nuclei, Some(omega), f64::INFINITY, 0.0, &d, &w, false);
-                let (gn, pn) = one_electron_pair_gradient(&a, &b, &nuclei, Some(omega), reach, 0.0, &d, &w, false);
+                let mut pa = vec![[0.0; 3]; nuclei.len()];
+                let ga = one_electron_pair_gradient(&a, &b, &nuclei, Some(omega), f64::INFINITY, 0.0, &d, &w, false, &mut pa);
+                let mut pn = vec![[0.0; 3]; nuclei.len()];
+                let gn = one_electron_pair_gradient(&a, &b, &nuclei, Some(omega), reach, 0.0, &d, &w, false, &mut pn);
                 let flat = |g: &[f64; 3], p: &[[f64; 3]]| g.iter().chain(p.iter().flatten()).cloned().collect::<Vec<f64>>();
                 let (x, y) = (flat(&ga, &pa), flat(&gn, &pn));
                 let big = x.iter().fold(0.0f64, |m, v| m.max(v.abs()));

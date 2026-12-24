@@ -12,7 +12,7 @@
 //! electrostatics (option 1 of `periodic.md`, the owner's choice) are not yet.
 
 use super::super::basis::Basis;
-use super::super::grid::{pruned_theta, radial, sphere, stratmann_s, stratmann_slope, Grid, STRATMANN_A, STRATMANN_RATIO};
+use super::super::grid::{pruned_theta, radial, sphere, Grid, STRATMANN_A, STRATMANN_RATIO};
 use super::super::integrals::overlap_kinetic_block;
 use super::super::linalg::Matrix;
 use super::super::scf::{parallel_interleaved, shell_bound, Batches, NEGLIGIBLE};
@@ -211,11 +211,28 @@ fn atoms_near(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], reach: f64) -> Vec<(
     out
 }
 
+/// How many atoms round a point are taken together.
+const LANES: usize = 8;
+
 /// The atoms round a point, laid out to be compared many at a time.
 struct Around {
     atoms: Vec<(usize, [f64; 3], f64)>,
     x: [Vec<f64>; 3],
     r: Vec<f64>,
+}
+
+/// The factors of one atom's cell function that are not one, in the atoms'
+/// order: whose each is, its value, and for the gradient `d ln s / d mu` over
+/// the distance `R` between the two, `mu` times that, and the unit vectors from
+/// the other atom to the point and to the first.
+#[derive(Default)]
+struct Factors {
+    which: Vec<u32>,
+    s: Vec<f64>,
+    along: Vec<f64>,
+    turn: Vec<f64>,
+    to_point: [Vec<f64>; 3],
+    to_atom: [Vec<f64>; 3],
 }
 
 impl Around {
@@ -225,42 +242,37 @@ impl Around {
         Around { atoms, x, r }
     }
 
-    /// The atoms, in order, whose factor in the cell function of the atom at
-    /// `xk`, `rk` from the point, may be anything but one: `mu > -a`, that is
-    /// `r_j - r_k < a R_kj`, asked of the squares, so without a root or a
-    /// division, and a hair generously. The factor itself is computed after.
-    fn factors(&self, xk: [f64; 3], rk: f64, out: &mut Vec<u32>) {
-        out.clear();
+    /// The cell function at the point `p` of the atom at `xk`, `rk` from it: the
+    /// product of its factors `s(mu_kj)`, left in `f`, with what `GRADIENT`
+    /// needs of each.
+    fn product<const GRADIENT: bool>(&self, p: [f64; 3], xk: [f64; 3], rk: f64, f: &mut Factors) -> f64 {
         #[cfg(target_arch = "x86_64")]
         if std::arch::is_x86_feature_detected!("avx2") {
             // SAFETY: the processor has the feature the function is compiled for.
-            unsafe { self.factors_avx2(xk, rk, out) };
-            return;
+            return unsafe { self.product_avx2::<GRADIENT>(p, xk, rk, f) };
         }
-        self.factors_body(xk, rk, out);
+        self.product_body::<GRADIENT>(p, xk, rk, f)
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2")]
-    unsafe fn factors_avx2(&self, xk: [f64; 3], rk: f64, out: &mut Vec<u32>) {
-        self.factors_body(xk, rk, out);
+    unsafe fn product_avx2<const GRADIENT: bool>(&self, p: [f64; 3], xk: [f64; 3], rk: f64, f: &mut Factors) -> f64 {
+        self.product_body::<GRADIENT>(p, xk, rk, f)
     }
 
     #[inline(always)]
-    fn factors_body(&self, xk: [f64; 3], rk: f64, out: &mut Vec<u32>) {
-        const LANES: usize = 8;
-        let a2 = STRATMANN_A * STRATMANN_A * (1.0 + 1e-9);
+    fn product_body<const GRADIENT: bool>(&self, p: [f64; 3], xk: [f64; 3], rk: f64, f: &mut Factors) -> f64 {
+        const A: f64 = STRATMANN_A;
+        // Which factors may be anything but one: `mu > -a`, that is `r_j - r_k <
+        // a R_kj`, asked of the squares, so without a root or a division, and a
+        // hair generously.
+        let a2 = A * A * (1.0 + 1e-9);
         let n = self.r.len();
-        let test = |j: usize| {
-            let (dx, dy, dz) = (self.x[0][j] - xk[0], self.x[1][j] - xk[1], self.x[2][j] - xk[2]);
-            let t = (self.r[j] - rk).max(0.0);
-            // <= so that the atom itself and anything as near pass.
-            t * t <= a2 * (dx * dx + dy * dy + dz * dz)
-        };
+        f.which.clear();
         let whole = n / LANES * LANES;
-        let (x, y, z, r) = (&self.x[0][..n], &self.x[1][..n], &self.x[2][..n], &self.r[..n]);
         for start in (0..whole).step_by(LANES) {
-            let (x, y, z, r) = (&x[start..start + LANES], &y[start..start + LANES], &z[start..start + LANES], &r[start..start + LANES]);
+            let at = start..start + LANES;
+            let (x, y, z, r) = (&self.x[0][at.clone()], &self.x[1][at.clone()], &self.x[2][at.clone()], &self.r[at]);
             let mut over = [0.0f64; LANES];
             for l in 0..LANES {
                 let (dx, dy, dz) = (x[l] - xk[0], y[l] - xk[1], z[l] - xk[2]);
@@ -275,16 +287,73 @@ impl Around {
             if any {
                 for (l, o) in over.iter().enumerate() {
                     if *o <= 0.0 {
-                        out.push((start + l) as u32);
+                        f.which.push((start + l) as u32);
                     }
                 }
             }
         }
-        for j in whole..n {
-            if test(j) {
-                out.push(j as u32);
+        f.which.extend((whole..n).map(|j| j as u32));
+        let m = f.which.len().next_multiple_of(LANES);
+        for v in [&mut f.s, &mut f.along, &mut f.turn].into_iter().chain(&mut f.to_point).chain(&mut f.to_atom) {
+            v.resize(m, 0.0);
+        }
+        // The factors themselves, with stratmann_s's and stratmann_slope's own
+        // arithmetic. A lane left over is an atom far away, whose factor is one.
+        let mut out = 1.0;
+        for (c, which) in f.which.chunks(LANES).enumerate() {
+            let mut x = [[xk[0] + 1.0; LANES], [xk[1]; LANES], [xk[2]; LANES]];
+            let mut r = [rk + 2.0; LANES];
+            for (l, &j) in which.iter().enumerate() {
+                let j = j as usize;
+                // The atom against itself is no factor.
+                if self.atoms[j].1 != xk {
+                    (x[0][l], x[1][l], x[2][l], r[l]) = (self.x[0][j], self.x[1][j], self.x[2][j], self.r[j]);
+                }
+            }
+            let at = c * LANES..(c + 1) * LANES;
+            let (mut s, mut slope, mut mu, mut over) = ([0.0; LANES], [0.0; LANES], [0.0; LANES], [0.0; LANES]);
+            let mut e = [[0.0; LANES]; 3];
+            for l in 0..LANES {
+                (e[0][l], e[1][l], e[2][l]) = (xk[0] - x[0][l], xk[1] - x[1][l], xk[2] - x[2][l]);
+                let d = (e[0][l] * e[0][l] + e[1][l] * e[1][l] + e[2][l] * e[2][l]).sqrt();
+                over[l] = 1.0 / d;
+                mu[l] = (rk - r[l]) / d;
+                let u = mu[l] / A;
+                let (u2, u3) = (u * u, u * u * u);
+                let g = (35.0 * u - 35.0 * u3 + 21.0 * u3 * u2 - 5.0 * u3 * u2 * u2) / 16.0;
+                let between = 0.5 * (1.0 - g);
+                let one = if mu[l] <= -A { 1.0 } else { between };
+                s[l] = if mu[l] >= A { 0.0 } else { one };
+                if GRADIENT {
+                    let w = 1.0 - u2;
+                    let between = -35.0 / 32.0 * w * w * w / A;
+                    let zero = if mu[l] <= -A { 0.0 } else { between };
+                    slope[l] = if mu[l] >= A { 0.0 } else { zero };
+                }
+            }
+            f.s[at.clone()].copy_from_slice(&s);
+            for s in &s {
+                out *= s;
+            }
+            if out == 0.0 {
+                return 0.0;
+            }
+            if GRADIENT {
+                let (along, turn) = (&mut f.along[at.clone()], &mut f.turn[at.clone()]);
+                for l in 0..LANES {
+                    along[l] = slope[l] / s[l] * over[l];
+                    turn[l] = along[l] * mu[l];
+                }
+                for k in 0..3 {
+                    let (point, atom) = (&mut f.to_point[k][at.clone()], &mut f.to_atom[k][at.clone()]);
+                    for l in 0..LANES {
+                        point[l] = (p[k] - x[k][l]) / r[l];
+                        atom[l] = e[k][l] * over[l];
+                    }
+                }
             }
         }
+        out
     }
 }
 
@@ -336,9 +405,14 @@ fn nearest(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], r_own: f64) -> f64 {
     }).fold(r_own, f64::min)
 }
 
+/// A cell function this much of the nearest atom's is taken as nothing. Its
+/// share is far below rounding, and its gradient, which falls as the three
+/// quarters power near a cell's edge, below 1e-15.
+const LOST: f64 = 1e-20;
+
 /// What decides a point's share.
 enum Contest {
-    /// The owner's cell function is exactly zero there.
+    /// The owner's cell function is zero there, or nothing ([`LOST`]).
     Lost,
     /// It is exactly one and everybody else's zero.
     Whole,
@@ -354,9 +428,10 @@ enum Contest {
 /// `q` times its own distance. So the images are enumerated out to the furthest
 /// *surviving* competitor's reach, not to `q^2` times the nearest distance,
 /// and of those a product only computes the factors that are not one
-/// ([`Around::factors`]). Before, that search was most of the grids' and the
+/// ([`Around::product`]). Before, that search was most of the grids' and the
 /// forces' time (`runs/e8f/hogg/forces-time.md`). The products meet the same
-/// factors in the same order, so the shares keep their bits.
+/// factors in the same order, so the shares keep their bits, but for those
+/// below [`LOST`], which are zero.
 fn contest(cell: &Cell, atoms: &[[f64; 3]], owner: [f64; 3], p: [f64; 3]) -> Contest {
     let q = STRATMANN_RATIO;
     let r_own = ((p[0] - owner[0]).powi(2) + (p[1] - owner[1]).powi(2) + (p[2] - owner[2]).powi(2)).sqrt();
@@ -377,7 +452,18 @@ fn contest(cell: &Cell, atoms: &[[f64; 3]], owner: [f64; 3], p: [f64; 3]) -> Con
     // Whoever zeroes a cell is most often the nearest: asked in that order.
     let mut sorted = near.clone();
     sorted.sort_unstable_by(|a, b| a.2.total_cmp(&b.2));
-    let left: Vec<_> = near.iter().filter(|x| !cell_is_zero(&sorted, x.1, x.2)).copied().collect();
+    let mut left: Vec<_> = near.iter().filter(|x| !cell_is_zero(&sorted, x.1, x.2)).copied().collect();
+    // The factors of the near atoms bound each product from above, and are all
+    // of the nearest atom's: so a competitor that cannot reach `LOST` of the
+    // nearest's is nothing against the total. A third to a half of them, and
+    // the furthest, which are what the next search would be as wide as.
+    let near = Around::new(near);
+    let mut f = Factors::default();
+    let nearest = near.product::<false>(p, sorted[0].1, sorted[0].2, &mut f);
+    if near.product::<false>(p, owner, r_own, &mut f) < LOST * nearest {
+        return Contest::Lost;
+    }
+    left.retain(|x| near.product::<false>(p, x.1, x.2, &mut f) >= LOST * nearest);
     let furthest = left.iter().map(|x| x.2).fold(r_own, f64::max);
     let all = atoms_near(cell, atoms, p, q * furthest);
     Contest::Between(left, Around::new(all))
@@ -403,30 +489,17 @@ fn cell_is_zero(near: &[(usize, [f64; 3], f64)], xk: [f64; 3], rk: f64) -> bool 
 /// so only the atoms within `q` times the nearest distance compete, and their
 /// cell functions need only the atoms within `q` times their own distance.
 pub fn share(cell: &Cell, atoms: &[[f64; 3]], owner: [f64; 3], p: [f64; 3]) -> f64 {
-    let q = STRATMANN_RATIO;
     let (left, all) = match contest(cell, atoms, owner, p) {
         Contest::Lost => return 0.0,
         Contest::Whole => return 1.0,
         Contest::Between(left, all) => (left, all),
     };
-    let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
     let (mut mine, mut total) = (0.0, 0.0);
-    let mut which = Vec::new();
+    let mut factors = Factors::default();
     for (_, xk, rk) in &left {
-        let mut pk = 1.0;
-        all.factors(*xk, *rk, &mut which);
-        for (_, xj, rj) in which.iter().map(|j| &all.atoms[*j as usize]) {
-            if xj == xk || *rj >= q * rk {
-                continue;
-            }
-            pk *= stratmann_s((rk - rj) / dist(*xk, *xj));
-            // A factor of zero ends the product: the rest cannot change it.
-            if pk == 0.0 {
-                break;
-            }
-        }
+        let pk = all.product::<false>(p, *xk, *rk, &mut factors);
         total += pk;
-        if dist(*xk, owner) == 0.0 {
+        if *xk == owner {
             mine = pk;
         }
     }
@@ -608,74 +681,56 @@ pub fn extent(grid: &Grid) -> ([f64; 3], [f64; 3]) {
 /// tens of grid builds: measured on eight waters at cut 0.1, more than an
 /// hour against the grid's 250 s.
 pub fn share_gradient(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]) -> Vec<(usize, [f64; 3])> {
-    let q = STRATMANN_RATIO;
     let o = atoms[owner];
     let (left, all) = match contest(cell, atoms, o, p) {
         Contest::Lost | Contest::Whole => return Vec::new(),
         Contest::Between(left, all) => (left, all),
     };
-    let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
-    // Each competing cell function and its gradient, per atom moved.
-    let add = |acc: &mut Vec<(usize, [f64; 3])>, c: usize, v: [f64; 3], f: f64| {
-        let slot = match acc.iter().position(|x| x.0 == c) {
-            Some(i) => i,
-            None => {
-                acc.push((c, [0.0; 3]));
-                acc.len() - 1
-            }
-        };
-        for e in 0..3 {
-            acc[slot].1[e] += f * v[e];
-        }
-    };
     let (mut mine, mut total) = (0.0, 0.0);
-    let mut d_mine: Vec<(usize, [f64; 3])> = Vec::new();
-    let mut d_total: Vec<(usize, [f64; 3])> = Vec::new();
-    let mut which = Vec::new();
+    // The owner's cell function's gradient and the total's, and `d ln P_k`, per
+    // atom moved.
+    let na = atoms.len();
+    let (mut d_mine, mut d_total, mut dlog) = (vec![[0.0; 3]; na], vec![[0.0; 3]; na], vec![[0.0; 3]; na]);
+    let mut f = Factors::default();
     for (ak, xk, rk) in &left {
-        let mut pk = 1.0;
-        // d ln P_k, per atom moved.
-        let mut dlog: Vec<(usize, [f64; 3])> = Vec::new();
-        let uk = [(p[0] - xk[0]) / rk, (p[1] - xk[1]) / rk, (p[2] - xk[2]) / rk];
-        all.factors(*xk, *rk, &mut which);
-        for (aj, xj, rj) in which.iter().map(|j| &all.atoms[*j as usize]) {
-            if xj == xk || *rj >= q * rk {
-                continue;
-            }
-            let rkj = dist(*xk, *xj);
-            let mu = (rk - rj) / rkj;
-            let s = stratmann_s(mu);
-            pk *= s;
-            if s == 0.0 {
-                break;
-            }
-            let ds = stratmann_slope(mu) / s;
-            if ds == 0.0 {
-                continue;
-            }
-            let uj = [(p[0] - xj[0]) / rj, (p[1] - xj[1]) / rj, (p[2] - xj[2]) / rj];
-            let e = [(xk[0] - xj[0]) / rkj, (xk[1] - xj[1]) / rkj, (xk[2] - xj[2]) / rkj];
-            // d mu = (d r_k - d r_j - mu d R) / R, term by term over who moves.
-            let f = ds / rkj;
-            let neg = |v: [f64; 3]| [-v[0], -v[1], -v[2]];
-            add(&mut dlog, owner, uk, f);
-            add(&mut dlog, *ak, neg(uk), f);
-            add(&mut dlog, owner, neg(uj), f);
-            add(&mut dlog, *aj, uj, f);
-            add(&mut dlog, *ak, neg(e), f * mu);
-            add(&mut dlog, *aj, e, f * mu);
-        }
+        let pk = all.product::<true>(p, *xk, *rk, &mut f);
         if pk == 0.0 {
             continue;
         }
-        total += pk;
-        for (c, v) in &dlog {
-            add(&mut d_total, *c, *v, pk);
+        dlog.fill([0.0; 3]);
+        // d mu = (d r_k - d r_j - mu d R) / R, term by term over who moves: `j`
+        // in the loop, the owner and `k` by what the loop adds up.
+        let (mut sum, mut points, mut turns) = (0.0, [0.0; 3], [0.0; 3]);
+        for (i, &j) in f.which.iter().enumerate() {
+            let along = f.along[i];
+            if along == 0.0 {
+                continue;
+            }
+            sum += along;
+            let to = &mut dlog[all.atoms[j as usize].0];
+            for e in 0..3 {
+                let (point, turn) = (along * f.to_point[e][i], f.turn[i] * f.to_atom[e][i]);
+                points[e] += point;
+                turns[e] += turn;
+                to[e] += point + turn;
+            }
         }
-        if dist(*xk, o) == 0.0 {
+        for e in 0..3 {
+            let k = sum * (p[e] - xk[e]) / rk;
+            dlog[owner][e] += k - points[e];
+            dlog[*ak][e] -= k + turns[e];
+        }
+        total += pk;
+        let own = *xk == o;
+        if own {
             mine = pk;
-            for (c, v) in &dlog {
-                add(&mut d_mine, *c, *v, pk);
+        }
+        for ((d, t), m) in dlog.iter().zip(&mut d_total).zip(&mut d_mine) {
+            for e in 0..3 {
+                t[e] += pk * d[e];
+                if own {
+                    m[e] = pk * d[e];
+                }
             }
         }
     }
@@ -683,14 +738,10 @@ pub fn share_gradient(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]
         return Vec::new();
     }
     // d (P / T) = dP / T - P dT / T^2.
-    let mut out: Vec<(usize, [f64; 3])> = Vec::new();
-    for (c, v) in &d_mine {
-        add(&mut out, *c, *v, 1.0 / total);
-    }
-    for (c, v) in &d_total {
-        add(&mut out, *c, *v, -mine / (total * total));
-    }
-    out
+    d_mine.iter().zip(&d_total).enumerate().filter_map(|(c, (m, t))| {
+        let g: [f64; 3] = std::array::from_fn(|e| m[e] / total - mine / (total * total) * t[e]);
+        (g != [0.0; 3]).then_some((c, g))
+    }).collect()
 }
 
 /// [`share_gradient`] by central differences of [`share`], as the cluster's

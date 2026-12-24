@@ -216,6 +216,10 @@ struct Sum {
     g: [Vec<Lane>; 3],
     radial: Vec<Lane>,
     slope: Vec<Lane>,
+    /// The radial part and its slope point by point, before they are lanes.
+    rows: [Vec<f64>; 2],
+    /// The harmonics point by point, for [`Short::spread`].
+    turned: Vec<f64>,
     /// The potential at each point and its gradient there.
     v: Lane,
     grad: [Lane; 3],
@@ -230,7 +234,94 @@ impl Sum {
     fn new(lmax: usize) -> Sum {
         let nlm = (lmax + 1) * (lmax + 1);
         let z = || vec![[0.0; LANES]; nlm];
-        Sum { harmonics: HarmonicsBlock::new(lmax), y: z(), g: [z(), z(), z()], radial: z(), slope: z(), v: [0.0; LANES], grad: [[0.0; LANES]; 3], node: [0; LANES], weight: [[0.0; 4]; LANES], singular: [false; LANES] }
+        Sum { harmonics: HarmonicsBlock::new(lmax), y: z(), g: [z(), z(), z()], radial: z(), slope: z(), rows: [vec![0.0; LANES * nlm], vec![0.0; LANES * nlm]], turned: vec![0.0; LANES * nlm], v: [0.0; LANES], grad: [[0.0; LANES]; 3], node: [0; LANES], weight: [[0.0; 4]; LANES], singular: [false; LANES] }
+    }
+}
+
+/// `sum_i a[i][q] b[i][q]` for each lane, in four sums side by side so that no
+/// addition waits for the one before.
+#[inline(always)]
+fn lane_dot(a: &[Lane], b: &[Lane]) -> Lane {
+    let mut sums = [[0.0; LANES]; 4];
+    let (a, ra) = a.split_at(a.len() / 4 * 4);
+    let (b, rb) = b.split_at(a.len());
+    for (a, b) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+        for ((s, a), b) in sums.iter_mut().zip(a).zip(b) {
+            for q in 0..LANES {
+                s[q] += a[q] * b[q];
+            }
+        }
+    }
+    for (a, b) in ra.iter().zip(rb) {
+        for q in 0..LANES {
+            sums[0][q] += a[q] * b[q];
+        }
+    }
+    std::array::from_fn(|q| (sums[0][q] + sums[1][q]) + (sums[2][q] + sums[3][q]))
+}
+
+/// [`LANES`] rows of `n` turned so that `out[i][q] = rows[q * n + i]`.
+#[inline(always)]
+fn into_lanes(rows: &[f64], n: usize, out: &mut [Lane]) {
+    let (rows, out) = (&rows[..LANES * n], &mut out[..n]);
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx") {
+        // SAFETY: the processor has AVX, and the lengths are as just sliced.
+        unsafe { turn_avx(rows, n, out.as_flattened_mut(), LANES, n, LANES) };
+        return;
+    }
+    for (i, to) in out.iter_mut().enumerate() {
+        for q in 0..LANES {
+            to[q] = rows[q * n + i];
+        }
+    }
+}
+
+/// The other way: `out[q * n + i] = lanes[i][q]`.
+#[inline(always)]
+fn from_lanes(lanes: &[Lane], n: usize, out: &mut [f64]) {
+    let (lanes, out) = (&lanes[..n], &mut out[..LANES * n]);
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx") {
+        // SAFETY: the processor has AVX, and the lengths are as just sliced.
+        unsafe { turn_avx(lanes.as_flattened(), LANES, out, n, LANES, n) };
+        return;
+    }
+    for (i, from) in lanes.iter().enumerate() {
+        for q in 0..LANES {
+            out[q * n + i] = from[q];
+        }
+    }
+}
+
+/// The transpose of `rows` by `cols`, `from`'s rows `step` apart and `to`'s
+/// `wide`, four by four.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx")]
+unsafe fn turn_avx(from: &[f64], step: usize, to: &mut [f64], wide: usize, cols: usize, rows: usize) {
+    use std::arch::x86_64::*;
+    assert!(from.len() >= (rows - 1) * step + cols && to.len() >= (cols - 1) * wide + rows);
+    let (whole_r, whole_c) = (rows / 4 * 4, cols / 4 * 4);
+    for i in (0..whole_r).step_by(4) {
+        for j in (0..whole_c).step_by(4) {
+            // SAFETY: i + 3 < rows and j + 3 < cols, inside both by the assertion.
+            unsafe {
+                let row = |k: usize| _mm256_loadu_pd(from.as_ptr().add((i + k) * step + j));
+                let (a, b, c, d) = (row(0), row(1), row(2), row(3));
+                let (e, f) = (_mm256_unpacklo_pd(a, b), _mm256_unpackhi_pd(a, b));
+                let (g, h) = (_mm256_unpacklo_pd(c, d), _mm256_unpackhi_pd(c, d));
+                let mut put = |k: usize, v: __m256d| _mm256_storeu_pd(to.as_mut_ptr().add((j + k) * wide + i), v);
+                put(0, _mm256_permute2f128_pd::<0x20>(e, g));
+                put(1, _mm256_permute2f128_pd::<0x20>(f, h));
+                put(2, _mm256_permute2f128_pd::<0x31>(e, g));
+                put(3, _mm256_permute2f128_pd::<0x31>(f, h));
+            }
+        }
+    }
+    for i in 0..rows {
+        for j in if i < whole_r { whole_c } else { 0 }..cols {
+            to[j * wide + i] = from[i * step + j];
+        }
     }
 }
 
@@ -258,7 +349,7 @@ impl Short {
     /// The transpose of reading the potential at a block's points: `a[q]` times
     /// each harmonic and node weight added to the nodes read, `src[j nlm + lm]`.
     /// `s` holds the block's harmonics and nodes from [`Short::sum`].
-    fn spread(&self, n: usize, a: &Lane, s: &Sum, src: &mut [f64]) {
+    fn spread(&self, n: usize, a: &Lane, s: &mut Sum, src: &mut [f64]) {
         #[cfg(target_arch = "x86_64")]
         if std::arch::is_x86_feature_detected!("avx2") {
             // SAFETY: the processor has the feature the function is compiled for.
@@ -270,13 +361,14 @@ impl Short {
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2")]
-    unsafe fn spread_avx2(&self, n: usize, a: &Lane, s: &Sum, src: &mut [f64]) {
+    unsafe fn spread_avx2(&self, n: usize, a: &Lane, s: &mut Sum, src: &mut [f64]) {
         self.spread_body(n, a, s, src);
     }
 
     #[inline(always)]
-    fn spread_body(&self, n: usize, a: &Lane, s: &Sum, src: &mut [f64]) {
+    fn spread_body(&self, n: usize, a: &Lane, s: &mut Sum, src: &mut [f64]) {
         let nlm = self.nlm;
+        from_lanes(&s.y, nlm, &mut s.turned);
         for q in 0..n {
             if a[q] == 0.0 {
                 continue;
@@ -285,8 +377,7 @@ impl Short {
             let (r0, rest) = rows.split_at_mut(nlm);
             let (r1, rest) = rest.split_at_mut(nlm);
             let (r2, r3) = rest.split_at_mut(nlm);
-            for (((y, r0), r1), (r2, r3)) in s.y[..nlm].iter().zip(r0).zip(r1).zip(r2.iter_mut().zip(r3)) {
-                let y = y[q];
+            for (((y, r0), r1), (r2, r3)) in s.turned[q * nlm..(q + 1) * nlm].iter().zip(r0).zip(r1).zip(r2.iter_mut().zip(r3)) {
                 *r0 += w[0] * y;
                 *r1 += w[1] * y;
                 *r2 += w[2] * y;
@@ -323,42 +414,25 @@ impl Short {
             s.weight[q] = w;
             let (u0, u1, u2, u3) = self.rows(j0);
             let (u0, u1, u2, u3) = (&u0[..nlm], &u1[..nlm], &u2[..nlm], &u3[..nlm]);
-            for (lm, to) in s.radial[..nlm].iter_mut().enumerate() {
-                to[q] = w[0] * u0[lm] + w[1] * u1[lm] + w[2] * u2[lm] + w[3] * u3[lm];
+            // Each point's row by itself, then all of them turned into lanes.
+            for (lm, to) in s.rows[0][q * nlm..(q + 1) * nlm].iter_mut().enumerate() {
+                *to = w[0] * u0[lm] + w[1] * u1[lm] + w[2] * u2[lm] + w[3] * u3[lm];
             }
             if GRADIENT {
                 s.singular[q] = 1.0 - x * x < 1e-12;
                 let dsdr = -1.0 / h / (1.0 - x * x).max(1e-12).sqrt() * 2.0 * self.scale / ((r + self.scale) * (r + self.scale));
                 let dw = [-(c * d + b * d + b * c) / 6.0, (c * d + a * d + a * c) / 2.0, -(b * d + a * d + a * b) / 2.0, (b * c + a * c + a * b) / 6.0].map(|x| x * dsdr);
-                for (lm, to) in s.slope[..nlm].iter_mut().enumerate() {
-                    to[q] = dw[0] * u0[lm] + dw[1] * u1[lm] + dw[2] * u2[lm] + dw[3] * u3[lm];
+                for (lm, to) in s.rows[1][q * nlm..(q + 1) * nlm].iter_mut().enumerate() {
+                    *to = dw[0] * u0[lm] + dw[1] * u1[lm] + dw[2] * u2[lm] + dw[3] * u3[lm];
                 }
             }
         }
-        let mut v = [0.0; LANES];
-        for (y, u) in s.y[..nlm].iter().zip(&s.radial[..nlm]) {
-            for q in 0..LANES {
-                v[q] += u[q] * y[q];
-            }
-        }
-        s.v = v;
+        into_lanes(&s.rows[0], nlm, &mut s.radial);
+        s.v = lane_dot(&s.y, &s.radial);
         if GRADIENT {
-            let mut along = [0.0; LANES];
-            for (y, u) in s.y[..nlm].iter().zip(&s.slope[..nlm]) {
-                for q in 0..LANES {
-                    along[q] += u[q] * y[q];
-                }
-            }
-            let mut g = [[0.0; LANES]; 3];
-            for (to, gy) in g.iter_mut().zip(&s.g) {
-                let mut sum = [0.0; LANES];
-                for (y, u) in gy[..nlm].iter().zip(&s.radial[..nlm]) {
-                    for q in 0..LANES {
-                        sum[q] += u[q] * y[q];
-                    }
-                }
-                *to = sum;
-            }
+            into_lanes(&s.rows[1], nlm, &mut s.slope);
+            let along = lane_dot(&s.y, &s.slope);
+            let g = [0, 1, 2].map(|e| lane_dot(&s.g[e], &s.radial));
             for q in 0..LANES {
                 let out = g[0][q] * dir[0][q] + g[1][q] * dir[1][q] + g[2][q] * dir[2][q];
                 for e in 0..3 {
@@ -947,20 +1021,31 @@ impl BoxCoulomb {
     /// The Coulomb matrix and energy `1/2 tr(D J)` of the total density `d`
     /// (cell functions), in the box.
     pub fn build(&self, d: &Matrix) -> (Matrix, f64) {
-        let (shorts, kappa, second) = self.solve(d);
-        let mut v = self.short_potential(&shorts);
-        let smooth = self.reciprocal_potential(&self.waves, self.span, &self.compensation_transform(&kappa));
-        // The short charges' real-space sum back into the G != 0 convention.
-        let constant = 2.0 * std::f64::consts::PI / (3.0 * self.volume()) * second;
-        for (x, y) in v.iter_mut().zip(&smooth) {
-            *x += y;
-        }
+        let (v, constant) = self.potential_of(d);
         let mut j = potential_matrix_sized(&self.images.basis, &self.ebatches, &v, d.n);
         for (x, s) in j.a.iter_mut().zip(&self.overlap.a) {
             *x += constant * s;
         }
         let e = 0.5 * j.dot(d);
         (j, e)
+    }
+
+    /// The potential of the total density `d` at the matrix grid's points, less
+    /// a constant, and that constant (which a matrix takes times the overlap).
+    pub(super) fn potential_of(&self, d: &Matrix) -> (Vec<f64>, f64) {
+        let (shorts, kappa, second) = self.solve(d);
+        let mut v = self.short_potential(&shorts);
+        let smooth = self.reciprocal_potential(&self.waves, self.span, &self.compensation_transform(&kappa));
+        for (x, y) in v.iter_mut().zip(&smooth) {
+            *x += y;
+        }
+        // The short charges' real-space sum back into the G != 0 convention.
+        (v, 2.0 * std::f64::consts::PI / (3.0 * self.volume()) * second)
+    }
+
+    /// The cell functions' overlap.
+    pub(super) fn overlap(&self) -> &Matrix {
+        &self.overlap
     }
 
     /// The nuclear attraction in the box: the short part analytic over images
@@ -1302,7 +1387,7 @@ impl BoxCoulomb {
                         others |= egrid.owner[of[block.point[q]]] != b;
                     }
                     if others { sh.sum::<true>(block, &mut sum) } else { sh.sum::<false>(block, &mut sum) }
-                    sh.spread(block.n, &weight, &sum, &mut src[b]);
+                    sh.spread(block.n, &weight, &mut sum, &mut src[b]);
                     for q in 0..block.n {
                         let p = block.point[q];
                         v[p] += sum.v[q];
@@ -1619,6 +1704,80 @@ pub fn repulsion_in_box(cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], sigma:
     ewald_repulsion(cell, atoms, charges, sigma, &waves)
 }
 
+/// The shell pairs `a <= b`, those on the same two centres together: they meet
+/// the same images of the second centre and the same nuclei round them.
+fn pairs_by_centres(basis: &Basis) -> Vec<Vec<(usize, usize)>> {
+    let shells = &basis.shells;
+    let mut centres: Vec<[u64; 3]> = Vec::new();
+    let on: Vec<usize> = shells.iter().map(|s| {
+        let c = s.centre.map(f64::to_bits);
+        centres.iter().position(|x| *x == c).unwrap_or_else(|| {
+            centres.push(c);
+            centres.len() - 1
+        })
+    }).collect();
+    let nc = centres.len();
+    let mut groups = vec![Vec::new(); nc * nc];
+    for a in 0..shells.len() {
+        for b in a..shells.len() {
+            groups[on[a] * nc + on[b]].push((a, b));
+        }
+    }
+    groups.retain(|g| !g.is_empty());
+    // Largest first, so that threads taking them in turn share them evenly.
+    groups.sort_by_key(|g| std::cmp::Reverse(g.len()));
+    groups
+}
+
+/// For every image of a group's second centre that any of its shell pairs
+/// reaches: `with(nuclei, which, pairs)`, the images of the nuclei that the
+/// screened attraction of any of those pairs can reach, which nucleus each is
+/// of, and the pairs `(a, b, b's image)` themselves. A pair's own primitives
+/// then pick from the nuclei those in their own reach. `more` is how many
+/// orders beyond the pair's angular momenta its tables go.
+#[allow(clippy::too_many_arguments)]
+fn around_images(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, r_screen: f64, more: usize, group: &[(usize, usize)], with: &mut dyn FnMut(&[(f64, [f64; 3])], &[usize], &[(usize, usize, super::super::basis::Shell)])) {
+    let shells = &basis.shells;
+    let least = |s: &super::super::basis::Shell| s.exponents.iter().cloned().fold(f64::INFINITY, f64::min);
+    // Each pair's own reach, and how far its most diffuse product's attraction
+    // carries.
+    let reaches: Vec<(f64, f64)> = group.iter().map(|&(a, b)| {
+        let (a, b) = (&shells[a], &shells[b]);
+        (periodic::reach(a, b), screened_reach(least(a) + least(b), omega, a.l + b.l + more, r_screen))
+    }).collect();
+    let (x, y) = (shells[group[0].0].centre, shells[group[0].1].centre);
+    let dd = [y[0] - x[0], y[1] - x[1], y[2] - x[2]];
+    let widest = reaches.iter().map(|r| r.0).fold(0.0, f64::max);
+    for t in cell.images_within(dd, widest) {
+        let apart = [dd[0] + t[0], dd[1] + t[1], dd[2] + t[2]];
+        let d2 = apart[0] * apart[0] + apart[1] * apart[1] + apart[2] * apart[2];
+        let mut here = Vec::new();
+        let mut furthest = 0.0f64;
+        for (&(a, b), r) in group.iter().zip(&reaches) {
+            if d2 <= r.0 * r.0 {
+                let mut moved = shells[b].clone();
+                for e in 0..3 {
+                    moved.centre[e] += t[e];
+                }
+                here.push((a, b, moved));
+                furthest = furthest.max(r.1);
+            }
+        }
+        if here.is_empty() {
+            continue;
+        }
+        let mid = [x[0] + 0.5 * apart[0], x[1] + 0.5 * apart[1], x[2] + 0.5 * apart[2]];
+        let (mut nuclei, mut which) = (Vec::new(), Vec::new());
+        for (c, (z, x)) in charges.iter().zip(atoms).enumerate() {
+            for s in cell.images_within([x[0] - mid[0], x[1] - mid[1], x[2] - mid[2]], 0.5 * d2.sqrt() + furthest) {
+                nuclei.push((*z, [x[0] + s[0], x[1] + s[1], x[2] + s[2]]));
+                which.push(c);
+            }
+        }
+        with(&nuclei, &which, &here);
+    }
+}
+
 /// [`BoxCoulomb::one_electron_gradient`]'s sum: every shell pair `a <= b`,
 /// over the images of `b` that overlap `a`, against the nucleus images the
 /// screened attraction reaches, as [`screened_attraction_in`] builds it.
@@ -1636,71 +1795,47 @@ pub fn repulsion_in_box(cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], sigma:
 pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
     let n = basis.size;
     let shells = &basis.shells;
-    let pairs: Vec<(usize, usize)> = (0..shells.len()).flat_map(|a| (a..shells.len()).map(move |b| (a, b))).collect();
+    let groups = pairs_by_centres(basis);
     let r_screen = ERFC_REACH / omega;
     // With no charges (the overlap alone) the atoms are the shells' owners.
     let na = atoms.len().max(owner.iter().max().map_or(0, |m| m + 1));
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         let mut g = vec![[0.0; 3]; na];
-        let mut nuclei = Vec::new();
-        let mut which = Vec::new();
-        for (ia, ib) in idx.map(|i| pairs[i]) {
-            let twice = if ia == ib { 1.0 } else { 2.0 };
-            let (a, b) = (&shells[ia], &shells[ib]);
-            let (sa, sb) = (a.size(), b.size());
-            let mut db = vec![0.0; sa * sb];
-            let mut wb = vec![0.0; sa * sb];
-            for ka in 0..sa {
-                for kb in 0..sb {
-                    let k = (basis.offsets[ia] + ka) * n + basis.offsets[ib] + kb;
-                    db[ka * sb + kb] = d.a[k];
-                    wb[ka * sb + kb] = w.a[k];
-                }
-            }
-            let dd = [b.centre[0] - a.centre[0], b.centre[1] - a.centre[1], b.centre[2] - a.centre[2]];
-            let p_min = a.exponents.iter().cloned().fold(f64::INFINITY, f64::min) + b.exponents.iter().cloned().fold(f64::INFINITY, f64::min);
-            // The most diffuse primitive pair reaches furthest.
-            let furthest = screened_reach(p_min, omega, a.l + b.l + 1, r_screen);
-            for t in cell.images_within(dd, periodic::reach(a, b)) {
-                let mut moved = b.clone();
-                for e in 0..3 {
-                    moved.centre[e] += t[e];
-                }
-                let mid = [0.5 * (a.centre[0] + moved.centre[0]), 0.5 * (a.centre[1] + moved.centre[1]), 0.5 * (a.centre[2] + moved.centre[2])];
-                let half = 0.5 * ((dd[0] + t[0]).powi(2) + (dd[1] + t[1]).powi(2) + (dd[2] + t[2]).powi(2)).sqrt();
-                let r = half + furthest;
-                nuclei.clear();
-                which.clear();
-                for (c, (z, x)) in charges.iter().zip(atoms).enumerate() {
-                    let dx = [x[0] - mid[0], x[1] - mid[1], x[2] - mid[2]];
-                    for s in cell.images_within(dx, r) {
-                        nuclei.push((*z, [x[0] + s[0], x[1] + s[1], x[2] + s[2]]));
-                        which.push(c);
+        for group in idx.map(|i| &groups[i]) {
+            let (oa, ob) = (owner[group[0].0], owner[group[0].1]);
+            around_images(basis, cell, atoms, charges, omega, r_screen, 1, group, &mut |nuclei, which, here| {
+                let mut pull = vec![[0.0; 3]; nuclei.len()];
+                let mut sum = [0.0; 3];
+                for (ia, ib, moved) in here {
+                    // A pair met once stands for both orders.
+                    let twice = if ia == ib { 1.0 } else { 2.0 };
+                    let block = |m: &Matrix| -> Vec<f64> {
+                        let (sa, sb) = (shells[*ia].size(), shells[*ib].size());
+                        (0..sa).flat_map(|ka| (0..sb).map(move |kb| (ka, kb))).map(|(ka, kb)| twice * m.a[(basis.offsets[*ia] + ka) * n + basis.offsets[*ib] + kb]).collect()
+                    };
+                    // `bra` is twice a's centre's derivative of D_ab H_ab (it
+                    // counted the ket's too); `pull` is each nucleus's, once.
+                    let bra = one_electron_pair_gradient(&shells[*ia], moved, nuclei, Some(omega), r_screen, skip_below, &block(d), &block(w), true, &mut pull);
+                    for k in 0..3 {
+                        sum[k] += 0.5 * bra[k];
                     }
                 }
-                // `bra` is twice a's centre's derivative of D_ab H_ab (it
-                // counted the ket's too); `pull` is each nucleus's, once.
-                let (bra, pull) = one_electron_pair_gradient(a, &moved, &nuclei, Some(omega), r_screen, skip_below, &db, &wb, true);
-                let mut moved_b = [0.0; 3];
                 for k in 0..3 {
-                    moved_b[k] = -0.5 * bra[k];
+                    g[oa][k] += sum[k];
+                    g[ob][k] -= sum[k];
                 }
                 for (c, p) in which.iter().zip(&pull) {
                     for k in 0..3 {
-                        g[*c][k] += twice * p[k];
-                        moved_b[k] -= p[k];
+                        g[*c][k] += p[k];
+                        g[ob][k] -= p[k];
                     }
                 }
-                for k in 0..3 {
-                    g[owner[ia]][k] += twice * 0.5 * bra[k];
-                    g[owner[ib]][k] += twice * moved_b[k];
-                }
-            }
+            });
         }
         g
     };
     let mut g = vec![[0.0; 3]; na];
-    for part in parallel_interleaved(pairs.len(), &job) {
+    for part in parallel_interleaved(groups.len(), &job) {
         for (x, y) in g.iter_mut().zip(&part) {
             for k in 0..3 {
                 x[k] += y[k];
@@ -1768,51 +1903,33 @@ pub fn screened_attraction(basis: &Basis, nuclei: &[(f64, [f64; 3])], omega: f64
 fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64) -> Matrix {
     let n = basis.size;
     let shells = &basis.shells;
-    let pairs: Vec<(usize, usize)> = (0..shells.len()).flat_map(|a| (0..=a).map(move |b| (a, b))).collect();
+    let groups = pairs_by_centres(basis);
     let r_screen = ERFC_REACH / omega;
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         let mut out = Vec::new();
-        for (ia, ib) in idx.map(|i| pairs[i]) {
-            let (a, b) = (&shells[ia], &shells[ib]);
-            let d = [b.centre[0] - a.centre[0], b.centre[1] - a.centre[1], b.centre[2] - a.centre[2]];
-            let p_min = a.exponents.iter().cloned().fold(f64::INFINITY, f64::min) + b.exponents.iter().cloned().fold(f64::INFINITY, f64::min);
-            // The most diffuse primitive pair reaches furthest.
-            let furthest = screened_reach(p_min, omega, a.l + b.l + 1, r_screen);
-            let mut sum: Option<Vec<f64>> = None;
-            for t in cell.images_within(d, periodic::reach(a, b)) {
-                let mut moved = b.clone();
-                for e in 0..3 {
-                    moved.centre[e] += t[e];
-                }
-                let mid = [0.5 * (a.centre[0] + moved.centre[0]), 0.5 * (a.centre[1] + moved.centre[1]), 0.5 * (a.centre[2] + moved.centre[2])];
-                let half = 0.5 * ((d[0] + t[0]).powi(2) + (d[1] + t[1]).powi(2) + (d[2] + t[2]).powi(2)).sqrt();
-                let r = half + furthest;
-                let mut nuclei = Vec::new();
-                for (z, x) in charges.iter().zip(atoms) {
-                    let dx = [x[0] - mid[0], x[1] - mid[1], x[2] - mid[2]];
-                    for s in cell.images_within(dx, r) {
-                        nuclei.push((*z, [x[0] + s[0], x[1] + s[1], x[2] + s[2]]));
-                    }
-                }
-                let block = nuclear_screened_block(a, &moved, &nuclei, omega, r_screen, skip_below);
-                sum = Some(match sum {
-                    None => block,
-                    Some(mut s) => {
-                        for (x, y) in s.iter_mut().zip(&block) {
-                            *x += y;
+        for group in idx.map(|i| &groups[i]) {
+            let mut blocks: std::collections::BTreeMap<(usize, usize), Vec<f64>> = std::collections::BTreeMap::new();
+            around_images(basis, cell, atoms, charges, omega, r_screen, 0, group, &mut |nuclei, _, here| {
+                for (ia, ib, moved) in here {
+                    let block = nuclear_screened_block(&shells[*ia], moved, nuclei, omega, r_screen, skip_below);
+                    match blocks.entry((*ia, *ib)) {
+                        std::collections::btree_map::Entry::Vacant(e) => {
+                            e.insert(block);
                         }
-                        s
+                        std::collections::btree_map::Entry::Occupied(mut e) => {
+                            for (x, y) in e.get_mut().iter_mut().zip(&block) {
+                                *x += y;
+                            }
+                        }
                     }
-                });
-            }
-            if let Some(block) = sum {
-                out.push((ia, ib, block));
-            }
+                }
+            });
+            out.extend(blocks.into_iter().map(|((ia, ib), block)| (ia, ib, block)));
         }
         out
     };
     let mut v = Matrix::zeros(n);
-    for part in parallel_interleaved(pairs.len(), &job) {
+    for part in parallel_interleaved(groups.len(), &job) {
         for (ia, ib, block) in part {
             let nb = shells[ib].size();
             for ka in 0..shells[ia].size() {
@@ -2003,7 +2120,7 @@ mod tests {
         for b in blocks(&vs) {
             sh.sum::<true>(&b, &mut s);
             let a: Lane = std::array::from_fn(|q| 0.3 + q as f64);
-            sh.spread(b.n, &a, &s, &mut src);
+            sh.spread(b.n, &a, &mut s, &mut src);
             for q in 0..b.n {
                 let v = vs[b.point[q]];
                 weighted += a[q] * s.v[q];

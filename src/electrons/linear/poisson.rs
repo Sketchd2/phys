@@ -32,6 +32,7 @@
 
 use super::super::basis::Basis;
 use super::super::grid::{radial, sphere, Grid};
+use super::super::values;
 use super::super::linalg::{product_nt, product_nt_upper, DensityFactor, Matrix, DENSITY_CUTOFF};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values::by_point;
@@ -1042,6 +1043,12 @@ impl GridCoulomb {
         g
     }
 
+    /// The Coulomb potential of the total density `d` at the matrix grid's
+    /// points.
+    pub(super) fn potential_of(&self, basis: &Basis, d: &Matrix) -> Vec<f64> {
+        self.potential(&self.solve(basis, d))
+    }
+
     /// The Coulomb matrix and energy for the total density `d`.
     pub fn build(&self, basis: &Basis, d: &Matrix) -> (Matrix, f64) {
         let clock = std::time::Instant::now();
@@ -1066,25 +1073,17 @@ impl GridCoulomb {
     }
 }
 
-/// Batches whose blocks are held at once by `potential_matrix`.
-const CHUNK: usize = 64;
-
 /// `V_mn = sum_p w_p v(p) phi_m(p) phi_n(p)`: a local potential on the grid
 /// `batches` was built from, as a matrix.
 ///
 /// The same sum as `vdw::nonlocal_matrix` with no gradient term, to rounding
-/// (`tests/linear.rs`), but it holds the blocks of
-/// `CHUNK` batches at a time rather than of every batch. That routine keeps
-/// all of them until the end, about `batches x k^2` doubles: measured, four
-/// waters' 2,127 batches of about 800 functions each were 11 GB, and the grid
-/// Coulomb run was killed at 14 GB on a 15 GB machine while everything else it
-/// held came to 1.1 GB. Blocks are still added in batch order, so the sum is
-/// the same whatever the number of threads.
-///
-/// Each batch's block is one product over its points (`linalg::product_nt`)
-/// rather than a rank-two update of the whole `k x k` block per point, so it
-/// is no longer bit for bit that routine: the terms are grouped as
-/// `phi_m (w v phi_n)` rather than `w (phi_m c_n + c_m phi_n)`.
+/// (`tests/linear.rs`), without holding every batch's block to the end: that
+/// was 11 GB for four waters' 2,127 batches of about 800 functions. Each block
+/// is one product over its points (`linalg::product_nt_upper`), added at once
+/// into its part of the matrix (`xc::summed_over_batches`), so the sum is the
+/// same whatever the number of threads. (Blocks were first held 64 batches at
+/// a time and added by one thread, which by eight waters was most of what the
+/// others waited for.)
 pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
     potential_matrix_sized(basis, batches, v, basis.size)
 }
@@ -1092,51 +1091,29 @@ pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
 /// [`potential_matrix`] onto an `n x n` matrix, for batches whose functions
 /// are named by the cell functions they stand for (`periodic::box_batches`).
 pub fn potential_matrix_sized(basis: &Basis, batches: &Batches, v: &[f64], n: usize) -> Matrix {
-    let mut out = Matrix::zeros(n);
-    let total = batches.batches.len();
-    let mut start = 0;
-    while start < total {
-        let end = (start + CHUNK).min(total);
-        let job = |idx: &mut dyn Iterator<Item = usize>| {
-            idx.map(|i| {
-                let bi = start + i;
-                let (pts, ws, funcs, _) = &batches.batches[bi];
-                let k = funcs.len();
-                let np = pts.len();
-                // By function: phi_t[m][p] = phi_m(p), wv_t[m][p] = w_p v(p) phi_m(p).
-                let phi_t = batches.by_function(basis, bi);
-                let wv: Vec<f64> = ws.iter().zip(&batches.indices[bi]).map(|(w, &i)| w * v[i]).collect();
-                let wv_t: Vec<f64> = phi_t.chunks(np).flat_map(|row| row.iter().zip(&wv).map(|(f, w)| w * f)).collect();
-                let kk = k;
-                let mut block = vec![0.0; kk * kk];
-                // The two triangles are the same sum rounded differently
-                // (phi_m (w v phi_n) against phi_n (w v phi_m)), so only the
-                // upper one is computed and mirrored. They were averaged
-                // when both were computed, which bought nothing but a
-                // different rounding at twice the cost: this product was 39%
-                // of the box's Coulomb build (measured, 8 waters, cut 0.1).
-                product_nt_upper(&phi_t, &wv_t, kk, np, &mut block);
-                for m in 0..kk {
-                    for l in m + 1..kk {
-                        block[l * kk + m] = block[m * kk + l];
-                    }
-                }
-                (bi, block)
-            })
-            .collect::<Vec<_>>()
-        };
-        let mut parts: Vec<(usize, Vec<f64>)> = parallel_interleaved(end - start, &job).into_iter().flatten().collect();
-        parts.sort_by_key(|x| x.0);
-        for (bi, block) in parts {
-            let funcs = &batches.batches[bi].2;
-            let k = funcs.len();
-            for (m, &fm) in funcs.iter().enumerate() {
-                for (l, &fl) in funcs.iter().enumerate() {
-                    out.a[fm * n + fl] += block[m * k + l];
+    super::xc::summed_over_batches(n, batches.batches.len(), &|it, m| {
+        let (mut phi, mut weighted, mut block) = (Vec::new(), Vec::new(), Vec::new());
+        for bi in it {
+            let (pts, ws, funcs, shells) = &batches.batches[bi];
+            let (k, np) = (funcs.len(), pts.len());
+            if k == 0 {
+                continue;
+            }
+            phi.resize(k * np, 0.0);
+            weighted.resize(k * np, 0.0);
+            block.resize(k * k, 0.0);
+            // By function: phi[m][p] = phi_m(p), weighted[m][p] = w_p v(p) phi_m(p).
+            values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, None);
+            let wv: Vec<f64> = ws.iter().zip(&batches.indices[bi]).map(|(w, &i)| w * v[i]).collect();
+            for (to, row) in weighted.chunks_exact_mut(np).zip(phi.chunks_exact(np)) {
+                for ((t, f), w) in to.iter_mut().zip(row).zip(&wv) {
+                    *t = w * f;
                 }
             }
+            // The two triangles are the same sum rounded differently, so only
+            // the upper one is computed.
+            product_nt_upper(&phi, &weighted, k, np, &mut block);
+            super::xc::add_block(m, funcs, &block, true);
         }
-        start = end;
-    }
-    out
+    }).0
 }

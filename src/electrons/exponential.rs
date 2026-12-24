@@ -10,8 +10,8 @@
 //! number's exponent bits. Thirteen terms: the first left out is
 //! `(ln 2 / 2)^14 / 14! = 4e-18`, below round-off.
 //!
-//! Multiply and add are separate (no fused multiply-add), as in
-//! `linalg::product_nt`, so every machine gives the same bits.
+//! Multiply and add are separate (no fused multiply-add), so every machine
+//! gives the same bits without needing the instruction.
 
 /// `ln 2` in two parts: the first with its low bits zero, so that `k` times it
 /// is exact for every `k` that arises, and the remainder.

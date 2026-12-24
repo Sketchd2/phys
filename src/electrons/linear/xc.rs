@@ -49,6 +49,7 @@
 use super::super::basis::Basis;
 use super::super::functional::{evaluate, Functional};
 use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
+use super::super::values;
 use super::super::scf::{parallel_interleaved, Batches};
 use super::poisson::Work;
 
@@ -62,7 +63,7 @@ struct Values {
     g: [Vec<f64>; 3],
 }
 
-fn values(basis: &Basis, batches: &Batches, bi: usize, k: usize, grad: bool) -> Values {
+fn batch_values(basis: &Basis, batches: &Batches, bi: usize, k: usize, grad: bool) -> Values {
     let pts = &batches.batches[bi].0;
     let b = pts.len();
     let (phi, mut g) = batches.by_point(basis, bi, grad);
@@ -192,7 +193,7 @@ fn batch(basis: &Basis, batches: &Batches, bi: usize, f: Functional, da: &Matrix
     let np = pts.len();
     let grad = f.needs_gradient();
     let spins = if same { 1 } else { 2 };
-    let v = values(basis, batches, bi, k, grad);
+    let v = batch_values(basis, batches, bi, k, grad);
     let dkeep = if skip > 0.0 { density_keep(&v, np, k, funcs, da, db, n, grad, skip) } else { (0..k).collect() };
     let dens = batch_density(&v, np, k, funcs, [da, db], spins, n, grad, &dkeep, factors);
     let mut exc = 0.0;
@@ -293,6 +294,189 @@ pub fn exchange_correlation_factored(basis: &Basis, batches: &Batches, f: Functi
     (exc, va, vb, dw)
 }
 
+/// How many parts a matrix summed over batches is made in. Fixed by the
+/// matrix's size and not by the machine, so that the sum is the same whatever
+/// the number of threads; many divisors, so that threads share them evenly;
+/// fewer for a large matrix, each part being one.
+fn parts(n: usize) -> usize {
+    if n < 2000 { 24 } else { 12 }
+}
+
+/// `M + M^T`, `M` the sum of `into(batch, M)` over `batches` batches, each
+/// part's in order and then the parts', with whatever else a part gives.
+pub(super) fn summed_over_batches<T: Send>(n: usize, batches: usize, into: &(dyn Fn(&mut dyn Iterator<Item = usize>, &mut Matrix) -> T + Sync)) -> (Matrix, Vec<T>) {
+    let parts = parts(n).min(batches.max(1));
+    let done = parallel_interleaved(parts, &|it: &mut dyn Iterator<Item = usize>| {
+        it.map(|part| {
+            let mut m = Matrix::zeros(n);
+            let given = into(&mut (part..batches).step_by(parts), &mut m);
+            (part, m, given)
+        }).collect::<Vec<_>>()
+    });
+    let mut done: Vec<(usize, Matrix, T)> = done.into_iter().flatten().collect();
+    done.sort_by_key(|x| x.0);
+    let (made, given): (Vec<Matrix>, Vec<T>) = done.into_iter().map(|x| (x.1, x.2)).unzip();
+    // Row by row, the parts added in order and the transpose with them.
+    let rows = parallel_interleaved(n, &|it: &mut dyn Iterator<Item = usize>| {
+        it.map(|i| {
+            let mut row = vec![0.0; n];
+            for m in &made {
+                for (to, x) in row.iter_mut().zip(&m.a[i * n..(i + 1) * n]) {
+                    *to += x;
+                }
+            }
+            (i, row)
+        }).collect::<Vec<_>>()
+    });
+    let mut out = Matrix::zeros(n);
+    for (i, row) in rows.into_iter().flatten() {
+        out.a[i * n..(i + 1) * n].copy_from_slice(&row);
+    }
+    for i in 0..n {
+        for j in 0..=i {
+            let v = out.a[i * n + j] + out.a[j * n + i];
+            (out.a[i * n + j], out.a[j * n + i]) = (v, v);
+        }
+    }
+    (out, given)
+}
+
+/// Adds a batch's block, `k` functions square, into the matrix: `funcs` in
+/// their runs of consecutive ones, so that a run is added at once. With
+/// `upper` only the block's upper triangle is taken, its diagonal halved: a
+/// symmetric block for a sum that its transpose is added to.
+pub(super) fn add_block(m: &mut Matrix, funcs: &[usize], block: &[f64], upper: bool) {
+    let (n, k) = (m.n, funcs.len());
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for i in 0..k {
+        match runs.last_mut() {
+            Some(r) if funcs[i] == funcs[i - 1] + 1 => r.1 = i + 1,
+            _ => runs.push((i, i + 1)),
+        }
+    }
+    for i in 0..k {
+        let row = &block[i * k..(i + 1) * k];
+        let to = &mut m.a[funcs[i] * n..(funcs[i] + 1) * n];
+        let from = if upper {
+            to[funcs[i]] += 0.5 * row[i];
+            i + 1
+        } else {
+            0
+        };
+        for &(a, b) in &runs {
+            let a = a.max(from);
+            if a < b {
+                for (t, x) in to[funcs[a]..funcs[a] + b - a].iter_mut().zip(&row[a..b]) {
+                    *t += x;
+                }
+            }
+        }
+    }
+}
+
+/// Exchange-correlation energy and the two spin potentials' matrices, the
+/// linear solver's way: the densities through their factors to `cutoff`
+/// (`linalg::DensityFactor`, or the density matrix itself where a batch does not
+/// gain), everything by function, and one product a batch. The numbers are
+/// [`exchange_correlation_factored`]'s to rounding.
+///
+/// `also` is a local potential at the grid's points to be added to both spins'
+/// matrices: another term on the same grid then costs no product of its own.
+pub fn exchange_correlation_and(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix, cutoff: f64, also: Option<&[f64]>) -> (f64, Matrix, Matrix) {
+    let n = da.n;
+    let same = da.a == db.a;
+    let spins = if same { 1 } else { 2 };
+    let grad = f.needs_gradient();
+    let factors: Vec<Option<DensityFactor>> = [da, db].iter().take(spins).map(|d| DensityFactor::of(d, cutoff)).collect();
+    // One spin's matrix at a time, both spins' densities each time where they
+    // differ: the products are what costs.
+    let of = |spin: usize| {
+        let (v, e) = summed_over_batches(n, batches.batches.len(), &|it, m| {
+            let mut exc = 0.0;
+            let (mut phi, mut turned, mut x, mut a, mut block) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+            for bi in it {
+                let (pts, ws, funcs, shells) = &batches.batches[bi];
+                let (k, np) = (funcs.len(), pts.len());
+                if k == 0 {
+                    continue;
+                }
+                for v in [&mut phi, &mut turned, &mut x, &mut a].into_iter().chain(&mut gr) {
+                    v.resize(k * np, 0.0);
+                }
+                block.resize(k * k, 0.0);
+                let [gx, gy, gz] = &mut gr;
+                values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, grad.then_some([gx, gy, gz]));
+                transpose(&phi, k, np, &mut turned);
+                // Each spin's density and gradient at the points.
+                let dens: Vec<[Vec<f64>; 4]> = [da, db].iter().take(spins).zip(&factors).map(|(d, factor)| {
+                    if let Some(l) = factor.as_ref().filter(|l| l.fits(k)) {
+                        let ls = l.rows(funcs);
+                        product_nt(&ls, &l.project(&turned, np, &ls), k, np, l.r, &mut x);
+                    } else {
+                        let sub: Vec<f64> = funcs.iter().flat_map(|&i| funcs.iter().map(move |&j| d.a[i * n + j])).collect();
+                        product_nt(&sub, &turned, k, np, k, &mut x);
+                    }
+                    let against = |v: &[f64], twice: f64| {
+                        let mut sum = vec![0.0; np];
+                        for (v, x) in v.chunks_exact(np).zip(x.chunks_exact(np)) {
+                            for ((s, v), x) in sum.iter_mut().zip(v).zip(x) {
+                                *s += v * x;
+                            }
+                        }
+                        sum.iter_mut().for_each(|s| *s *= twice);
+                        sum
+                    };
+                    let g = |e: usize| if grad { against(&gr[e], 2.0) } else { vec![0.0; np] };
+                    [against(&phi, 1.0), g(0), g(1), g(2)]
+                }).collect();
+                // This spin's slopes at each point, weighted: against the
+                // density (half, the transpose adding the other) and against
+                // its gradient.
+                let mut slopes = [vec![0.0; np], vec![0.0; np], vec![0.0; np], vec![0.0; np]];
+                for (p, &w) in ws.iter().enumerate() {
+                    if let Some(v) = also {
+                        slopes[0][p] = 0.5 * w * v[batches.indices[bi][p]];
+                    }
+                    let at = |s: usize| (dens[s][0][p], [dens[s][1][p], dens[s][2][p], dens[s][3][p]]);
+                    let ((ra, ga), (rb, gb)) = (at(0), at(spins - 1));
+                    if ra + rb < EMPTY {
+                        continue;
+                    }
+                    let dot = |u: [f64; 3], w: [f64; 3]| u[0] * w[0] + u[1] * w[1] + u[2] * w[2];
+                    let (e, de) = evaluate(f, ra, rb, dot(ga, ga), dot(ga, gb), dot(gb, gb));
+                    exc += w * e;
+                    let (vr, own, mine, other) = if spin == 0 { (de[0], de[2], ga, gb) } else { (de[1], de[4], gb, ga) };
+                    slopes[0][p] += 0.5 * w * vr;
+                    for e in 0..3 {
+                        slopes[e + 1][p] = w * (2.0 * own * mine[e] + de[3] * other[e]);
+                    }
+                }
+                for (i, a) in a.chunks_exact_mut(np).enumerate() {
+                    let row = i * np..(i + 1) * np;
+                    for ((a, v), s) in a.iter_mut().zip(&phi[row.clone()]).zip(&slopes[0]) {
+                        *a = v * s;
+                    }
+                    if grad {
+                        for (g, s) in gr.iter().zip(&slopes[1..]) {
+                            for ((a, v), s) in a.iter_mut().zip(&g[row.clone()]).zip(s) {
+                                *a += v * s;
+                            }
+                        }
+                    }
+                }
+                product_nt(&phi, &a, k, k, np, &mut block);
+                add_block(m, funcs, &block, false);
+            }
+            exc
+        });
+        (e.iter().sum::<f64>(), v)
+    };
+    let (exc, va) = of(0);
+    let vb = if same { va.clone() } else { of(1).1 };
+    (exc, va, vb)
+}
+
 /// Each spin's density and gradient at every point of the grid `batches` was
 /// built from, screened at `skip` exactly as the build screens them:
 /// `[(rho, grad rho); 2]` per point. For checking the density screen's bound.
@@ -306,7 +490,7 @@ pub fn density_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Ma
     for (bi, (pts, _, funcs, _)) in batches.batches.iter().enumerate() {
         let k = funcs.len();
         let np = pts.len();
-        let v = values(basis, batches, bi, k, grad);
+        let v = batch_values(basis, batches, bi, k, grad);
         let keep = if skip > 0.0 { density_keep(&v, np, k, funcs, da, db, n, grad, skip) } else { (0..k).collect() };
         let dens = batch_density(&v, np, k, funcs, [da, db], 2, n, grad, &keep, [None, None]);
         for (p, d) in dens.into_iter().enumerate() {

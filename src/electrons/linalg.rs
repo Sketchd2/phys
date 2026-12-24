@@ -372,119 +372,159 @@ pub fn generalised(f: &Matrix, x: &[f64], m: usize) -> (Vec<f64>, Vec<f64>) {
 /// both rows contiguous, `out` is `m x n` and is overwritten.
 ///
 /// Every dense product in a grid integral takes this shape once its operands
-/// are laid out by function, and written as a plain triple loop it was most of
-/// the exchange-correlation build. Here `b` is packed four rows at a time so
-/// that four columns of the result load together, and the result is built
-/// four by four so each value loaded is used four times: 10.6 GFLOP/s on one
-/// 2.8 GHz core with two-wide vectors, which is that width's peak. Where the
-/// processor has four-wide vectors (AVX) the same code is compiled for them
-/// and chosen at run time. Each element is summed over `p` in order with a
-/// separate multiply and add (no fused multiply-add), so the result is the
-/// same to the last bit on either path and equal to the plain loop.
+/// are laid out by function, and it is a third or more of a solve. `b` is
+/// packed a tile's columns at a time so that they load together, and the
+/// result is built in tiles large enough that no sum waits for its last
+/// addition: 6 by 8 where the processor has four-wide vectors, 8 by 16 where
+/// it has eight-wide ones, chosen at run time.
+///
+/// Each element is summed over `p` in order with a *fused* multiply-add, whose
+/// result is exactly specified, so it is the same to the last bit whatever the
+/// tile or the processor, and equal to the plain loop with `f64::mul_add`. (It
+/// was a separate multiply and add, with the same guarantee at half the
+/// processor's speed.) A processor with no such instruction computes the same
+/// numbers by the library, slowly.
 pub fn product_nt(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
     assert!(a.len() >= m * kd && b.len() >= n * kd && out.len() >= m * n);
-    #[cfg(target_arch = "x86_64")]
-    {
-        if std::is_x86_feature_detected!("avx") {
-            // Safety: the processor has just been found to support AVX.
-            unsafe { product_nt_avx::<false>(a, b, m, n, kd, out) };
-            return;
-        }
-    }
-    product_nt_body::<false>(a, b, m, n, kd, out);
+    product::<false>(a, b, m, n, kd, out);
 }
 
 /// [`product_nt`] for a square result of which only the upper triangle
 /// (`j >= i`) is wanted, as when the result is known to be symmetric: those
-/// entries are the same to the bit as [`product_nt`] gives (the same tiles,
-/// summed in the same order), and tiles wholly below the diagonal are not
-/// computed, which is nearly half the work. Entries below the diagonal are
-/// left as they were or written, unspecified.
+/// entries are the same to the bit as [`product_nt`] gives, and tiles wholly
+/// below the diagonal are not computed, which is nearly half the work. Entries
+/// below the diagonal are left as they were or written, unspecified.
 pub fn product_nt_upper(a: &[f64], b: &[f64], n: usize, kd: usize, out: &mut [f64]) {
     assert!(a.len() >= n * kd && b.len() >= n * kd && out.len() >= n * n);
+    product::<true>(a, b, n, n, kd, out);
+}
+
+fn product<const UPPER: bool>(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
     #[cfg(target_arch = "x86_64")]
     {
-        if std::is_x86_feature_detected!("avx") {
-            // Safety: the processor has just been found to support AVX.
-            unsafe { product_nt_avx::<true>(a, b, n, n, kd, out) };
+        if std::is_x86_feature_detected!("avx512f") {
+            // SAFETY: the tile's feature has just been found.
+            tiles::<UPPER, 8, 16>(a, b, m, n, kd, out, &|a, b| unsafe { tile_avx512(a, b) });
+            return;
+        }
+        if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+            // SAFETY: the tile's features have just been found.
+            tiles::<UPPER, 6, 8>(a, b, m, n, kd, out, &|a, b| unsafe { tile_avx2(a, b) });
             return;
         }
     }
-    product_nt_body::<true>(a, b, n, n, kd, out);
+    tiles::<UPPER, 4, 4>(a, b, m, n, kd, out, &tile);
 }
 
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx")]
-unsafe fn product_nt_avx<const UPPER: bool>(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
-    product_nt_body::<UPPER>(a, b, m, n, kd, out);
-}
-
-#[inline(always)]
-fn product_nt_body<const UPPER: bool>(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
-    let (m4, n4) = (m - m % 4, n - n % 4);
-    // b's rows four at a time, interleaved: panel[jb][p][c] = b[4 jb + c][p].
-    let mut panel = vec![0.0; n4 * kd];
-    for jb in 0..n4 / 4 {
-        let dst = &mut panel[jb * 4 * kd..(jb + 1) * 4 * kd];
-        for c in 0..4 {
-            let row = &b[(4 * jb + c) * kd..(4 * jb + c + 1) * kd];
-            for (p, &y) in row.iter().enumerate() {
-                dst[4 * p + c] = y;
-            }
+/// [`product_nt`]'s tiles, each made by `tile(rows of a, packed columns of b)`.
+/// The last tiles are filled up: rows with a repeat of the last one, columns
+/// with zeros.
+fn tiles<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64], tile: &dyn Fn([&[f64]; R], &[[f64; C]]) -> [[f64; C]; R]) {
+    if m == 0 || n == 0 {
+        return;
+    }
+    if kd == 0 {
+        out[..m * n].fill(0.0);
+        return;
+    }
+    // b's rows C at a time, interleaved: panel[jb kd + p][c] = b[C jb + c][p].
+    let blocks = n.div_ceil(C);
+    let mut panel = vec![[0.0; C]; blocks * kd];
+    for (j, row) in b.chunks_exact(kd).take(n).enumerate() {
+        let (jb, c) = (j / C, j % C);
+        for (to, y) in panel[jb * kd..(jb + 1) * kd].iter_mut().zip(row) {
+            to[c] = *y;
         }
     }
-    for i in (0..m4).step_by(4) {
-        let a0 = &a[i * kd..(i + 1) * kd];
-        let a1 = &a[(i + 1) * kd..(i + 2) * kd];
-        let a2 = &a[(i + 2) * kd..(i + 3) * kd];
-        let a3 = &a[(i + 3) * kd..(i + 4) * kd];
-        for jb in 0..n4 / 4 {
+    for i in (0..m).step_by(R) {
+        let rows: [&[f64]; R] = std::array::from_fn(|r| {
+            let i = (i + r).min(m - 1);
+            &a[i * kd..(i + 1) * kd]
+        });
+        for (jb, columns) in panel.chunks_exact(kd).enumerate() {
             // A tile wholly below the diagonal: its last column is left of
             // its first row.
-            if UPPER && 4 * jb + 3 < i {
+            if UPPER && C * jb + C - 1 < i {
                 continue;
             }
-            let pan = &panel[jb * 4 * kd..(jb + 1) * 4 * kd];
-            let mut s = [[0.0f64; 4]; 4];
-            for p in 0..kd {
-                let y: &[f64; 4] = pan[4 * p..4 * p + 4].try_into().expect("four");
-                let x = [a0[p], a1[p], a2[p], a3[p]];
-                for r in 0..4 {
-                    for c in 0..4 {
-                        s[r][c] += x[r] * y[c];
-                    }
-                }
-            }
-            let j = 4 * jb;
-            for (r, row) in s.iter().enumerate() {
-                out[(i + r) * n + j..(i + r) * n + j + 4].copy_from_slice(row);
-            }
-        }
-        for j in n4..n {
-            if UPPER && j < i {
-                continue;
-            }
-            let bj = &b[j * kd..(j + 1) * kd];
-            for (r, ar) in [a0, a1, a2, a3].iter().enumerate() {
-                let mut t = 0.0;
-                for p in 0..kd {
-                    t += ar[p] * bj[p];
-                }
-                out[(i + r) * n + j] = t;
+            let j = C * jb;
+            let wide = C.min(n - j);
+            for (r, row) in tile(rows, columns).iter().enumerate().take(m - i) {
+                out[(i + r) * n + j..(i + r) * n + j + wide].copy_from_slice(&row[..wide]);
             }
         }
     }
-    for i in m4..m {
-        let ai = &a[i * kd..(i + 1) * kd];
-        for j in (if UPPER { i } else { 0 })..n {
-            let bj = &b[j * kd..(j + 1) * kd];
-            let mut t = 0.0;
-            for p in 0..kd {
-                t += ai[p] * bj[p];
+}
+
+/// A tile by the plain loop.
+fn tile<const R: usize, const C: usize>(a: [&[f64]; R], b: &[[f64; C]]) -> [[f64; C]; R] {
+    let mut s = [[0.0f64; C]; R];
+    for (p, y) in b.iter().enumerate() {
+        for (s, a) in s.iter_mut().zip(&a) {
+            for (s, y) in s.iter_mut().zip(y) {
+                *s = a[p].mul_add(*y, *s);
             }
-            out[i * n + j] = t;
         }
     }
+    s
+}
+
+/// [`tile`] six rows by eight columns: twelve sums of four side by side.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma")]
+unsafe fn tile_avx2(a: [&[f64]; 6], b: &[[f64; 8]]) -> [[f64; 8]; 6] {
+    use std::arch::x86_64::*;
+    let mut s = [[_mm256_setzero_pd(); 2]; 6];
+    assert!(a.iter().all(|a| a.len() >= b.len()));
+    for (p, y) in b.iter().enumerate() {
+        // SAFETY: `y` is eight numbers, and every row reaches `p`.
+        unsafe {
+            let (y0, y1) = (_mm256_loadu_pd(y.as_ptr()), _mm256_loadu_pd(y.as_ptr().add(4)));
+            for r in 0..6 {
+                let x = _mm256_broadcast_sd(a[r].get_unchecked(p));
+                s[r][0] = _mm256_fmadd_pd(x, y0, s[r][0]);
+                s[r][1] = _mm256_fmadd_pd(x, y1, s[r][1]);
+            }
+        }
+    }
+    let mut out = [[0.0; 8]; 6];
+    for (out, s) in out.iter_mut().zip(&s) {
+        // SAFETY: eight numbers.
+        unsafe {
+            _mm256_storeu_pd(out.as_mut_ptr(), s[0]);
+            _mm256_storeu_pd(out.as_mut_ptr().add(4), s[1]);
+        }
+    }
+    out
+}
+
+/// [`tile`] eight rows by sixteen columns: sixteen sums of eight side by side.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f")]
+unsafe fn tile_avx512(a: [&[f64]; 8], b: &[[f64; 16]]) -> [[f64; 16]; 8] {
+    use std::arch::x86_64::*;
+    let mut s = [[_mm512_setzero_pd(); 2]; 8];
+    assert!(a.iter().all(|a| a.len() >= b.len()));
+    for (p, y) in b.iter().enumerate() {
+        // SAFETY: `y` is sixteen numbers, and every row reaches `p`.
+        unsafe {
+            let (y0, y1) = (_mm512_loadu_pd(y.as_ptr()), _mm512_loadu_pd(y.as_ptr().add(8)));
+            for r in 0..8 {
+                let x = _mm512_set1_pd(*a[r].get_unchecked(p));
+                s[r][0] = _mm512_fmadd_pd(x, y0, s[r][0]);
+                s[r][1] = _mm512_fmadd_pd(x, y1, s[r][1]);
+            }
+        }
+    }
+    let mut out = [[0.0; 16]; 8];
+    for (out, s) in out.iter_mut().zip(&s) {
+        // SAFETY: sixteen numbers.
+        unsafe {
+            _mm512_storeu_pd(out.as_mut_ptr(), s[0]);
+            _mm512_storeu_pd(out.as_mut_ptr().add(8), s[1]);
+        }
+    }
+    out
 }
 
 /// `m x n` row-major into `n x m` row-major.
@@ -695,6 +735,34 @@ mod tests {
         product_nt(&u, &u, n, n, r - 1, &mut back);
         let worst = x.a.iter().zip(&back).fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
         assert!(worst > 1e-3, "worst {worst:.2e}");
+    }
+
+    /// Every tile gives the plain loop's bits, whatever the shape: the ones
+    /// this processor would choose and the ones it would not.
+    #[test]
+    fn every_tile_gives_the_same_bits() {
+        let mut seed = 5u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        for (m, n, kd) in [(1, 1, 1), (6, 8, 5), (7, 9, 33), (8, 16, 128), (13, 31, 7), (25, 40, 64), (3, 17, 0)] {
+            let a: Vec<f64> = (0..m * kd).map(|_| next()).collect();
+            let b: Vec<f64> = (0..n * kd).map(|_| next()).collect();
+            let plain: Vec<u64> = (0..m * n).map(|k| (0..kd).fold(0.0f64, |s, p| a[(k / n) * kd + p].mul_add(b[(k % n) * kd + p], s)).to_bits()).collect();
+            let of = |f: &dyn Fn(&mut [f64])| {
+                let mut out = vec![1.0; m * n];
+                f(&mut out);
+                out.iter().map(|x| x.to_bits()).collect::<Vec<_>>()
+            };
+            assert_eq!(of(&|out| product_nt(&a, &b, m, n, kd, out)), plain);
+            assert_eq!(of(&|out| tiles::<false, 4, 4>(&a, &b, m, n, kd, out, &tile)), plain);
+            #[cfg(target_arch = "x86_64")]
+            if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+                // SAFETY: the features have just been found.
+                assert_eq!(of(&|out| tiles::<false, 6, 8>(&a, &b, m, n, kd, out, &|a, b| unsafe { tile_avx2(a, b) })), plain);
+            }
+        }
     }
 
     /// The upper triangle is what the full product gives, to the bit, for
