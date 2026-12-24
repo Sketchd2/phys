@@ -48,7 +48,7 @@
 
 use super::super::basis::Basis;
 use super::super::functional::{evaluate, Functional};
-use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
+use super::super::linalg::{product_nt, product_nt_upper, transpose, DensityFactor, Matrix};
 use super::super::values;
 use super::super::scf::{parallel_interleaved, Batches};
 use super::poisson::Work;
@@ -378,6 +378,171 @@ pub(super) fn add_block(m: &mut Matrix, funcs: &[usize], block: &[f64], upper: b
     }
 }
 
+/// What the functional and the densities have at the points of any batch.
+struct Here<'a> {
+    f: Functional,
+    /// One density, or two where the spins differ, with their factors.
+    d: Vec<&'a Matrix>,
+    factors: Vec<Option<DensityFactor>>,
+    also: Option<&'a [f64]>,
+}
+
+impl<'a> Here<'a> {
+    fn new(f: Functional, da: &'a Matrix, db: &'a Matrix, cutoff: f64, also: Option<&'a [f64]>) -> Here<'a> {
+        let d = if da.a == db.a { vec![da] } else { vec![da, db] };
+        let factors = d.iter().map(|d| DensityFactor::of(d, cutoff)).collect();
+        Here { f, d, factors, also }
+    }
+
+    /// The slopes of a spin's potential at a batch's points, weighted, and the
+    /// batch's energy added to `exc`, from the functions' values and gradients
+    /// by function; `turned` and `x` are working space of their size.
+    #[allow(clippy::too_many_arguments)]
+    fn of(&self, phi: &[f64], gr: &[Vec<f64>; 3], funcs: &[usize], np: usize, turned: &mut [f64], x: &mut [f64], ws: &[f64], indices: &[usize], spin: usize, exc: &mut f64) -> [Vec<f64>; 4] {
+        let k = funcs.len();
+        let n = self.d[0].n;
+        transpose(phi, k, np, turned);
+        // Each spin's density and gradient at the points.
+        let dens: Vec<[Vec<f64>; 4]> = self.d.iter().zip(&self.factors).map(|(d, factor)| {
+            if let Some(l) = factor.as_ref().filter(|l| l.fits(k)) {
+                let ls = l.rows(funcs);
+                product_nt(&ls, &l.project(turned, np, &ls), k, np, l.r, x);
+            } else {
+                let sub: Vec<f64> = funcs.iter().flat_map(|&i| funcs.iter().map(move |&j| d.a[i * n + j])).collect();
+                product_nt(&sub, turned, k, np, k, x);
+            }
+            let against = |v: &[f64], twice: f64| {
+                let mut sum = vec![0.0; np];
+                for (v, x) in v.chunks_exact(np).zip(x.chunks_exact(np)) {
+                    for ((s, v), x) in sum.iter_mut().zip(v).zip(x) {
+                        *s += v * x;
+                    }
+                }
+                sum.iter_mut().for_each(|s| *s *= twice);
+                sum
+            };
+            let g = |e: usize| if self.f.needs_gradient() { against(&gr[e], 2.0) } else { vec![0.0; np] };
+            [against(phi, 1.0), g(0), g(1), g(2)]
+        }).collect();
+        // This spin's slopes at each point, weighted: against the
+        // density (half, the transpose adding the other) and against
+        // its gradient.
+        let mut slopes = [vec![0.0; np], vec![0.0; np], vec![0.0; np], vec![0.0; np]];
+        for (p, &w) in ws.iter().enumerate() {
+            if let Some(v) = self.also {
+                slopes[0][p] = 0.5 * w * v[indices[p]];
+            }
+            let at = |s: usize| (dens[s][0][p], [dens[s][1][p], dens[s][2][p], dens[s][3][p]]);
+            let ((ra, ga), (rb, gb)) = (at(0), at(self.d.len() - 1));
+            if ra + rb < EMPTY {
+                continue;
+            }
+            let dot = |u: [f64; 3], w: [f64; 3]| u[0] * w[0] + u[1] * w[1] + u[2] * w[2];
+            let (e, de) = evaluate(self.f, ra, rb, dot(ga, ga), dot(ga, gb), dot(gb, gb));
+            *exc += w * e;
+            let (vr, own, mine, other) = if spin == 0 { (de[0], de[2], ga, gb) } else { (de[1], de[4], gb, ga) };
+            slopes[0][p] += 0.5 * w * vr;
+            for e in 0..3 {
+                slopes[e + 1][p] = w * (2.0 * own * mine[e] + de[3] * other[e]);
+            }
+        }
+        slopes
+    }
+}
+
+/// The slopes of each spin's exchange-correlation potential at every point of
+/// the grid (`follow::Slopes`), with `also` added, and the energy: the first half of
+/// [`exchange_correlation_and`], whose second is [`matrix_of_slopes`].
+pub fn slopes(basis: &Basis, batches: &Batches, points: usize, f: Functional, da: &Matrix, db: &Matrix, cutoff: f64, also: Option<&[f64]>) -> (f64, Vec<[Vec<f64>; 4]>) {
+    let here = Here::new(f, da, db, cutoff, also);
+    let spins = here.d.len();
+    let done = parallel_interleaved(batches.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
+        let mut out = Vec::new();
+        let (mut phi, mut turned, mut x) = (Vec::new(), Vec::new(), Vec::new());
+        let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        for bi in it {
+            let (pts, ws, funcs, shells) = &batches.batches[bi];
+            let (k, np) = (funcs.len(), pts.len());
+            if k == 0 {
+                continue;
+            }
+            for v in [&mut phi, &mut turned, &mut x].into_iter().chain(&mut gr) {
+                v.resize(k * np, 0.0);
+            }
+            let [gx, gy, gz] = &mut gr;
+            values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, f.needs_gradient().then_some([gx, gy, gz]));
+            let mut exc = [0.0; 2];
+            let of: Vec<[Vec<f64>; 4]> = (0..spins).map(|spin| here.of(&phi, &gr, funcs, np, &mut turned, &mut x, ws, &batches.indices[bi], spin, &mut exc[spin])).collect();
+            out.push((bi, exc[0], of));
+        }
+        out
+    });
+    let mut done: Vec<_> = done.into_iter().flatten().collect();
+    done.sort_by_key(|x| x.0);
+    let mut out = vec![[vec![0.0; points], vec![0.0; points], vec![0.0; points], vec![0.0; points]]; spins];
+    let mut exc = 0.0;
+    for (bi, e, of) in done {
+        exc += e;
+        for (out, of) in out.iter_mut().zip(&of) {
+            for (out, of) in out.iter_mut().zip(of) {
+                for (&i, x) in batches.indices[bi].iter().zip(of) {
+                    out[i] = *x;
+                }
+            }
+        }
+    }
+    (exc, out)
+}
+
+/// The matrix of a potential given by its slopes (`follow::Slopes`); without
+/// `gradient`, of a local one, whose last three are not read.
+pub fn matrix_of_slopes(basis: &Basis, batches: &Batches, slopes: &[Vec<f64>; 4], n: usize, gradient: bool) -> Matrix {
+    summed_over_batches(n, batches.batches.len(), &|it, m| {
+        let (mut phi, mut a, mut block) = (Vec::new(), Vec::new(), Vec::new());
+        let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        for bi in it {
+            let (pts, _, funcs, shells) = &batches.batches[bi];
+            let (k, np) = (funcs.len(), pts.len());
+            if k == 0 {
+                continue;
+            }
+            for v in [&mut phi, &mut a].into_iter().chain(&mut gr) {
+                v.resize(k * np, 0.0);
+            }
+            block.resize(k * k, 0.0);
+            let [gx, gy, gz] = &mut gr;
+            values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, gradient.then_some([gx, gy, gz]));
+            let s: [Vec<f64>; 4] = std::array::from_fn(|c| if c == 0 || gradient { batches.indices[bi].iter().map(|&i| slopes[c][i]).collect() } else { Vec::new() });
+            weigh(&mut a, &phi, &gr, &s, np, gradient);
+            if gradient {
+                product_nt(&phi, &a, k, k, np, &mut block);
+            } else {
+                // Symmetric: half of it, twice.
+                product_nt_upper(&phi, &a, k, np, &mut block);
+                block.iter_mut().for_each(|x| *x *= 2.0);
+            }
+            add_block(m, funcs, &block, !gradient);
+        }
+    }).0
+}
+
+/// `a_i(p) = s_0(p) phi_i(p) + s(p) . grad phi_i(p)`, by function.
+fn weigh(a: &mut [f64], phi: &[f64], gr: &[Vec<f64>; 3], s: &[Vec<f64>; 4], np: usize, gradient: bool) {
+    for (i, a) in a.chunks_exact_mut(np).enumerate() {
+        let row = i * np..(i + 1) * np;
+        for ((a, v), s) in a.iter_mut().zip(&phi[row.clone()]).zip(&s[0]) {
+            *a = v * s;
+        }
+        if gradient {
+            for (g, s) in gr.iter().zip(&s[1..]) {
+                for ((a, v), s) in a.iter_mut().zip(&g[row.clone()]).zip(s) {
+                    *a += v * s;
+                }
+            }
+        }
+    }
+}
+
 /// Exchange-correlation energy and the two spin potentials' matrices, the
 /// linear solver's way: the densities through their factors to `cutoff`
 /// (`linalg::DensityFactor`, or the density matrix itself where a batch does not
@@ -388,10 +553,9 @@ pub(super) fn add_block(m: &mut Matrix, funcs: &[usize], block: &[f64], upper: b
 /// matrices: another term on the same grid then costs no product of its own.
 pub fn exchange_correlation_and(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix, cutoff: f64, also: Option<&[f64]>) -> (f64, Matrix, Matrix) {
     let n = da.n;
-    let same = da.a == db.a;
-    let spins = if same { 1 } else { 2 };
     let grad = f.needs_gradient();
-    let factors: Vec<Option<DensityFactor>> = [da, db].iter().take(spins).map(|d| DensityFactor::of(d, cutoff)).collect();
+    let here = Here::new(f, da, db, cutoff, also);
+    let same = here.d.len() == 1;
     // One spin's matrix at a time, both spins' densities each time where they
     // differ: the products are what costs.
     let of = |spin: usize| {
@@ -411,64 +575,8 @@ pub fn exchange_correlation_and(basis: &Basis, batches: &Batches, f: Functional,
                 block.resize(k * k, 0.0);
                 let [gx, gy, gz] = &mut gr;
                 values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, grad.then_some([gx, gy, gz]));
-                transpose(&phi, k, np, &mut turned);
-                // Each spin's density and gradient at the points.
-                let dens: Vec<[Vec<f64>; 4]> = [da, db].iter().take(spins).zip(&factors).map(|(d, factor)| {
-                    if let Some(l) = factor.as_ref().filter(|l| l.fits(k)) {
-                        let ls = l.rows(funcs);
-                        product_nt(&ls, &l.project(&turned, np, &ls), k, np, l.r, &mut x);
-                    } else {
-                        let sub: Vec<f64> = funcs.iter().flat_map(|&i| funcs.iter().map(move |&j| d.a[i * n + j])).collect();
-                        product_nt(&sub, &turned, k, np, k, &mut x);
-                    }
-                    let against = |v: &[f64], twice: f64| {
-                        let mut sum = vec![0.0; np];
-                        for (v, x) in v.chunks_exact(np).zip(x.chunks_exact(np)) {
-                            for ((s, v), x) in sum.iter_mut().zip(v).zip(x) {
-                                *s += v * x;
-                            }
-                        }
-                        sum.iter_mut().for_each(|s| *s *= twice);
-                        sum
-                    };
-                    let g = |e: usize| if grad { against(&gr[e], 2.0) } else { vec![0.0; np] };
-                    [against(&phi, 1.0), g(0), g(1), g(2)]
-                }).collect();
-                // This spin's slopes at each point, weighted: against the
-                // density (half, the transpose adding the other) and against
-                // its gradient.
-                let mut slopes = [vec![0.0; np], vec![0.0; np], vec![0.0; np], vec![0.0; np]];
-                for (p, &w) in ws.iter().enumerate() {
-                    if let Some(v) = also {
-                        slopes[0][p] = 0.5 * w * v[batches.indices[bi][p]];
-                    }
-                    let at = |s: usize| (dens[s][0][p], [dens[s][1][p], dens[s][2][p], dens[s][3][p]]);
-                    let ((ra, ga), (rb, gb)) = (at(0), at(spins - 1));
-                    if ra + rb < EMPTY {
-                        continue;
-                    }
-                    let dot = |u: [f64; 3], w: [f64; 3]| u[0] * w[0] + u[1] * w[1] + u[2] * w[2];
-                    let (e, de) = evaluate(f, ra, rb, dot(ga, ga), dot(ga, gb), dot(gb, gb));
-                    exc += w * e;
-                    let (vr, own, mine, other) = if spin == 0 { (de[0], de[2], ga, gb) } else { (de[1], de[4], gb, ga) };
-                    slopes[0][p] += 0.5 * w * vr;
-                    for e in 0..3 {
-                        slopes[e + 1][p] = w * (2.0 * own * mine[e] + de[3] * other[e]);
-                    }
-                }
-                for (i, a) in a.chunks_exact_mut(np).enumerate() {
-                    let row = i * np..(i + 1) * np;
-                    for ((a, v), s) in a.iter_mut().zip(&phi[row.clone()]).zip(&slopes[0]) {
-                        *a = v * s;
-                    }
-                    if grad {
-                        for (g, s) in gr.iter().zip(&slopes[1..]) {
-                            for ((a, v), s) in a.iter_mut().zip(&g[row.clone()]).zip(s) {
-                                *a += v * s;
-                            }
-                        }
-                    }
-                }
+                let slopes = here.of(&phi, &gr, funcs, np, &mut turned, &mut x, ws, &batches.indices[bi], spin, &mut exc);
+                weigh(&mut a, &phi, &gr, &slopes, np, grad);
                 product_nt(&phi, &a, k, k, np, &mut block);
                 add_block(m, funcs, &block, false);
             }

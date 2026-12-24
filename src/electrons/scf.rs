@@ -1089,6 +1089,7 @@ impl Problem {
 }
 
 /// Points grouped by where they are, and the basis functions that matter there.
+#[derive(Clone)]
 pub struct Batches {
     /// `(points, weights, functions that are not negligible over them, and
     /// the shells those functions belong to)`.

@@ -25,6 +25,7 @@
 //! Which basis the liquid uses is the owner's decision and is not taken here.
 
 pub mod checkpoint;
+pub mod follow;
 pub mod coulomb;
 pub mod poisson;
 pub mod inverse;
@@ -404,16 +405,53 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     format!("{} {:?} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())), PoissonKey(settings.grid_coulomb)) + &xc
 }
 
+/// Each spin's exchange-correlation matrix on one grid, followed by its changes.
+struct Spins(Vec<follow::Followed>);
+
+impl Spins {
+    /// One for each of `spins`, if an engine is installed that can take the grid.
+    fn new(basis: &super::basis::Basis, batches: &Batches, n: usize, spins: usize) -> Option<Spins> {
+        (0..spins).map(|_| follow::Followed::new(basis, batches, n)).collect::<Option<Vec<_>>>().map(Spins)
+    }
+
+    /// [`xc::exchange_correlation_and`], the matrices through the engine.
+    #[allow(clippy::too_many_arguments)]
+    fn exchange_correlation(&mut self, basis: &super::basis::Basis, batches: &Batches, points: usize, f: super::functional::Functional, da: &Matrix, db: &Matrix, cutoff: f64, also: Option<&[f64]>) -> (f64, Matrix, Matrix) {
+        if self.0.len() == 1 && da.a != db.a {
+            // Set up for equal spins, and they are not.
+            return xc::exchange_correlation_and(basis, batches, f, da, db, cutoff, also);
+        }
+        let (exc, slopes) = xc::slopes(basis, batches, points, f, da, db, cutoff, also);
+        let mut made: Vec<Matrix> = slopes.into_iter().zip(&mut self.0).map(|(s, spin)| spin.matrix(basis, batches, da.n, s, f.needs_gradient())).collect();
+        let vb = if made.len() == 2 { made.pop().expect("two") } else { made[0].clone() };
+        (exc, made.pop().expect("one"), vb)
+    }
+}
+
+/// How many spins have a density of their own.
+fn spins(problem: &Problem) -> usize {
+    if problem.alpha == problem.beta { 1 } else { 2 }
+}
+
+/// The full grids' matrices, followed.
+struct FullGrids {
+    coulomb: follow::Followed,
+    xc: Spins,
+}
+
 /// The Coulomb and exchange-correlation matrices of a density on one level's
 /// grids: `J`, its energy, `E_xc` and each spin's `V_xc`.
 #[allow(clippy::too_many_arguments)]
-fn fields(eri: &Coulomb, xc_basis: &super::basis::Basis, batches: &Batches, functional: super::functional::Functional, da: &Matrix, db: &Matrix, settings: &Settings, timing: &mut [f64; 5]) -> (Matrix, f64, f64, Matrix, Matrix) {
+fn fields(eri: &Coulomb, xc_basis: &super::basis::Basis, batches: &Batches, points: usize, functional: super::functional::Functional, da: &Matrix, db: &Matrix, settings: &Settings, followed: &mut Option<FullGrids>, timing: &mut [f64; 5]) -> (Matrix, f64, f64, Matrix, Matrix) {
     let mut dt = da.clone();
     for (x, y) in dt.a.iter_mut().zip(&db.a) {
         *x += y;
     }
     let clock = std::time::Instant::now();
-    let (j, ej) = eri.build(&dt);
+    let (j, ej) = match (eri, &mut *followed) {
+        (Coulomb::Box(c), Some(f)) => c.build_followed(&dt, &mut f.coulomb),
+        _ => eri.build(&dt),
+    };
     timing[2] += clock.elapsed().as_secs_f64();
     let clock = std::time::Instant::now();
     let (exc, vxa, vxb) = if settings.xc_skip > 0.0 || settings.density_cutoff <= 0.0 {
@@ -422,6 +460,9 @@ fn fields(eri: &Coulomb, xc_basis: &super::basis::Basis, batches: &Batches, func
             eprintln!("  exchange-correlation: {:.3} of the density work kept", xd.fraction());
         }
         (exc, vxa, vxb)
+    } else if let Some(f) = followed {
+        let (exc, va, vb) = f.xc.exchange_correlation(xc_basis, batches, points, functional, da, db, settings.density_cutoff, None);
+        (exc, va, vb)
     } else {
         xc::exchange_correlation_and(xc_basis, batches, functional, da, db, settings.density_cutoff, None)
     };
@@ -461,6 +502,8 @@ struct CoarseLevel {
     batches: Batches,
     images: Option<super::basis::Basis>,
     eri: Coulomb,
+    points: usize,
+    followed: std::cell::RefCell<Option<Spins>>,
 }
 
 /// A step's densities, their energy-weighted ones and how each was purified.
@@ -478,14 +521,18 @@ impl CoarseLevel {
                 let (lo, hi) = periodic::extent(&grid);
                 let images = periodic::box_basis(basis, &p.cell, lo, hi);
                 let batches = periodic::box_batches(&images, &grid);
+                let points = grid.points.len();
                 let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
                 let eri = Coulomb::Box(box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 }));
-                CoarseLevel { batches, images: Some(images.basis), eri }
+                let followed = std::cell::RefCell::new(Spins::new(&images.basis, &batches, basis.size, spins(problem)));
+                CoarseLevel { batches, images: Some(images.basis), eri, points, followed }
             }
             None => {
                 let grid = molecular_pruned(&atoms, c.radial, c.angular, problem.prune);
                 let batches = Batches::new(basis, &grid);
-                CoarseLevel { batches, images: None, eri: Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid, spec), basis.clone()) }
+                let points = grid.points.len();
+                let followed = std::cell::RefCell::new(Spins::new(basis, &batches, basis.size, spins(problem)));
+                CoarseLevel { batches, images: None, eri: Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid, spec), basis.clone()), points, followed }
             }
         }
     }
@@ -502,7 +549,11 @@ impl CoarseLevel {
         };
         timing[2] += clock.elapsed().as_secs_f64();
         let clock = std::time::Instant::now();
-        let (_, mut fa, mut fb) = xc::exchange_correlation_and(self.images.as_ref().unwrap_or(&problem.basis), &self.batches, problem.functional, da, db, settings.density_cutoff, Some(&v));
+        let basis = self.images.as_ref().unwrap_or(&problem.basis);
+        let (_, mut fa, mut fb) = match &mut *self.followed.borrow_mut() {
+            Some(f) => f.exchange_correlation(basis, &self.batches, self.points, problem.functional, da, db, settings.density_cutoff, Some(&v)),
+            None => xc::exchange_correlation_and(basis, &self.batches, problem.functional, da, db, settings.density_cutoff, Some(&v)),
+        };
         for f in [&mut fa, &mut fb] {
             for (x, h) in f.a.iter_mut().zip(&h.a) {
                 *x += h;
@@ -796,13 +847,17 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let mut history = Vec::new();
     let mut since_save = std::time::Instant::now();
     let mut visited = f64::INFINITY;
+    let mut followed = match &eri {
+        Coulomb::Box(c) => c.followed().zip(Spins::new(xc_basis, &batches, n, spins(problem))).map(|(coulomb, xc)| FullGrids { coulomb, xc }),
+        _ => None,
+    };
     for it in start..max_iterations {
         iterations = it + 1;
         let mut dt = da.clone();
         for k in 0..n * n {
             dt.a[k] += db.a[k];
         }
-        let (j, ej, exc, mut vxa, mut vxb) = fields(&eri, xc_basis, &batches, problem.functional, &da, &db, settings, &mut timing);
+        let (j, ej, exc, mut vxa, mut vxb) = fields(&eri, xc_basis, &batches, grid.points.len(), problem.functional, &da, &db, settings, &mut followed, &mut timing);
         let clock = std::time::Instant::now();
         let mut enl = 0.0;
         if let Some((spec, g, b)) = &nonlocal {

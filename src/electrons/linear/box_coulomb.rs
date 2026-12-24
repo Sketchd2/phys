@@ -41,6 +41,7 @@ use super::super::integrals::{nuclear_screened_block, one_electron_pair_gradient
 use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values;
+use super::follow::Followed;
 use super::periodic::{self, BoxBasis, Cell};
 use super::poisson::{density_on, interval_integrals, potential_matrix_sized, radial_node, radial_solve, Harmonics, HarmonicsBlock, Lane, PoissonSpec, LANES};
 
@@ -1051,6 +1052,24 @@ impl BoxCoulomb {
         }
         // The short charges' real-space sum back into the G != 0 convention.
         (v, 2.0 * std::f64::consts::PI / (3.0 * self.volume()) * second)
+    }
+
+    /// The Coulomb matrix on the matrix grid, followed by its changes
+    /// ([`super::follow`]), if an engine is installed that can.
+    pub(super) fn followed(&self) -> Option<Followed> {
+        Followed::new(&self.images.basis, &self.ebatches, self.overlap.n)
+    }
+
+    /// [`BoxCoulomb::build`], the matrix through `follow`.
+    pub(super) fn build_followed(&self, d: &Matrix, follow: &mut Followed) -> (Matrix, f64) {
+        let (v, constant) = self.potential_of(d);
+        let half: Vec<f64> = v.iter().zip(&self.egrid.weights).map(|(v, w)| 0.5 * w * v).collect();
+        let mut j = follow.matrix(&self.images.basis, &self.ebatches, d.n, [half, Vec::new(), Vec::new(), Vec::new()], false);
+        for (x, s) in j.a.iter_mut().zip(&self.overlap.a) {
+            *x += constant * s;
+        }
+        let e = 0.5 * j.dot(d);
+        (j, e)
     }
 
     /// The cell functions' overlap.
