@@ -1,0 +1,4 @@
+box cc206 edge 0 atoms 6
+energy -376.982208688270
+converged true steps 10 kept 386 of 386 gate 6.5e-10 resumed None
+seconds solve 13 forces 0

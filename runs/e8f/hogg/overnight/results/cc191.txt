@@ -1,0 +1,4 @@
+box cc191 edge 0 atoms 6
+energy -376.983094389252
+converged true steps 12 kept 386 of 386 gate 3.1e-10 resumed None
+seconds solve 28 forces 0
