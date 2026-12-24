@@ -1,0 +1,4 @@
+box ww245 edge 0 atoms 6
+energy -152.775432130667
+converged true steps 10 kept 274 of 274 gate 7.2e-9 resumed None
+seconds solve 10 forces 0

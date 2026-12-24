@@ -1,0 +1,4 @@
+box ww271 edge 0 atoms 6
+energy -152.778678915797
+converged true steps 9 kept 274 of 274 gate 3.6e-9 resumed None
+seconds solve 12 forces 0

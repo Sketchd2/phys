@@ -1,0 +1,4 @@
+box ww265 edge 0 atoms 6
+energy -152.778011959994
+converged true steps 10 kept 274 of 274 gate 2.8e-9 resumed None
+seconds solve 13 forces 0
