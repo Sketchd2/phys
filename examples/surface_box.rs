@@ -8,6 +8,7 @@
 //! ```sh
 //! cargo run --release --example surface_box -- BOXES.txt OUT ID...
 //! ```
+//! An `ID` stands for every arrangement whose name starts with it.
 //! `BOXES.txt` holds, for each arrangement, `box ID EDGE ATOMS` and then a line
 //! `Z x y z` an atom, in bohr. Each result goes to `OUT/ID.txt` when it is done;
 //! one already there is skipped, and one cut off resumes from its breakpoint,
@@ -30,7 +31,7 @@ fn main() {
         let (id, edge, n) = (h[1], h[2].parse::<f64>().expect("an edge"), h[3].parse::<usize>().expect("a count"));
         let atoms: Vec<Vec<f64>> = lines.by_ref().take(n).map(|l| l.split_whitespace().map(|x| x.parse().expect("a number")).collect()).collect();
         let done = format!("{}/{id}.txt", a[1]);
-        if !a[2..].iter().any(|w| w == id) || std::path::Path::new(&done).exists() {
+        if !a[2..].iter().any(|w| id.starts_with(w.as_str())) || std::path::Path::new(&done).exists() {
             continue;
         }
         let clock = std::time::Instant::now();
@@ -54,11 +55,8 @@ fn main() {
         };
         let (s, rep) = solve(&p, 80, 1e-9, &settings);
         let solved = clock.elapsed().as_secs_f64();
-        if std::env::var_os("ENERGY").is_some() {
-            println!("{id}: {:.12} in {} steps, {solved:.0} s", s.energy, s.iterations);
-            continue;
-        }
-        let g = gradient(&p, &s, &settings, CoulombGradient::Exact);
+        // ENERGY=1 leaves the forces out.
+        let g = if std::env::var_os("ENERGY").is_some() { Vec::new() } else { gradient(&p, &s, &settings, CoulombGradient::Exact) };
         let mut out = format!(
             "box {id} edge {edge} atoms {n}\nenergy {:.12}\nconverged {} steps {} kept {} of {} gate {:.1e} resumed {:?}\nseconds solve {solved:.0} forces {:.0}\n",
             s.energy, s.converged, s.iterations, s.kept, p.basis.size, rep.whitening, rep.resumed_from, clock.elapsed().as_secs_f64() - solved
