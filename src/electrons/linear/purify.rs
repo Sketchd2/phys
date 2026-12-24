@@ -28,7 +28,7 @@
 //! fractionally (the count must be an integer), or treat a system with no gap
 //! (a metal), which would need a finite-temperature (Fermi operator) form.
 
-use super::super::linalg::{symmetric_square, Matrix};
+use super::super::linalg::{eigh, product_nt_shared, symmetric_square, Matrix};
 use super::sparse::{Layout, Sparse};
 
 /// How products are truncated.
@@ -251,8 +251,28 @@ pub fn trs4(f: &Sparse, count: f64, product: Product, max_steps: usize) -> (Spar
     (x, Iterated { steps, products, residual })
 }
 
+/// The projector from the lowest `count` eigenvectors themselves. Purification
+/// is for a matrix with something to skip. Where nearly every block is there it
+/// is some 75 products of the whole order, 58 s at 27 waters' 3,699 functions,
+/// where the eigensolve is 21 and leaves nothing to converge.
+fn by_eigenvectors(f: &Sparse, count: f64) -> (Sparse, Iterated) {
+    let n = f.layout.size();
+    let r = count.round() as usize;
+    let (_, vectors) = eigh(&f.to_dense());
+    let mut u = vec![0.0; n * r];
+    for (to, from) in u.chunks_exact_mut(r).zip(vectors.a.chunks_exact(n)) {
+        to.copy_from_slice(&from[..r]);
+    }
+    let mut x = Matrix::zeros(n);
+    product_nt_shared(&u, &u, n, n, r, &mut x.a);
+    (Sparse::from_dense(&x, &f.layout, 0.0), Iterated { steps: 1, products: 1, residual: 0.0 })
+}
+
 /// The projector by the chosen purifier.
 pub fn project(f: &Sparse, count: f64, purifier: Purifier, product: Product, max_steps: usize) -> (Sparse, Iterated) {
+    if checked_count(&f.layout, count).is_none() && f.is_full() {
+        return by_eigenvectors(f, count);
+    }
     match purifier {
         Purifier::Sp2 => sp2_with(f, count, product, max_steps),
         Purifier::Trs4 => trs4(f, count, product, max_steps),

@@ -12,6 +12,10 @@ use phys::electrons::linear::{solve, Coarse, CoarseGrid, Inverse, Periodic, Sett
 use phys::electrons::molecule::Molecule;
 
 fn main() {
+    // SINGLE=1 makes the matrices of changes in single precision, on the processor.
+    if std::env::var_os("SINGLE").is_some() {
+        phys::electrons::linear::follow::set_matrix_engine(Some(std::sync::Arc::new(phys::electrons::linear::follow::SinglePrecision)));
+    }
     let a: Vec<String> = std::env::args().skip(1).collect();
     let text = std::fs::read_to_string(&a[0]).expect("the arrangements");
     let g: Vec<usize> = a[2..5].iter().map(|x| x.parse().expect("a count")).collect();
