@@ -35,6 +35,8 @@ fn main() {
             continue;
         }
         let clock = std::time::Instant::now();
+        // TOL=1e-7 for a looser one; 1e-7 is safe for the forces (`restart.md`).
+        let tolerance: f64 = std::env::var("TOL").map_or(1e-9, |t| t.parse().expect("a tolerance"));
         let z = atoms.iter().map(|x| x[0] as u32).collect();
         let mut p = Molecule { z, positions: atoms.iter().map(|x| [x[1], x[2], x[3]]).collect(), charge: 0, unpaired: 0 }.problem(Functional::Pbe);
         p.without_primitives_below(0.1);
@@ -58,10 +60,10 @@ fn main() {
         };
         // ENERGY=1 leaves the forces out.
         let (s, rep, g) = if std::env::var_os("ENERGY").is_some() {
-            let (s, rep) = solve(&p, 80, 1e-9, &settings);
+            let (s, rep) = solve(&p, 80, tolerance, &settings);
             (s, rep, Vec::new())
         } else {
-            solve_with_gradient(&p, 80, 1e-9, &settings)
+            solve_with_gradient(&p, 80, tolerance, &settings)
         };
         let solved = clock.elapsed().as_secs_f64() - rep.gradient_seconds;
         let mut out = format!(

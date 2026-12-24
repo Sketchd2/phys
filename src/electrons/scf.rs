@@ -1627,13 +1627,14 @@ pub(super) fn diis(hist: &[(Matrix, Matrix, Vec<f64>)]) -> Option<(Matrix, Matri
     let mut rhs = vec![0.0; dim];
     rhs[k] = -1.0;
     let c = solve_linear(&mut b, &mut rhs, dim)?;
-    let n = hist[0].0.n;
-    let mut fa = Matrix::zeros(n);
-    let mut fb = Matrix::zeros(n);
-    for i in 0..k {
-        for q in 0..n * n {
-            fa.a[q] += c[i] * hist[i].0.a[q];
-            fb.a[q] += c[i] * hist[i].1.a[q];
+    // The second spin's may be left empty where it is the first's.
+    let mut fa = Matrix::zeros(hist[0].0.n);
+    let mut fb = Matrix::zeros(hist[0].1.n);
+    for (h, c) in hist.iter().zip(&c) {
+        for (to, from) in [(&mut fa, &h.0), (&mut fb, &h.1)] {
+            for (x, y) in to.a.iter_mut().zip(&from.a) {
+                *x += c * y;
+            }
         }
     }
     Some((fa, fb))
