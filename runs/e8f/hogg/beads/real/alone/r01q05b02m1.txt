@@ -1,0 +1,4 @@
+box r01q05b02m1 edge 0 atoms 3
+energy -76.385419277581
+converged true steps 9 kept 137 of 137 gate 2.5e-9 resumed None
+seconds solve 3 forces 0

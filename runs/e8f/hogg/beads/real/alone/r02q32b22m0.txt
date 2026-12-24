@@ -1,0 +1,4 @@
+box r02q32b22m0 edge 0 atoms 3
+energy -76.366067107729
+converged true steps 9 kept 137 of 137 gate 9.7e-10 resumed None
+seconds solve 3 forces 0
