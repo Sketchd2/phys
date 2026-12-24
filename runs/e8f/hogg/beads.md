@@ -55,9 +55,24 @@ that same choice (8.781 and 9.395):
 3%; 20 ps would give about 9%. The energy itself, and so the heat of vaporisation, would come to 0.04 kcal/mol (1%).
 Runs can be shared among machines. Larger boxes need less time for the same error but dearer solves.
 
-## What the stand-in cannot say
+## With real electrons: three beads, not one (2026-12-24)
 
-Its O-H bonds hardly feel their neighbours. Real ones soften when hydrogen-bonded, which the lone molecule's energy does
-not know, so the real remainder may vary more from bead to bead and need three beads or five. That is measurable:
-the engine's solver on every bead of a few rings of two waters, about 75 s a solve, against the same rings contracted.
-Longer steps with real solves also lengthen the restart (moves four times as large). Neither is measured.
+The stand-in's O-H bonds hardly feel their neighbours; real ones do. So the engine's own solver was run on every bead
+of eight rings of a hydrogen-bonded pair of waters at 300 K (32 beads, and the same ring contracted: 328 solves on the
+owner's PC, all converged, 51 s each; `beads/real/`). Off all 32 beads, kcal/mol a pair, for pairs bound by 4.18 on
+average:
+
+| electrons on | real electrons | with fixed charges in the cheap part too | the stand-in, same rings |
+|---|---|---|---|
+| 1 bead | **-0.120 +- 0.022 (2.9%)** | -0.132 +- 0.018 | +0.009 +- 0.018 |
+| 3 beads | -0.031 +- 0.020 (0.7%) | -0.032 +- 0.014 | -0.002 +- 0.010 |
+| 5 beads | -0.030 +- 0.009 (0.7%) | -0.032 +- 0.007 | +0.002 +- 0.004 |
+
+- **One bead over-binds in all eight**, by 0.05 to 0.21. The stand-in could not have shown it.
+- **Three take off three quarters of that. Five are no better on average**, only steadier (scatter 0.025 against
+  0.056): the 0.03 left is in the ring's faster motions, which neither follows.
+- The fixed charges do not help here.
+- So 20 ps is 30,000 solves at 2 fs, some 40 times fewer than planned. One bead would do where 3% of the binding, much
+  the same at every temperature, is acceptable; whether it is the same at every temperature is not measured (these
+  are all 300 K), nor is what 0.7% a pair becomes in the liquid, where each water has several neighbours.
+- Eight pairs, taken from the stand-in's liquid. The step length with real electrons is still unmeasured.

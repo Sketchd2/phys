@@ -1,0 +1,4 @@
+box r04q32b16 edge 11.7542566338 atoms 6
+energy -152.747106236497
+converged true steps 9 kept 274 of 274 gate 3.2e-9 resumed None
+seconds solve 52 forces 0

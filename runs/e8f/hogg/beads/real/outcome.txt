@@ -1,0 +1,13 @@
+r00 pair energy -6.45 (stand-in -7.74), bead to bead sd 0.75 (1.07) | off all 32 for 1, 3, 5 beads: real [-0.049  0.029 -0.001] less charges [-0.106  0.004 -0.014] | stand-in [0.084 0.045 0.023] less charges [0.016 0.015 0.007]
+r01 pair energy -2.53 (stand-in -7.01), bead to bead sd 0.98 (1.15) | off all 32 for 1, 3, 5 beads: real [-0.059  0.053 -0.016] less charges [-0.039  0.032 -0.017] | stand-in [-0.03   0.026 -0.006] less charges [-0.005 -0.001 -0.007]
+r02 pair energy -4.11 (stand-in -5.19), bead to bead sd 0.69 (1.02) | off all 32 for 1, 3, 5 beads: real [-0.112 -0.027 -0.018] less charges [-0.098 -0.033 -0.026] | stand-in [-0.025 -0.002  0.007] less charges [-0.008 -0.01  -0.002]
+r03 pair energy -4.35 (stand-in -6.17), bead to bead sd 0.50 (0.73) | off all 32 for 1, 3, 5 beads: real [-0.179 -0.02  -0.011] less charges [-0.155 -0.026 -0.015] | stand-in [-0.046  0.003  0.003] less charges [-0.017 -0.003 -0.001]
+r04 pair energy -3.35 (stand-in -4.41), bead to bead sd 0.87 (0.87) | off all 32 for 1, 3, 5 beads: real [-0.182 -0.067 -0.031] less charges [-0.179 -0.047 -0.026] | stand-in [ 0.018 -0.006 -0.003] less charges [0.021 0.019 0.002]
+r05 pair energy -3.83 (stand-in -2.89), bead to bead sd 1.13 (1.38) | off all 32 for 1, 3, 5 beads: real [-0.077 -0.051 -0.028] less charges [-0.167 -0.068 -0.047] | stand-in [ 0.086 -0.007  0.009] less charges [-0.022 -0.028 -0.014]
+r06 pair energy -3.84 (stand-in -9.48), bead to bead sd 0.67 (1.90) | off all 32 for 1, 3, 5 beads: real [-0.089 -0.04  -0.079] less charges [-0.113 -0.025 -0.067] | stand-in [ 0.01  -0.036 -0.016] less charges [-0.019 -0.018 -0.002]
+r07 pair energy -4.95 (stand-in -8.99), bead to bead sd 0.77 (1.41) | off all 32 for 1, 3, 5 beads: real [-0.21  -0.127 -0.052] less charges [-0.197 -0.098 -0.044] | stand-in [-0.024 -0.038 -0.004] less charges [-0.008 -0.003  0.006]
+8 snapshots: mean 
+  real: [-0.12  -0.031 -0.03 ] +- [0.022 0.02  0.009], sd [0.062 0.056 0.025] 
+  real less charges: [-0.132 -0.032 -0.032] +- [0.018 0.014 0.007], sd [0.052 0.04  0.019] 
+  stand-in: [ 0.009 -0.002  0.002] +- [0.018 0.01  0.004], sd [0.051 0.028 0.012] 
+  stand-in less charges: [-0.005 -0.004 -0.001] +- [0.006 0.006 0.002], sd [0.016 0.016 0.007]
