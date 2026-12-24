@@ -305,6 +305,157 @@ fn over_points_body(basis: &Basis, shells: &[usize], slots: Option<&[u32]>, pts:
     }
 }
 
+/// What second derivatives a gradient-corrected functional's force needs, and
+/// no more: for every function `f` and axis `k`, `sum_p x_f(p) d_k (w . grad
+/// f)(p)`, with a vector `w` at each point and a number `x` for each function
+/// and point (by function, `x[f * np + p]`). Added to `sums[f][k]`, and point by
+/// point, over the functions, to `at[k][p]`. The six second derivatives of
+/// [`at_shells_hessian`] are contracted as they are made, along the points as
+/// in [`over_points`], and never stored.
+#[allow(clippy::too_many_arguments)]
+pub fn second_over_points(basis: &Basis, shells: &[usize], slots: Option<&[u32]>, pts: &[[f64; 3]], w: [&[f64]; 3], x: &[f64], sums: &mut [[f64; 3]], at: [&mut [f64]; 3]) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::is_x86_feature_detected!("avx2") {
+            // Safety: the processor has just been found to support AVX2.
+            return unsafe { second_over_points_avx2(basis, shells, slots, pts, w, x, sums, at) };
+        }
+    }
+    second_over_points_body(basis, shells, slots, pts, w, x, sums, at);
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn second_over_points_avx2(basis: &Basis, shells: &[usize], slots: Option<&[u32]>, pts: &[[f64; 3]], w: [&[f64]; 3], x: &[f64], sums: &mut [[f64; 3]], at: [&mut [f64]; 3]) {
+    second_over_points_body(basis, shells, slots, pts, w, x, sums, at);
+}
+
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn second_over_points_body(basis: &Basis, shells: &[usize], slots: Option<&[u32]>, pts: &[[f64; 3]], w: [&[f64]; 3], x: &[f64], sums: &mut [[f64; 3]], mut at: [&mut [f64]; 3]) {
+    const ZERO: [f64; RUN] = [0.0; RUN];
+    let np = pts.len();
+    let mut pows = [[[1.0f64; RUN]; 3]; MAX_TABLED_L + 1];
+    let (mut r0, mut r1, mut r2) = (ZERO, ZERO, ZERO);
+    let (mut d2, mut wd) = (ZERO, ZERO);
+    let mut out = [ZERO; 3];
+    for (c, run) in pts.chunks(RUN).enumerate() {
+        let (start, m) = (c * RUN, run.len());
+        let w = w.map(|v| &v[start..start + m]);
+        let mut next = 0;
+        for (i, &is) in shells.iter().enumerate() {
+            let sh = &basis.shells[is];
+            for e in 0..3 {
+                for (d, q) in pows[1][e][..m].iter_mut().zip(run) {
+                    *d = q[e] - sh.centre[e];
+                }
+            }
+            let slot = slots.map_or(next, |s| s[i] as usize);
+            let (comps, scales) = table(sh.l);
+            next += comps.len();
+            {
+                let [dx, dy, dz] = &pows[1];
+                for p in 0..m {
+                    d2[p] = dx[p] * dx[p] + dy[p] * dy[p] + dz[p] * dz[p];
+                    wd[p] = w[0][p] * dx[p] + w[1][p] * dy[p] + w[2][p] * dz[p];
+                }
+            }
+            let nearest = d2[..m].iter().fold(f64::INFINITY, |a, b| a.min(*b));
+            // The radial part and its two slopes over r: `R`, `R'/r`, `(R'/r)'/r`.
+            r0[..m].fill(0.0);
+            r1[..m].fill(0.0);
+            r2[..m].fill(0.0);
+            let mut any = false;
+            for (a, c) in sh.exponents.iter().zip(&sh.coefficients) {
+                if a * nearest > NEGLIGIBLE_EXPONENT {
+                    continue;
+                }
+                any = true;
+                let two = -2.0 * a;
+                for p in 0..m {
+                    let t = a * d2[p];
+                    let g = exp_neg(t.min(NEGLIGIBLE_EXPONENT));
+                    let e = c * if t > NEGLIGIBLE_EXPONENT { 0.0 } else { g };
+                    r0[p] += e;
+                    r1[p] += two * e;
+                    r2[p] += two * two * e;
+                }
+            }
+            if !any {
+                continue;
+            }
+            for n in 2..=sh.l {
+                let (below, rest) = pows.split_at_mut(n);
+                for e in 0..3 {
+                    for ((o, a), b) in rest[0][e][..m].iter_mut().zip(&below[n - 1][e][..m]).zip(&below[1][e][..m]) {
+                        *o = a * b;
+                    }
+                }
+            }
+            let (r0, r1, r2, wd) = (&r0[..m], &r1[..m], &r2[..m], &wd[..m]);
+            for (k, (c, &scale)) in comps.iter().zip(scales).enumerate() {
+                let f = slot + k;
+                let xs = &x[f * np + start..f * np + start + m];
+                let [dx, dy, dz] = &pows[1];
+                let (dx, dy, dz) = (&dx[..m], &dy[..m], &dz[..m]);
+                let [ox, oy, oz] = &mut out;
+                let (ox, oy, oz) = (&mut ox[..m], &mut oy[..m], &mut oz[..m]);
+                if sh.l == 0 {
+                    for p in 0..m {
+                        let s = scale * xs[p];
+                        let along = r2[p] * wd[p];
+                        ox[p] = s * (along * dx[p] + r1[p] * w[0][p]);
+                        oy[p] = s * (along * dy[p] + r1[p] * w[1][p]);
+                        oz[p] = s * (along * dz[p] + r1[p] * w[2][p]);
+                    }
+                } else {
+                    // d^n, n d^(n-1) and n (n-1) d^(n-2) along each axis.
+                    let first = |e: usize| if c[e] == 0 { (0.0, &ZERO[..m]) } else { (c[e] as f64, &pows[c[e] - 1][e][..m]) };
+                    let second = |e: usize| if c[e] < 2 { (0.0, &ZERO[..m]) } else { ((c[e] * (c[e] - 1)) as f64, &pows[c[e] - 2][e][..m]) };
+                    let (px, py, pz) = (&pows[c[0]][0][..m], &pows[c[1]][1][..m], &pows[c[2]][2][..m]);
+                    let ((n1, l1), (n2, l2), (n3, l3)) = (first(0), first(1), first(2));
+                    let ((m1, s1), (m2, s2), (m3, s3)) = (second(0), second(1), second(2));
+                    for p in 0..m {
+                        let (x0, y0, z0) = (px[p], py[p], pz[p]);
+                        let (x1, y1, z1) = (n1 * l1[p], n2 * l2[p], n3 * l3[p]);
+                        let (x2, y2, z2) = (m1 * s1[p], m2 * s2[p], m3 * s3[p]);
+                        let (wx, wy, wz) = (w[0][p], w[1][p], w[2][p]);
+                        let a = x0 * y0 * z0;
+                        let (ax, ay, az) = (x1 * y0 * z0, x0 * y1 * z0, x0 * y0 * z1);
+                        let (xy, xz, yz) = (x1 * y1 * z0, x1 * y0 * z1, x0 * y1 * z1);
+                        let wa = wx * ax + wy * ay + wz * az;
+                        // The factor of d_k, and of the angular part's slope.
+                        let radial = wa * r1[p] + a * r2[p] * wd[p];
+                        let turning = r1[p] * wd[p];
+                        let s = scale * xs[p];
+                        ox[p] = s * ((wx * x2 * y0 * z0 + wy * xy + wz * xz) * r0[p] + radial * dx[p] + ax * turning + a * r1[p] * wx);
+                        oy[p] = s * ((wx * xy + wy * x0 * y2 * z0 + wz * yz) * r0[p] + radial * dy[p] + ay * turning + a * r1[p] * wy);
+                        oz[p] = s * ((wx * xz + wy * yz + wz * x0 * y0 * z2) * r0[p] + radial * dz[p] + az * turning + a * r1[p] * wz);
+                    }
+                }
+                for e in 0..3 {
+                    let o = &out[e][..m];
+                    // Four sums side by side, so that they can be one vector.
+                    let mut four = [0.0; 4];
+                    let mut parts = o.chunks_exact(4);
+                    for q in &mut parts {
+                        for l in 0..4 {
+                            four[l] += q[l];
+                        }
+                    }
+                    sums[f][e] += four.iter().sum::<f64>() + parts.remainder().iter().sum::<f64>();
+                }
+                for (to, o) in at.iter_mut().zip(&out) {
+                    for (t, v) in to[start..start + m].iter_mut().zip(&o[..m]) {
+                        *t += v;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// [`over_points`] laid out by point: `phi[p * k + f]` for `k` functions, and
 /// the three derivatives likewise (empty unless `grad`).
 pub fn by_point(basis: &Basis, shells: &[usize], slots: Option<&[u32]>, k: usize, pts: &[[f64; 3]], grad: bool) -> (Vec<f64>, [Vec<f64>; 3]) {
@@ -388,5 +539,66 @@ mod tests {
             }
             assert!(a.iter().flatten().zip(c.iter().flatten()).all(|(x, y)| x.to_bits() == y.to_bits()), "the vector build differs");
         }
+    }
+
+    /// The second derivatives contracted as they are made
+    /// (`second_over_points`) are `at_shells_hessian`'s contracted after: each
+    /// function's sum over the points and each point's over the functions,
+    /// shells up to l = 4, images folded, more points than one run holds. And
+    /// both compilations agree to the bit.
+    #[test]
+    fn contracted_second_derivatives_are_the_tables() {
+        let mut sh = Vec::new();
+        for a in 0..4 {
+            let c = [1.8 * a as f64, 0.4 * (a % 3) as f64, -0.7 * (a % 2) as f64];
+            sh.push(Shell { centre: c, l: 0, exponents: (0..7).map(|k| 0.1 * 4f64.powi(k)).collect(), coefficients: (0..7).map(|k| 1.0 - 0.17 * k as f64).collect() });
+            for l in 0..5 {
+                sh.push(Shell::primitive(c, l, 0.06 * 5f64.powi(l as i32 % 3)));
+            }
+        }
+        let b = Basis::new(sh);
+        let shells: Vec<usize> = (0..b.shells.len()).collect();
+        let pts: Vec<[f64; 3]> = (0..200).map(|i| i as f64 / 199.0).map(|t| [7.0 * t - 0.5, 1.3 * (7.0 * t).sin(), 1.9 * (5.0 * t).cos()]).collect();
+        let (n, np) = (b.size, pts.len());
+        let half = n / 2;
+        let slots: Vec<u32> = b.offsets[..b.shells.len()].iter().map(|o| (o % half) as u32).collect();
+        let w: [Vec<f64>; 3] = std::array::from_fn(|e| (0..np).map(|p| ((p * (e + 3)) as f64).sin()).collect());
+        let x: Vec<f64> = (0..half * np).map(|i| (i as f64 * 0.37).cos()).collect();
+        let run = |plain: bool| {
+            let mut sums = vec![[0.0; 3]; half];
+            let mut at = [vec![0.0; np], vec![0.0; np], vec![0.0; np]];
+            let [ax, ay, az] = &mut at;
+            let (w, to) = ([&w[0][..], &w[1][..], &w[2][..]], [&mut ax[..], &mut ay[..], &mut az[..]]);
+            if plain { second_over_points_body(&b, &shells, Some(&slots), &pts, w, &x, &mut sums, to) } else { second_over_points(&b, &shells, Some(&slots), &pts, w, &x, &mut sums, to) }
+            (sums, at)
+        };
+        let (sums, at) = run(false);
+        assert_eq!((sums.clone(), at.clone()), run(true));
+        let mut want = vec![[0.0; 3]; half];
+        let (mut worst, mut largest) = (0.0f64, 0.0f64);
+        for (p, pt) in pts.iter().enumerate() {
+            let (mut v, mut g, mut h) = (vec![0.0; n], vec![0.0; 3 * n], vec![0.0; 6 * n]);
+            at_shells_hessian(&b, &shells, *pt, &mut v, &mut g, &mut h);
+            let mut point = [0.0; 3];
+            for f in 0..n {
+                let h = &h[6 * f..6 * f + 6];
+                let rows = [[h[0], h[3], h[4]], [h[3], h[1], h[5]], [h[4], h[5], h[2]]];
+                for k in 0..3 {
+                    let t = x[(f % half) * np + p] * (0..3).map(|e| w[e][p] * rows[k][e]).sum::<f64>();
+                    want[f % half][k] += t;
+                    point[k] += t;
+                }
+            }
+            for k in 0..3 {
+                worst = worst.max((point[k] - at[k][p]).abs());
+                largest = largest.max(point[k].abs());
+            }
+        }
+        for (a, b) in sums.iter().flatten().zip(want.iter().flatten()) {
+            worst = worst.max((a - b).abs());
+            largest = largest.max(b.abs());
+        }
+        println!("  worst {worst:.1e} of {largest:.1e}");
+        assert!(worst < 1e-12 * largest, "{worst:.1e} of {largest:.1e}");
     }
 }

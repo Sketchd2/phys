@@ -38,6 +38,7 @@ pub mod xc;
 use super::grid::molecular_pruned;
 use super::integrals::one_electron;
 use super::linalg::Matrix;
+use std::rc::Rc;
 use super::scf::{Batches, Fitted, Problem, Repulsion, Solution, COMMUTATOR_CONVERGED};
 use sparse::{Layout, Sparse};
 use std::path::PathBuf;
@@ -98,11 +99,12 @@ pub struct Settings {
     /// were the ones that matched the energy's slope
     /// (`runs/e8f/perf/options/clean-factor.md`).
     pub clean_density: bool,
-    /// `Some`: the iterations run on this coarser grid, corrected to the full
-    /// one, which is visited only to measure the correction and to check
-    /// (`CoarseGrid`). Needs `grid_coulomb`. The answer is the full grid's to
-    /// the solve's tolerance; `None` iterates on the full grid throughout.
-    pub coarse: Option<CoarseGrid>,
+    /// Whether the iterations run on a coarser grid, corrected to the full one,
+    /// which is then visited only to measure the correction and to check
+    /// (`CoarseGrid`). The answer is the full grid's to the solve's tolerance.
+    /// Only with `grid_coulomb`; without it nothing is coarsened. On by default,
+    /// by the owner's decision of 2026-12-25.
+    pub coarse: Coarse,
     /// `Some(periodic)`: the problem is one cell of a periodic box, solved at
     /// the Gamma point (`periodic`, `box_coulomb`). Needs `grid_coulomb`, whose
     /// Poisson settings the box's electrostatics use.
@@ -150,11 +152,32 @@ pub struct CoarseGrid {
     pub lmax: usize,
 }
 
+/// Which coarse grid the iterations run on, if any (`Settings::coarse`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Coarse {
+    /// The full grid throughout.
+    Never,
+    /// From the full grid's own size (`CoarseGrid::of`).
+    Derived,
+    /// This one.
+    At(CoarseGrid),
+}
+
 impl CoarseGrid {
-    /// Half the full grid's points along each direction, near enough: 1.3
-    /// kcal/mol a pair of waters off it uncorrected, scattering by 0.22 over
-    /// eight arrangements. (35, 8, 6) scatters by 0.69.
-    pub const HALF: CoarseGrid = CoarseGrid { radial: 50, angular: 10, lmax: 8 };
+    /// The coarsest that has been measured (`tests/linear.rs`).
+    const LEAST: CoarseGrid = CoarseGrid { radial: 40, angular: 8, lmax: 6 };
+
+    /// The coarse grid of a full Coulomb grid: half its radial points, five eighths of
+    /// its angular order and two thirds of its multipoles. Of the usual
+    /// (100, 16, 12) that is (50, 10, 8): 1.3 kcal/mol a pair of waters off it
+    /// uncorrected, scattering by 0.22 over eight arrangements, where
+    /// (35, 8, 6) scatters by 0.69. `None` where that would be coarser than
+    /// anything measured: such a grid is coarse already.
+    pub fn of(radial: usize, angular: usize, lmax: usize) -> Option<CoarseGrid> {
+        let c = CoarseGrid { radial: radial / 2, angular: (5 * angular).div_ceil(8), lmax: (2 * lmax).div_ceil(3) };
+        let least = CoarseGrid::LEAST;
+        (c.radial >= least.radial && c.angular >= least.angular && c.lmax >= least.lmax).then_some(c)
+    }
 }
 
 /// How the overlap's inverse factor is found.
@@ -193,6 +216,17 @@ impl Settings {
         self.grid_coulomb.map(|s| poisson::PoissonSpec { density_cutoff: self.density_cutoff, ..s })
     }
 
+    /// The coarse grid this solve iterates on, if it does.
+    pub fn coarse_grid(&self, problem: &Problem) -> Option<CoarseGrid> {
+        let spec = self.grid_coulomb?;
+        match self.coarse {
+            Coarse::Never => None,
+            // Of no use where it is not coarser than the exchange-correlation's.
+            Coarse::Derived => CoarseGrid::of(spec.radial, spec.theta, spec.lmax).filter(|c| c.radial < problem.radial && c.angular < problem.theta),
+            Coarse::At(c) => Some(c),
+        }
+    }
+
     fn product(&self) -> purify::Product {
         match self.bound {
             Some(t) => purify::Product::Bound(t),
@@ -203,7 +237,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: None, periodic: None }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None }
     }
 }
 
@@ -223,6 +257,9 @@ pub struct Report {
     /// `max |Z^T S Z - I|`: how orthonormal the basis the purification works
     /// in is, measured the same way for either inverse factor.
     pub whitening: f64,
+    /// Seconds the forces took, where the solve took them
+    /// ([`solve_with_gradient`]).
+    pub gradient_seconds: f64,
 }
 
 enum Coulomb {
@@ -356,7 +393,7 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     if settings.clean_density {
         xc += " clean_density";
     }
-    if let Some(c) = settings.coarse {
+    if let Some(c) = settings.coarse_grid(problem) {
         xc += &format!(" coarse {} {} {}", c.radial, c.angular, c.lmax);
     }
     // Likewise a box.
@@ -475,7 +512,7 @@ impl CoarseLevel {
     /// the coarse Coulomb energy, and that error is of the first order in the
     /// change.
     #[allow(clippy::too_many_arguments)]
-    fn settle(&self, h: &Matrix, shift: Option<&(Matrix, Matrix)>, problem: &Problem, mut da: Matrix, mut db: Matrix, first: Option<(Matrix, Matrix)>, past: &mut Vec<[(Matrix, Matrix); 2]>, enough: f64, tolerance: Option<f64>, s: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, settings: &Settings, timing: &mut [f64; 5]) -> (Option<Densities>, usize, f64) {
+    fn settle(&self, h: &Matrix, shift: Option<&(Matrix, Matrix)>, problem: &Problem, mut da: Matrix, mut db: Matrix, first: Option<(Matrix, Matrix)>, past: &mut Vec<[(Rc<Matrix>, Rc<Matrix>); 2]>, enough: f64, tolerance: Option<f64>, s: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, settings: &Settings, timing: &mut [f64; 5]) -> (Option<Densities>, usize, f64) {
         // The trace of both ends' matrices with the change of the density.
         let along = |(f0, d0): &(Matrix, Matrix), f: &Matrix, d: &Matrix| -> f64 { (0..f.a.len()).map(|k| (f0.a[k] + f.a[k]) * (d.a[k] - d0.a[k])).sum() };
         let shifted = |mut f: Matrix, spin: usize| {
@@ -487,7 +524,7 @@ impl CoarseLevel {
         let clock = std::time::Instant::now();
         let mut hist: Vec<(Matrix, Matrix, Vec<f64>)> = Vec::new();
         for [(fa, da), (fb, db)] in past.iter() {
-            let (fa, fb) = (shifted(fa.clone(), 0), shifted(fb.clone(), 1));
+            let (fa, fb) = (shifted(Matrix::clone(fa), 0), shifted(Matrix::clone(fb), 1));
             let e = commutators([&fa, &fb], [da, db], ss, ortho, layout, settings.filter);
             hist.push((fa, fb, e));
         }
@@ -499,7 +536,9 @@ impl CoarseLevel {
             let before = *timing;
             let (fa, fb) = known.take().unwrap_or_else(|| self.fock(h, problem, &da, &db, settings, timing));
             let clock = std::time::Instant::now();
-            past.push([(fa.clone(), da.clone()), (fb.clone(), db.clone())]);
+            let a = (Rc::new(fa.clone()), Rc::new(da.clone()));
+            let b = if fa == fb && da == db { a.clone() } else { (Rc::new(fb.clone()), Rc::new(db.clone())) };
+            past.push([a, b]);
             if past.len() > REMEMBERED {
                 past.remove(0);
             }
@@ -508,7 +547,7 @@ impl CoarseLevel {
             let e = commutators([&fa, &fb], [&da, &db], ss, ortho, layout, settings.filter);
             let emax = e.iter().fold(0.0f64, |a, b| a.max(b.abs()));
             hist.push((fa.clone(), fb.clone(), e));
-            if hist.len() > 10 {
+            if hist.len() > REMEMBERED {
                 hist.remove(0);
             }
             let was = change;
@@ -536,8 +575,8 @@ impl CoarseLevel {
     }
 }
 
-/// How many of the coarse iterations' matrices are carried from one settling
-/// to the next.
+/// How many of the coarse iterations' matrices are extrapolated from, and
+/// carried from one settling to the next.
 const REMEMBERED: usize = 6;
 
 /// How far below the full grid's commutator a settling goes. The next visit's
@@ -546,8 +585,8 @@ const REMEMBERED: usize = 6;
 const SETTLED: f64 = 0.03;
 
 /// Coarse steps between two visits to the full grid, at most: a coarse
-/// problem that will not settle is handed back rather than waited for, and the
-/// full grid's own check decides.
+/// problem that will not settle is not waited for, and the solve goes on without
+/// the coarse grid.
 const COARSE_STEPS: usize = 30;
 
 /// Solves `problem` without an eigensolver; the same answer as
@@ -557,6 +596,34 @@ const COARSE_STEPS: usize = 30;
 /// and `smallest_overlap` as zero (the overlap is not diagonalised); `timing[4]`
 /// is the purification's time where the dense solver's is diagonalisation's.
 pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report) {
+    let (solution, report, _) = solve_keeping(problem, max_iterations, tolerance, settings);
+    (solution, report)
+}
+
+/// [`solve`], and the energy's gradient at its answer (`gradient`, with
+/// [`CoulombGradient::Exact`]). In a box this takes the forces on the grids and
+/// the electrostatics the solve already has, where `gradient` by itself has to
+/// make them again.
+pub fn solve_with_gradient(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report, Vec<[f64; 3]>) {
+    let (solution, mut report, kept) = solve_keeping(problem, max_iterations, tolerance, settings);
+    let clock = std::time::Instant::now();
+    let g = match (settings.periodic, kept) {
+        (Some(p), Some(kept)) => box_gradient(problem, &solution, settings, p, Some(kept)),
+        _ => gradient(problem, &solution, settings, CoulombGradient::Exact),
+    };
+    report.gradient_seconds = clock.elapsed().as_secs_f64();
+    (solution, report, g)
+}
+
+/// What a solve in a box made that its forces need too.
+struct Kept {
+    grid: super::grid::Grid,
+    batches: Batches,
+    images: super::basis::Basis,
+    coulomb: box_coulomb::BoxCoulomb,
+}
+
+fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report, Option<Kept>) {
     let basis = &problem.basis;
     let n = basis.size;
     let layout = Layout::of_basis(basis);
@@ -664,7 +731,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         },
     };
     timing[4] += clock.elapsed().as_secs_f64();
-    let coarse = settings.coarse.map(|c| {
+    let mut coarse = settings.coarse_grid(problem).map(|c| {
         let clock = std::time::Instant::now();
         let level = CoarseLevel::new(problem, settings, c);
         timing[1] += clock.elapsed().as_secs_f64();
@@ -683,6 +750,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
     let mut last_nonlocal = 0.0;
     let mut history = Vec::new();
     let mut since_save = std::time::Instant::now();
+    let mut visited = f64::INFINITY;
     for it in start..max_iterations {
         iterations = it + 1;
         let mut dt = da.clone();
@@ -731,6 +799,13 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
             break;
         }
         last = energy;
+        // A visit that did not halve the commutator says that the coarse
+        // iterations are not helping, and one that did not settle that they
+        // cannot: the solve goes on from here as if there were none.
+        if emax > 0.5 * visited {
+            coarse = None;
+        }
+        visited = emax;
         if let Some(c) = &coarse {
             timing[4] += clock.elapsed().as_secs_f64();
             // What the full grid's matrix has that the coarse one's lacks, at
@@ -752,12 +827,18 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
                 converged = true;
                 break;
             }
-            (da, db, wa, wb, purified) = made.expect("a change above the tolerance comes with densities");
-            if let Some(path) = &settings.breakpoint {
-                let st = checkpoint::State { iterations: it + 1, last, da: da.clone(), db: db.clone(), history: Vec::new() };
-                checkpoint::save(path, &key, &st).expect("the breakpoint can be written");
+            if change.is_finite() {
+                (da, db, wa, wb, purified) = made.expect("a change above the tolerance comes with densities");
+            } else {
+                coarse = None;
             }
-            continue;
+            if coarse.is_some() {
+                if let Some(path) = &settings.breakpoint {
+                    let st = checkpoint::State { iterations: it + 1, last, da: da.clone(), db: db.clone(), history: Vec::new() };
+                    checkpoint::save(path, &key, &st).expect("the breakpoint can be written");
+                }
+                continue;
+            }
         }
         hist.push((fa.clone(), fb.clone(), e));
         if hist.len() > 10 {
@@ -821,7 +902,11 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
         smallest_overlap: ortho.smallest,
         fitted,
     };
-    (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening })
+    let kept = match (eri, images) {
+        (Coulomb::Box(coulomb), Some(images)) => Some(Kept { grid, batches, images, coulomb }),
+        _ => None,
+    };
+    (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening, gradient_seconds: 0.0 }, kept)
 }
 
 /// How the grid Coulomb's term of the gradient is taken.
@@ -860,7 +945,7 @@ pub enum CoulombGradient {
 pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings, coulomb: CoulombGradient) -> Vec<[f64; 3]> {
     use super::gradient::{function_owners, gradient as dense_gradient, gradient_with_coulomb};
     if let Some(p) = settings.periodic {
-        return box_gradient(problem, solution, settings, p);
+        return box_gradient(problem, solution, settings, p, None);
     }
     match settings.coulomb_spec() {
         Some(spec) => {
@@ -906,7 +991,7 @@ fn coulomb_grids(problem: &Problem, spec: poisson::PoissonSpec) -> (Vec<([f64; 3
 /// electrostatics, exchange-correlation (`periodic::xc_gradient`) and the
 /// nuclei's Ewald repulsion, each checked against differences of its own
 /// energy in `tests/box_coulomb.rs`.
-fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: Periodic) -> Vec<[f64; 3]> {
+fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: Periodic, kept: Option<Kept>) -> Vec<[f64; 3]> {
     let spec = settings.coulomb_spec().expect("a box needs the grid Coulomb's settings");
     let basis = &problem.basis;
     let n = basis.size;
@@ -923,16 +1008,36 @@ fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: 
         d.a[k] += solution.density_beta.a[k];
         w.a[k] += solution.weighted_beta.a[k];
     }
-    let egrid = periodic::grid(&p.cell, &atoms, spec.matrix_radial, problem.theta, problem.prune);
-    let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: p.grid_below });
+    let profile = std::env::var_os("PHYS_PROFILE").is_some();
+    let mut clock = std::time::Instant::now();
+    let mut lap = |name: &str| {
+        if profile {
+            eprintln!("  forces, {name}: {:.1} s", clock.elapsed().as_secs_f64());
+        }
+        clock = std::time::Instant::now();
+    };
+    let Kept { grid, batches, images, coulomb: c } = kept.unwrap_or_else(|| {
+        let grid = periodic::grid(&p.cell, &atoms, problem.radial, problem.theta, problem.prune);
+        let (lo, hi) = periodic::extent(&grid);
+        let images = periodic::box_basis(basis, &p.cell, lo, hi);
+        let batches = periodic::box_batches(&images, &grid);
+        let egrid = if spec.matrix_radial == problem.radial { grid.clone() } else { periodic::grid(&p.cell, &atoms, spec.matrix_radial, problem.theta, problem.prune) };
+        let coulomb = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: p.grid_below });
+        Kept { grid, batches, images: images.basis, coulomb }
+    });
+    lap("set-up");
     let mut g = c.one_electron_gradient(basis, &owner, &d, &w);
-    let xc = periodic::xc_gradient(basis, &p.cell, &atoms, &owner, problem.radial, problem.theta, problem.prune, problem.functional, &solution.density_alpha, &solution.density_beta);
+    lap("one-electron");
+    let xc = periodic::xc_gradient_on_grid(basis, &p.cell, &atoms, &owner, &grid, &images, &batches, problem.functional, &solution.density_alpha, &solution.density_beta, settings.density_cutoff);
+    lap("exchange-correlation");
     let positions: Vec<[f64; 3]> = problem.nuclei.iter().map(|(_, x)| *x).collect();
     let nl = match problem.nonlocal {
         Some(spec) => box_vdw::BoxNonlocalGrid::new(basis, &p.cell, &atoms, &spec).gradient(basis, &p.cell, &positions, &owner, &spec, &d),
         None => vec![[0.0; 3]; atoms.len()],
     };
-    for part in [c.gradient(basis, &d, &owner), xc, c.nuclear_repulsion_gradient(), nl] {
+    let coulomb = c.gradient(basis, &d, &owner);
+    lap("grid electrostatics");
+    for part in [coulomb, xc, c.nuclear_repulsion_gradient(), nl] {
         for (a, b) in g.iter_mut().zip(&part) {
             for k in 0..3 {
                 a[k] += b[k];

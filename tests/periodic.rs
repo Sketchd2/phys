@@ -398,6 +398,70 @@ fn the_box_partition_gradient_is_its_derivative() {
     assert!(worst < 1e-7, "the partition's gradient is not its derivative: {worst:.1e}");
 }
 
+/// The share that finds its few neighbours first is the share that looks at
+/// every atom that could possibly matter: Stratmann's products written out in
+/// full, over every image within `q^2` times the nearest distance, to the bit.
+/// Near points, far ones, and an empty corner of the box where hundreds of
+/// images compete.
+#[test]
+fn a_share_is_the_whole_product() {
+    use phys::electrons::grid::{stratmann_s, STRATMANN_RATIO};
+    use phys::electrons::linear::periodic::share;
+    let cell = Cell { lengths: [11.754, 11.754, 13.1] };
+    let mut atoms: Vec<[f64; 3]> = water_atoms([2.0, 3.0, 4.0]).iter().map(|a| cell.wrap(a.0)).collect();
+    atoms.extend(water_atoms([3.5, 7.0, 1.5]).iter().map(|a| cell.wrap(a.0)));
+    let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+    let full = |owner: [f64; 3], p: [f64; 3]| {
+        let mut all = Vec::new();
+        for x in &atoms {
+            for i in -9i32..=9 {
+                for j in -9i32..=9 {
+                    for k in -9i32..=9 {
+                        let y = [x[0] + i as f64 * cell.lengths[0], x[1] + j as f64 * cell.lengths[1], x[2] + k as f64 * cell.lengths[2]];
+                        all.push((y, dist(p, y)));
+                    }
+                }
+            }
+        }
+        let nearest = all.iter().map(|a| a.1).fold(f64::INFINITY, f64::min);
+        let (mut mine, mut total) = (0.0, 0.0);
+        for (xk, rk) in all.iter().filter(|a| a.1 < STRATMANN_RATIO * nearest) {
+            let mut pk = 1.0;
+            for (xj, rj) in all.iter().filter(|a| a.1 < STRATMANN_RATIO * STRATMANN_RATIO * nearest) {
+                if xj != xk {
+                    pk *= stratmann_s((rk - rj) / dist(*xk, *xj));
+                }
+                if pk == 0.0 {
+                    break;
+                }
+            }
+            total += pk;
+            if *xk == owner {
+                mine = pk;
+            }
+        }
+        mine / total
+    };
+    let mut seed = 4242u64;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let (mut between, mut whole, mut none) = (0, 0, 0);
+    for i in 0..60 {
+        let o = atoms[i % atoms.len()];
+        let r = 0.3 + 7.0 * next().powi(2);
+        let d = [next() - 0.5, next() - 0.5, next() - 0.5];
+        let n = dist(d, [0.0; 3]);
+        let p = [o[0] + r * d[0] / n, o[1] + r * d[1] / n, o[2] + r * d[2] / n];
+        let (a, b) = (share(&cell, &atoms, o, p), full(o, p));
+        assert_eq!(a.to_bits(), b.to_bits(), "at {p:?} of {o:?}: {a} against {b}");
+        *(if a == 0.0 { &mut none } else if a == 1.0 { &mut whole } else { &mut between }) += 1;
+    }
+    println!("  60 points: {between} shared, {whole} whole, {none} none");
+    assert!(between > 10 && none > 3 && whole > 3);
+}
+
 /// The narrowed image search returns what the whole-cube search returns, in
 /// the same order and to the bit, over separations and reaches across and
 /// beyond the cell, including reaches that land exactly on an image; and it

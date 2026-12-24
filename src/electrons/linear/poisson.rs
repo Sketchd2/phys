@@ -191,8 +191,6 @@ pub(super) struct Harmonics {
     norm: Vec<f64>,
     /// `P_l^m` at `l (lmax + 1) + m`.
     p: Vec<f64>,
-    /// Scratch for [`Harmonics::at_with_gradient`]: the z-derivatives.
-    dp: Vec<f64>,
 }
 
 impl Harmonics {
@@ -204,81 +202,7 @@ impl Harmonics {
                 norm.push(((2 * l + 1) as f64 / (4.0 * std::f64::consts::PI) * fact(l - m) / fact(l + m)).sqrt());
             }
         }
-        Harmonics { lmax, norm, p: vec![0.0; (lmax + 1) * (lmax + 1)], dp: vec![0.0; (lmax + 1) * (lmax + 1)] }
-    }
-
-    /// The harmonics at the direction of `v` (any length but zero) into `out`,
-    /// as [`Harmonics::at`] gives them to rounding, and their gradients with
-    /// respect to `v` into `grad`, exactly.
-    ///
-    /// Each is taken as a polynomial in the direction cosines `n = v / |v|`:
-    /// `P_l^m(z) / sin^m(theta)`, which the same recurrence gives without the
-    /// `sin(theta)` factor, times the real or imaginary part of `(x + i y)^m`,
-    /// which carries `sin^m(theta)` and the azimuth together. That is smooth
-    /// everywhere, the poles included, so it differentiates term by term; the
-    /// gradient in `v` is the gradient in `n` projected across `n`, over `|v|`.
-    /// It replaced six evaluations by central differences (step 1e-6, about
-    /// 1e-10 of rounding) in the box's short-potential gradient.
-    pub(super) fn at_with_gradient(&mut self, v: [f64; 3], out: &mut [f64], grad: &mut [[f64; 3]]) {
-        let lmax = self.lmax;
-        let w = lmax + 1;
-        let r = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-        let n = [v[0] / r, v[1] / r, v[2] / r];
-        let z = n[2];
-        // P~_l^m(z) = P_l^m / sin^m and its z-derivative, at l w + m.
-        let p = &mut self.p;
-        let dp = &mut self.dp;
-        p[0] = 1.0;
-        for m in 1..=lmax {
-            p[m * w + m] = p[(m - 1) * w + m - 1] * (2 * m - 1) as f64;
-        }
-        for m in 0..lmax {
-            p[(m + 1) * w + m] = (2 * m + 1) as f64 * z * p[m * w + m];
-            dp[(m + 1) * w + m] = (2 * m + 1) as f64 * p[m * w + m];
-        }
-        // l outermost, so that the m chains (each serial in l, with a
-        // division) run side by side; each value is computed as before.
-        for l in 2..=lmax {
-            for m in 0..=l - 2 {
-                let (a, b) = ((2 * l - 1) as f64, (l + m - 1) as f64);
-                let lm = (l - m) as f64;
-                p[l * w + m] = (a * z * p[(l - 1) * w + m] - b * p[(l - 2) * w + m]) / lm;
-                dp[l * w + m] = (a * (p[(l - 1) * w + m] + z * dp[(l - 1) * w + m]) - b * dp[(l - 2) * w + m]) / lm;
-            }
-        }
-        let s2 = std::f64::consts::SQRT_2;
-        // (x + i y)^m, and the one before it for the derivatives.
-        let (mut re, mut im) = (1.0, 0.0);
-        let (mut re0, mut im0) = (0.0, 0.0);
-        for m in 0..=lmax {
-            if m > 0 {
-                re0 = re;
-                im0 = im;
-                let r2 = re * n[0] - im * n[1];
-                im = re * n[1] + im * n[0];
-                re = r2;
-            }
-            let mf = m as f64;
-            for l in m..=lmax {
-                let norm = self.norm[l * (l + 1) / 2 + m];
-                let base = l * l + l;
-                let (pl, dpl) = (p[l * w + m], dp[l * w + m]);
-                let mut put = |idx: usize, val: f64, gn: [f64; 3]| {
-                    out[idx] = val;
-                    let dot = gn[0] * n[0] + gn[1] * n[1] + gn[2] * n[2];
-                    for e in 0..3 {
-                        grad[idx][e] = (gn[e] - n[e] * dot) / r;
-                    }
-                };
-                if m == 0 {
-                    put(base, norm * pl, [0.0, 0.0, norm * dpl]);
-                } else {
-                    let f = s2 * norm;
-                    put(base + m, f * pl * re, [f * pl * mf * re0, -f * pl * mf * im0, f * dpl * re]);
-                    put(base - m, f * pl * im, [f * pl * mf * im0, f * pl * mf * re0, f * dpl * im]);
-                }
-            }
-        }
+        Harmonics { lmax, norm, p: vec![0.0; (lmax + 1) * (lmax + 1)] }
     }
 
     pub(super) fn at(&mut self, d: [f64; 3], out: &mut [f64]) {
@@ -329,6 +253,141 @@ impl Harmonics {
                 } else {
                     out[base + m] = s2 * norm * p[l * w + m] * cos;
                     out[base - m] = s2 * norm * p[l * w + m] * sin;
+                }
+            }
+        }
+    }
+}
+
+/// Points taken together by [`HarmonicsBlock`].
+pub(super) const LANES: usize = 8;
+
+/// A number for each of a block's points.
+pub(super) type Lane = [f64; LANES];
+
+/// [`Harmonics`] at [`LANES`] directions at once, so that the recurrences run
+/// along the processor's vectors, their divisions done once beforehand.
+///
+/// Each is taken as a polynomial in the direction cosines: `P_l^m(z) /
+/// sin^m(theta)`, which the same recurrence gives without the `sin(theta)`
+/// factor, times the real or imaginary part of `(x + i y)^m`, which carries
+/// `sin^m(theta)` and the azimuth together. That is smooth everywhere, the poles
+/// included, so it differentiates term by term.
+pub(super) struct HarmonicsBlock {
+    lmax: usize,
+    /// At `l w + m`: the norm (with the square root of two for `m > 0`), and
+    /// the recurrence's `(2l - 1) / (l - m)` and `(l + m - 1) / (l - m)`.
+    norm: Vec<f64>,
+    up: Vec<[f64; 2]>,
+    p: Vec<Lane>,
+    dp: Vec<Lane>,
+}
+
+impl HarmonicsBlock {
+    pub(super) fn new(lmax: usize) -> HarmonicsBlock {
+        let one = Harmonics::new(lmax);
+        let w = lmax + 1;
+        let (mut norm, mut up) = (vec![0.0; w * w], vec![[0.0; 2]; w * w]);
+        for l in 0..=lmax {
+            for m in 0..=l {
+                norm[l * w + m] = one.norm[l * (l + 1) / 2 + m] * if m > 0 { std::f64::consts::SQRT_2 } else { 1.0 };
+                if m < l {
+                    up[l * w + m] = [(2 * l - 1) as f64 / (l - m) as f64, (l + m - 1) as f64 / (l - m) as f64];
+                }
+            }
+        }
+        HarmonicsBlock { lmax, norm, up, p: vec![[0.0; LANES]; w * w], dp: vec![[0.0; LANES]; w * w] }
+    }
+
+    /// The harmonics at the directions `n` (unit vectors, by component) into
+    /// `y`, and with `GRADIENT` their derivatives in the components of `n`,
+    /// taken as independent, into `g`: the gradient in the point is that
+    /// projected across `n`, over the distance.
+    #[inline(always)]
+    pub(super) fn at<const GRADIENT: bool>(&mut self, n: &[Lane; 3], y: &mut [Lane], g: &mut [Vec<Lane>; 3]) {
+        let lmax = self.lmax;
+        let w = lmax + 1;
+        let z = n[2];
+        let (p, dp) = (&mut self.p[..w * w], &mut self.dp[..w * w]);
+        let mut diagonal = 1.0;
+        for m in 0..=lmax {
+            if m > 0 {
+                diagonal *= (2 * m - 1) as f64;
+            }
+            p[m * w + m] = [diagonal; LANES];
+            dp[m * w + m] = [0.0; LANES];
+            if m < lmax {
+                let f = (2 * m + 1) as f64 * diagonal;
+                for q in 0..LANES {
+                    p[(m + 1) * w + m][q] = f * z[q];
+                }
+                dp[(m + 1) * w + m] = [f; LANES];
+            }
+        }
+        for l in 2..=lmax {
+            for m in 0..=l - 2 {
+                let [a, b] = self.up[l * w + m];
+                let (p1, p2) = (p[(l - 1) * w + m], p[(l - 2) * w + m]);
+                let to = &mut p[l * w + m];
+                for q in 0..LANES {
+                    to[q] = a * z[q] * p1[q] - b * p2[q];
+                }
+                if GRADIENT {
+                    let (d1, d2) = (dp[(l - 1) * w + m], dp[(l - 2) * w + m]);
+                    let to = &mut dp[l * w + m];
+                    for q in 0..LANES {
+                        to[q] = a * (p1[q] + z[q] * d1[q]) - b * d2[q];
+                    }
+                }
+            }
+        }
+        let [gx, gy, gz] = g;
+        // (x + i y)^m, and the one before it for the derivatives.
+        let (mut re, mut im) = ([1.0; LANES], [0.0; LANES]);
+        let (mut re0, mut im0) = ([0.0; LANES], [0.0; LANES]);
+        for m in 0..=lmax {
+            if m > 0 {
+                (re0, im0) = (re, im);
+                for q in 0..LANES {
+                    re[q] = re0[q] * n[0][q] - im0[q] * n[1][q];
+                    im[q] = re0[q] * n[1][q] + im0[q] * n[0][q];
+                }
+            }
+            for l in m..=lmax {
+                let f = self.norm[l * w + m];
+                let base = l * l + l;
+                let (pl, dl) = (&p[l * w + m], &dp[l * w + m]);
+                if m == 0 {
+                    for q in 0..LANES {
+                        y[base][q] = f * pl[q];
+                    }
+                    if GRADIENT {
+                        gx[base] = [0.0; LANES];
+                        gy[base] = [0.0; LANES];
+                        for q in 0..LANES {
+                            gz[base][q] = f * dl[q];
+                        }
+                    }
+                    continue;
+                }
+                for q in 0..LANES {
+                    y[base + m][q] = f * pl[q] * re[q];
+                }
+                for q in 0..LANES {
+                    y[base - m][q] = f * pl[q] * im[q];
+                }
+                if GRADIENT {
+                    let fm = f * m as f64;
+                    for q in 0..LANES {
+                        gx[base + m][q] = fm * pl[q] * re0[q];
+                        gy[base + m][q] = -fm * pl[q] * im0[q];
+                        gz[base + m][q] = f * dl[q] * re[q];
+                    }
+                    for q in 0..LANES {
+                        gx[base - m][q] = fm * pl[q] * im0[q];
+                        gy[base - m][q] = fm * pl[q] * re0[q];
+                        gz[base - m][q] = f * dl[q] * im[q];
+                    }
                 }
             }
         }
