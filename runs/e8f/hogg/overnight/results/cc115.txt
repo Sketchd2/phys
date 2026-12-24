@@ -1,0 +1,4 @@
+box cc115 edge 0 atoms 6
+energy -376.949207279850
+converged true steps 13 kept 386 of 386 gate 2.7e-10 resumed None
+seconds solve 33 forces 0
