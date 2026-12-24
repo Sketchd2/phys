@@ -245,8 +245,9 @@ fn hermite_screened_body(lmax: usize, p: f64, ps: f64, f: f64, b: &Charges, scra
     }
 }
 
-/// What of a nucleus's pull is left out for its distance, hartree per bohr a
-/// unit charge ([`one_electron_pair_gradient`]): a box of eight waters has some
+/// What of a nucleus's attraction or pull is left out for its distance, hartree
+/// (a bohr) a unit charge ([`one_electron_pair_gradient`],
+/// [`nuclear_screened_block`]): a box of eight waters has some
 /// half a million primitive pairs, so all of it together is far below 1e-10.
 const PULL_TAIL: f64 = 1e-17;
 
@@ -540,7 +541,20 @@ pub(crate) fn nuclear_screened_block(a: &Shell, b: &Shell, nuclei: &[(f64, [f64;
         .map(|pr| {
             let ps = pr.p * w2 / (pr.p + w2);
             let f = (w2 / (pr.p + w2)).sqrt();
-            let limit = screened_reach(pr.p, omega, lsum, reach);
+            // How much of a unit charge's attraction the pair can carry, its
+            // Hermite coefficients against the table's own size; the charges
+            // are taken out to where what is left of it is [`PULL_TAIL`].
+            let limit = if reach.is_finite() {
+                let most = |h: &Hermite| (0..=h.tmax).map(|t| h.e.iter().skip(t).step_by(h.tmax + 1).fold(0.0f64, |m, x| m.max(x.abs())) * pr.p.powf(0.5 * t as f64)).sum::<f64>();
+                let carried = 2.0 * pi / pr.p * pr.coef.abs() * most(&pr.hx) * most(&pr.hy) * most(&pr.hz);
+                let tail = (carried / PULL_TAIL).ln().min(36.0);
+                if tail <= 0.0 {
+                    return None;
+                }
+                screened_reach_to(pr.p, omega, lsum, reach, tail)
+            } else {
+                screened_reach(pr.p, omega, lsum, reach)
+            };
             // A primitive pair whose own overlap is below exp(-36) has no
             // product to attract (with a finite reach only, so the cluster's
             // check keeps every term).

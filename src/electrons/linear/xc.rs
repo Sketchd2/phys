@@ -299,7 +299,11 @@ pub fn exchange_correlation_factored(basis: &Basis, batches: &Batches, f: Functi
 /// the number of threads; many divisors, so that threads share them evenly;
 /// fewer for a large matrix, each part being one.
 fn parts(n: usize) -> usize {
-    if n < 2000 { 24 } else { 12 }
+    match n {
+        0..2000 => 24,
+        2000..3000 => 12,
+        _ => 8,
+    }
 }
 
 /// `M + M^T`, `M` the sum of `into(batch, M)` over `batches` batches, each

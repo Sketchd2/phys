@@ -544,8 +544,18 @@ impl CoarseLevel {
         };
         let clock = std::time::Instant::now();
         let mut hist: Vec<(Matrix, Matrix, Vec<f64>)> = Vec::new();
+        // Where the spins are the same and always have been, what is kept is
+        // kept once: at 27 waters a matrix is 109 MB and the history six deep.
+        let alike = problem.alpha == problem.beta && da == db && past.iter().all(|[a, b]| Rc::ptr_eq(&a.0, &b.0)) && shift.is_none_or(|s| s.0 == s.1);
+        let nothing = || Matrix::zeros(0);
         for [(fa, da), (fb, db)] in past.iter() {
-            let (fa, fb) = (shifted(Matrix::clone(fa), 0), shifted(Matrix::clone(fb), 1));
+            let fa = shifted(Matrix::clone(fa), 0);
+            if alike {
+                let e = commutator(&fa, da, ss, ortho, layout, settings.filter);
+                hist.push((fa, nothing(), e));
+                continue;
+            }
+            let fb = shifted(Matrix::clone(fb), 1);
             let e = commutators([&fa, &fb], [da, db], ss, ortho, layout, settings.filter);
             hist.push((fa, fb, e));
         }
@@ -563,16 +573,17 @@ impl CoarseLevel {
             if past.len() > REMEMBERED {
                 past.remove(0);
             }
-            let (fa, fb) = (shifted(fa, 0), shifted(fb, 1));
-            let began = began.get_or_insert_with(|| [(fa.clone(), da.clone()), (fb.clone(), db.clone())]);
-            let e = commutators([&fa, &fb], [&da, &db], ss, ortho, layout, settings.filter);
+            let fa = shifted(fa, 0);
+            let fb = if alike { nothing() } else { shifted(fb, 1) };
+            let e = if alike { commutator(&fa, &da, ss, ortho, layout, settings.filter) } else { commutators([&fa, &fb], [&da, &db], ss, ortho, layout, settings.filter) };
+            let began = began.get_or_insert_with(|| [(fa.clone(), da.clone()), if alike { (nothing(), nothing()) } else { (fb.clone(), db.clone()) }]);
             let emax = e.iter().fold(0.0f64, |a, b| a.max(b.abs()));
             hist.push((fa.clone(), fb.clone(), e));
             if hist.len() > REMEMBERED {
                 hist.remove(0);
             }
             let was = change;
-            change = 0.5 * (along(&began[0], &fa, &da) + along(&began[1], &fb, &db));
+            change = if alike { along(&began[0], &fa, &da) } else { 0.5 * (along(&began[0], &fa, &da) + along(&began[1], &fb, &db)) };
             let steady = step > 1 && tolerance.is_some_and(|t| (change - was).abs() < 0.1 * t);
             let settled = emax < enough || steady;
             if steady && change.abs() < tolerance.unwrap_or(0.0) {
@@ -582,7 +593,7 @@ impl CoarseLevel {
             let done = settled || step >= COARSE_STEPS;
             let (fa, fb) = if hist.len() >= 2 { super::scf::diis(&hist).unwrap_or((fa, fb)) } else { (fa, fb) };
             let (pa, wa, ia) = density_of(&fa, s, ortho, layout, problem.alpha, settings);
-            let (pb, wb, ib) = if problem.alpha == problem.beta && fa == fb { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings) };
+            let (pb, wb, ib) = if alike || (problem.alpha == problem.beta && fa == fb) { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings) };
             timing[4] += clock.elapsed().as_secs_f64();
             if std::env::var_os("PHYS_PROFILE").is_some() {
                 eprintln!("    coarse step {step}: commutator {emax:.1e}, change {change:.2e}; Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", timing[2] - before[2], timing[3] - before[3], timing[4] - before[4]);
@@ -1158,7 +1169,7 @@ fn inverse_factor_checked(dense: &Matrix, s: &Sparse, settings: &Settings) -> (O
 /// `V v^(-1/2) V^T` and `V V^T` over the eigenvectors of `s` with eigenvalue at
 /// least `least`, and all the eigenvalues, ascending.
 fn without_redundant(s: &Matrix, least: f64) -> (Matrix, Matrix, Vec<f64>) {
-    use super::linalg::{eigh, product_nt};
+    use super::linalg::{eigh, product_nt_shared};
     let n = s.n;
     let (values, vectors) = eigh(s);
     let first = values.iter().take_while(|v| **v < least).count();
@@ -1175,8 +1186,8 @@ fn without_redundant(s: &Matrix, least: f64) -> (Matrix, Matrix, Vec<f64>) {
         }
     }
     let (mut z, mut kept) = (Matrix::zeros(n), Matrix::zeros(n));
-    product_nt(&w, &w, n, n, m, &mut z.a);
-    product_nt(&v, &v, n, n, m, &mut kept.a);
+    product_nt_shared(&w, &w, n, n, m, &mut z.a);
+    product_nt_shared(&v, &v, n, n, m, &mut kept.a);
     (z, kept, values)
 }
 

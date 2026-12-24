@@ -100,76 +100,208 @@ impl Matrix {
 
 /// Eigenvalues ascending, and eigenvectors as the *columns* of the returned
 /// matrix, of a symmetric matrix.
+///
+/// Householder reduction to a tridiagonal matrix and implicit QL on that. The
+/// working matrix is held on its side, row `j` being column `j` of what the
+/// textbook writes, so that every inner loop runs along memory; the work on
+/// separate rows is shared among threads; and the QL sweeps' rotations are saved
+/// up and applied to a strip of the vectors at a time, small enough for the
+/// cache. Written as the textbook has it, down the columns, one thread took
+/// nine minutes at 3,699 functions. Sums that threads share are cut the same way
+/// on every machine, so the result does not depend on how many there are.
 pub fn eigh(m: &Matrix) -> (Vec<f64>, Matrix) {
     let n = m.n;
     if n == 0 {
         return (Vec::new(), Matrix::zeros(0));
     }
-    // V holds the matrix and becomes the eigenvectors; d and e the diagonal
-    // and off-diagonal of the tridiagonal form.
-    let mut v: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| m.get(i, j)).collect()).collect();
+    let mut t = m.transpose().a;
     let mut d = vec![0.0; n];
     let mut e = vec![0.0; n];
-    tred2(&mut v, &mut d, &mut e);
-    tql2(&mut v, &mut d, &mut e);
+    tridiagonal(&mut t, &mut d, &mut e);
+    implicit_ql(&mut t, &mut d, &mut e);
     // Sort ascending, carrying the vectors.
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by(|&a, &b| d[a].total_cmp(&d[b]));
     let values: Vec<f64> = order.iter().map(|&k| d[k]).collect();
     let mut vectors = Matrix::zeros(n);
-    for (col, &k) in order.iter().enumerate() {
+    const SIDE: usize = 16;
+    for from in (0..n).step_by(SIDE) {
         for row in 0..n {
-            vectors.set(row, col, v[row][k]);
+            for col in from..(from + SIDE).min(n) {
+                vectors.a[row * n + col] = t[order[col] * n + row];
+            }
         }
     }
     (values, vectors)
 }
 
-fn tred2(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) {
+/// The eigensolver's inner loops, compiled for the processor's vectors where it
+/// has them. Multiply and add are separate, so the bits do not depend on it.
+macro_rules! along {
+    ($(#[$doc:meta])* $name:ident, $wide:ident, $body:ident, ($($arg:ident: $t:ty),*) $(-> $r:ty)?, $code:block) => {
+        #[inline(always)]
+        fn $body($($arg: $t),*) $(-> $r)? $code
+
+        #[cfg(target_arch = "x86_64")]
+        #[target_feature(enable = "avx2")]
+        unsafe fn $wide($($arg: $t),*) $(-> $r)? {
+            $body($($arg),*)
+        }
+
+        $(#[$doc])*
+        fn $name($($arg: $t),*) $(-> $r)? {
+            #[cfg(target_arch = "x86_64")]
+            if std::is_x86_feature_detected!("avx2") {
+                // SAFETY: the processor has the feature the function is compiled for.
+                return unsafe { $wide($($arg),*) };
+            }
+            $body($($arg),*)
+        }
+    };
+}
+
+along!(
+    /// `sum_k a_k b_k`, in eight sums side by side.
+    dot, dot_wide, dot_body, (a: &[f64], b: &[f64]) -> f64, {
+        let mut sums = [0.0; 8];
+        let (ca, cb) = (a.chunks_exact(8), b.chunks_exact(8));
+        let rest: f64 = ca.remainder().iter().zip(cb.remainder()).map(|(x, y)| x * y).sum();
+        for (a, b) in ca.zip(cb) {
+            for l in 0..8 {
+                sums[l] += a[l] * b[l];
+            }
+        }
+        rest + ((sums[0] + sums[4]) + (sums[1] + sums[5])) + ((sums[2] + sums[6]) + (sums[3] + sums[7]))
+    }
+);
+
+along!(
+    /// `y_k += a x_k + b z_k`.
+    add_two, add_two_wide, add_two_body, (y: &mut [f64], a: f64, x: &[f64], b: f64, z: &[f64]), {
+        for ((y, x), z) in y.iter_mut().zip(x).zip(z) {
+            *y += a * x + b * z;
+        }
+    }
+);
+
+along!(
+    /// `y_k += a x_k`.
+    add_one, add_one_wide, add_one_body, (y: &mut [f64], a: f64, x: &[f64]), {
+        for (y, x) in y.iter_mut().zip(x) {
+            *y += a * x;
+        }
+    }
+);
+
+along!(
+    /// The rotations `(i, c, s)` in turn, each of rows `i` and `i + 1` of a strip
+    /// `width` wide.
+    rotate, rotate_wide, rotate_body, (strip: &mut [f64], width: usize, rotations: &[(usize, f64, f64)]), {
+        for &(i, c, s) in rotations {
+            let (low, high) = strip[i * width..(i + 2) * width].split_at_mut(width);
+            for (x, y) in low.iter_mut().zip(high) {
+                let h = *y;
+                *y = s * *x + c * h;
+                *x = c * *x - s * h;
+            }
+        }
+    }
+);
+
+/// Below this order a step is one thread's.
+const SHARED_ORDER: usize = 256;
+
+/// The rows `0..i` of a triangle whose row `j` has `i - j` numbers, cut into
+/// pieces of equal area; as many whatever the machine.
+fn triangle_pieces(i: usize) -> Vec<std::ops::Range<usize>> {
+    let pieces = if i < SHARED_ORDER { 1 } else { 12 };
+    let edge = |p: usize| if p == pieces { i } else { (i as f64 * (1.0 - (1.0 - p as f64 / pieces as f64).sqrt())) as usize };
+    (0..pieces).map(|p| edge(p)..edge(p + 1)).collect()
+}
+
+/// `with(row index, row)` for the first `rows` rows of `t`, `n` wide, shared
+/// among threads where there is enough of them.
+fn for_rows(t: &mut [f64], n: usize, pieces: &[std::ops::Range<usize>], with: &(dyn Fn(usize, &mut [f64]) + Sync)) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if pieces.len() > 1 {
+        let workers = std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1);
+        // Each piece's rows, taken in turn by the threads.
+        let mut shares: Vec<Vec<(usize, &mut [f64])>> = (0..workers).map(|_| Vec::new()).collect();
+        let mut rest = t;
+        for (p, range) in pieces.iter().enumerate() {
+            let (mine, others) = rest.split_at_mut(range.len() * n);
+            rest = others;
+            shares[p % workers].push((range.start, mine));
+        }
+        std::thread::scope(|scope| {
+            for share in shares {
+                scope.spawn(move || {
+                    for (first, rows) in share {
+                        for (j, row) in rows.chunks_exact_mut(n).enumerate() {
+                            with(first + j, row);
+                        }
+                    }
+                });
+            }
+        });
+        return;
+    }
+    let rows: usize = pieces.iter().map(|p| p.len()).sum();
+    for (j, row) in t[..rows * n].chunks_exact_mut(n).enumerate() {
+        with(j, row);
+    }
+}
+
+/// The symmetric matrix `t` (its lower triangle, on its side) to tridiagonal
+/// form, `d` and `e`, leaving in `t` the transformation that does it.
+fn tridiagonal(t: &mut [f64], d: &mut [f64], e: &mut [f64]) {
     let n = d.len();
     for j in 0..n {
-        d[j] = v[n - 1][j];
+        d[j] = t[j * n + n - 1];
     }
     for i in (1..n).rev() {
-        let mut scale = 0.0;
         let mut h = 0.0;
-        for k in 0..i {
-            scale += d[k].abs();
-        }
+        let scale: f64 = d[..i].iter().map(|x| x.abs()).sum();
         if scale == 0.0 {
             e[i] = d[i - 1];
             for j in 0..i {
-                d[j] = v[i - 1][j];
-                v[i][j] = 0.0;
-                v[j][i] = 0.0;
+                d[j] = t[j * n + i - 1];
+                t[j * n + i] = 0.0;
+                t[i * n + j] = 0.0;
             }
         } else {
-            for k in 0..i {
-                d[k] /= scale;
-                h += d[k] * d[k];
+            for x in d[..i].iter_mut() {
+                *x /= scale;
+                h += *x * *x;
             }
-            let mut f = d[i - 1];
-            let mut g = h.sqrt();
-            if f > 0.0 {
-                g = -g;
-            }
+            let f = d[i - 1];
+            let g = if f > 0.0 { -h.sqrt() } else { h.sqrt() };
             e[i] = scale * g;
             h -= f * g;
             d[i - 1] = f - g;
-            for j in 0..i {
-                e[j] = 0.0;
+            t[i * n..i * n + i].copy_from_slice(&d[..i]);
+            // e = A d, from the lower triangle: each row gives its own sum and
+            // adds into the others', in each piece's own copy.
+            let pieces = triangle_pieces(i);
+            let (matrix, v) = (&*t, &d[..i]);
+            let parts = super::scf::parallel_interleaved(pieces.len(), &|it: &mut dyn Iterator<Item = usize>| {
+                it.map(|p| {
+                    let mut own = vec![0.0; i];
+                    for j in pieces[p].clone() {
+                        let row = &matrix[j * n + j + 1..j * n + i];
+                        own[j] += matrix[j * n + j] * v[j] + dot(row, &v[j + 1..]);
+                        add_one(&mut own[j + 1..], v[j], row);
+                    }
+                    (p, own)
+                }).collect::<Vec<_>>()
+            });
+            let mut parts: Vec<(usize, Vec<f64>)> = parts.into_iter().flatten().collect();
+            parts.sort_by_key(|p| p.0);
+            e[..i].fill(0.0);
+            for (_, own) in &parts {
+                add_one(&mut e[..i], 1.0, own);
             }
-            for j in 0..i {
-                f = d[j];
-                v[j][i] = f;
-                g = e[j] + v[j][j] * f;
-                for k in (j + 1)..i {
-                    g += v[k][j] * d[k];
-                    e[k] += v[k][j] * f;
-                }
-                e[j] = g;
-            }
-            f = 0.0;
+            let mut f = 0.0;
             for j in 0..i {
                 e[j] /= h;
                 f += e[j] * d[j];
@@ -178,64 +310,60 @@ fn tred2(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) {
             for j in 0..i {
                 e[j] -= hh * d[j];
             }
+            let (u, w) = (&d[..i], &e[..i]);
+            for_rows(t, n, &pieces, &|j, row| add_two(&mut row[j..i], -u[j], &w[j..], -w[j], &u[j..]));
             for j in 0..i {
-                f = d[j];
-                g = e[j];
-                for k in j..i {
-                    v[k][j] -= f * e[k] + g * d[k];
-                }
-                d[j] = v[i - 1][j];
-                v[i][j] = 0.0;
+                d[j] = t[j * n + i - 1];
+                t[j * n + i] = 0.0;
             }
         }
         d[i] = h;
     }
     for i in 0..n - 1 {
-        v[n - 1][i] = v[i][i];
-        v[i][i] = 1.0;
+        t[i * n + n - 1] = t[i * n + i];
+        t[i * n + i] = 1.0;
         let h = d[i + 1];
         if h != 0.0 {
-            for k in 0..=i {
-                d[k] = v[k][i + 1] / h;
+            let (before, after) = t.split_at_mut((i + 1) * n);
+            let u = &mut after[..=i];
+            for (d, u) in d.iter_mut().zip(&*u) {
+                *d = u / h;
             }
-            for j in 0..=i {
-                let mut g = 0.0;
-                for k in 0..=i {
-                    g += v[k][i + 1] * v[k][j];
-                }
-                for k in 0..=i {
-                    v[k][j] -= g * d[k];
-                }
-            }
+            let (u, d) = (&*u, &d[..=i]);
+            let pieces: Vec<_> = if i < SHARED_ORDER { vec![0..i + 1] } else { (0..12).map(|p| p * (i + 1) / 12..(p + 1) * (i + 1) / 12).collect() };
+            for_rows(before, n, &pieces, &|_, row| {
+                let row = &mut row[..=i];
+                let g = dot(u, row);
+                add_one(row, -g, d);
+            });
         }
-        for k in 0..=i {
-            v[k][i + 1] = 0.0;
-        }
+        t[(i + 1) * n..=(i + 1) * n + i].fill(0.0);
     }
     for j in 0..n {
-        d[j] = v[n - 1][j];
-        v[n - 1][j] = 0.0;
+        d[j] = t[j * n + n - 1];
+        t[j * n + n - 1] = 0.0;
     }
-    v[n - 1][n - 1] = 1.0;
+    t[n * n - 1] = 1.0;
     e[0] = 0.0;
 }
 
-fn tql2(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) {
+/// Implicit QL on the tridiagonal `d`, `e`: the eigenvalues into `d`, and the
+/// rows of `t` turned with them.
+fn implicit_ql(t: &mut [f64], d: &mut [f64], e: &mut [f64]) {
     let n = d.len();
-    for i in 1..n {
-        e[i - 1] = e[i];
-    }
+    e.copy_within(1.., 0);
     e[n - 1] = 0.0;
     let mut f = 0.0;
     let mut tst1: f64 = 0.0;
     let eps = f64::EPSILON;
+    // The values do not need the vectors, so their rotations wait until there
+    // are enough to be worth a pass.
+    let enough = 48 * n;
+    let mut waiting: Vec<(usize, f64, f64)> = Vec::with_capacity(enough + n);
     for l in 0..n {
         tst1 = tst1.max(d[l].abs() + e[l].abs());
         let mut m = l;
-        while m < n {
-            if e[m].abs() <= eps * tst1 {
-                break;
-            }
+        while m < n && e[m].abs() > eps * tst1 {
             m += 1;
         }
         if m > l {
@@ -250,17 +378,14 @@ fn tql2(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) {
                 d[l + 1] = e[l] * (p + r);
                 let dl1 = d[l + 1];
                 let mut h = g - d[l];
-                for i in (l + 2)..n {
-                    d[i] -= h;
+                for x in d[l + 2..].iter_mut() {
+                    *x -= h;
                 }
                 f += h;
                 p = d[m];
-                let mut c = 1.0;
-                let mut c2 = c;
-                let mut c3 = c;
+                let (mut c, mut c2, mut c3) = (1.0, 1.0, 1.0);
                 let el1 = e[l + 1];
-                let mut s = 0.0;
-                let mut s2 = 0.0;
+                let (mut s, mut s2) = (0.0, 0.0);
                 for i in (l..m).rev() {
                     c3 = c2;
                     c2 = c;
@@ -273,11 +398,11 @@ fn tql2(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) {
                     c = p / r;
                     p = c * d[i] - s * g;
                     d[i + 1] = h + s * (c * g + s * d[i]);
-                    for k in 0..n {
-                        h = v[k][i + 1];
-                        v[k][i + 1] = s * v[k][i] + c * h;
-                        v[k][i] = c * v[k][i] - s * h;
-                    }
+                    waiting.push((i, c, s));
+                }
+                if waiting.len() >= enough {
+                    turn(t, n, &waiting);
+                    waiting.clear();
                 }
                 p = -s * s2 * c3 * el1 * e[l] / dl1;
                 e[l] = s * p;
@@ -289,6 +414,36 @@ fn tql2(v: &mut [Vec<f64>], d: &mut [f64], e: &mut [f64]) {
         }
         d[l] += f;
         e[l] = 0.0;
+    }
+    turn(t, n, &waiting);
+}
+
+/// The rotations of rows of `t`, `n` square, a strip of its columns at a time.
+fn turn(t: &mut [f64], n: usize, rotations: &[(usize, f64, f64)]) {
+    if rotations.is_empty() {
+        return;
+    }
+    const STRIP: usize = 32;
+    let strips = n.div_ceil(STRIP);
+    let columns = |k: usize| k * STRIP..((k + 1) * STRIP).min(n);
+    let whole = &*t;
+    let done = super::scf::parallel_interleaved(if n < SHARED_ORDER { 1 } else { strips }, &|it: &mut dyn Iterator<Item = usize>| {
+        it.flat_map(|k| if n < SHARED_ORDER { 0..strips } else { k..k + 1 }).map(|k| {
+            let at = columns(k);
+            let width = at.len();
+            let mut strip = vec![0.0; n * width];
+            for (to, row) in strip.chunks_exact_mut(width).zip(whole.chunks_exact(n)) {
+                to.copy_from_slice(&row[at.clone()]);
+            }
+            rotate(&mut strip, width, rotations);
+            (k, strip)
+        }).collect::<Vec<_>>()
+    });
+    for (k, strip) in done.into_iter().flatten() {
+        let at = columns(k);
+        for (row, from) in t.chunks_exact_mut(n).zip(strip.chunks_exact(at.len())) {
+            row[at.clone()].copy_from_slice(from);
+        }
     }
 }
 
@@ -819,6 +974,40 @@ mod tests {
         assert!(worst > 1e-3, "worst {worst:.2e}");
     }
 
+    /// The eigenvalues and vectors are the matrix's: `A V = V E`, `V` orthonormal,
+    /// the values ascending; on both sides of the order where threads share the
+    /// work, with repeated eigenvalues and with zeros.
+    #[test]
+    fn the_eigenvectors_are_the_matrixs() {
+        for n in [1usize, 2, 3, 17, 100, 300, 421] {
+            let mut a = Matrix::zeros(n);
+            for i in 0..n {
+                for j in 0..=i {
+                    let x = if i == j { (i % 7) as f64 } else if (i + j) % 11 == 0 { 0.0 } else { ((i * 31 + j * 17) as f64).sin() / (1 + i - j) as f64 };
+                    a.set(i, j, x);
+                    a.set(j, i, x);
+                }
+            }
+            let (values, v) = eigh(&a);
+            assert!(values.windows(2).all(|w| w[0] <= w[1]));
+            let vt = v.transpose();
+            let (mut worst, mut off) = (0.0f64, 0.0f64);
+            for k in 0..n {
+                let x = &vt.a[k * n..(k + 1) * n];
+                for i in 0..n {
+                    let ax: f64 = a.a[i * n..(i + 1) * n].iter().zip(x).map(|(a, x)| a * x).sum();
+                    worst = worst.max((ax - values[k] * x[i]).abs());
+                }
+                for l in 0..=k {
+                    let d: f64 = vt.a[l * n..(l + 1) * n].iter().zip(x).map(|(a, x)| a * x).sum();
+                    off = off.max((d - if k == l { 1.0 } else { 0.0 }).abs());
+                }
+            }
+            println!("  {n}: residual {worst:.1e}, off orthonormal {off:.1e}");
+            assert!(worst < 1e-13 * (n as f64).max(10.0) && off < 1e-14 * (n as f64).max(10.0));
+        }
+    }
+
     /// The square of a symmetric matrix is the full product, mirrored.
     #[test]
     fn a_symmetric_square_is_the_product() {
@@ -974,7 +1163,7 @@ pub fn pivoted_factor(x: &Matrix, rank: usize) -> Option<Vec<f64>> {
 /// is within the cutoff (see `DENSITY_CUTOFF`).
 ///
 /// **A full eigensolve gives the same accuracy but does not scale.** The
-/// engine's `eigh` took 5.5 s at 1096 functions, 86 s at 2192 and 18 min at
+/// engine's `eigh` then took 5.5 s at 1096 functions, 86 s at 2192 and 18 min at
 /// 4384, for matrices of this shape. Cholesky took 0.004 s, 0.028 s and 0.16
 /// s, and 1.5 s at 8768 (64 waters).
 ///
