@@ -1,0 +1,4 @@
+box cc133 edge 0 atoms 6
+energy -376.907646464399
+converged true steps 12 kept 386 of 386 gate 5.3e-10 resumed None
+seconds solve 29 forces 0

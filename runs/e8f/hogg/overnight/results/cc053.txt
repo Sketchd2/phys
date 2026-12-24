@@ -1,0 +1,4 @@
+box cc053 edge 0 atoms 6
+energy -376.241803726169
+converged false steps 80 kept 386 of 386 gate 2.7e-10 resumed None
+seconds solve 199 forces 0
