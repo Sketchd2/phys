@@ -1,0 +1,4 @@
+box r01q05b01 edge 11.7542566338 atoms 6
+energy -152.764548409114
+converged true steps 9 kept 274 of 274 gate 4.1e-9 resumed None
+seconds solve 53 forces 0
