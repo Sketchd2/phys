@@ -1,0 +1,4 @@
+box h07q32b29 edge 11.7542566338 atoms 6
+energy -152.736198879182
+converged true steps 10 kept 274 of 274 gate 2.9e-9 resumed None
+seconds solve 54 forces 0
