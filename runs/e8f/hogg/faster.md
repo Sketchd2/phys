@@ -25,7 +25,9 @@ perhaps ten to fifteen (three or four temperatures, three or four densities). Th
 ## 2. Different physics in different parts of the range
 
 - **Gas at ordinary density needs no boxes:** one molecule's own levels and the pair (second virial coefficient, then
-  the third) give it. Pair solves take a minute.
+  the third) give it. *First measured*, on the first 117 of the 300 water pairs of the overnight run (11.5 s a pair on
+  the PC): -1,406 +- 216 cm3/mol at 300 K, -427 +- 67 at 400, -126 +- 27 at 600, -20 +- 13 at 1,200. One set of pairs
+  serves every temperature. Rigid molecules, classical nuclei, PBE without dispersion. (`overnight/b2.py`)
 - **Hot enough, the molecules come apart**, and the mixture of fragments follows from their energies and the engine's
   reaction equilibrium.
 - **Cold**, the ring needs beads as 1/T (32 at 300 K is some 10,000 at 1 K): follow the free energy down from the
@@ -68,6 +70,45 @@ instead of 34. The set-up (17 s) is untouched. Over eight arrangements the coars
 a scatter of 0.22: steady enough to turn away most bad proposals before the full grid is touched. A coarser one
 (35/8/6) scatters by 0.69: too much. At 8 waters one box was 18.7 off; its scatter there is not measured.
 
+### Built into the solver: `Settings::coarse`, off by default
+
+The coarse grids do the iterating and the full ones only say what the coarse ones lack. At a visit the full grids give
+`F[D]` and the coarse ones `F_c[D]`; the coarse iterations then run on `F_c[D'] + (F[D] - F_c[D])` until they settle.
+Where they settle `D' = D`, the correction is exact, and nothing of the coarse grids is left in the answer.
+
+| to 1e-9 Ha, one water in a small basis | visits to the full grids | off the full-grid solve |
+|---|---|---|
+| open space | 2, against 11 iterations | -5e-10 Ha |
+| in a box | 2, against 12 | -6e-10 |
+| an electron short | 2, against 10 | 1e-10 |
+
+(The coarse grids alone, 40/8/6 here, are 3.5e-3 off.) To 1e-7, from the free atoms, coarse grids 50/10/8:
+
+| | full-grid iterations before | visits now | off |
+|---|---|---|---|
+| two waters, in a box (to 1e-7) | 8 | 2 | 1e-10 Ha |
+| two waters, alone (to 1e-7) | 10 (to 1e-9) | 2 | 1e-10 |
+| **eight waters, in a box** (to 1e-9) | 11 | 3; at the second it is 6e-9 off | |
+
+**Eight waters, in seconds, this machine on one evening:** a full visit 165, a coarse iteration 30, the set-up 205. To
+1e-7 that is 2 visits and 12 coarse iterations, some 900 with the set-up, where ten full iterations are some 1,850:
+**half**. The two-water runs gain about as much (47 -> 24 s iterating). The forces are not touched, and are now the largest part.
+
+At 1e-9 the energy is within 2e-10 of the known one and every force within 4e-6 hartree a bohr (they are some 0.01).
+
+Two things made the coarse iterations fewer: their history is carried over from one visit to the next (a matrix without
+the correction holds for any correction), and they stop when the energy still to come is steady.
+
+**When to stop.** Two visits agreeing would need a third visit only to confirm the second. Instead the shifted matrix is
+integrated along the coarse iterations' change of density, which says what the full energy has still to change by:
+-1.9e-5, -3.4e-4 and -2.6e-5 at the first visits above where the truth was -1.92e-5, -3.46e-4 and -2.76e-5, and right to
+1e-8 at the last. The solve stops when that is below the tolerance and the commutator passes as it did before. The
+difference of the coarse *energies* was tried first and was nine times too large at the last visit: the coarse Coulomb
+matrix is not quite the derivative of the coarse Coulomb energy.
+
+`tests/linear.rs` (`iterating_on_coarse_grids_gives_the_full_grids_answer`) fails with the correction left out and with
+the predicted change set to nothing.
+
 ## 5. Size: small boxes for the electrons, large ones for the cheap surface
 
 What the electrons add to the cheap part is short-ranged once both carry the same charges, so it should settle in a
@@ -76,10 +117,22 @@ sizes. N is then found by running the cheap one larger until nothing moves. Not 
 
 ## 6. The graphics card, in single precision after all
 
-Single precision failed before because the whole field was built in it. Between iterations only a small *change* in the
-density has to be built, and a relative 1e-6 of a change of 1e-3 is 1e-9. The first field in double on the processor,
-the changes in single on the card, which there is some 30 times its double speed. Not measured; it touches the iterations
-only.
+Single precision failed before because the whole field was built in it. What can it carry? Asked on two waters, on the
+processor, by rounding the coarse iterations' matrices to a chosen precision (`faster/coarse/`); single is 6e-8.
+
+| each element of the matrices rounded to | result |
+|---|---|
+| 1e-7 of itself | **fails**: wanders by 1e-6 to 1e-4 Ha, never settles |
+| 1e-8 | 2e-8 Ha off |
+| 1e-9 | 6e-10 |
+| **1e-7 of its change since the last iteration** | **the double-precision answer to 1e-10, in as many steps** |
+| 1e-6 of its change | the same |
+| 1e-5 of its change | fails |
+
+The nearly redundant functions are why: they magnify an error in the matrix enormously. So the first field has to be
+double, and after it the card can do the changes in single, with ten times to spare. **It works in principle; nothing
+has been run on the card.** At best it takes away the coarse iterations and part of the second visit, a quarter to a
+third of what is left of a step with forces.
 
 ## Not worth it
 
