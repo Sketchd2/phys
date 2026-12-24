@@ -1,0 +1,4 @@
+box onec edge 0 atoms 3
+energy -188.491072028584
+converged true steps 9 kept 193 of 193 gate 2.9e-10 resumed None
+seconds solve 4 forces 0
