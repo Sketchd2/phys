@@ -1122,6 +1122,17 @@ pub(crate) fn shell_bound(l: usize, a: f64, coef: f64, d: f64) -> f64 {
 }
 
 impl Batches {
+    /// Batch `bi`'s points, by their place in the grid.
+    pub fn points_of(&self, bi: usize) -> &[usize] {
+        &self.indices[bi]
+    }
+
+    /// Where each of batch `bi`'s shells puts its first component among the
+    /// batch's functions; `None` where they follow one another.
+    pub fn slots_of(&self, bi: usize) -> Option<&[u32]> {
+        self.folds.as_ref().map(|f| &f[bi][..])
+    }
+
     /// Most points in one batch.
     const MAX_POINTS: usize = 128;
 
@@ -1630,30 +1641,39 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64) -> Soluti
 
 /// Pulay extrapolation of the Fock matrices.
 pub(super) fn diis(hist: &[(Matrix, Matrix, Vec<f64>)]) -> Option<(Matrix, Matrix)> {
-    let k = hist.len();
+    let c = diis_weights(&hist.iter().map(|h| &h.2[..]).collect::<Vec<_>>())?;
+    Some((mixed(&c, &hist.iter().map(|h| &h.0).collect::<Vec<_>>()), mixed(&c, &hist.iter().map(|h| &h.1).collect::<Vec<_>>())))
+}
+
+/// The weights, adding up to one, that make the errors' combination smallest.
+pub(super) fn diis_weights(errors: &[&[f64]]) -> Option<Vec<f64>> {
+    let k = errors.len();
     let dim = k + 1;
     let mut b = vec![0.0; dim * dim];
     for i in 0..k {
-        for j in 0..k {
-            b[i * dim + j] = hist[i].2.iter().zip(&hist[j].2).map(|(a, c)| a * c).sum();
+        for j in 0..=i {
+            b[i * dim + j] = errors[i].iter().zip(errors[j]).map(|(a, c)| a * c).sum();
+            b[j * dim + i] = b[i * dim + j];
         }
         b[i * dim + k] = -1.0;
         b[k * dim + i] = -1.0;
     }
     let mut rhs = vec![0.0; dim];
     rhs[k] = -1.0;
-    let c = solve_linear(&mut b, &mut rhs, dim)?;
-    // The second spin's may be left empty where it is the first's.
-    let mut fa = Matrix::zeros(hist[0].0.n);
-    let mut fb = Matrix::zeros(hist[0].1.n);
-    for (h, c) in hist.iter().zip(&c) {
-        for (to, from) in [(&mut fa, &h.0), (&mut fb, &h.1)] {
-            for (x, y) in to.a.iter_mut().zip(&from.a) {
-                *x += c * y;
-            }
+    let mut c = solve_linear(&mut b, &mut rhs, dim)?;
+    c.truncate(k);
+    Some(c)
+}
+
+/// The matrices' combination with the weights `c`.
+pub(super) fn mixed(c: &[f64], of: &[&Matrix]) -> Matrix {
+    let mut m = Matrix::zeros(of[0].n);
+    for (c, from) in c.iter().zip(of) {
+        for (x, y) in m.a.iter_mut().zip(&from.a) {
+            *x += c * y;
         }
     }
-    Some((fa, fb))
+    m
 }
 
 /// Gaussian elimination with partial pivoting.

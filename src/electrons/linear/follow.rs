@@ -151,3 +151,43 @@ impl PointMatrix for SingleOnGrid {
         }).0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::functional::Functional;
+    use super::super::super::molecule::Molecule;
+    use super::super::super::grid::molecular;
+    use super::*;
+
+    /// Three potentials in turn: each followed matrix is the one made whole, to
+    /// single precision of the *change* and not of the matrix.
+    #[test]
+    fn a_followed_matrix_is_the_whole_one_to_the_precision_of_its_change() {
+        let mut p = Molecule { z: vec![8, 1, 1], positions: vec![[0.0; 3], [1.43, 1.11, 0.0], [-1.43, 1.11, 0.0]], charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+        p.without_primitives_below(0.1);
+        let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
+        let g = molecular(&atoms, 24, 8);
+        let batches = Batches::new(&p.basis, &g);
+        let n = p.basis.size;
+        let slopes = |by: f64| -> Slopes {
+            let at = |f: &dyn Fn([f64; 3]) -> f64| g.points.iter().zip(&g.weights).map(|(x, w)| w * f(*x)).collect::<Vec<f64>>();
+            [
+                at(&|x: [f64; 3]| -1.0 / (1.0 + x[0] * x[0]) + by * (0.7 * x[1]).sin()),
+                at(&|x: [f64; 3]| 0.3 * (0.5 * x[2]).cos() + by * x[0].sin()),
+                at(&|x: [f64; 3]| 0.2 * x[0].sin() + by * 0.5),
+                at(&|x: [f64; 3]| 0.1 * x[1].cos() - by * x[2].cos()),
+            ]
+        };
+        let mut f = Followed { engine: SinglePrecision.prepare(&p.basis, &batches, n).expect("an engine"), last: None };
+        let largest = |m: &Matrix| m.a.iter().fold(0.0f64, |a, x| a.max(x.abs()));
+        let whole = xc::matrix_of_slopes(&p.basis, &batches, &slopes(0.0), n, true);
+        for (step, by) in [0.0, 1e-3, 3e-3, 2e-3].into_iter().enumerate() {
+            let got = f.matrix(&p.basis, &batches, n, slopes(by), true);
+            let want = xc::matrix_of_slopes(&p.basis, &batches, &slopes(by), n, true);
+            let off = got.a.iter().zip(&want.a).fold(0.0f64, |a, (x, y)| a.max((x - y).abs()));
+            println!("  step {step}: off by {off:.1e} where the matrix is {:.1e}", largest(&whole));
+            // 2e-3 is the largest change here.
+            assert!(off < 1e-6 * 2e-3 * largest(&whole).max(1.0) + 1e-13, "step {step}: {off:.1e}");
+        }
+    }
+}

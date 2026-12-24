@@ -594,21 +594,19 @@ impl CoarseLevel {
             f
         };
         let clock = std::time::Instant::now();
-        let mut hist: Vec<(Matrix, Matrix, Vec<f64>)> = Vec::new();
+        // The commutators of what `past` holds, with this settling's shift.
+        let mut errors: Vec<Vec<f64>> = Vec::new();
         // Where the spins are the same and always have been, what is kept is
         // kept once: at 27 waters a matrix is 109 MB and the history six deep.
         let alike = problem.alpha == problem.beta && da == db && past.iter().all(|[a, b]| Rc::ptr_eq(&a.0, &b.0)) && shift.is_none_or(|s| s.0 == s.1);
         let nothing = || Matrix::zeros(0);
         for [(fa, da), (fb, db)] in past.iter() {
             let fa = shifted(Matrix::clone(fa), 0);
-            if alike {
-                let e = commutator(&fa, da, ss, ortho, layout, settings.filter);
-                hist.push((fa, nothing(), e));
-                continue;
-            }
-            let fb = shifted(Matrix::clone(fb), 1);
-            let e = commutators([&fa, &fb], [da, db], ss, ortho, layout, settings.filter);
-            hist.push((fa, fb, e));
+            errors.push(if alike {
+                commutator(&fa, da, ss, ortho, layout, settings.filter)
+            } else {
+                commutators([&fa, &shifted(Matrix::clone(fb), 1)], [da, db], ss, ortho, layout, settings.filter)
+            });
         }
         timing[4] += clock.elapsed().as_secs_f64();
         let mut known = first;
@@ -621,17 +619,15 @@ impl CoarseLevel {
             let a = (Rc::new(fa.clone()), Rc::new(da.clone()));
             let b = if fa == fb && da == db { a.clone() } else { (Rc::new(fb.clone()), Rc::new(db.clone())) };
             past.push([a, b]);
-            if past.len() > REMEMBERED {
-                past.remove(0);
-            }
             let fa = shifted(fa, 0);
             let fb = if alike { nothing() } else { shifted(fb, 1) };
             let e = if alike { commutator(&fa, &da, ss, ortho, layout, settings.filter) } else { commutators([&fa, &fb], [&da, &db], ss, ortho, layout, settings.filter) };
             let began = began.get_or_insert_with(|| [(fa.clone(), da.clone()), if alike { (nothing(), nothing()) } else { (fb.clone(), db.clone()) }]);
             let emax = e.iter().fold(0.0f64, |a, b| a.max(b.abs()));
-            hist.push((fa.clone(), fb.clone(), e));
-            if hist.len() > REMEMBERED {
-                hist.remove(0);
+            errors.push(e);
+            if errors.len() > REMEMBERED {
+                errors.remove(0);
+                past.remove(0);
             }
             let was = change;
             change = if alike { along(&began[0], &fa, &da) } else { 0.5 * (along(&began[0], &fa, &da) + along(&began[1], &fb, &db)) };
@@ -642,7 +638,16 @@ impl CoarseLevel {
                 return (None, step, change);
             }
             let done = settled || step >= COARSE_STEPS;
-            let (fa, fb) = if hist.len() >= 2 { super::scf::diis(&hist).unwrap_or((fa, fb)) } else { (fa, fb) };
+            // The weights add up to one, so the shift goes in once, after them.
+            let weights = if errors.len() >= 2 { super::scf::diis_weights(&errors.iter().map(|e| &e[..]).collect::<Vec<_>>()) } else { None };
+            let (fa, fb) = match weights {
+                Some(c) => {
+                    let spin = |i: usize| shifted(super::scf::mixed(&c, &past.iter().map(|p| &*p[i].0).collect::<Vec<_>>()), i);
+                    drop((fa, fb));
+                    (spin(0), if alike { nothing() } else { spin(1) })
+                }
+                None => (fa, fb),
+            };
             let (pa, wa, ia) = density_of(&fa, s, ortho, layout, problem.alpha, settings);
             let (pb, wb, ib) = if alike || (problem.alpha == problem.beta && fa == fb) { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings) };
             timing[4] += clock.elapsed().as_secs_f64();

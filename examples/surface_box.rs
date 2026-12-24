@@ -20,7 +20,7 @@ use phys::electrons::linear::{solve, solve_with_gradient, Coarse, Inverse, Perio
 use phys::electrons::molecule::Molecule;
 use std::fmt::Write;
 
-fn main() {
+pub fn main() {
     // SINGLE=1 makes the matrices of changes in single precision, on the processor.
     if std::env::var_os("SINGLE").is_some() {
         phys::electrons::linear::follow::set_matrix_engine(Some(std::sync::Arc::new(phys::electrons::linear::follow::SinglePrecision)));
