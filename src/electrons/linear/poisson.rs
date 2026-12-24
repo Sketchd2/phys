@@ -267,7 +267,9 @@ pub(super) const LANES: usize = 8;
 pub(super) type Lane = [f64; LANES];
 
 /// [`Harmonics`] at [`LANES`] directions at once, so that the recurrences run
-/// along the processor's vectors, their divisions done once beforehand.
+/// along the processor's vectors, their divisions done once beforehand. Additions
+/// are fused with the products before them, whose result is exactly specified:
+/// the same bits on every processor (`linalg::product_nt`).
 ///
 /// Each is taken as a polynomial in the direction cosines: `P_l^m(z) /
 /// sin^m(theta)`, which the same recurrence gives without the `sin(theta)`
@@ -300,15 +302,11 @@ impl HarmonicsBlock {
         HarmonicsBlock { lmax, norm, up, p: vec![[0.0; LANES]; w * w], dp: vec![[0.0; LANES]; w * w] }
     }
 
-    /// The harmonics at the directions `n` (unit vectors, by component) into
-    /// `y`, and with `GRADIENT` their derivatives in the components of `n`,
-    /// taken as independent, into `g`: the gradient in the point is that
-    /// projected across `n`, over the distance.
+    /// `P~_l^m(z)`, and with `GRADIENT` its derivative, for every `l` and `m`.
     #[inline(always)]
-    pub(super) fn at<const GRADIENT: bool>(&mut self, n: &[Lane; 3], y: &mut [Lane], g: &mut [Vec<Lane>; 3]) {
+    fn legendre<const GRADIENT: bool>(&mut self, z: &Lane) {
         let lmax = self.lmax;
         let w = lmax + 1;
-        let z = n[2];
         let (p, dp) = (&mut self.p[..w * w], &mut self.dp[..w * w]);
         let mut diagonal = 1.0;
         for m in 0..=lmax {
@@ -331,68 +329,121 @@ impl HarmonicsBlock {
                 let (p1, p2) = (p[(l - 1) * w + m], p[(l - 2) * w + m]);
                 let to = &mut p[l * w + m];
                 for q in 0..LANES {
-                    to[q] = a * z[q] * p1[q] - b * p2[q];
+                    to[q] = (a * z[q]).mul_add(p1[q], -b * p2[q]);
                 }
                 if GRADIENT {
                     let (d1, d2) = (dp[(l - 1) * w + m], dp[(l - 2) * w + m]);
                     let to = &mut dp[l * w + m];
                     for q in 0..LANES {
-                        to[q] = a * (p1[q] + z[q] * d1[q]) - b * d2[q];
-                    }
-                }
-            }
-        }
-        let [gx, gy, gz] = g;
-        // (x + i y)^m, and the one before it for the derivatives.
-        let (mut re, mut im) = ([1.0; LANES], [0.0; LANES]);
-        let (mut re0, mut im0) = ([0.0; LANES], [0.0; LANES]);
-        for m in 0..=lmax {
-            if m > 0 {
-                (re0, im0) = (re, im);
-                for q in 0..LANES {
-                    re[q] = re0[q] * n[0][q] - im0[q] * n[1][q];
-                    im[q] = re0[q] * n[1][q] + im0[q] * n[0][q];
-                }
-            }
-            for l in m..=lmax {
-                let f = self.norm[l * w + m];
-                let base = l * l + l;
-                let (pl, dl) = (&p[l * w + m], &dp[l * w + m]);
-                if m == 0 {
-                    for q in 0..LANES {
-                        y[base][q] = f * pl[q];
-                    }
-                    if GRADIENT {
-                        gx[base] = [0.0; LANES];
-                        gy[base] = [0.0; LANES];
-                        for q in 0..LANES {
-                            gz[base][q] = f * dl[q];
-                        }
-                    }
-                    continue;
-                }
-                for q in 0..LANES {
-                    y[base + m][q] = f * pl[q] * re[q];
-                }
-                for q in 0..LANES {
-                    y[base - m][q] = f * pl[q] * im[q];
-                }
-                if GRADIENT {
-                    let fm = f * m as f64;
-                    for q in 0..LANES {
-                        gx[base + m][q] = fm * pl[q] * re0[q];
-                        gy[base + m][q] = -fm * pl[q] * im0[q];
-                        gz[base + m][q] = f * dl[q] * re[q];
-                    }
-                    for q in 0..LANES {
-                        gx[base - m][q] = fm * pl[q] * im0[q];
-                        gy[base - m][q] = fm * pl[q] * re0[q];
-                        gz[base - m][q] = f * dl[q] * im[q];
+                        to[q] = a.mul_add(z[q].mul_add(d1[q], p1[q]), -b * d2[q]);
                     }
                 }
             }
         }
     }
+
+    /// The harmonics at the directions `n` (unit vectors, by component) into
+    /// `y`.
+    #[inline(always)]
+    pub(super) fn at(&mut self, n: &[Lane; 3], y: &mut [Lane]) {
+        self.legendre::<false>(&n[2]);
+        let lmax = self.lmax;
+        let w = lmax + 1;
+        // (x + i y)^m.
+        let (mut re, mut im) = ([1.0; LANES], [0.0; LANES]);
+        for m in 0..=lmax {
+            if m > 0 {
+                (re, im) = turned(&re, &im, n);
+            }
+            for l in m..=lmax {
+                let f = self.norm[l * w + m];
+                let base = l * l + l;
+                let pl = &self.p[l * w + m];
+                for q in 0..LANES {
+                    y[base + m][q] = f * pl[q] * re[q];
+                }
+                if m > 0 {
+                    for q in 0..LANES {
+                        y[base - m][q] = f * pl[q] * im[q];
+                    }
+                }
+            }
+        }
+    }
+
+    /// The harmonics into `y`, and contracted as they are made: `sum_lm u_lm
+    /// Y_lm`, `sum_lm s_lm Y_lm`, and the derivatives of the first in the
+    /// components of `n` taken as independent (the gradient in the point is
+    /// that projected across `n`, over the distance).
+    ///
+    /// Harmonics of one order `m` share their azimuth, so the sums over `l` are
+    /// done first and the azimuth's three factors are applied once an order.
+    /// Written out as tables of every harmonic's gradient and multiplied after,
+    /// this was most of the short potentials' part of the forces.
+    #[inline(always)]
+    pub(super) fn contract(&mut self, n: &[Lane; 3], u: &[Lane], s: &[Lane], y: &mut [Lane]) -> (Lane, Lane, [Lane; 3]) {
+        self.legendre::<true>(&n[2]);
+        let lmax = self.lmax;
+        let w = lmax + 1;
+        let (mut value, mut along, mut g) = ([0.0; LANES], [0.0; LANES], [[0.0; LANES]; 3]);
+        let (mut re, mut im) = ([1.0; LANES], [0.0; LANES]);
+        for m in 0..=lmax {
+            let (re0, im0) = (re, im);
+            if m > 0 {
+                (re, im) = turned(&re0, &im0, n);
+            }
+            // Over l, for the cosine's harmonics and the sine's: u P, s P, u P'.
+            let mut plus = [[0.0; LANES]; 3];
+            let mut minus = [[0.0; LANES]; 3];
+            for l in m..=lmax {
+                let f = self.norm[l * w + m];
+                let base = l * l + l;
+                let (pl, dl) = (&self.p[l * w + m], &self.dp[l * w + m]);
+                let (up, sp) = (&u[base + m], &s[base + m]);
+                let (mut fp, mut fd) = ([0.0; LANES], [0.0; LANES]);
+                for q in 0..LANES {
+                    fp[q] = f * pl[q];
+                    fd[q] = f * dl[q];
+                }
+                for q in 0..LANES {
+                    plus[0][q] = fp[q].mul_add(up[q], plus[0][q]);
+                    plus[1][q] = fp[q].mul_add(sp[q], plus[1][q]);
+                    plus[2][q] = fd[q].mul_add(up[q], plus[2][q]);
+                    y[base + m][q] = fp[q] * re[q];
+                }
+                if m > 0 {
+                    let (um, sm) = (&u[base - m], &s[base - m]);
+                    for q in 0..LANES {
+                        minus[0][q] = fp[q].mul_add(um[q], minus[0][q]);
+                        minus[1][q] = fp[q].mul_add(sm[q], minus[1][q]);
+                        minus[2][q] = fd[q].mul_add(um[q], minus[2][q]);
+                        y[base - m][q] = fp[q] * im[q];
+                    }
+                }
+            }
+            let order = m as f64;
+            for q in 0..LANES {
+                value[q] = plus[0][q].mul_add(re[q], minus[0][q].mul_add(im[q], value[q]));
+                along[q] = plus[1][q].mul_add(re[q], minus[1][q].mul_add(im[q], along[q]));
+                g[2][q] = plus[2][q].mul_add(re[q], minus[2][q].mul_add(im[q], g[2][q]));
+                // d (x + i y)^m = m (x + i y)^(m - 1) (dx + i dy).
+                g[0][q] = order.mul_add(plus[0][q].mul_add(re0[q], minus[0][q] * im0[q]), g[0][q]);
+                g[1][q] = order.mul_add(minus[0][q].mul_add(re0[q], -plus[0][q] * im0[q]), g[1][q]);
+            }
+        }
+        (value, along, g)
+    }
+}
+
+/// `(re + i im) (x + i y)`.
+#[inline(always)]
+fn turned(re: &Lane, im: &Lane, n: &[Lane; 3]) -> (Lane, Lane) {
+    let mut out = ([0.0; LANES], [0.0; LANES]);
+    for q in 0..LANES {
+        out.0[q] = re[q].mul_add(n[0][q], -im[q] * n[1][q]);
+        out.1[q] = re[q].mul_add(n[1][q], im[q] * n[0][q]);
+    }
+    out
 }
 
 /// One atom's solved potential: `U_lm` at its radial nodes, with the values at
