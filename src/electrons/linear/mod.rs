@@ -930,6 +930,9 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             enl = e;
         }
         timing[3] += clock.elapsed().as_secs_f64();
+        if profile && enl != 0.0 {
+            eprintln!("  non-local correlation: {enl:.10}, {:.1} s", clock.elapsed().as_secs_f64());
+        }
         let clock = std::time::Instant::now();
         let mut fa = h.clone();
         let mut fb = h.clone();

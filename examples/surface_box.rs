@@ -8,7 +8,8 @@
 //! ```sh
 //! cargo run --release --example surface_box -- BOXES.txt OUT ID...
 //! ```
-//! An `ID` stands for every arrangement whose name starts with it.
+//! An `ID` stands for every arrangement whose name starts with it; `partner/NAME`
+//! among them adds dispersion with that exchange partner (`pair_partners.rs`).
 //! `BOXES.txt` holds, for each arrangement, `box ID EDGE ATOMS` and then a line
 //! `Z x y z` an atom, in bohr. Each result goes to `OUT/ID.txt` when it is done;
 //! one already there is skipped, and one cut off resumes from its breakpoint,
@@ -18,6 +19,7 @@ use phys::electrons::linear::periodic::Cell;
 use phys::electrons::linear::poisson::PoissonSpec;
 use phys::electrons::linear::{solve, solve_with_gradient, Coarse, Inverse, Periodic, Settings};
 use phys::electrons::molecule::Molecule;
+use phys::electrons::vdw::NonlocalSpec;
 use std::fmt::Write;
 
 pub fn main() {
@@ -44,6 +46,19 @@ pub fn main() {
         let z = atoms.iter().map(|x| x[0] as u32).collect();
         let mut p = Molecule { z, positions: atoms.iter().map(|x| [x[1], x[2], x[3]]).collect(), charge: 0, unpaired: 0 }.problem(Functional::Pbe);
         p.without_primitives_below(0.1);
+        // `partner/rev-df2` among the names for dispersion in the field, with that exchange.
+        if let Some(name) = a[2..].iter().find_map(|w| w.strip_prefix("partner/")) {
+            let (functional, z_ab) = match name {
+                "pbe-df1" => (Functional::PbeXLdaC, -0.8491),
+                "df1" => (Functional::RevPbeXLdaC, -0.8491),
+                "cx" => (Functional::CxXLdaC, -0.8491),
+                "df2" => (Functional::Rpw86XLdaC, -1.887),
+                "rev-df2" => (Functional::B86rXLdaC, -1.887),
+                _ => panic!("no partner {name}"),
+            };
+            p.functional = functional;
+            p.nonlocal = Some(NonlocalSpec::smooth(z_ab));
+        }
         // GRID=radial,angular,lmax for a check of the grids themselves.
         let mut spec = PoissonSpec::default();
         if let Ok(g) = std::env::var("GRID") {

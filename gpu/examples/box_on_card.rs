@@ -14,6 +14,8 @@ fn main() {
             Ok(name) => println!("{name}"),
             Err(why) => panic!("no card: {why}"),
         }
+        // Dispersion's double sum, where there is one.
+        phys_gpu::install().unwrap_or_else(|why| panic!("no card: {why}"));
     }
     surface_box::main();
 }
