@@ -1,0 +1,151 @@
+    Updating crates.io index
+     Locking 293 packages to highest compatible versions
+      Adding pollster v0.4.0 (available: v1.0.3)
+      Adding wgpu v30.0.2 (available: v31.0.1)
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling windows-link v0.2.1
+   Compiling cfg_aliases v0.2.2
+   Compiling foldhash v0.2.0
+   Compiling equivalent v1.0.3
+   Compiling libm v0.2.16
+   Compiling thiserror v2.0.24
+   Compiling autocfg v1.5.2
+   Compiling khronos_api v3.1.0
+   Compiling zerocopy v0.8.66
+   Compiling windows-strings v0.5.1
+   Compiling windows-result v0.4.1
+   Compiling cfg-if v1.0.5
+   Compiling hashbrown v0.17.2
+   Compiling log v0.4.35
+   Compiling rustc-hash v1.1.0
+   Compiling bitflags v2.13.2
+   Compiling num-traits v0.2.19
+   Compiling xml-rs v0.8.29
+   Compiling naga v30.0.2
+   Compiling libloading v0.8.9
+   Compiling indexmap v2.15.0
+   Compiling windows-threading v0.2.1
+   Compiling ash v0.38.0+1.3.281
+   Compiling unicode-width v0.2.3
+   Compiling parking_lot_core v0.9.12
+   Compiling bit-vec v0.9.1
+   Compiling libc v0.2.192
+   Compiling codespan-reporting v0.13.1
+   Compiling spirv v0.4.0+sdk-1.4.341.0
+   Compiling allocator-api2 v0.2.22
+   Compiling gl_generator v0.14.0
+   Compiling bit-set v0.10.0
+   Compiling raw-window-handle v0.6.2
+   Compiling khronos-egl v6.0.0
+   Compiling once_cell v1.21.4
+   Compiling syn v2.0.119
+   Compiling syn v3.0.10
+   Compiling smallvec v1.16.7
+   Compiling static_assertions v1.1.0
+   Compiling scopeguard v1.2.0
+   Compiling arrayvec v0.7.9
+   Compiling glutin_wgl_sys v0.6.1
+   Compiling lock_api v0.4.14
+   Compiling hashbrown v0.16.1
+   Compiling wgpu-hal v30.0.2
+   Compiling presser v0.3.1
+   Compiling glow v0.17.0
+   Compiling parking_lot v0.12.5
+   Compiling renderdoc-sys v1.1.0
+   Compiling profiling v1.0.18
+   Compiling range-alloc v0.1.5
+   Compiling wgpu-core v30.0.2
+   Compiling ordered-float v5.5.1
+   Compiling litrs v1.1.0
+   Compiling wgpu v30.0.2
+   Compiling phys v0.1.0 (E:\Projects\phys-runner\code)
+   Compiling pollster v0.4.0
+   Compiling document-features v0.2.12
+   Compiling thiserror-impl v2.0.24
+   Compiling bytemuck_derive v1.12.1
+   Compiling windows-implement v0.60.2
+   Compiling windows-interface v0.59.3
+   Compiling zerocopy-derive v0.8.66
+warning: unused import: `Purpose`
+  --> src\flex.rs:32:18
+   |
+32 | use crate::rng::{Purpose, Stream};
+   |                  ^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling bytemuck v1.25.2
+   Compiling windows-core v0.62.2
+   Compiling naga-types v30.0.2
+   Compiling wgpu-types v30.0.2
+   Compiling windows-future v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling windows-collections v0.3.2
+   Compiling windows v0.62.2
+warning: unused variable: `t0`
+   --> src\flexbulk.rs:207:9
+    |
+207 |     let t0 = Instant::now();
+    |         ^^ help: if this is intentional, prefix it with an underscore: `_t0`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `root2`
+   --> src\induction.rs:366:9
+    |
+366 |     let root2 = (2.0f64).sqrt();
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_root2`
+
+warning: unused variable: `n`
+   --> src\ewald.rs:174:13
+    |
+174 |         let n = [self.nmax[0] as usize, self.nmax[1] as usize, self.nmax[2] as usize];
+    |             ^ help: if this is intentional, prefix it with an underscore: `_n`
+
+warning: value assigned to `grad` is never read
+   --> src\liquid.rs:890:24
+    |
+890 |         let mut grad = [0.0; 4];
+    |                        ^^^^^^^^ this value is reassigned later and never used
+...
+902 |             grad = [qb / r, qa / r, 0.0, 0.0];
+    |             --------------------------------- `grad` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hermite_coulomb_screened_into` is never used
+   --> src\electrons\integrals.rs:109:15
+    |
+109 | pub(crate) fn hermite_coulomb_screened_into(lmax: usize, p: f64, ps: f64, f: f64, pc: [f64; 3], scratch: &mut Vec<f64>, out: &mut V...
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling half v2.7.1
+   Compiling gpu-allocator v0.28.0
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling wgpu-core-deps-windows-linux-android v30.0.2
+   Compiling phys-gpu v0.1.0 (E:\Projects\phys-runner\code\gpu)
+warning: variable does not need to be mutable
+   --> gpu\src\induction.rs:294:21
+    |
+294 |                 let mut go = |pass: &mut wgpu::ComputePass, which: usize, g: u32| {
+    |                     ----^^
+    |                     |
+    |                     help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `STOT` is never used
+  --> gpu\src\ewald.rs:66:7
+   |
+66 | const STOT: usize = 11;
+   |       ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `phys-gpu` (lib) generated 2 warnings (run `cargo fix --lib -p phys-gpu` to apply 1 suggestion)
+warning: `phys` (lib) generated 6 warnings (run `cargo fix --lib -p phys` to apply 4 suggestions)
+    Finished `release` profile [optimized] target(s) in 2m 03s
