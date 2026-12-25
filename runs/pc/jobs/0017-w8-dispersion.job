@@ -1,0 +1,10 @@
+# 8 waters with dispersion in the field, for its cost on the card.
+commit 3ddc3f383333d5663fd898272096a9b0333dcb56
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/pilot/boxes.txt
+arg OUT
+arg partner/rev-df2
+arg train00
