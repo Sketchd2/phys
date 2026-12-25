@@ -554,6 +554,70 @@ pub fn product_nt_upper(a: &[f64], b: &[f64], n: usize, kd: usize, out: &mut [f6
     product::<true>(a, b, n, kd, std::slice::from_ref(&(0..n)), out);
 }
 
+/// The second factor of [`product_nt`] laid out once for many products with it,
+/// each of a few rows: threads that share it do not each fill the memory's
+/// bandwidth making their own.
+pub struct Laid {
+    n: usize,
+    kd: usize,
+    by: Tiles,
+}
+
+/// By the width of the processor's tiles.
+enum Tiles {
+    #[cfg(target_arch = "x86_64")]
+    Sixteen(Vec<[f64; 16]>),
+    #[cfg(target_arch = "x86_64")]
+    Eight(Vec<[f64; 8]>),
+    Four(Vec<[f64; 4]>),
+}
+
+impl Laid {
+    /// `b`'s `n` rows of `kd`.
+    pub fn of(b: &[f64], n: usize, kd: usize) -> Laid {
+        assert!(b.len() >= n * kd && kd > 0);
+        #[cfg(target_arch = "x86_64")]
+        {
+            if std::is_x86_feature_detected!("avx512f") {
+                return Laid { n, kd, by: Tiles::Sixteen(laid_out(b, n, kd)) };
+            }
+            if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+                return Laid { n, kd, by: Tiles::Eight(laid_out(b, n, kd)) };
+            }
+        }
+        Laid { n, kd, by: Tiles::Four(laid_out(b, n, kd)) }
+    }
+
+    /// `a b^T` for the `m` rows of `a`, from `b`'s row `left` or a few before it on:
+    /// which, is returned, and `out` holds `m` rows of the rest. The numbers are
+    /// [`product_nt`]'s to the bit.
+    pub fn times(&self, a: &[f64], m: usize, left: usize, out: &mut Vec<f64>) -> usize {
+        assert!(a.len() >= m * self.kd && left < self.n && m > 0);
+        let rows = 0..m;
+        let whole = std::slice::from_ref(&rows);
+        let width = match &self.by {
+            #[cfg(target_arch = "x86_64")]
+            Tiles::Sixteen(_) => 16,
+            #[cfg(target_arch = "x86_64")]
+            Tiles::Eight(_) => 8,
+            Tiles::Four(_) => 4,
+        };
+        let from = left - left % width;
+        let n = self.n - from;
+        out.resize(m * n, 0.0);
+        match &self.by {
+            // SAFETY: laid out so only where the tile's features were found.
+            #[cfg(target_arch = "x86_64")]
+            Tiles::Sixteen(b) => tiles_of::<false, 8, 16>(a, b, n, self.kd, whole, out, &|a, b, s| unsafe { tile_avx512(a, b, s) }),
+            // SAFETY: as above.
+            #[cfg(target_arch = "x86_64")]
+            Tiles::Eight(b) => tiles_of::<false, 6, 8>(a, b, n, self.kd, whole, out, &|a, b, s| unsafe { tile_avx2(a, b, s) }),
+            Tiles::Four(b) => tiles_of::<false, 4, 4>(a, b, n, self.kd, whole, out, &tile),
+        }
+        from
+    }
+}
+
 /// The rows `rows` of `a b^T` (all of them, or a share), on as many threads as
 /// there are pieces of `rows`.
 #[allow(clippy::too_many_arguments)]
@@ -585,14 +649,13 @@ fn product<const UPPER: bool>(a: &[f64], b: &[f64], n: usize, kd: usize, pieces:
 /// product was mostly spent carrying the result to memory and back.
 #[allow(clippy::too_many_arguments)]
 fn tiles<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], b: &[f64], n: usize, kd: usize, pieces: &[std::ops::Range<usize>], out: &mut [f64], tile: &(dyn Fn([&[f64]; R], &[[f64; C]], [[f64; C]; R]) -> [[f64; C]; R] + Sync)) {
-    let m = pieces.last().map_or(0, |p| p.end);
-    if m == 0 || n == 0 {
-        return;
+    if pieces.last().map_or(0, |p| p.end) > 0 && n > 0 {
+        tiles_of::<UPPER, R, C>(a, &laid_out(b, n, kd), n, kd, pieces, out, tile);
     }
-    if kd == 0 {
-        out[..m * n].fill(0.0);
-        return;
-    }
+}
+
+/// `b`'s `n` rows of `kd` as the tiles read them.
+fn laid_out<const C: usize>(b: &[f64], n: usize, kd: usize) -> Vec<[f64; C]> {
     // b's rows C at a time, interleaved, a depth after another:
     // panel[from blocks + jb deep + p][c] = b[C jb + c][from + p].
     let blocks = n.div_ceil(C);
@@ -607,19 +670,37 @@ fn tiles<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], b: &[f64]
             }
         }
     }
-    let panel = &panel;
+    panel
+}
+
+/// [`tiles`] from what [`laid_out`] made, or from its columns after the first few
+/// blocks of `C`, `n` of them.
+#[allow(clippy::too_many_arguments)]
+fn tiles_of<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], panel: &[[f64; C]], n: usize, kd: usize, pieces: &[std::ops::Range<usize>], out: &mut [f64], tile: &(dyn Fn([&[f64]; R], &[[f64; C]], [[f64; C]; R]) -> [[f64; C]; R] + Sync)) {
+    let m = pieces.last().map_or(0, |p| p.end);
+    if kd == 0 {
+        out[..m * n].fill(0.0);
+        return;
+    }
+    let blocks = panel.len() / kd;
+    let skipped = blocks - n.div_ceil(C);
     let work = move |rows: std::ops::Range<usize>, out: &mut [f64]| {
-        for band in rows.clone().step_by(6 * R) {
-            let end = (band + 6 * R).min(rows.end);
+        for band in rows.clone().step_by(BAND * R) {
+            let end = (band + BAND * R).min(rows.end);
             for from in (0..kd).step_by(DEEP) {
                 let deep = DEEP.min(kd - from);
+                let section = &panel[from * blocks + skipped * deep..(from + deep) * blocks];
+                // A few columns against all the band's rows, and then the next few:
+                // both stay in the core's own cache while they are used.
+                for (some, columns_here) in section.chunks(deep * (WIDE / C)).enumerate() {
                 for i in (band..end).step_by(R) {
                     let of: [&[f64]; R] = std::array::from_fn(|r| {
                         let i = (i + r).min(end - 1);
                         &a[i * kd + from..i * kd + from + deep]
                     });
                     let high = R.min(end - i);
-                    for (jb, columns) in panel[from * blocks..(from + deep) * blocks].chunks_exact(deep).enumerate() {
+                    for (jb, columns) in columns_here.chunks_exact(deep).enumerate() {
+                        let jb = some * (WIDE / C) + jb;
                         // A tile wholly below the diagonal: its last column is
                         // left of its first row.
                         if UPPER && C * jb + C - 1 < i {
@@ -638,6 +719,7 @@ fn tiles<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], b: &[f64]
                             out[place(r)].copy_from_slice(&row[..wide]);
                         }
                     }
+                }
                 }
             }
         }
@@ -661,6 +743,13 @@ fn tiles<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], b: &[f64]
 /// How many terms of [`product_nt`]'s sums are taken at a time. Each sum goes on
 /// from where it was, so its terms are still added in order.
 const DEEP: usize = 192;
+
+/// How many columns are taken at a time, and how many tiles' rows
+/// ([`product`]'s band): with [`DEEP`] terms of each, 100 and 150 KB. All 3,200
+/// columns of 27 waters at once were 5 MB fetched again for every six rows, and the
+/// product ran at the memory's speed.
+const WIDE: usize = 64;
+const BAND: usize = 12;
 
 /// The rows below which a share `t` of `of` of the work lies: of a whole
 /// product, or of its upper triangle.
@@ -1058,6 +1147,12 @@ mod tests {
             };
             assert_eq!(of(&|out| product_nt(&a, &b, m, n, kd, out)), plain);
             assert_eq!(of(&|out| product_nt_shared(&a, &b, m, n, kd, out)), plain);
+            for left in (0..n).step_by(5).filter(|_| kd > 0) {
+                let mut some = Vec::new();
+                let from = Laid::of(&b, n, kd).times(&a, m, left, &mut some);
+                assert!(from <= left && left < from + 16 && some.len() == m * (n - from));
+                assert!((0..m).all(|i| (from..n).all(|j| some[i * (n - from) + j - from].to_bits() == plain[i * n + j])), "{m} {n} {kd} from {left}");
+            }
             assert_eq!(of(&|out| tiles::<false, 4, 4>(&a, &b, n, kd, &[0..m], out, &tile)), plain);
             #[cfg(target_arch = "x86_64")]
             if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {

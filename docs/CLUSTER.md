@@ -308,7 +308,7 @@ cargo build --release --bin phys-jobs
 copy target\release\phys-jobs.exe E:\Projects\
 ```
 
-and to start it, from that folder:
+and to start it, the first time from that folder (it remembers the repository after):
 
 ```powershell
 E:\Projects\phys-jobs.exe E:\Projects\phys-runner

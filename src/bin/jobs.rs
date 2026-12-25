@@ -8,7 +8,8 @@
 //!
 //! `DIRECTORY` is its own: it keeps a clone to build in (`code`) and one for the
 //! results (`results`) there, and touches nothing else. `--from` is the
-//! repository, by default the `origin` of the one it is started in.
+//! repository: by default the one it had last time, or the first time the `origin`
+//! of the one it is started in.
 //!
 //! Every so often it fetches the branch and does the jobs in `runs/pc/jobs/`, in the
 //! order of their names, that have no `outcome.txt` on the results branch yet:
@@ -124,6 +125,10 @@ impl Runner {
                 // Results come back as they were written.
                 git(at, &["config", "core.autocrlf", "false"])?;
             }
+            std::fs::create_dir_all(at.join(".git/info")).and_then(|_| std::fs::write(at.join(".git/info/exclude"), "*.part\n*.new\n")).map_err(|e| e.to_string())?;
+            if !at.join(".git/HEAD").exists() {
+                return Err(format!("{} is not a git repository", at.display()));
+            }
         }
         let r = Runner { code, results, branch: branch.into(), results_branch: results_branch.into() };
         match git(&r.results, &["fetch", "-q", "origin", &r.results_branch]) {
@@ -157,24 +162,40 @@ impl Runner {
         self.results.join("runs/pc/results").join(name)
     }
 
-    /// Commits what the job has made (not its breakpoints) and pushes it.
-    fn push(&self, name: &str, message: &str) -> Result<(), String> {
-        git(&self.results, &["add", "-A", "--", &format!("runs/pc/results/{name}"), ":(exclude)*.part", ":(exclude)*.new"])?;
-        if git(&self.results, &["diff", "--cached", "--quiet"]).is_err() {
-            git(&self.results, &["commit", "-q", "-m", message])?;
+    /// Commits everything made that is not committed yet (breakpoints are not:
+    /// `Runner::new` has git ignore them) and pushes it.
+    fn push(&self, message: &str) -> Result<(), String> {
+        if self.results.join("runs").exists() {
+            git(&self.results, &["add", "-A", "--", "runs"])?;
+            // What git says is waiting, and not the exit of a comparison with a
+            // commit that may not be there: the first one on the PC was never made.
+            if !git(&self.results, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
+                git(&self.results, &["commit", "-q", "-m", message])?;
+            }
+            git(&self.results, &["rev-parse", "-q", "--verify", "HEAD"]).map_err(|_| format!("git committed nothing: {}", git(&self.results, &["status"]).unwrap_or_else(|e| e)))?;
+        }
+        self.send()
+    }
+
+    /// Pushes what is committed here and not there yet.
+    fn send(&self) -> Result<(), String> {
+        if git(&self.results, &["rev-parse", "-q", "--verify", "HEAD"]).is_err() {
+            return Ok(());
         }
         let to = format!("HEAD:refs/heads/{}", self.results_branch);
-        for wait in [0, 5, 20, 60] {
+        let mut why = String::new();
+        for wait in [0, 5, 20] {
             std::thread::sleep(Duration::from_secs(wait));
-            if git(&self.results, &["push", "-q", "origin", &to]).is_ok() {
-                return Ok(());
+            match git(&self.results, &["push", "-q", "origin", &to]) {
+                Ok(_) => return Ok(()),
+                Err(e) => why = e,
             }
             // Someone else's commit there first.
             if git(&self.results, &["fetch", "-q", "origin", &self.results_branch]).is_ok() {
                 git(&self.results, &["merge", "-q", "--no-edit", "FETCH_HEAD"])?;
             }
         }
-        Err("the results could not be pushed; they are kept and go with the next push".into())
+        Err(format!("the results could not be pushed and are kept for the next try: {why}"))
     }
 
     /// Waits for `child`, pushing what there is now and then, and stops it if its
@@ -205,7 +226,7 @@ impl Runner {
             }
             if pushed.elapsed() >= PUSH_EVERY {
                 pushed = Instant::now();
-                if let Err(e) = self.push(name, &format!("{name}: so far")) {
+                if let Err(e) = self.push(&format!("{name}: so far")) {
                     println!("  {e}");
                 }
             }
@@ -258,7 +279,7 @@ impl Runner {
         std::fs::create_dir_all(&place).map_err(|e| format!("{}: {e}", place.display()))?;
         let clock = Instant::now();
         std::fs::write(place.join("started.txt"), "started\n").map_err(|e| e.to_string())?;
-        self.push(&name, &format!("{name}: started")).unwrap_or_else(|e| println!("  {e}"));
+        self.push(&format!("{name}: started")).unwrap_or_else(|e| println!("  {e}"));
         let (word, why) = match self.run(&name, every)? {
             End::Done => ("done", String::new()),
             End::Failed(e) => ("failed", e),
@@ -266,7 +287,7 @@ impl Runner {
         };
         println!("  {word} after {:.0} s {why}", clock.elapsed().as_secs_f64());
         std::fs::write(place.join("outcome.txt"), format!("{word} {why}\nseconds {:.0}\n", clock.elapsed().as_secs_f64())).map_err(|e| e.to_string())?;
-        self.push(&name, &format!("{name}: {word}")).unwrap_or_else(|e| println!("  {e}"));
+        self.push(&format!("{name}: {word}")).unwrap_or_else(|e| println!("  {e}"));
         Ok(true)
     }
 }
@@ -293,9 +314,14 @@ fn main() {
         std::process::exit(2);
     };
     let every = Duration::from_secs(option("--every").map_or(300, |s| s.parse().expect("seconds")));
-    let url = option("--from").unwrap_or_else(|| git(Path::new("."), &["remote", "get-url", "origin"]).expect("a repository to start in, or --from"));
     let (branch, results) = (option("--branch").unwrap_or("claude/e8f-orchestrator".into()), option("--results").unwrap_or("claude/pc-results".into()));
     let directory = std::path::absolute(directory).expect("a directory");
+    // Its own clone's, once it has one, wherever it is started.
+    let known = |at: &Path| git(at, &["remote", "get-url", "origin"]).ok();
+    let Some(url) = option("--from").or_else(|| known(&directory.join("code")).filter(|_| directory.join("code/.git").exists())).or_else(|| known(Path::new("."))) else {
+        eprintln!("which repository? Start it the first time from inside a clone of it, or say --from URL");
+        std::process::exit(2);
+    };
     let runner = Runner::new(&directory, &url, &branch, &results).unwrap_or_else(|e| panic!("{e}"));
     stay_awake();
     println!("doing the jobs of {branch}, looking every {} s; results go to {results}. Ctrl-C ends it.", every.as_secs());
@@ -303,7 +329,8 @@ fn main() {
         match runner.next(every) {
             Ok(true) => continue,
             Ok(false) if a.iter().any(|x| x == "--once") => return,
-            Ok(false) => {}
+            // What an earlier push did not get through.
+            Ok(false) => runner.push("what was not committed before").unwrap_or_else(|e| println!("  {e}")),
             // The network away, most likely: the next look may do better.
             Err(e) => {
                 println!("  {e}");

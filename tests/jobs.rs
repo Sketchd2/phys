@@ -46,12 +46,13 @@ fn listed_jobs_are_done_and_their_results_come_back() {
     git(&work, &["add", "-A"]);
     git(&work, &["commit", "-qm", "jobs"]);
     git(&work, &["push", "-q", "origin", "main"]);
-    let go = || {
-        let out = Command::new(env!("CARGO_BIN_EXE_phys-jobs")).arg(&pc).args(["--once", "--branch", "main", "--results", "back", "--from"]).arg(&remote).env("TOL", "the machine's own").envs([("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@t")]).output().expect("the runner");
+    let go = |from: Option<&Path>| {
+        // From a directory that is no repository.
+        let out = Command::new(env!("CARGO_BIN_EXE_phys-jobs")).current_dir(&top).arg(&pc).args(["--once", "--branch", "main", "--results", "back"]).args(from.iter().flat_map(|f| [Path::new("--from"), *f])).env("TOL", "the machine's own").envs([("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@t")]).output().expect("the runner");
         println!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         assert!(out.status.success());
     };
-    go();
+    go(Some(&remote));
     let back = |file: &str| git(&remote, &["show", &format!("back:runs/pc/results/{file}")]);
     // Built at the commit named, not at the branch's tip.
     assert_eq!(back("001-good/made.txt"), "first w8 Some(\"1e-7\")");
@@ -63,13 +64,14 @@ fn listed_jobs_are_done_and_their_results_come_back() {
     assert!(!files.contains(".part") && !files.contains("002-not-allowed/made.txt") && !files.contains("003-elsewhere/made.txt") && files.lines().all(|f| f.starts_with("runs/pc/results/")), "{files}");
     // Done once; a new job, and a setting it does not state, on the next look.
     let was = git(&remote, &["rev-parse", "back"]);
-    go();
+    // It knows the repository now.
+    go(None);
     assert_eq!(git(&remote, &["rev-parse", "back"]), was, "nothing to do was done");
     job("004-again", &first, "");
     git(&work, &["add", "-A"]);
     git(&work, &["commit", "-qm", "another"]);
     git(&work, &["push", "-q", "origin", "main"]);
-    go();
+    go(None);
     assert_eq!(back("004-again/made.txt"), "first w8 None");
     std::fs::remove_dir_all(&top).ok();
 }
