@@ -1,0 +1,9 @@
+box onec atoms 3
+whole converged true steps 2 solve 2 s
+whole pbe - -188.491072028269
+whole pbe-df1 20,10s -189.038887985092
+whole df1 20,10s -189.182826410466
+whole cx 20,10s -188.111921854088
+whole df2 20,10s -189.630055237136
+whole rev-df2 20,10s -188.327297695237
+whole seconds 4

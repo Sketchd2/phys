@@ -1,0 +1,9 @@
+box cc053 atoms 6
+whole converged false steps 80 solve 247 s
+whole pbe - -376.291813736608
+whole pbe-df1 20,10s -377.382239034864
+whole df1 20,10s -377.655826585541
+whole cx 20,10s -375.539978648727
+whole df2 20,10s -378.545474235589
+whole rev-df2 20,10s -375.968288836495
+whole seconds 271

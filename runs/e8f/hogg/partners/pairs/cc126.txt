@@ -1,0 +1,9 @@
+box cc126 atoms 6
+whole converged true steps 2 solve 17 s
+whole pbe - -376.982269272501
+whole pbe-df1 20,10s -378.078186067874
+whole df1 20,10s -378.366050478179
+whole cx 20,10s -376.224195272703
+whole df2 20,10s -379.260242755352
+whole rev-df2 20,10s -376.654726571030
+whole seconds 30
