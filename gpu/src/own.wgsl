@@ -15,7 +15,7 @@ struct Params {
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
-// x, y, z, q
+// x, y, z from the middle of the row's block (`rows.wgsl`), q
 @group(0) @binding(1) var<storage, read> pts: array<vec4<f32>>;
 @group(0) @binding(2) var<storage, read> n2s: array<f32>;
 // x, y, z, q; w, n^2
@@ -62,7 +62,8 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(global_invocation_id) gid
         let theirs = blocks[others];
         var reach = blocks[2u * wg.x + 1u].x;
         if (params.with_c != 0u) { reach = max(reach, blocks[others + 1u].x); }
-        if (distance(ours.xyz, theirs.xyz) - ours.w - theirs.w > reach) { start = start + TILE; continue; }
+        let shift = ours.xyz - theirs.xyz;
+        if (length(shift) - ours.w - theirs.w > reach) { start = start + TILE; continue; }
         let j = start + lid.x;
         if (j < params.j1) { tile_p[lid.x] = cols[j]; tile_w[lid.x] = wn2[j]; }
         workgroupBarrier();
@@ -71,7 +72,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(global_invocation_id) gid
             for (var t = 0u; t < count; t = t + 1u) {
                 let o = tile_p[t];
                 let e = tile_w[t];
-                let d = me.xyz - o.xyz;
+                let d = (me.xyz - o.xyz) + shift;
                 let r = sqrt(dot(d, d));
                 let near = mine > 0.0 && me.w * r < params.reach;
                 let far = params.with_c != 0u && e.y > 0.0 && o.w * r < params.reach;

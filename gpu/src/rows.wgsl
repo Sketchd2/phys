@@ -21,52 +21,24 @@ struct Params {
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
-// x, y, z, w n
+// x, y, z from the middle of the row's block, w n
 @group(0) @binding(1) var<storage, read> pts: array<vec4<f32>>;
 @group(0) @binding(2) var<storage, read> qs: array<f32>;
-@group(0) @binding(3) var<storage, read> table: array<f32>;
+@group(0) @binding(3) var<storage, read> table: array<vec4<f32>>;
 // Per row: sums a, b, cx, cy, cz, then their compensations.
 @group(0) @binding(4) var<storage, read_write> acc: array<f32>;
 // The columns: the points themselves, or in a box they and their images.
 @group(0) @binding(5) var<storage, read> cols: array<vec4<f32>>;
 @group(0) @binding(6) var<storage, read> col_qs: array<f32>;
 // The ball round each 256 rows, and then round each 256 columns: centre, radius.
+// Points are held from their block's middle, and the middles are multiples of 2^-10
+// bohr, whose differences single precision has exactly: a separation is then good to
+// its own size and not to the box's.
 @group(0) @binding(7) var<storage, read> blocks: array<vec4<f32>>;
 
 const TILE: u32 = 256u;
 var<workgroup> tile_p: array<vec4<f32>, 256>;
 var<workgroup> tile_q: array<f32, 256>;
-
-fn v(p: i32, q: i32) -> f32 {
-    return table[u32(p) * params.m + u32(q)];
-}
-
-// The grid continued one node past either edge by linear extrapolation, as
-// KernelTable::bicubic does.
-fn at(a: i32, b: i32) -> f32 {
-    let m = i32(params.m);
-    var a0 = a; var a1 = a; var fa = false;
-    if (a < 0) { a0 = 0; a1 = 1; fa = true; } else if (a >= m) { a0 = m - 1; a1 = m - 2; fa = true; }
-    var b0 = b; var b1 = b; var fb = false;
-    if (b < 0) { b0 = 0; b1 = 1; fb = true; } else if (b >= m) { b0 = m - 1; b1 = m - 2; fb = true; }
-    let base = v(a0, b0);
-    var da = 0.0;
-    if (fa) { da = base - v(a1, b0); }
-    var db = 0.0;
-    if (fb) { db = base - v(a0, b1); }
-    return base + da + db;
-}
-
-fn cr(t: f32) -> vec4<f32> {
-    let t2 = t * t;
-    let t3 = t2 * t;
-    return vec4<f32>(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
-}
-
-fn dcr(t: f32) -> vec4<f32> {
-    let t2 = t * t;
-    return vec4<f32>(-1.5 * t2 + 2.0 * t - 0.5, 4.5 * t2 - 5.0 * t, -4.5 * t2 + 4.0 * t + 0.5, 1.5 * t2 - t);
-}
 
 // phi(d1, d2) and its two partial derivatives: KernelTable::phi_and_slopes.
 fn phi3(d1: f32, d2: f32) -> vec3<f32> {
@@ -77,29 +49,24 @@ fn phi3(d1: f32, d2: f32) -> vec3<f32> {
     }
     let c1 = min(d1, params.d_max);
     let c2 = min(d2, params.d_max);
-    let top = f32(params.m - 1u);
-    let x = clamp(c1 / (1.0 + c1) * params.scale, 0.0, top);
-    let y = clamp(c2 / (1.0 + c2) * params.scale, 0.0, top);
-    let last = f32(params.m - 2u);
-    let i = i32(min(floor(x), last));
-    let j = i32(min(floor(y), last));
+    let side = params.m - 1u;
+    let x = min(c1 / (1.0 + c1) * params.scale, f32(side));
+    let y = min(c2 / (1.0 + c2) * params.scale, f32(side));
+    let i = min(u32(x), side - 1u);
+    let j = min(u32(y), side - 1u);
     let tx = x - f32(i);
     let ty = y - f32(j);
-    let wx = cr(tx);
-    let wy = cr(ty);
-    let dwx = dcr(tx);
-    let dwy = dcr(ty);
-    var s = 0.0;
-    var sx = 0.0;
-    var sy = 0.0;
-    for (var p = 0; p < 4; p = p + 1) {
-        for (var q = 0; q < 4; q = q + 1) {
-            let val = at(i - 1 + p, j - 1 + q);
-            s = s + wx[p] * wy[q] * val;
-            sx = sx + dwx[p] * wy[q] * val;
-            sy = sy + wx[p] * dwy[q] * val;
-        }
-    }
+    // The cell's polynomial: powers of tx by row, of ty along it.
+    let at = 4u * (i * side + j);
+    let k0 = table[at];
+    let k1 = table[at + 1u];
+    let k2 = table[at + 2u];
+    let k3 = table[at + 3u];
+    let along = ((k3 * tx + k2) * tx + k1) * tx + k0;
+    let turning = (3.0 * k3 * tx + 2.0 * k2) * tx + k1;
+    let s = ((along.w * ty + along.z) * ty + along.y) * ty + along.x;
+    let sx = ((turning.w * ty + turning.z) * ty + turning.y) * ty + turning.x;
+    let sy = (3.0 * along.w * ty + 2.0 * along.z) * ty + along.y;
     var gx = 0.0;
     if (d1 < params.d_max) { gx = params.scale / ((1.0 + c1) * (1.0 + c1)); }
     var gy = 0.0;
@@ -125,7 +92,8 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(global_invocation_id) gid
         // A block of columns no row here can reach.
         let mine = blocks[wg.x];
         let theirs = blocks[params.col_blocks + start / TILE];
-        let gap = max(distance(mine.xyz, theirs.xyz) - mine.w - theirs.w, 0.0);
+        let shift = mine.xyz - theirs.xyz;
+        let gap = max(length(shift) - mine.w - theirs.w, 0.0);
         if (gap * gap > params.reach2) { start = start + TILE; continue; }
         let j = start + lid.x;
         if (j < params.j1) { tile_p[lid.x] = cols[j]; tile_q[lid.x] = col_qs[j]; }
@@ -134,7 +102,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(global_invocation_id) gid
         if (live) {
             for (var t = 0u; t < count; t = t + 1u) {
                 let o = tile_p[t];
-                let d = me.xyz - o.xyz;
+                let d = (me.xyz - o.xyz) + shift;
                 let r2 = dot(d, d);
                 if (r2 > params.reach2) { continue; }
                 let r = sqrt(r2);

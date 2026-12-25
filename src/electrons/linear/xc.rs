@@ -48,7 +48,7 @@
 
 use super::super::basis::Basis;
 use super::super::functional::{evaluate, Functional};
-use super::super::linalg::{Laid, product_nt, product_nt_upper, transpose, DensityFactor, Matrix};
+use super::super::linalg::{product_nt, product_nt_upper, transpose, DensityFactor, Laid, Matrix, DENSITY_CUTOFF};
 use super::super::values;
 use super::super::scf::{parallel_interleaved, Batches};
 use super::poisson::Work;
@@ -393,16 +393,13 @@ impl<'a> Here<'a> {
         Here { f, d, factors, also }
     }
 
-    /// The slopes of a spin's potential at a batch's points, weighted, and the
-    /// batch's energy added to `exc`, from the functions' values and gradients
-    /// by function; `turned` and `x` are working space of their size.
-    #[allow(clippy::too_many_arguments)]
-    fn of(&self, phi: &[f64], gr: &[Vec<f64>; 3], funcs: &[usize], np: usize, turned: &mut [f64], x: &mut [f64], ws: &[f64], indices: &[usize], spin: usize, exc: &mut f64) -> [Vec<f64>; 4] {
+    /// Each density and its gradient at a batch's points, from the functions' values
+    /// and gradients by function; `turned` and `x` are working space of their size.
+    fn densities(&self, phi: &[f64], gr: &[Vec<f64>; 3], funcs: &[usize], np: usize, turned: &mut [f64], x: &mut [f64]) -> Vec<[Vec<f64>; 4]> {
         let k = funcs.len();
         let n = self.d[0].n;
         transpose(phi, k, np, turned);
-        // Each spin's density and gradient at the points.
-        let dens: Vec<[Vec<f64>; 4]> = self.d.iter().zip(&self.factors).map(|(d, factor)| {
+        self.d.iter().zip(&self.factors).map(|(d, factor)| {
             if let Some(l) = factor.as_ref().filter(|l| l.fits(k)) {
                 let ls = l.rows(funcs);
                 product_nt(&ls, &l.project(turned, np, &ls), k, np, l.r, x);
@@ -422,7 +419,15 @@ impl<'a> Here<'a> {
             };
             let g = |e: usize| if self.f.needs_gradient() { against(&gr[e], 2.0) } else { vec![0.0; np] };
             [against(phi, 1.0), g(0), g(1), g(2)]
-        }).collect();
+        }).collect()
+    }
+
+    /// The slopes of a spin's potential at a batch's points, weighted, and the
+    /// batch's energy added to `exc`, from the functions' values and gradients
+    /// by function; `turned` and `x` are working space of their size.
+    #[allow(clippy::too_many_arguments)]
+    fn of(&self, phi: &[f64], gr: &[Vec<f64>; 3], funcs: &[usize], np: usize, turned: &mut [f64], x: &mut [f64], ws: &[f64], indices: &[usize], spin: usize, exc: &mut f64) -> [Vec<f64>; 4] {
+        let dens = self.densities(phi, gr, funcs, np, turned, x);
         // This spin's slopes at each point, weighted: against the
         // density (half, the transpose adding the other) and against
         // its gradient.
@@ -447,6 +452,37 @@ impl<'a> Here<'a> {
         }
         slopes
     }
+}
+
+/// The density `d` gives and its gradient at every point of the grid `batches` was
+/// built from, `points` of them.
+pub fn density_and_gradient(basis: &Basis, batches: &Batches, d: &Matrix, points: usize) -> Vec<(f64, [f64; 3])> {
+    let here = Here { f: Functional::Pbe, d: vec![d], factors: vec![DensityFactor::of(d, DENSITY_CUTOFF)], also: None };
+    let done = parallel_interleaved(batches.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
+        let mut out = Vec::new();
+        let (mut phi, mut turned, mut x) = (Vec::new(), Vec::new(), Vec::new());
+        let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        for (bi, piece) in it.flat_map(|bi| batches.pieces(bi)) {
+            let (pts, _, funcs, shells) = &batches.batches[bi];
+            let (k, np) = (funcs.len(), piece.len());
+            if k == 0 {
+                continue;
+            }
+            for v in [&mut phi, &mut turned, &mut x].into_iter().chain(&mut gr) {
+                v.resize(k * np, 0.0);
+            }
+            let [gx, gy, gz] = &mut gr;
+            values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), &pts[piece.clone()], &mut phi, Some([gx, gy, gz]));
+            let [n, x, y, z] = here.densities(&phi, &gr, funcs, np, &mut turned, &mut x).remove(0);
+            out.extend(batches.indices[bi][piece].iter().enumerate().map(|(p, &i)| (i, (n[p], [x[p], y[p], z[p]]))));
+        }
+        out
+    });
+    let mut all = vec![(0.0, [0.0; 3]); points];
+    for (i, v) in done.into_iter().flatten() {
+        all[i] = v;
+    }
+    all
 }
 
 /// The slopes of each spin's exchange-correlation potential at every point of

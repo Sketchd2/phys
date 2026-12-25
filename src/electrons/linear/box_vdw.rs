@@ -25,7 +25,7 @@
 //! sum on the same grid, the tail vanishing with `1 / Omega`.
 
 use super::super::grid::Grid;
-use super::super::vdw::{by_place, images, outside, q0_and_slopes, row_engine, take_kink_off, wrapped, Columns, KernelTable, RowPoint, Nonlocal, NonlocalForces, ASYMPTOTE_C};
+use super::super::vdw::{by_place, q0_and_slopes, row_engine, take_kink_off, whole_blocks, wrapped, Columns, KernelTable, RowPoint, Nonlocal, NonlocalForces, ASYMPTOTE_C};
 use super::super::scf::parallel_interleaved;
 use super::periodic::Cell;
 
@@ -117,14 +117,10 @@ pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_
     let order = by_place(&points.iter().map(|p| p.r).collect::<Vec<_>>());
     let points: Vec<Point> = order.iter().map(|&i| points[i]).collect();
     let mut among = Columns::default();
-    for t in images(cell.lengths, cutoff) {
-        for p in &points {
-            let y: [f64; 3] = std::array::from_fn(|k| p.r[k] + t[k]);
-            if outside(y, cell.lengths) <= cutoff {
-                among.push(y, p.wn, p.q);
-            }
-        }
-    }
+    whole_blocks(&points.iter().map(|p| p.r).collect::<Vec<_>>(), cell.lengths, cutoff, |r, i| match i {
+        Some(i) => among.push(r, points[i].wn, points[i].q),
+        None => among.push(r, 0.0, 1.0),
+    });
     let volume: f64 = cell.lengths.iter().product();
     let spread = 4.0 * std::f64::consts::PI / (3.0 * volume * cutoff.powi(3));
     let rows_of: Vec<RowPoint> = points.iter().map(|p| RowPoint { r: p.r, wn: p.wn, q: p.q }).collect();
@@ -172,7 +168,7 @@ impl BoxNonlocalGrid {
     }
 
     /// The term as `spec` has it, of a density on this grid.
-    fn nonlocal(&self, cell: &Cell, spec: &super::super::vdw::NonlocalSpec, dens: &[(f64, [f64; 3])], with_c: bool) -> NonlocalForces {
+    pub fn nonlocal(&self, cell: &Cell, spec: &super::super::vdw::NonlocalSpec, dens: &[(f64, [f64; 3])], with_c: bool) -> NonlocalForces {
         let mut f = nonlocal_in_box(cell, &self.grid, dens, spec.z_ab, spec.floor, super::super::vdw::kernel_table(), CUTOFF, with_c);
         if spec.smooth {
             take_kink_off(&mut f, &self.grid, dens, spec.z_ab, spec.floor, Some((cell.lengths, CUTOFF)), with_c);
