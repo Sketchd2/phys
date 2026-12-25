@@ -1,0 +1,14 @@
+box w12 atoms 3
+whole converged true steps 2 solve 2 s
+whole pbe - -76.387767179813
+whole pbe-df1 20,10s -76.617797148085
+whole df1 20,10s -76.677739849565
+whole cx 20,10s -76.242090632292
+whole df2 20,10s -76.860548110702
+whole rev-df2 20,10s -76.330815844458
+whole pbe-df1 30,10s -76.618132895728
+whole df1 30,10s -76.678075597208
+whole cx 30,10s -76.242426379935
+whole df2 30,10s -76.860884077509
+whole rev-df2 30,10s -76.331151811265
+whole seconds 12

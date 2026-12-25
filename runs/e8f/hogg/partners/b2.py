@@ -14,7 +14,7 @@ import sys,re,json,os,numpy as np
 from scipy.optimize import least_squares
 D=os.path.dirname(os.path.abspath(__file__)); O=D+"/../overnight/"; J=json.load(open(O+"pairs.json")); R0,R1=J["R0"],J["R1"]; KB=0.0019872041; CM3=0.602214; B=0.529177210903; H=627.5095
 T=[300,400,600,800,1200]; REF={"ww":[-1201,-349,-100,-44,-10],"cc":[-121,-60,-13,6,23],"wc":[-187,-85,-24,-3,12]}
-NAMES=["pbe","pbe-df1","df1","cx","df2","rev-df2"]; FINE="30,10s"
+NAMES=["pbe","pbe-df1","df1","cx","df2","rev-df2"]; FINE="20,10s"
 X={}; L=open(O+"pairs.txt").read().split("\n"); i=0
 while i<len(L) and L[i]: _,k,_,n=L[i].split(); X[k]=np.array([[float(x) for x in l.split()] for l in L[i+1:i+1+int(n)]]); i+=1+int(n)
 def solved(k):
@@ -24,7 +24,18 @@ def solved(k):
     if "converged true" not in t: return None
     for a,g,v in re.findall(r"^whole (\S+) (\S+) (-\S+)$",t,re.M): e[a if g in("-",FINE) else a+" "+g]=float(v)*H
     return e
-one={k:solved("one"+k) for k in "wc"}
+# The molecule alone, over forty of the orientations it has in the pairs: the grids'
+# directions are fixed, and one lying along an axis is 0.006 (PBE) to 0.017 kcal/mol
+# from the rest, which over all the pairs' volume was 50 cm3/mol at 300 K.
+def turned(k):
+    e=[]
+    for j in range(40):
+        t=open(f"{D}/turned/{k}{j}.txt").read(); e.append({a if g in("-",FINE) else a+" "+g:float(v)*H for a,g,v in re.findall(r"^whole (\S+) (\S+) (-\S+)$",t,re.M)})
+    return {n:np.mean([x[n] for x in e]) for n in e[0]}
+one={k:turned(k) for k in "wc"}
+# What two molecules 30 A apart have less each in the same place, the same for every
+# partner to 0.0001: the solver's own zero, and not the pair's.
+ZERO={"cc":-0.0052,"wc":-0.0029,"ww":-0.0038}
 def pbe(k):
     f=f"{sys.argv[2]}/{k}.txt" if len(sys.argv)>2 else ""
     if not os.path.exists(f): return None
@@ -67,11 +78,11 @@ if __name__=="__main__":
     for kind in("cc","wc","ww"):
         ks=[k for k in J["pairs"] if k[:2]==kind]; E={k:solved(k) for k in ks}; na=len(mol[kind[0]])
         print(f"\n{kind}: reference "+" ".join("%8d"%x for x in REF[kind])+"   at "+", ".join(map(str,T))+" K")
-        P=[i for i in ks if pbe(i) is not None]; at=lambda k:(np.array([X[i][:na,1:]*B for i in k]),np.array([X[i][na:,1:]*B for i in k])); y=np.array([pbe(i)-pbe("one"+kind[0])-pbe("one"+kind[1]) for i in P]); p,u=fit(kind,*at(P),y)
+        P=[i for i in ks if pbe(i) is not None]; at=lambda k:(np.array([X[i][:na,1:]*B for i in k]),np.array([X[i][na:,1:]*B for i in k])); y=np.array([pbe(i)-one[kind[0]]["pbe"]-one[kind[1]]["pbe"]-ZERO[kind] for i in P]); p,u=fit(kind,*at(P),y)
         for name in NAMES:
             k=P if name=="pbe" else [i for i in P if E[i]]; near=[i for i in k if name=="pbe" or E[i]["pbe"]-one[kind[0]]["pbe"]-one[kind[1]]["pbe"]<40]
             if len(k)<20: continue
-            e=lambda k,name: np.array([E[i][name]-one[kind[0]][name]-one[kind[1]][name] for i in k])
+            e=lambda k,name: np.array([E[i][name]-one[kind[0]][name]-one[kind[1]][name]-ZERO[kind] for i in k])
             if name!="pbe": y=e(k,name); d=shift(kind,*at(near),e(near,name)-e(near,"pbe"))
             v_=(lambda q,a,b: u(q,a,b)) if name=="pbe" else (lambda q,a,b: u(q,a,b)+d(a,b)); a,b=at(k); v=v_(p,a,b); r,w=(np.array([J["pairs"][i][x] for i in k]) for x in("r","drawn"))
             m,dm=coefficient(v_,p,kind); far=r>7; out=[]
