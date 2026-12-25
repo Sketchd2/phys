@@ -233,6 +233,12 @@ impl KernelTable {
         self.bicubic_with_slopes(x, y).0
     }
 
+    /// The interpolant's cells, `m - 1` to a side: each a polynomial `sum_kl c[k][l]
+    /// tx^k ty^l` in its own fractions.
+    pub fn cells(&self) -> &[[[f64; 4]; 4]] {
+        &self.cells
+    }
+
     /// The value at a node, the grid continued one past either edge by linear
     /// extrapolation.
     fn at(&self, a: isize, b: isize) -> f64 {
@@ -409,44 +415,7 @@ pub fn density_on(basis: &super::basis::Basis, batches: &super::scf::Batches, d_
 
 /// The total density and its gradient vector at every point of a grid.
 pub fn density_and_gradient_on(basis: &super::basis::Basis, batches: &super::scf::Batches, d_total: &super::linalg::Matrix, points: usize) -> Vec<(f64, [f64; 3])> {
-    // The matrix's size: a box's batches name cell functions
-    // (`linear::periodic::box_batches`).
-    let n = d_total.n;
-    let job = |idx: &mut dyn Iterator<Item = usize>| {
-        let mut out: Vec<(usize, f64, [f64; 3])> = Vec::new();
-        for bi in idx {
-            let (pts, _, funcs, _) = &batches.batches[bi];
-            let k = funcs.len();
-            let mut sub = vec![0.0; k * k];
-            for (i, &fi) in funcs.iter().enumerate() {
-                for (j, &fj) in funcs.iter().enumerate() {
-                    sub[i * k + j] = d_total.a[fi * n + fj];
-                }
-            }
-            let (phi_all, gr) = batches.by_point(basis, bi, true);
-            let mut x = vec![0.0; k];
-            for p in 0..pts.len() {
-                let phi = &phi_all[p * k..(p + 1) * k];
-                for i in 0..k {
-                    x[i] = (0..k).map(|j| sub[i * k + j] * phi[j]).sum();
-                }
-                let rho: f64 = (0..k).map(|i| phi[i] * x[i]).sum();
-                let mut g = [0.0; 3];
-                for (dir, gd) in g.iter_mut().enumerate() {
-                    *gd = 2.0 * (0..k).map(|i| gr[dir][p * k + i] * x[i]).sum::<f64>();
-                }
-                out.push((batches.indices[bi][p], rho, g));
-            }
-        }
-        out
-    };
-    let mut values = vec![(0.0, [0.0; 3]); points];
-    for part in super::scf::parallel_interleaved(batches.batches.len(), &job) {
-        for (i, rho, g) in part {
-            values[i] = (rho, g);
-        }
-    }
-    values
+    super::linear::xc::density_and_gradient(basis, batches, d_total, points)
 }
 
 /// `q0`, the local wavevector the kernel's arguments are scaled by (Dion et
@@ -583,7 +552,7 @@ pub fn nonlocal_using(engine: &dyn RowEngine, grid: &super::grid::Grid, density:
 
 /// The non-local correlation's Kohn-Sham matrix, the same for both spins:
 /// `V_mn = sum_p w_p [v_n phi_m phi_n + 2 v_g2 grad n . grad(phi_m phi_n)]`.
-/// Batches run on any thread and are added in batch order.
+/// Made as the exchange-correlation's is (`linear::xc::matrix_of_slopes`).
 pub fn nonlocal_matrix(basis: &super::basis::Basis, batches: &super::scf::Batches, density: &[(f64, [f64; 3])], nl: &Nonlocal) -> super::linalg::Matrix {
     nonlocal_matrix_sized(basis, batches, density, nl, basis.size)
 }
@@ -591,48 +560,17 @@ pub fn nonlocal_matrix(basis: &super::basis::Basis, batches: &super::scf::Batche
 /// [`nonlocal_matrix`] onto an `n x n` matrix, for batches that name cell
 /// functions (`linear::periodic::box_batches`).
 pub fn nonlocal_matrix_sized(basis: &super::basis::Basis, batches: &super::scf::Batches, density: &[(f64, [f64; 3])], nl: &Nonlocal, n: usize) -> super::linalg::Matrix {
-    let job = |idx: &mut dyn Iterator<Item = usize>| {
-        idx.map(|bi| {
-            let (pts, ws, funcs, _) = &batches.batches[bi];
-            let k = funcs.len();
-            let mut block = vec![0.0; k * k];
-            let (phi_all, gr) = batches.by_point(basis, bi, true);
-            let mut c = vec![0.0; k];
-            for p in 0..pts.len() {
-                let at = batches.indices[bi][p];
-                let (vn, vg) = (nl.v_n[at], nl.v_g2[at]);
-                if vn == 0.0 && vg == 0.0 {
-                    continue;
-                }
-                let gn = density[at].1;
-                let phi = &phi_all[p * k..(p + 1) * k];
-                // V = sum_p w_p (phi_m c_n + c_m phi_n), c = v_n phi / 2 + 2 v_g2 grad n . grad phi.
-                for m in 0..k {
-                    c[m] = 0.5 * vn * phi[m] + 2.0 * vg * (gn[0] * gr[0][p * k + m] + gn[1] * gr[1][p * k + m] + gn[2] * gr[2][p * k + m]);
-                }
-                let w = ws[p];
-                for m in 0..k {
-                    for l in 0..k {
-                        block[m * k + l] += w * (phi[m] * c[l] + c[m] * phi[l]);
-                    }
-                }
-            }
-            (bi, block)
-        }).collect::<Vec<_>>()
-    };
-    let mut parts: Vec<(usize, Vec<f64>)> = super::scf::parallel_interleaved(batches.batches.len(), &job).into_iter().flatten().collect();
-    parts.sort_by_key(|(bi, _)| *bi);
-    let mut v = super::linalg::Matrix::zeros(n);
-    for (bi, block) in parts {
-        let funcs = &batches.batches[bi].2;
-        let k = funcs.len();
-        for (m, &fm) in funcs.iter().enumerate() {
-            for (l, &fl) in funcs.iter().enumerate() {
-                v.a[fm * n + fl] += block[m * k + l];
+    // V = M + M^T, M_ml = sum_p phi_m w (v_n phi_l / 2 + 2 v_g2 grad n . grad phi_l).
+    let mut slopes: [Vec<f64>; 4] = std::array::from_fn(|_| vec![0.0; density.len()]);
+    for ((_, ws, _, _), at) in batches.batches.iter().zip(&batches.indices) {
+        for (w, &i) in ws.iter().zip(at) {
+            slopes[0][i] = 0.5 * w * nl.v_n[i];
+            for e in 0..3 {
+                slopes[e + 1][i] = 2.0 * w * nl.v_g2[i] * density[i].1[e];
             }
         }
     }
-    v
+    super::linear::xc::matrix_of_slopes(basis, batches, &slopes, n, true)
 }
 
 /// What a self-consistent field needs to include non-local correlation: its
@@ -1087,13 +1025,12 @@ pub fn take_kink_off(f: &mut NonlocalForces, grid: &super::grid::Grid, density: 
     let order = by_place(&points.iter().map(|p| p.r).collect::<Vec<_>>());
     let sorted: Vec<OwnPoint> = order.iter().map(|&i| points[i]).collect();
     let mut among = OwnColumns::default();
-    for t in edges.map_or(vec![[0.0; 3]], |(l, reach)| images(l, reach)) {
-        for (p, &i) in sorted.iter().zip(&order) {
-            let y: [f64; 3] = std::array::from_fn(|k| p.r[k] + t[k]);
-            if edges.is_none_or(|(l, reach)| outside(y, l) <= reach) {
-                among.push(y, grid.weights[i], p.q, p.n2);
-            }
-        }
+    match edges {
+        None => sorted.iter().zip(&order).for_each(|(p, &i)| among.push(p.r, grid.weights[i], p.q, p.n2)),
+        Some((l, reach)) => whole_blocks(&sorted.iter().map(|p| p.r).collect::<Vec<_>>(), l, reach, |r, i| match i {
+            Some(i) => among.push(r, grid.weights[order[i]], sorted[i].q, sorted[i].n2),
+            None => among.push(r, 0.0, 1.0, 0.0),
+        }),
     }
     let k = own().integral;
     for (row, &i) in row_engine().own_rows(&sorted, &among, with_c).iter().zip(&order) {
@@ -1155,6 +1092,27 @@ pub(super) fn images(edges: [f64; 3], reach: f64) -> Vec<[f64; 3]> {
         }
     }
     out
+}
+
+/// The images of `r`, points of the cell in order of place, that may come within
+/// `reach` of it: `push(position, Some(which))`, a whole block at a time, a short one
+/// filled up with `None`s. A column's block is then a row's moved by a lattice vector,
+/// and a point's own column stands exactly where it does (held to single precision
+/// from blocks of its own, it was a rounding error away, in no true direction).
+pub(super) fn whole_blocks(r: &[[f64; 3]], edges: [f64; 3], reach: f64, mut push: impl FnMut([f64; 3], Option<usize>)) {
+    let by: [Vec<f64>; 3] = std::array::from_fn(|k| r.iter().map(|p| p[k]).collect());
+    let blocks = blocks([&by[0], &by[1], &by[2]], |_| 0.0);
+    for t in images(edges, reach) {
+        let moved = |p: [f64; 3]| -> [f64; 3] { std::array::from_fn(|k| p[k] + t[k]) };
+        for (b, block) in blocks.iter().enumerate() {
+            if outside(moved(block.centre), edges) - block.radius > reach {
+                continue;
+            }
+            for i in b * BLOCK..(b + 1) * BLOCK {
+                if i < r.len() { push(moved(r[i]), Some(i)) } else { push(moved(r[b * BLOCK]), None) }
+            }
+        }
+    }
 }
 
 /// The points' order along a curve that keeps neighbours together (Morton's).

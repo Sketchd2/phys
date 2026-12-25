@@ -121,7 +121,7 @@ impl GpuRows {
                 return b.clone();
             }
         }
-        let values: Vec<f32> = table.values.iter().map(|v| *v as f32).collect();
+        let values: Vec<f32> = table.cells().iter().flatten().flatten().map(|v| *v as f32).collect();
         let buffer = Arc::new(self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("kernel table"),
             contents: bytemuck::cast_slice(&values),
@@ -132,13 +132,18 @@ impl GpuRows {
     }
 }
 
-/// What single precision may put a point outside its block by, bohr.
-const SLACK: f64 = 1e-4;
-
-/// The ball round each 256 of `r`, about `centre`.
-fn ball(r: &[[f64; 3]], centre: [f64; 3]) -> Vec<[f32; 4]> {
-    let by: [Vec<f64>; 3] = std::array::from_fn(|k| r.iter().map(|p| p[k] - centre[k]).collect());
-    blocks([&by[0], &by[1], &by[2]], |_| 0.0).iter().map(|b| [b.centre[0] as f32, b.centre[1] as f32, b.centre[2] as f32, (b.radius + SLACK) as f32]).collect()
+/// `r` as the shaders hold it: each point from the middle of its block of 256, and
+/// each block's middle, a multiple of 2^-10 bohr, with the radius round it.
+fn held(r: &[[f64; 3]]) -> (Vec<[f32; 3]>, Vec<[f32; 4]>) {
+    let by: [Vec<f64>; 3] = std::array::from_fn(|k| r.iter().map(|p| p[k]).collect());
+    let (mut near, mut round) = (Vec::with_capacity(r.len()), Vec::new());
+    for (block, points) in blocks([&by[0], &by[1], &by[2]], |_| 0.0).iter().zip(r.chunks(256)) {
+        let middle = block.centre.map(|x| (x * 1024.0).round() / 1024.0);
+        near.extend(points.iter().map(|p| -> [f32; 3] { std::array::from_fn(|k| (p[k] - middle[k]) as f32) }));
+        // The middle has moved by less than a thousandth.
+        round.push([middle[0] as f32, middle[1] as f32, middle[2] as f32, (block.radius + 1e-3) as f32]);
+    }
+    (near, round)
 }
 
 /// Install the GPU's rows for this process, returning its name; or why not,
@@ -166,25 +171,19 @@ impl RowEngine for GpuRows {
         if n == 0 || all == 0 {
             return vec![RowSums::default(); n];
         }
-        // Positions relative to the points' centre, so that single precision
-        // spends its digits on separations rather than on where the molecule
-        // happens to sit.
-        let mut centre = [0.0f64; 3];
-        for p in points {
-            for k in 0..3 {
-                centre[k] += p.r[k] / n as f64;
-            }
-        }
-        let pts: Vec<[f32; 4]> = points.iter().map(|p| [(p.r[0] - centre[0]) as f32, (p.r[1] - centre[1]) as f32, (p.r[2] - centre[2]) as f32, p.wn as f32]).collect();
+        // Positions from their blocks' middles (`rows.wgsl`).
+        let (near, mut round) = held(&points.iter().map(|p| p.r).collect::<Vec<_>>());
+        let pts: Vec<[f32; 4]> = near.iter().zip(points).map(|(r, p)| [r[0], r[1], r[2], p.wn as f32]).collect();
         let qs: Vec<f32> = points.iter().map(|p| p.q as f32).collect();
         let dev = &self.device;
         let pts_buf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("points"), contents: bytemuck::cast_slice(&pts), usage: wgpu::BufferUsages::STORAGE });
         let qs_buf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("q"), contents: bytemuck::cast_slice(&qs), usage: wgpu::BufferUsages::STORAGE });
-        let cols: Vec<[f32; 4]> = (0..all).map(|j| [(among.r[0][j] - centre[0]) as f32, (among.r[1][j] - centre[1]) as f32, (among.r[2][j] - centre[2]) as f32, among.wn[j] as f32]).collect();
+        let (near, others) = held(&(0..all).map(|j| std::array::from_fn(|k| among.r[k][j])).collect::<Vec<_>>());
+        round.extend(others);
+        let cols: Vec<[f32; 4]> = near.iter().zip(&among.wn).map(|(r, wn)| [r[0], r[1], r[2], *wn as f32]).collect();
         let col_qs: Vec<f32> = among.q.iter().map(|q| *q as f32).collect();
         let cols_buf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("columns"), contents: bytemuck::cast_slice(&cols), usage: wgpu::BufferUsages::STORAGE });
         let col_qs_buf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("columns' q"), contents: bytemuck::cast_slice(&col_qs), usage: wgpu::BufferUsages::STORAGE });
-        let round: Vec<[f32; 4]> = [points.iter().map(|p| p.r).collect::<Vec<_>>(), (0..all).map(|j| [among.r[0][j], among.r[1][j], among.r[2][j]]).collect()].iter().flat_map(|r| ball(r, centre)).collect();
         let round_buf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("blocks"), contents: bytemuck::cast_slice(&round), usage: wgpu::BufferUsages::STORAGE });
         let acc_size = (n * 10 * 4) as u64;
         let acc = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("sums"), contents: bytemuck::cast_slice(&vec![0.0f32; n * 10]), usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC });
@@ -259,24 +258,24 @@ impl RowEngine for GpuRows {
         if n == 0 || all == 0 {
             return vec![OwnRow::default(); n];
         }
-        let centre: [f64; 3] = std::array::from_fn(|k| points.iter().map(|p| p.r[k]).sum::<f64>() / n as f64);
+        let (near, balls) = held(&points.iter().map(|p| p.r).collect::<Vec<_>>());
+        let (col_near, col_balls) = held(&(0..all).map(|j| std::array::from_fn(|k| among.r[k][j])).collect::<Vec<_>>());
         let dev = &self.device;
         let storage = |label: &str, bytes: &[u8]| dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytes, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC });
-        let pts: Vec<[f32; 4]> = points.iter().map(|p| [(p.r[0] - centre[0]) as f32, (p.r[1] - centre[1]) as f32, (p.r[2] - centre[2]) as f32, p.q as f32]).collect();
+        let pts: Vec<[f32; 4]> = near.iter().zip(points).map(|(r, p)| [r[0], r[1], r[2], p.q as f32]).collect();
         let n2s: Vec<f32> = points.iter().map(|p| p.n2 as f32).collect();
-        let cols: Vec<[f32; 4]> = (0..all).map(|j| [(among.r[0][j] - centre[0]) as f32, (among.r[1][j] - centre[1]) as f32, (among.r[2][j] - centre[2]) as f32, among.q[j] as f32]).collect();
+        let cols: Vec<[f32; 4]> = col_near.iter().zip(&among.q).map(|(r, q)| [r[0], r[1], r[2], *q as f32]).collect();
         let wn2: Vec<[f32; 2]> = among.w.iter().zip(&among.n2).map(|(w, n2)| [*w as f32, *n2 as f32]).collect();
         let cells: Vec<[f32; 4]> = own().cells.iter().map(|c| c.map(|x| x as f32)).collect();
         let reach = |i: usize| if points[i].n2 > 0.0 { OWN_REACH / points[i].q } else { 0.0 };
         let mut round: Vec<[f32; 4]> = Vec::new();
-        for (block, ball) in ball(&points.iter().map(|p| p.r).collect::<Vec<_>>(), centre).into_iter().enumerate() {
+        for (block, ball) in balls.into_iter().enumerate() {
             let most = (block * 256..((block + 1) * 256).min(n)).map(reach).fold(0.0, f64::max);
             round.extend([ball, [(most * 1.00001) as f32, 0.0, 0.0, 0.0]]);
         }
         let col_blocks = round.len() as u32;
-        for b in own_blocks(among) {
-            let c: [f64; 3] = std::array::from_fn(|k| b.centre[k] - centre[k]);
-            round.extend([[c[0] as f32, c[1] as f32, c[2] as f32, (b.radius + SLACK) as f32], [(b.reach * 1.00001) as f32, 0.0, 0.0, 0.0]]);
+        for (b, ball) in own_blocks(among).iter().zip(col_balls) {
+            round.extend([ball, [(b.reach * 1.00001) as f32, 0.0, 0.0, 0.0]]);
         }
         let sums = vec![0.0f32; n * 12];
         let size = (sums.len() * 4) as u64;
