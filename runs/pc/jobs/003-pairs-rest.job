@@ -1,8 +1,9 @@
 # The first hundred of each kind that the cloud had not done (partners/cloud).
-commit 7c0f51c59c21cbbd49e0707067925d6f4207387c
+commit 10ee36a1d6d609bf3e3073b0801bb17134f3c6e8
+crate gpu
 program pair_partners
 env TOL 1e-8
-env GRIDS 30,8;50,12
+env GRIDS 30,8;50,12;75,18
 arg runs/e8f/hogg/overnight/pairs.txt
 arg OUT
 arg cc013
