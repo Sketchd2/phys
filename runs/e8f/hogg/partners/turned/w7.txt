@@ -1,0 +1,14 @@
+box w7 atoms 3
+whole converged true steps 2 solve 3 s
+whole pbe - -76.387766491473
+whole pbe-df1 20,10s -76.617791580309
+whole df1 20,10s -76.677734254266
+whole cx 20,10s -76.242085021652
+whole df2 20,10s -76.860542723869
+whole rev-df2 20,10s -76.330810428830
+whole pbe-df1 30,10s -76.618129306188
+whole df1 30,10s -76.678071980145
+whole cx 30,10s -76.242422747531
+whole df2 30,10s -76.860880735876
+whole rev-df2 30,10s -76.331148440837
+whole seconds 14
