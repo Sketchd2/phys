@@ -15,7 +15,8 @@ struct Params {
     with_c: u32,
     // Columns further than its root from a row's point add nothing to it.
     reach2: f32,
-    _pad1: u32,
+    // Where the columns' blocks begin among `blocks`, after the rows'.
+    col_blocks: u32,
     _pad2: u32,
 }
 
@@ -29,6 +30,8 @@ struct Params {
 // The columns: the points themselves, or in a box they and their images.
 @group(0) @binding(5) var<storage, read> cols: array<vec4<f32>>;
 @group(0) @binding(6) var<storage, read> col_qs: array<f32>;
+// The ball round each 256 rows, and then round each 256 columns: centre, radius.
+@group(0) @binding(7) var<storage, read> blocks: array<vec4<f32>>;
 
 const TILE: u32 = 256u;
 var<workgroup> tile_p: array<vec4<f32>, 256>;
@@ -105,7 +108,7 @@ fn phi3(d1: f32, d2: f32) -> vec3<f32> {
 }
 
 @compute @workgroup_size(256)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
     let i = gid.x;
     let live = i < params.n;
     var me = vec4<f32>(0.0);
@@ -119,6 +122,11 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
     var start = params.j0;
     loop {
         if (start >= params.j1) { break; }
+        // A block of columns no row here can reach.
+        let mine = blocks[wg.x];
+        let theirs = blocks[params.col_blocks + start / TILE];
+        let gap = max(distance(mine.xyz, theirs.xyz) - mine.w - theirs.w, 0.0);
+        if (gap * gap > params.reach2) { start = start + TILE; continue; }
         let j = start + lid.x;
         if (j < params.j1) { tile_p[lid.x] = cols[j]; tile_q[lid.x] = col_qs[j]; }
         workgroupBarrier();

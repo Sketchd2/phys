@@ -255,36 +255,36 @@ impl KernelTable {
         base + da + db
     }
 
-    /// One row of the double sum over the columns from `from` on within `reach`
+    /// One row of the double sum over the columns `range` within `reach`
     /// of the point at `r` (infinite for all of them): [`RowSums`]'s `a`, and `b`
     /// and `c` as `what` asks. Each kernel value is [`KernelTable::phi_and_slopes`]'s,
     /// eight columns at a time.
-    pub fn row(&self, r: [f64; 3], q: f64, columns: &Columns, from: usize, reach: f64, what: RowPart) -> RowSums {
+    pub fn row(&self, r: [f64; 3], q: f64, columns: &Columns, range: std::ops::Range<usize>, reach: f64, what: RowPart) -> RowSums {
         #[cfg(target_arch = "x86_64")]
         {
             if std::is_x86_feature_detected!("avx2") {
                 // Safety: the processor has just been found to support AVX2.
-                return unsafe { self.row_avx2(r, q, columns, from, reach, what) };
+                return unsafe { self.row_avx2(r, q, columns, range, reach, what) };
             }
         }
-        self.row_body(r, q, columns, from, reach, what)
+        self.row_body(r, q, columns, range, reach, what)
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2")]
-    unsafe fn row_avx2(&self, r: [f64; 3], q: f64, columns: &Columns, from: usize, reach: f64, what: RowPart) -> RowSums {
-        self.row_body(r, q, columns, from, reach, what)
+    unsafe fn row_avx2(&self, r: [f64; 3], q: f64, columns: &Columns, range: std::ops::Range<usize>, reach: f64, what: RowPart) -> RowSums {
+        self.row_body(r, q, columns, range, reach, what)
     }
 
     #[inline(always)]
-    fn row_body(&self, r: [f64; 3], q: f64, columns: &Columns, from: usize, reach: f64, what: RowPart) -> RowSums {
+    fn row_body(&self, r: [f64; 3], q: f64, columns: &Columns, range: std::ops::Range<usize>, reach: f64, what: RowPart) -> RowSums {
         const L: usize = 8;
-        let n = columns.wn.len();
+        let n = range.end;
         let reach2 = reach * reach;
         let side = self.m - 1;
         let scale = side as f64 / Self::u_max(self.d_max);
         let (mut a, mut b, mut c) = ([0.0f64; L], [0.0f64; L], [[0.0f64; L]; 3]);
-        let mut start = from;
+        let mut start = range.start;
         while start < n {
             let count = (n - start).min(L);
             // The columns, the last few filled up with ones that add nothing.
@@ -502,7 +502,7 @@ pub fn nonlocal_energy(sites: &[Site], table: &KernelTable) -> f64 {
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         idx.map(|i| {
             let a = &sites[i];
-            (i, a.wn * (0.5 * a.wn * table.phi(0.0, 0.0) + table.row(a.r, a.q, &columns, i + 1, f64::INFINITY, RowPart::Energy).a))
+            (i, a.wn * (0.5 * a.wn * table.phi(0.0, 0.0) + table.row(a.r, a.q, &columns, i + 1..sites.len(), f64::INFINITY, RowPart::Energy).a))
         }).collect::<Vec<_>>()
     };
     let mut rows = vec![0.0; sites.len()];
@@ -700,7 +700,7 @@ pub fn energy_on_finer_grid(problem: &super::scf::Problem, solution: &super::scf
     let dens = density_and_gradient_on(&problem.basis, &batches, &d, grid.points.len());
     let mut fine = NonlocalForces { nl: nonlocal_using(&*fine_row_engine(), &grid, &dens, spec.z_ab, spec.floor, kernel_table()), de_dw: vec![0.0; dens.len()], de_dr: Vec::new() };
     if spec.smooth {
-        take_kink_off(&mut fine, &grid, &dens, spec.z_ab, spec.floor, &[[0.0; 3]], f64::INFINITY, false);
+        take_kink_off(&mut fine, &grid, &dens, spec.z_ab, spec.floor, None, false);
     }
     let fine = fine.nl.energy;
     solution.energy - solution.nonlocal + fine
@@ -807,7 +807,17 @@ pub trait RowEngine: Send + Sync {
     /// A name for reports.
     /// The rows of [`Own`]'s sums, over every column its reach takes in.
     fn own_rows(&self, points: &[OwnPoint], among: &OwnColumns, with_c: bool) -> Vec<OwnRow> {
-        let job = |idx: &mut dyn Iterator<Item = usize>| idx.map(|i| (i, own().row(&points[i], among, with_c))).collect::<Vec<_>>();
+        let blocks = own_blocks(among);
+        let job = |idx: &mut dyn Iterator<Item = usize>| {
+            idx.map(|i| {
+                let mut row = OwnRow::default();
+                let mine = if points[i].n2 > 0.0 { OWN_REACH / points[i].q } else { 0.0 };
+                for range in within(&blocks, among.w.len(), points[i].r, mine, with_c) {
+                    own().row(&points[i], among, range, with_c, &mut row);
+                }
+                (i, row)
+            }).collect::<Vec<_>>()
+        };
         let mut rows = vec![OwnRow::default(); points.len()];
         for (i, r) in super::scf::parallel_interleaved(points.len(), &job).into_iter().flatten() {
             rows[i] = r;
@@ -824,7 +834,19 @@ pub struct CpuRows;
 impl RowEngine for CpuRows {
     fn rows_among(&self, points: &[RowPoint], among: &Columns, reach: f64, table: &KernelTable, with_c: bool) -> Vec<RowSums> {
         let what = if with_c { RowPart::Forces } else { RowPart::Field };
-        let job = |idx: &mut dyn Iterator<Item = usize>| idx.map(|i| (i, table.row(points[i].r, points[i].q, among, 0, reach, what))).collect::<Vec<_>>();
+        let blocks = blocks([&among.r[0], &among.r[1], &among.r[2]], |_| 0.0);
+        let job = |idx: &mut dyn Iterator<Item = usize>| {
+            idx.map(|i| {
+                let mut row = RowSums::default();
+                for range in within(&blocks, among.wn.len(), points[i].r, reach, false) {
+                    let some = table.row(points[i].r, points[i].q, among, range, reach, what);
+                    row.a += some.a;
+                    row.b += some.b;
+                    row.c.iter_mut().zip(some.c).for_each(|(x, y)| *x += y);
+                }
+                (i, row)
+            }).collect::<Vec<_>>()
+        };
         let mut rows = vec![RowSums::default(); points.len()];
         for part in super::scf::parallel_interleaved(points.len(), &job) {
             for (i, r) in part {
@@ -980,34 +1002,33 @@ impl Own {
         (((c[3] * t + c[2]) * t + c[1]) * t + c[0], ((3.0 * c[3] * t + 2.0 * c[2]) * t + c[1]) * OWN_STEPS)
     }
 
-    fn row(&self, p: &OwnPoint, among: &OwnColumns, with_c: bool) -> OwnRow {
+    fn row(&self, p: &OwnPoint, among: &OwnColumns, range: std::ops::Range<usize>, with_c: bool, out: &mut OwnRow) {
         #[cfg(target_arch = "x86_64")]
         {
             if std::is_x86_feature_detected!("avx2") {
                 // Safety: the processor has just been found to support AVX2.
-                return unsafe { self.row_avx2(p, among, with_c) };
+                return unsafe { self.row_avx2(p, among, range, with_c, out) };
             }
         }
-        self.row_body(p, among, with_c)
+        self.row_body(p, among, range, with_c, out)
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2")]
-    unsafe fn row_avx2(&self, p: &OwnPoint, among: &OwnColumns, with_c: bool) -> OwnRow {
-        self.row_body(p, among, with_c)
+    unsafe fn row_avx2(&self, p: &OwnPoint, among: &OwnColumns, range: std::ops::Range<usize>, with_c: bool, out: &mut OwnRow) {
+        self.row_body(p, among, range, with_c, out)
     }
 
     #[inline(always)]
-    fn row_body(&self, p: &OwnPoint, among: &OwnColumns, with_c: bool) -> OwnRow {
+    fn row_body(&self, p: &OwnPoint, among: &OwnColumns, range: std::ops::Range<usize>, with_c: bool, out: &mut OwnRow) {
         const L: usize = 16;
-        let mut out = OwnRow::default();
         let most = OWN_REACH * OWN_REACH;
         let q2 = p.q * p.q;
         if p.n2 == 0.0 && !with_c {
-            return out;
+            return;
         }
-        for from in (0..among.w.len()).step_by(L) {
-            let to = (from + L).min(among.w.len());
+        for from in range.clone().step_by(L) {
+            let to = (from + L).min(range.end);
             // Most columns are out of reach, sixteen at a time.
             let (mut r2, mut mine, mut theirs) = ([0.0f64; L], false, false);
             let (x, y, z, q, n2) = (&among.r[0][from..to], &among.r[1][from..to], &among.r[2][from..to], &among.q[from..to], &among.n2[from..to]);
@@ -1042,46 +1063,40 @@ impl Own {
                 }
             }
         }
-        out
     }
 }
 
 /// Takes the kink off `f`, a double sum made on `grid` for `density`
-/// ([`Own`]). `images` are the lattice vectors of a box's images, the cell itself
-/// included, `reach` how far they go; a cluster has the one, and no end.
-pub fn take_kink_off(f: &mut NonlocalForces, grid: &super::grid::Grid, density: &[(f64, [f64; 3])], z_ab: f64, floor: f64, images: &[[f64; 3]], reach: f64, with_c: bool) {
+/// ([`Own`]). In a box `edges` are its lengths and `reach` how far its images go.
+pub fn take_kink_off(f: &mut NonlocalForces, grid: &super::grid::Grid, density: &[(f64, [f64; 3])], z_ab: f64, floor: f64, edges: Option<([f64; 3], f64)>, with_c: bool) {
+    let reach = edges.map_or(f64::INFINITY, |e| e.1);
+    let place = |r: &[f64; 3]| edges.map_or(*r, |(l, _)| wrapped(*r, l));
     let mut slopes = Vec::with_capacity(density.len());
     let points: Vec<OwnPoint> = grid.points.iter().zip(&grid.weights).zip(density).map(|((r, w), (n, g))| {
         if *n <= 0.0 || (w * n).abs() < floor {
             slopes.push((0.0, 0.0));
-            return OwnPoint { r: *r, q: 1.0, n2: 0.0 };
+            return OwnPoint { r: place(r), q: 1.0, n2: 0.0 };
         }
         let (q, dn, dg2) = q0_and_slopes(*n, g[0] * g[0] + g[1] * g[1] + g[2] * g[2], z_ab);
         slopes.push((dn, dg2));
         // Where the gas is so thin that its own term would reach past the images
         // there is nothing of it to correct.
-        OwnPoint { r: *r, q, n2: if q * reach >= OWN_REACH { n * n } else { 0.0 } }
+        OwnPoint { r: place(r), q, n2: if q * reach >= OWN_REACH { n * n } else { 0.0 } }
     }).collect();
-    let mut lo = [f64::INFINITY; 3];
-    let mut hi = [f64::NEG_INFINITY; 3];
-    for p in &points {
-        for k in 0..3 {
-            lo[k] = lo[k].min(p.r[k]);
-            hi[k] = hi[k].max(p.r[k]);
-        }
-    }
+    // Neighbours in space next to one another, so that whole blocks are out of reach.
+    let order = by_place(&points.iter().map(|p| p.r).collect::<Vec<_>>());
+    let sorted: Vec<OwnPoint> = order.iter().map(|&i| points[i]).collect();
     let mut among = OwnColumns::default();
-    for t in images {
-        for (p, w) in points.iter().zip(&grid.weights) {
+    for t in edges.map_or(vec![[0.0; 3]], |(l, reach)| images(l, reach)) {
+        for (p, &i) in sorted.iter().zip(&order) {
             let y: [f64; 3] = std::array::from_fn(|k| p.r[k] + t[k]);
-            let outside = (0..3).map(|k| (lo[k] - y[k]).max(y[k] - hi[k]).max(0.0).powi(2)).sum::<f64>().sqrt();
-            if outside <= reach {
-                among.push(y, *w, p.q, p.n2);
+            if edges.is_none_or(|(l, reach)| outside(y, l) <= reach) {
+                among.push(y, grid.weights[i], p.q, p.n2);
             }
         }
     }
     let k = own().integral;
-    for (i, row) in row_engine().own_rows(&points, &among, with_c).iter().enumerate() {
+    for (row, &i) in row_engine().own_rows(&sorted, &among, with_c).iter().zip(&order) {
         let (p, w, n, (dn, dg2)) = (&points[i], grid.weights[i], density[i].0, slopes[i]);
         if p.n2 > 0.0 {
             let left = k / p.q.powi(3) - row.s;
@@ -1109,7 +1124,93 @@ pub fn nonlocal_of(grid: &super::grid::Grid, density: &[(f64, [f64; 3])], spec: 
         NonlocalForces { nl: nonlocal(grid, density, spec.z_ab, spec.floor, kernel_table()), de_dw: vec![0.0; density.len()], de_dr: Vec::new() }
     };
     if spec.smooth {
-        take_kink_off(&mut f, grid, density, spec.z_ab, spec.floor, &[[0.0; 3]], f64::INFINITY, with_c);
+        take_kink_off(&mut f, grid, density, spec.z_ab, spec.floor, None, with_c);
     }
     f
+}
+
+/// `r` moved into the cell by lattice vectors.
+pub(super) fn wrapped(r: [f64; 3], edges: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|k| r[k] - edges[k] * (r[k] / edges[k]).floor())
+}
+
+/// How far `y` is from the cell.
+pub(super) fn outside(y: [f64; 3], edges: [f64; 3]) -> f64 {
+    (0..3).map(|k| (-y[k]).max(y[k] - edges[k]).max(0.0).powi(2)).sum::<f64>().sqrt()
+}
+
+/// The lattice vectors whose images of the cell come within `reach` of it.
+pub(super) fn images(edges: [f64; 3], reach: f64) -> Vec<[f64; 3]> {
+    let span: [i64; 3] = std::array::from_fn(|k| (reach / edges[k]).ceil() as i64);
+    let mut out = Vec::new();
+    for i in -span[0]..=span[0] {
+        for j in -span[1]..=span[1] {
+            for k in -span[2]..=span[2] {
+                let t = [i, j, k];
+                let gap = (0..3).map(|e| ((t[e].abs() - 1).max(0) as f64 * edges[e]).powi(2)).sum::<f64>().sqrt();
+                if gap <= reach {
+                    out.push(std::array::from_fn(|e| t[e] as f64 * edges[e]));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The points' order along a curve that keeps neighbours together (Morton's).
+pub(super) fn by_place(r: &[[f64; 3]]) -> Vec<usize> {
+    let lo: [f64; 3] = std::array::from_fn(|k| r.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min));
+    let hi: [f64; 3] = std::array::from_fn(|k| r.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max));
+    let widest = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max).max(1e-300);
+    let mut keyed: Vec<(u64, usize)> = r.iter().enumerate().map(|(i, p)| {
+        let mut key = 0u64;
+        for (k, x) in p.iter().enumerate() {
+            let c = ((x - lo[k]) / widest * 2097151.0) as u64;
+            for bit in 0..21 {
+                key |= (c >> bit & 1) << (3 * bit + k);
+            }
+        }
+        (key, i)
+    }).collect();
+    keyed.sort_unstable();
+    keyed.into_iter().map(|(_, i)| i).collect()
+}
+
+/// Columns are looked at this many at a time: a block out of reach is passed over
+/// whole.
+pub const BLOCK: usize = 256;
+
+/// The ball round a block's columns, and how far any of them reaches of itself.
+#[derive(Debug, Clone, Copy)]
+pub struct Block {
+    pub centre: [f64; 3],
+    pub radius: f64,
+    pub reach: f64,
+}
+
+/// The blocks of columns at `r`, one after another; `reach` of each column.
+pub fn blocks(r: [&[f64]; 3], reach: impl Fn(usize) -> f64) -> Vec<Block> {
+    (0..r[0].len()).step_by(BLOCK).map(|from| {
+        let range = from..(from + BLOCK).min(r[0].len());
+        let centre: [f64; 3] = std::array::from_fn(|k| {
+            let (lo, hi) = r[k][range.clone()].iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(*x), hi.max(*x)));
+            0.5 * (lo + hi)
+        });
+        let radius = range.clone().map(|j| (0..3).map(|k| (r[k][j] - centre[k]).powi(2)).sum::<f64>()).fold(0.0, f64::max).sqrt();
+        Block { centre, radius: radius * (1.0 + 1e-12), reach: range.map(&reach).fold(0.0, f64::max) }
+    }).collect()
+}
+
+/// The blocks of [`Own`]'s columns.
+pub fn own_blocks(among: &OwnColumns) -> Vec<Block> {
+    blocks([&among.r[0], &among.r[1], &among.r[2]], |j| if among.n2[j] > 0.0 { OWN_REACH / among.q[j] } else { 0.0 })
+}
+
+/// The columns of the blocks that come within `reach` of `r`, or `r` within theirs if
+/// `theirs`.
+fn within<'a>(blocks: &'a [Block], columns: usize, r: [f64; 3], reach: f64, theirs: bool) -> impl Iterator<Item = std::ops::Range<usize>> + 'a {
+    blocks.iter().enumerate().filter(move |(_, b)| {
+        let d = (0..3).map(|k| (r[k] - b.centre[k]).powi(2)).sum::<f64>().sqrt();
+        d - b.radius <= if theirs { reach.max(b.reach) } else { reach }
+    }).map(move |(i, _)| i * BLOCK..((i + 1) * BLOCK).min(columns))
 }

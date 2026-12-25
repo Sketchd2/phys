@@ -10,7 +10,8 @@ struct Params {
     steps: f32,     // of D to one
     reach: f32,     // where psi ends
     cells: u32,
-    _pad: u32,
+    // Where the columns' blocks begin among `blocks`, after the rows'.
+    col_blocks: u32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -23,6 +24,9 @@ struct Params {
 @group(0) @binding(5) var<storage, read> cells: array<vec4<f32>>;
 // Per row: s, s1, t, cx, cy, cz, then their compensations.
 @group(0) @binding(6) var<storage, read_write> acc: array<f32>;
+// Two to a block, each 256 rows' and then each 256 columns': the ball round it
+// (centre, radius), and how far any of it reaches.
+@group(0) @binding(7) var<storage, read> blocks: array<vec4<f32>>;
 
 const TILE: u32 = 256u;
 var<workgroup> tile_p: array<vec4<f32>, 256>;
@@ -38,7 +42,7 @@ fn psi(d: f32) -> vec2<f32> {
 }
 
 @compute @workgroup_size(256)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
+fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
     let i = gid.x;
     let live = i < params.n;
     var me = vec4<f32>(0.0);
@@ -53,6 +57,12 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
     var start = params.j0;
     loop {
         if (start >= params.j1) { break; }
+        let ours = blocks[2u * wg.x];
+        let others = params.col_blocks + 2u * (start / TILE);
+        let theirs = blocks[others];
+        var reach = blocks[2u * wg.x + 1u].x;
+        if (params.with_c != 0u) { reach = max(reach, blocks[others + 1u].x); }
+        if (distance(ours.xyz, theirs.xyz) - ours.w - theirs.w > reach) { start = start + TILE; continue; }
         let j = start + lid.x;
         if (j < params.j1) { tile_p[lid.x] = cols[j]; tile_w[lid.x] = wn2[j]; }
         workgroupBarrier();

@@ -59,8 +59,9 @@ fn energy_at(basis: &Basis, atoms: &[([f64; 3], f64)], cell: Cell, d: &Matrix, c
 }
 
 /// In a box no image reaches, the box's sum is the cluster's on the same
-/// (Stratmann) grid, to the last bit: no image is within the cutoff, and the
-/// tail is `1 / Omega` small.
+/// (Stratmann) grid, to rounding (the box adds its points in their order in space,
+/// the cluster in the grid's): no image is within the cutoff, and the tail is
+/// `1 / Omega` small.
 #[test]
 fn a_box_too_large_for_any_image_has_the_clusters_nonlocal_energy() {
     let (basis, atoms) = water([50.0, 50.0, 50.0]);
@@ -72,7 +73,7 @@ fn a_box_too_large_for_any_image_has_the_clusters_nonlocal_energy() {
     let cluster = nonlocal(&g, &dens, s.z_ab, FLOOR, kernel_table()).energy;
     let boxed = energy_at(&basis, &atoms, cell, &d, 60.0);
     println!("  cluster {cluster:.15}, box {boxed:.15}");
-    assert_eq!(cluster, boxed);
+    assert!((cluster - boxed).abs() < 1e-13 * cluster, "{:.1e}", cluster - boxed);
 }
 
 /// In a 9 bohr box the energy converges as the cutoff grows: the pairs past

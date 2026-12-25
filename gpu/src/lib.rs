@@ -41,7 +41,7 @@ pub use sitepair::{install_pairs, GpuPairs};
 pub use matrix::{install_matrix, GpuMatrices};
 pub use product::install_product;
 
-use phys::electrons::vdw::{own, OwnColumns, OwnPoint, OwnRow, OWN_REACH, OWN_STEPS, Columns, KernelTable, RowEngine, RowPoint, RowSums, ASYMPTOTE_C, ASYMPTOTIC_FROM};
+use phys::electrons::vdw::{blocks, own, own_blocks, OwnColumns, OwnPoint, OwnRow, OWN_REACH, OWN_STEPS, Columns, KernelTable, RowEngine, RowPoint, RowSums, ASYMPTOTE_C, ASYMPTOTIC_FROM};
 use std::sync::{Arc, Mutex};
 use wgpu::util::DeviceExt;
 
@@ -62,7 +62,8 @@ struct Params {
     asym_c: f32,
     with_c: u32,
     reach2: f32,
-    _pad: [u32; 2],
+    col_blocks: u32,
+    _pad: u32,
 }
 
 /// The GPU and the compiled shader.
@@ -131,6 +132,15 @@ impl GpuRows {
     }
 }
 
+/// What single precision may put a point outside its block by, bohr.
+const SLACK: f64 = 1e-4;
+
+/// The ball round each 256 of `r`, about `centre`.
+fn ball(r: &[[f64; 3]], centre: [f64; 3]) -> Vec<[f32; 4]> {
+    let by: [Vec<f64>; 3] = std::array::from_fn(|k| r.iter().map(|p| p[k] - centre[k]).collect());
+    blocks([&by[0], &by[1], &by[2]], |_| 0.0).iter().map(|b| [b.centre[0] as f32, b.centre[1] as f32, b.centre[2] as f32, (b.radius + SLACK) as f32]).collect()
+}
+
 /// Install the GPU's rows for this process, returning its name; or why not,
 /// in which case the CPU's stay.
 pub fn install() -> Result<String, String> {
@@ -174,6 +184,8 @@ impl RowEngine for GpuRows {
         let col_qs: Vec<f32> = among.q.iter().map(|q| *q as f32).collect();
         let cols_buf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("columns"), contents: bytemuck::cast_slice(&cols), usage: wgpu::BufferUsages::STORAGE });
         let col_qs_buf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("columns' q"), contents: bytemuck::cast_slice(&col_qs), usage: wgpu::BufferUsages::STORAGE });
+        let round: Vec<[f32; 4]> = [points.iter().map(|p| p.r).collect::<Vec<_>>(), (0..all).map(|j| [among.r[0][j], among.r[1][j], among.r[2][j]]).collect()].iter().flat_map(|r| ball(r, centre)).collect();
+        let round_buf = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("blocks"), contents: bytemuck::cast_slice(&round), usage: wgpu::BufferUsages::STORAGE });
         let acc_size = (n * 10 * 4) as u64;
         let acc = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("sums"), contents: bytemuck::cast_slice(&vec![0.0f32; n * 10]), usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC });
         let readback = dev.create_buffer(&wgpu::BufferDescriptor { label: Some("readback"), size: acc_size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
@@ -191,10 +203,11 @@ impl RowEngine for GpuRows {
                 wgpu::BindGroupEntry { binding: 4, resource: acc.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 5, resource: cols_buf.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 6, resource: col_qs_buf.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 7, resource: round_buf.as_entire_binding() },
             ],
         });
         let u_max = table.d_max / (1.0 + table.d_max);
-        let columns = ((PAIRS_PER_DISPATCH / n as u64).max(256) as usize).min(all);
+        let columns = ((PAIRS_PER_DISPATCH / n as u64).max(256) as usize).next_multiple_of(256);
         let groups = n.div_ceil(256) as u32;
         let mut j0 = 0usize;
         while j0 < all {
@@ -210,7 +223,8 @@ impl RowEngine for GpuRows {
                 asym_c: ASYMPTOTE_C as f32,
                 with_c: with_c as u32,
                 reach2: (reach * reach).min(f32::MAX as f64) as f32,
-                _pad: [0; 2],
+                col_blocks: n.div_ceil(256) as u32,
+                _pad: 0,
             };
             self.queue.write_buffer(&params_buf, 0, bytemuck::bytes_of(&params));
             let mut encoder = dev.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("rows") });
@@ -253,16 +267,27 @@ impl RowEngine for GpuRows {
         let cols: Vec<[f32; 4]> = (0..all).map(|j| [(among.r[0][j] - centre[0]) as f32, (among.r[1][j] - centre[1]) as f32, (among.r[2][j] - centre[2]) as f32, among.q[j] as f32]).collect();
         let wn2: Vec<[f32; 2]> = among.w.iter().zip(&among.n2).map(|(w, n2)| [*w as f32, *n2 as f32]).collect();
         let cells: Vec<[f32; 4]> = own().cells.iter().map(|c| c.map(|x| x as f32)).collect();
+        let reach = |i: usize| if points[i].n2 > 0.0 { OWN_REACH / points[i].q } else { 0.0 };
+        let mut round: Vec<[f32; 4]> = Vec::new();
+        for (block, ball) in ball(&points.iter().map(|p| p.r).collect::<Vec<_>>(), centre).into_iter().enumerate() {
+            let most = (block * 256..((block + 1) * 256).min(n)).map(reach).fold(0.0, f64::max);
+            round.extend([ball, [(most * 1.00001) as f32, 0.0, 0.0, 0.0]]);
+        }
+        let col_blocks = round.len() as u32;
+        for b in own_blocks(among) {
+            let c: [f64; 3] = std::array::from_fn(|k| b.centre[k] - centre[k]);
+            round.extend([[c[0] as f32, c[1] as f32, c[2] as f32, (b.radius + SLACK) as f32], [(b.reach * 1.00001) as f32, 0.0, 0.0, 0.0]]);
+        }
         let sums = vec![0.0f32; n * 12];
         let size = (sums.len() * 4) as u64;
         let params_buf = dev.create_buffer(&wgpu::BufferDescriptor { label: Some("params"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let buffers = [storage("points", bytemuck::cast_slice(&pts)), storage("n2", bytemuck::cast_slice(&n2s)), storage("columns", bytemuck::cast_slice(&cols)), storage("w n2", bytemuck::cast_slice(&wn2)), storage("cells", bytemuck::cast_slice(&cells)), storage("sums", bytemuck::cast_slice(&sums))];
+        let buffers = [storage("points", bytemuck::cast_slice(&pts)), storage("n2", bytemuck::cast_slice(&n2s)), storage("columns", bytemuck::cast_slice(&cols)), storage("w n2", bytemuck::cast_slice(&wn2)), storage("cells", bytemuck::cast_slice(&cells)), storage("sums", bytemuck::cast_slice(&sums)), storage("blocks", bytemuck::cast_slice(&round))];
         let mut entries = vec![wgpu::BindGroupEntry { binding: 0, resource: params_buf.as_entire_binding() }];
         entries.extend(buffers.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32 + 1, resource: b.as_entire_binding() }));
         let bind = dev.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("own"), layout: &self.own.get_bind_group_layout(0), entries: &entries });
-        let columns = ((PAIRS_PER_DISPATCH / n as u64).max(256) as usize).min(all);
+        let columns = ((PAIRS_PER_DISPATCH / n as u64).max(256) as usize).next_multiple_of(256);
         for j0 in (0..all).step_by(columns) {
-            let words = [n as u32, j0 as u32, (j0 + columns).min(all) as u32, with_c as u32, (OWN_STEPS as f32).to_bits(), (OWN_REACH as f32).to_bits(), cells.len() as u32, 0];
+            let words = [n as u32, j0 as u32, (j0 + columns).min(all) as u32, with_c as u32, (OWN_STEPS as f32).to_bits(), (OWN_REACH as f32).to_bits(), cells.len() as u32, col_blocks];
             self.queue.write_buffer(&params_buf, 0, bytemuck::cast_slice(&words));
             let mut encoder = dev.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("own") });
             {

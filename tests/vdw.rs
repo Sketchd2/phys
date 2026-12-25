@@ -356,11 +356,11 @@ fn a_row_in_lanes_is_the_sum_of_the_tables_values() {
                     size[2] += (radial * r).abs();
                 }
             }
-            let got = table.row(at, q, &columns, from, reach, RowPart::Forces);
+            let got = table.row(at, q, &columns, from..columns.wn.len(), reach, RowPart::Forces);
             let off = [(got.a - a).abs() / size[0], (got.b - b).abs() / size[1], (0..3).map(|k| (got.c[k] - c[k]).abs()).fold(0.0, f64::max) / size[2]];
             println!("  q {q}, from {from}, reach {reach}: a {a:.6e}, off by {off:?} of the terms' size");
             assert!(off.iter().all(|x| *x < 1e-12), "{off:?}");
-            assert_eq!(table.row(at, q, &columns, from, reach, RowPart::Energy).a, got.a);
+            assert_eq!(table.row(at, q, &columns, from..columns.wn.len(), reach, RowPart::Energy).a, got.a);
         }
     }
 }
