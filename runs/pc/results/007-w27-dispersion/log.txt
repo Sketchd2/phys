@@ -34,3 +34,15 @@ gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
     coarse step 6: commutator 2.3e-3, change -4.65e-1; Coulomb 24.9 s, exchange-correlation 66.3 s, purification 63.7 s
   density factor: rank 135 of 3699, remainder 1.7e-15 of the largest diagonal, used
   density factor: rank 135 of 3699, remainder 1.8e-15 of the largest diagonal, used
+  clean density: projector less its rank-135 factor 3.9e-16; L^T S L off the identity 6.0e-12, 1.1e-14, 9.5e-15
+    coarse step 7: commutator 7.1e-4, change -4.65e-1; Coulomb 29.2 s, exchange-correlation 65.6 s, purification 59.8 s
+  density factor: rank 135 of 3699, remainder 1.9e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 2.1e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.9e-15 of the largest diagonal, used
+  non-local correlation: 2.1515557307, 139.9 s
+  density factor: rank 135 of 3699, remainder 1.9e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 2.1e-15 of the largest diagonal, used
+  clean density: projector less its rank-135 factor 3.6e-16; L^T S L off the identity 6.2e-12, 1.3e-14, 6.6e-15
+    coarse step 1: commutator 4.3e-3, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 59.8 s
+  density factor: rank 135 of 3699, remainder 1.3e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.2e-15 of the largest diagonal, used
