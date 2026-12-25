@@ -92,3 +92,22 @@ gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
   non-local correlation: 2.1436100999, 119.9 s
   density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
   density factor: rank 135 of 3699, remainder 1.7e-15 of the largest diagonal, used
+  clean density: projector less its rank-135 factor 5.6e-16; L^T S L off the identity 6.8e-12, 1.6e-14, 7.2e-15
+    coarse step 1: commutator 1.0e-5, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 48.3 s
+  density factor: rank 135 of 3699, remainder 2.7e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 2.3e-15 of the largest diagonal, used
+  clean density: projector less its rank-135 factor 3.3e-16; L^T S L off the identity 6.5e-12, 1.1e-14, 6.3e-15
+    coarse step 2: commutator 6.0e-6, change -7.61e-8; Coulomb 19.3 s, exchange-correlation 63.1 s, purification 54.6 s
+  density factor: rank 135 of 3699, remainder 1.8e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 2.0e-15 of the largest diagonal, used
+  full step 3: energy -2075.5733032442, commutator 1.0e-5, then 3 coarse steps to -7.5e-8 from here; so far Coulomb 1190.6 s, exchange-correlation 2578.3 s, purification 1728.3 s
+  forces, set-up: 0.1 s
+  forces, one-electron: 332.8 s
+  density factor: rank 135 of 3699, remainder 1.7e-15 of the largest diagonal, used
+  forces, exchange-correlation: 316.3 s
+  density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
+  forces, grid electrostatics: 1043.7 s
+w27: -2075.5733032442 in 3 steps, 8100 s
