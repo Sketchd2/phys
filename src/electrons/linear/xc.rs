@@ -300,8 +300,7 @@ pub fn exchange_correlation_factored(basis: &Basis, batches: &Batches, f: Functi
 /// fewer for a large matrix, each part being one.
 fn parts(n: usize) -> usize {
     match n {
-        0..2000 => 24,
-        2000..3000 => 12,
+        0..LARGE => 24,
         _ => 8,
     }
 }
@@ -461,19 +460,25 @@ pub fn slopes(basis: &Basis, batches: &Batches, points: usize, f: Functional, da
         let (mut phi, mut turned, mut x) = (Vec::new(), Vec::new(), Vec::new());
         let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
         for bi in it {
-            let (pts, ws, funcs, shells) = &batches.batches[bi];
-            let (k, np) = (funcs.len(), pts.len());
+            let (all, ws, funcs, shells) = &batches.batches[bi];
+            let k = funcs.len();
             if k == 0 {
                 continue;
             }
-            for v in [&mut phi, &mut turned, &mut x].into_iter().chain(&mut gr) {
-                v.resize(k * np, 0.0);
+            // A few points at a time, which is what bounds the memory held.
+            for (part, pts) in all.chunks(HELD).enumerate() {
+                let np = pts.len();
+                let here_of = part * HELD..part * HELD + np;
+                for v in [&mut phi, &mut turned, &mut x].into_iter().chain(&mut gr) {
+                    v.resize(k * np, 0.0);
+                }
+                let [gx, gy, gz] = &mut gr;
+                values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, f.needs_gradient().then_some([gx, gy, gz]));
+                let mut exc = [0.0; 2];
+                let indices = &batches.indices[bi][here_of.clone()];
+                let of: Vec<[Vec<f64>; 4]> = (0..spins).map(|spin| here.of(&phi, &gr, funcs, np, &mut turned, &mut x, &ws[here_of.clone()], indices, spin, &mut exc[spin])).collect();
+                out.push(((bi, part), exc[0], of));
             }
-            let [gx, gy, gz] = &mut gr;
-            values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, f.needs_gradient().then_some([gx, gy, gz]));
-            let mut exc = [0.0; 2];
-            let of: Vec<[Vec<f64>; 4]> = (0..spins).map(|spin| here.of(&phi, &gr, funcs, np, &mut turned, &mut x, ws, &batches.indices[bi], spin, &mut exc[spin])).collect();
-            out.push((bi, exc[0], of));
         }
         out
     });
@@ -481,11 +486,11 @@ pub fn slopes(basis: &Basis, batches: &Batches, points: usize, f: Functional, da
     done.sort_by_key(|x| x.0);
     let mut out = vec![[vec![0.0; points], vec![0.0; points], vec![0.0; points], vec![0.0; points]]; spins];
     let mut exc = 0.0;
-    for (bi, e, of) in done {
+    for ((bi, part), e, of) in done {
         exc += e;
         for (out, of) in out.iter_mut().zip(&of) {
             for (out, of) in out.iter_mut().zip(of) {
-                for (&i, x) in batches.indices[bi].iter().zip(of) {
+                for (&i, x) in batches.indices[bi][part * HELD..].iter().zip(of) {
                     out[i] = *x;
                 }
             }
@@ -497,6 +502,159 @@ pub fn slopes(basis: &Basis, batches: &Batches, points: usize, f: Functional, da
 /// The matrix of a potential given by its slopes (`follow::Slopes`); without
 /// `gradient`, of a local one, whose last three are not read.
 pub fn matrix_of_slopes(basis: &Basis, batches: &Batches, slopes: &[Vec<f64>; 4], n: usize, gradient: bool) -> Matrix {
+    if n >= LARGE { matrix_in_strips(basis, batches, slopes, n, gradient) } else { matrix_in_parts(basis, batches, slopes, n, gradient) }
+}
+
+/// The functions from which matrices are made in strips: at 1,096 the two ways
+/// take as long, at 274 the parts are a third faster.
+pub(super) const LARGE: usize = 2000;
+
+/// [`matrix_of_slopes`], a strip of the matrix's rows at a time, each by one thread from every
+/// batch in turn, so that no thread has a matrix or a block of its own: at 27
+/// waters those came to 2.7 GB, and an allocation among them is where the owner's
+/// PC ran out. Each element is its batches' in order whatever the threads.
+pub fn matrix_in_strips(basis: &Basis, batches: &Batches, slopes: &[Vec<f64>; 4], n: usize, gradient: bool) -> Matrix {
+    let mut m = Matrix::zeros(n);
+    if n == 0 {
+        return m;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let workers = std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1);
+    #[cfg(target_arch = "wasm32")]
+    let workers = 1;
+    let all: Vec<usize> = (0..batches.batches.len()).collect();
+    for group in all.chunks(2 * workers) {
+        let made = parallel_interleaved(group.len(), &|it: &mut dyn Iterator<Item = usize>| it.map(|g| (g, InOrder::new(basis, batches, group[g], slopes, gradient))).collect::<Vec<_>>());
+        let mut made: Vec<(usize, InOrder)> = made.into_iter().flatten().collect();
+        made.sort_by_key(|x| x.0);
+        let strips = std::sync::Mutex::new(m.a.chunks_mut(STRIP * n).enumerate());
+        let work = |_: &mut dyn Iterator<Item = usize>| {
+            let mut block = Vec::new();
+            loop {
+                let next = strips.lock().expect("the strips").next();
+                let Some((at, rows)) = next else { break };
+                made.iter().for_each(|(_, b)| b.add(at * STRIP, rows, n, gradient, &mut block));
+            }
+        };
+        parallel_interleaved(workers, &work);
+    }
+    // The transpose, a block at a time so that the columns stay in the cache.
+    const SIDE: usize = 32;
+    for i in (0..n).step_by(SIDE) {
+        for j in (0..=i).step_by(SIDE) {
+            for a in i..(i + SIDE).min(n) {
+                for b in j..(j + SIDE).min(a + 1) {
+                    let v = m.a[a * n + b] + m.a[b * n + a];
+                    (m.a[a * n + b], m.a[b * n + a]) = (v, v);
+                }
+            }
+        }
+    }
+    m
+}
+
+/// Rows of the matrix made at a time: the more, the less often a batch's
+/// functions are laid out again for the product; the fewer, the more evenly the
+/// threads share.
+const STRIP: usize = 192;
+
+/// Points whose functions' gradients are held at a time.
+const HELD: usize = 128;
+
+/// A batch's functions in the order of the matrix, by function, and what each is
+/// multiplied by.
+struct InOrder {
+    funcs: Vec<usize>,
+    /// `funcs` in its runs of consecutive ones.
+    runs: Vec<(usize, usize)>,
+    np: usize,
+    phi: Vec<f64>,
+    a: Vec<f64>,
+}
+
+impl InOrder {
+    fn new(basis: &Basis, batches: &Batches, bi: usize, slopes: &[Vec<f64>; 4], gradient: bool) -> InOrder {
+        let (pts, _, named, shells) = &batches.batches[bi];
+        let (k, np) = (named.len(), pts.len());
+        // A shell's functions follow one another in the batch and in the matrix
+        // alike, so putting the functions in order moves whole shells.
+        let mut order: Vec<usize> = (0..k).collect();
+        order.sort_by_key(|&i| named[i]);
+        let mut place = vec![0u32; k];
+        order.iter().enumerate().for_each(|(to, &from)| place[from] = to as u32);
+        let mut next = 0;
+        let slots: Vec<u32> = shells.iter().enumerate().map(|(i, &s)| {
+            let slot = batches.folds.as_ref().map_or(next, |f| f[bi][i] as usize);
+            next += basis.shells[s].size();
+            place[slot]
+        }).collect();
+        let funcs: Vec<usize> = order.iter().map(|&i| named[i]).collect();
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for i in 0..k {
+            match runs.last_mut() {
+                Some(r) if funcs[i] == funcs[i - 1] + 1 => r.1 = i + 1,
+                _ => runs.push((i, i + 1)),
+            }
+        }
+        let (mut phi, mut a) = (vec![0.0; k * np], vec![0.0; k * np]);
+        let (mut f, mut g) = (vec![0.0; k * HELD.min(np)], vec![0.0; k * HELD.min(np)]);
+        let mut gr: [Vec<f64>; 3] = std::array::from_fn(|_| if gradient { vec![0.0; k * HELD.min(np)] } else { Vec::new() });
+        for from in (0..if k > 0 { np } else { 0 }).step_by(HELD) {
+            let some = HELD.min(np - from);
+            let [gx, gy, gz] = &mut gr;
+            let grad = gradient.then(|| [&mut gx[..k * some], &mut gy[..k * some], &mut gz[..k * some]]);
+            values::over_points(basis, shells, Some(&slots), &pts[from..from + some], &mut f[..k * some], grad);
+            let here = &batches.indices[bi][from..from + some];
+            let s: [Vec<f64>; 4] = std::array::from_fn(|c| if c == 0 || gradient { here.iter().map(|&i| slopes[c][i]).collect() } else { Vec::new() });
+            weigh(&mut g[..k * some], &f[..k * some], &gr, &s, some, gradient);
+            for i in 0..k {
+                phi[i * np + from..i * np + from + some].copy_from_slice(&f[i * some..(i + 1) * some]);
+                a[i * np + from..i * np + from + some].copy_from_slice(&g[i * some..(i + 1) * some]);
+            }
+        }
+        InOrder { funcs, runs, np, phi, a }
+    }
+
+    /// Adds what the batch gives the rows from `first` on, `rows` of them; without
+    /// a gradient the block is symmetric, and its upper triangle twice, less the
+    /// diagonal, is the same once the transpose is added.
+    fn add(&self, first: usize, rows: &mut [f64], n: usize, gradient: bool, block: &mut Vec<f64>) {
+        let last = first + rows.len() / n;
+        let (lo, hi) = (self.funcs.partition_point(|&f| f < first), self.funcs.partition_point(|&f| f < last));
+        if lo == hi {
+            return;
+        }
+        let (k, np) = (self.funcs.len(), self.np);
+        let left = if gradient { 0 } else { lo };
+        block.resize((hi - lo) * (k - left), 0.0);
+        product_nt(&self.phi[lo * np..hi * np], &self.a[left * np..], hi - lo, k - left, np, block);
+        for (i, made) in (lo..hi).zip(block.chunks_exact(k - left)) {
+            let to = &mut rows[(self.funcs[i] - first) * n..(self.funcs[i] - first + 1) * n];
+            let from = if gradient {
+                0
+            } else {
+                to[self.funcs[i]] += made[i - left];
+                i + 1
+            };
+            for &(a, b) in &self.runs {
+                let a = a.max(from);
+                if a >= b {
+                    continue;
+                }
+                let to = &mut to[self.funcs[a]..self.funcs[a] + b - a];
+                let made = &made[a - left..b - left];
+                if gradient {
+                    to.iter_mut().zip(made).for_each(|(t, x)| *t += x);
+                } else {
+                    to.iter_mut().zip(made).for_each(|(t, x)| *t += 2.0 * x);
+                }
+            }
+        }
+    }
+}
+
+/// [`matrix_of_slopes`], each part of the batches into a matrix of its own.
+pub fn matrix_in_parts(basis: &Basis, batches: &Batches, slopes: &[Vec<f64>; 4], n: usize, gradient: bool) -> Matrix {
     summed_over_batches(n, batches.batches.len(), &|it, m| {
         let (mut phi, mut a, mut block) = (Vec::new(), Vec::new(), Vec::new());
         let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
@@ -554,6 +712,15 @@ fn weigh(a: &mut [f64], phi: &[f64], gr: &[Vec<f64>; 3], s: &[Vec<f64>; 4], np: 
 pub fn exchange_correlation_and(basis: &Basis, batches: &Batches, f: Functional, da: &Matrix, db: &Matrix, cutoff: f64, also: Option<&[f64]>) -> (f64, Matrix, Matrix) {
     let n = da.n;
     let grad = f.needs_gradient();
+    if n >= LARGE {
+        // The functions' values twice, for matrices made in strips.
+        let points = batches.indices.iter().flatten().max().map_or(0, |i| i + 1);
+        let (exc, of) = slopes(basis, batches, points, f, da, db, cutoff, also);
+        let mut made = of.iter().map(|s| matrix_of_slopes(basis, batches, s, n, grad));
+        let va = made.next().expect("a spin");
+        let vb = made.next().unwrap_or_else(|| va.clone());
+        return (exc, va, vb);
+    }
     let here = Here::new(f, da, db, cutoff, also);
     let same = here.d.len() == 1;
     // One spin's matrix at a time, both spins' densities each time where they
@@ -610,4 +777,59 @@ pub fn density_screened(basis: &Basis, batches: &Batches, f: Functional, da: &Ma
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::periodic::{box_basis, box_batches, extent, grid, Cell};
+    use super::*;
+    use crate::electrons::molecule::Molecule;
+
+    /// The two ways of making a potential's matrix, in a box, where one function
+    /// stands for all its images and a batch names its functions out of order:
+    /// the same to rounding, with a gradient and without.
+    #[test]
+    fn a_matrix_in_strips_is_the_matrix_in_parts() {
+        let mut p = Molecule { z: vec![8, 1, 1, 8, 1, 1], positions: vec![[1.0, 1.0, 1.0], [2.43, 2.11, 1.0], [-0.43, 2.11, 1.0], [6.1, 5.0, 4.0], [7.53, 6.11, 4.0], [4.67, 6.11, 4.0]], charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+        p.without_primitives_below(0.1);
+        let cell = Cell::cubic(11.75);
+        let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
+        let g = grid(&cell, &atoms, 20, 6, true);
+        let (lo, hi) = extent(&g);
+        let images = box_basis(&p.basis, &cell, lo, hi);
+        // More points a batch than are held at a time.
+        let mut b = box_batches(&images, &g);
+        if b.batches.iter().all(|b| b.0.len() <= HELD) {
+            b = {
+                let mut large = Batches::of_at_most(4 * HELD, &images.basis, &g);
+                let named = box_batches(&images, &g);
+                assert!(named.folds.is_some());
+                large.folds = Some(large.batches.iter_mut().map(|batch| {
+                    let (mut funcs, mut fold) = (Vec::new(), Vec::new());
+                    let mut seen = std::collections::HashMap::new();
+                    for &is in &batch.3 {
+                        let first = images.cell_function[images.basis.offsets[is]];
+                        fold.push(*seen.entry(first).or_insert_with(|| {
+                            funcs.extend(first..first + images.basis.shells[is].size());
+                            (funcs.len() - images.basis.shells[is].size()) as u32
+                        }));
+                    }
+                    batch.2 = funcs;
+                    fold
+                }).collect());
+                large
+            };
+        }
+        assert!(b.batches.iter().any(|b| b.0.len() > HELD) && b.batches.iter().any(|b| b.2.windows(2).any(|w| w[1] < w[0])));
+        let s: [Vec<f64>; 4] = std::array::from_fn(|c| g.points.iter().zip(&g.weights).map(|(x, w)| w * (0.5 * x[c % 3] + c as f64).sin()).collect());
+        let n = p.basis.size;
+        for gradient in [false, true] {
+            let (strips, parts) = (matrix_in_strips(&images.basis, &b, &s, n, gradient), matrix_in_parts(&images.basis, &b, &s, n, gradient));
+            let off = strips.a.iter().zip(&parts.a).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
+            let largest = strips.a.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+            println!("  gradient {gradient}: off by {off:.1e} of {largest:.1e}");
+            assert!(largest > 0.1);
+            assert!(off < 1e-13, "{off:.1e}");
+        }
+    }
 }

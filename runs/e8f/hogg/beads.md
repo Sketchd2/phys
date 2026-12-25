@@ -76,3 +76,18 @@ average:
   the same at every temperature, is acceptable; whether it is the same at every temperature is not measured (these
   are all 300 K), nor is what 0.7% a pair becomes in the liquid, where each water has several neighbours.
 - Eight pairs, taken from the stand-in's liquid. The step length with real electrons is still unmeasured.
+
+## Hot, one bead does (2026-12-25)
+
+The same question at 600 K: eight snapshots (`overnight/hot-rings.txt`, `hot.py`), 288 solves on the owner's PC and 576
+of the lone molecules in the cloud, all converged. The pairs are bound by 3.14 on average (one is a repelling pair, two
+are nearly loose). Off all 32 beads, kcal/mol a pair:
+
+| electrons on | 300 K (above) | 600 K |
+|---|---|---|
+| 1 bead | -0.120 +- 0.022 | **0.000 +- 0.022** |
+| 3 beads | -0.031 +- 0.020 | -0.002 +- 0.014 |
+
+- What one bead gets wrong at 300 K is gone at 600 K: **three beads cold, one bead hot.** Where between the two it
+  changes is not measured.
+- It is one snapshot's scatter (0.063 and 0.039) that sets those errors, so a bias under about 0.04 would not show.

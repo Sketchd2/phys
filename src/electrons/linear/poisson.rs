@@ -1142,6 +1142,13 @@ pub fn potential_matrix(basis: &Basis, batches: &Batches, v: &[f64]) -> Matrix {
 /// [`potential_matrix`] onto an `n x n` matrix, for batches whose functions
 /// are named by the cell functions they stand for (`periodic::box_batches`).
 pub fn potential_matrix_sized(basis: &Basis, batches: &Batches, v: &[f64], n: usize) -> Matrix {
+    if n >= super::xc::LARGE {
+        let mut half = vec![0.0; v.len()];
+        for ((_, ws, _, _), at) in batches.batches.iter().zip(&batches.indices) {
+            ws.iter().zip(at).for_each(|(w, &i)| half[i] = 0.5 * w * v[i]);
+        }
+        return super::xc::matrix_of_slopes(basis, batches, &[half, Vec::new(), Vec::new(), Vec::new()], n, false);
+    }
     super::xc::summed_over_batches(n, batches.batches.len(), &|it, m| {
         let (mut phi, mut weighted, mut block) = (Vec::new(), Vec::new(), Vec::new());
         for bi in it {
