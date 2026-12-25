@@ -1,0 +1,10 @@
+# 8 waters with dispersion, the grid's density and matrix made the fast way.
+commit 09dad8d7ed6fb8642ade92a1408f0b06b3481f18
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/pilot/boxes.txt
+arg OUT
+arg partner/rev-df2
+arg train00
