@@ -1,0 +1,16 @@
+# The last 25.
+commit e02da56400033b345e9b4bdf38e63b2c463ad5a7
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w75
+arg w76
+arg w77
+arg w78
+arg w79
+arg w8
+arg w9
