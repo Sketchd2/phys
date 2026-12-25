@@ -52,3 +52,45 @@ one set of corrections stretches is not known.
 - 300 boxes may not be enough, or may not cover the vapour, stretched bonds at 5,000 K, or ice.
 - Surfaces taught on liquid alone have failed for vapour (`surface.md`). The 902 pairs are vapour's data, 20 s each.
 - Every mixture needs its own boxes.
+
+# Under 8 hours for the whole of water (from 2026-12-26)
+
+The owner's target (`GOAL.md`). **The plan above does not meet it:** its table is 11 days of electrons on the PC. 8 hours is
+about 25 boxes of 8 waters at 17 to 20 minutes, or three solves of 27 waters, with nothing left for the simulation.
+
+## The hundred boxes (`surface/hundred/`)
+
+vdW-DF2, forces, 1e-7. 64 of liquid (240 to 700 K, 0.80 to 1.15 g/cm3), 28 thin (300 to 1000 K, 0.08 to 0.8), 8 of cubic
+ice (60 to 270 K), in an order where any first few cover the whole. The nuclei are quantum and move on the network the pilot
+taught (`sample.py`), so the stand-in, which let hydrogens within 1.14 A, picks none; the nearest here is 1.44.
+**They are to show how few are needed**, not what the finished method pays. Nothing above 1000 K: molecules come apart
+towards 5000 K, and a surface of whole molecules cannot hold that.
+
+With them:
+- **252 lone molecules** (20 min on the PC): a polynomial gives their energy to 0.0015 kcal/mol and forces to 0.03
+  kcal/mol/A (1.4 meV/A) on those held out, up to 30 kcal/mol of strain (`lone.py`).
+- **96 threes** cut from the first 24 boxes. One is about a minute on the cloud machine. Do they teach what a box does?
+
+## What was tried on the way
+
+**27 waters with dispersion and forces, on the PC: 8,100 s** (solve about 6,400, forces 1,700). -2075.5733032442 Ha, vdW-DF2.
+
+**Boxes solved on a coarse grid only, to learn from:** no. Against the pilot's full answers, four boxes, PBE:
+
+| grid | energy a water: off by, scatter (kcal/mol) | force off, meV/A | seconds here |
+|---|---|---|---|
+| 50, 10, 8 | 2.4, 0.079 | 57 | 215 to 240 |
+| 60, 12, 8 | 1.15, 0.035 | 41 | 240 to 250 |
+| 60, 12, 8, less each molecule's own error, two boxes | 1.08, 0.006 | 20 | and 1 to 2 min |
+| the full grids | | | 280 (`forces-time.md`) |
+
+The full solve already does most of its steps on the coarse grid, so little is saved.
+
+**The electrostatic half of the forces on the card:** a fifth of a box at most. Of its processor time the sum over
+atoms' images, the part a card would do, is 35%; the functions on the grid 32%, the shares of space 23%.
+
+## Where 30 times has to come from
+
+Not from a faster box: that is worth perhaps two. From **smaller solves** (threes and pairs, a tenth or less of a box each) and from
+**fewer**, if a surface that starts from the lone molecule, the charges' long range and the clusters leaves only a small
+remainder for a few boxes to teach. That is what the hundred and the threes will say.
