@@ -364,3 +364,41 @@ fn a_row_in_lanes_is_the_sum_of_the_tables_values() {
         }
     }
 }
+
+/// With the kink taken off, a coarse grid gives what a fine one does: a water's
+/// non-local energy at (20, 6) within a hundredth of the sum's own error, and its
+/// potential the derivative of its energy.
+#[test]
+fn with_the_kink_taken_off_a_coarse_grid_is_enough() {
+    use phys::electrons::functional::Functional;
+    use phys::electrons::molecule::Molecule;
+    use phys::electrons::scf::{solve, Batches};
+    use phys::electrons::vdw::{density_and_gradient_on, nonlocal_matrix, nonlocal_of, NonlocalSpec, Z_AB_DF1};
+    let water = Molecule { z: vec![8, 1, 1], positions: vec![[0.0; 3], [1.43, 1.11, 0.0], [-1.43, 1.11, 0.0]], charge: 0, unpaired: 0 };
+    let mut p = water.problem(Functional::Pbe);
+    p.without_primitives_below(0.1);
+    let s = solve(&p, 200, 1e-9);
+    let mut d = s.density_alpha.clone();
+    d.a.iter_mut().zip(&s.density_beta.a).for_each(|(x, y)| *x += y);
+    let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, q), r)| (*q, *r)).collect();
+    let on = |radial: usize, theta: usize, smooth: bool, d: &phys::electrons::linalg::Matrix| {
+        let spec = NonlocalSpec { radial, theta, smooth, ..NonlocalSpec::in_the_field(Z_AB_DF1) };
+        let g = phys::electrons::grid::molecular_pruned(&atoms, radial, theta, false);
+        let b = Batches::new(&p.basis, &g);
+        let dens = density_and_gradient_on(&p.basis, &b, d, g.points.len());
+        let nl = nonlocal_of(&g, &dens, &spec, false).nl;
+        (nl.energy, nonlocal_matrix(&p.basis, &b, &dens, &nl))
+    };
+    let [plain, finer, smooth, fine] = [(20, 6, false), (40, 10, false), (20, 6, true), (40, 10, true)].map(|(r, t, k)| on(r, t, k, &d).0);
+    println!("  plain {plain:.8}, {finer:.8}; without the kink {smooth:.8}, {fine:.8}");
+    assert!((smooth - fine).abs() < 0.02 * (plain - fine).abs() && (finer - fine).abs() < 0.5 * (plain - fine).abs());
+    // Along a change towards one spin's density doubled in the oxygen's functions.
+    let n = d.n;
+    let dd = phys::electrons::linalg::Matrix { n, a: (0..n * n).map(|k| if k / n < n / 3 && k % n < n / 3 { 0.05 * d.a[k] } else { 0.0 }).collect() };
+    let by = on(20, 6, true, &d).1.dot(&dd);
+    let at = |x: f64| on(20, 6, true, &phys::electrons::linalg::Matrix { n, a: d.a.iter().zip(&dd.a).map(|(a, b)| a + x * b).collect() }).0;
+    let h = 1e-3;
+    let fd = (at(h) - at(-h)) / (2.0 * h);
+    println!("  derivative {by:.10e}, off by {:.1e}", by - fd);
+    assert!((by - fd).abs() < 1e-7 * by.abs(), "{:.1e}", by - fd);
+}

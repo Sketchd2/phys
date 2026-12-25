@@ -102,7 +102,7 @@ fn the_box_nonlocal_matrix_is_the_derivative_of_its_energy() {
             delta.a[i * n + j] = 0.002 * ((((i + j) * 7 + i * j) % 5) as f64 - 2.0);
         }
     }
-    let s = spec();
+    for s in [spec(), NonlocalSpec::smooth(Z_AB_DF1)] {
     let g = BoxNonlocalGrid::new(&basis, &cell, &atoms, &s);
     let (_, v) = g.energy_and_matrix(&cell, &s, &d);
     let eps = 1e-4;
@@ -116,6 +116,7 @@ fn the_box_nonlocal_matrix_is_the_derivative_of_its_energy() {
     let fd = (at(eps) - at(-eps)) / (2.0 * eps);
     println!("  tr(V delta) {:.12}, differences {fd:.12}", v.dot(&delta));
     assert!((v.dot(&delta) - fd).abs() < 1e-8, "{:.2e}", v.dot(&delta) - fd);
+    }
 }
 
 /// The box's non-local gradient is the derivative of its energy: each atom
@@ -126,7 +127,7 @@ fn the_box_nonlocal_gradient_is_its_derivative() {
     let (basis, atoms) = water([4.5, 4.5, 4.0]);
     let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
     let d = density(&overlap_kinetic(&basis, &cell).0);
-    let s = spec();
+    for s in [spec(), NonlocalSpec::smooth(Z_AB_DF1)] {
     let positions: Vec<[f64; 3]> = atoms.iter().map(|a| a.0).collect();
     let g = BoxNonlocalGrid::new(&basis, &cell, &atoms, &s).gradient(&basis, &cell, &positions, &owner, &s, &d);
     let h = 1e-4;
@@ -152,6 +153,7 @@ fn the_box_nonlocal_gradient_is_its_derivative() {
     let net: f64 = (0..3).map(|k| g.iter().map(|x| x[k]).sum::<f64>().abs()).fold(0.0, f64::max);
     println!("  worst {worst:.2e}, net {net:.2e}");
     assert!(worst < 1e-7, "{worst:.2e}");
+    }
 }
 
 /// Moving an atom and its functions by a lattice vector changes nothing.

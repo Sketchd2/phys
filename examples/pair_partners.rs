@@ -9,15 +9,16 @@
 //! ```
 //! `BOXES.txt` as for `surface_box`, isolated only (an edge of 0). `ALONE=N`
 //! treats the first N atoms and the rest as two molecules and does each again
-//! among the other's functions (counterpoise). `GRIDS=20,6;50,12` are the
-//! non-local grids.
+//! among the other's functions (counterpoise). `GRIDS=20,6;50,12,plain` are the
+//! non-local grids, with the kink taken off (`vdw::Own`) unless plain; the results
+//! name them `20,6s` and `50,12`.
 use phys::electrons::functional::Functional;
 use phys::electrons::grid::molecular_pruned;
 use phys::electrons::linear::poisson::PoissonSpec;
 use phys::electrons::linear::{solve, Inverse, Settings};
 use phys::electrons::molecule::Molecule;
 use phys::electrons::scf::{exchange_correlation, Batches, Problem};
-use phys::electrons::vdw;
+use phys::electrons::vdw::{self, NonlocalSpec};
 use std::fmt::Write;
 
 /// Every pairing: its name, its semilocal part, and the kernel's constant.
@@ -31,7 +32,7 @@ const PARTNERS: [(&str, Functional, f64); 6] = [
 ];
 
 /// One problem's lines: `NAME GRID ENERGY` for each partner and grid.
-fn energies(p: &Problem, tolerance: f64, grids: &[(usize, usize)], label: &str, out: &mut String) {
+fn energies(p: &Problem, tolerance: f64, grids: &[(usize, usize, bool)], label: &str, out: &mut String) {
     let clock = std::time::Instant::now();
     let settings = Settings { inverse: Inverse::WithoutRedundant(1e-8), grid_coulomb: Some(PoissonSpec::default()), ..Settings::default() };
     let (s, _) = solve(p, 80, tolerance, &settings);
@@ -44,39 +45,28 @@ fn energies(p: &Problem, tolerance: f64, grids: &[(usize, usize)], label: &str, 
     d.a.iter_mut().zip(&s.density_beta.a).for_each(|(x, y)| *x += y);
     writeln!(out, "{label} converged {} steps {} solve {solved:.0} s", s.converged, s.iterations).expect("a string");
     writeln!(out, "{label} pbe - {:.12}", s.energy).expect("a string");
-    for &(radial, theta) in grids {
+    for &(radial, theta, smooth) in grids {
         let grid = molecular_pruned(&atoms, radial, theta, false);
         let nb = Batches::new(&p.basis, &grid);
-        let dens = vdw::density_on(&p.basis, &nb, &d, grid.points.len());
-        let nl = |z: f64| {
-            let sites = vdw::sites(&grid, &dens, z, vdw::FLOOR);
-            if !ON_CARD.load(std::sync::atomic::Ordering::Relaxed) {
-                return vdw::nonlocal_energy(&sites, vdw::kernel_table());
-            }
-            let points: Vec<vdw::RowPoint> = sites.iter().map(|s| vdw::RowPoint { r: s.r, wn: s.wn, q: s.q }).collect();
-            0.5 * vdw::row_engine().rows(&points, vdw::kernel_table(), false).iter().zip(&points).map(|(r, p)| p.wn * r.a).sum::<f64>()
-        };
+        let dens = vdw::density_and_gradient_on(&p.basis, &nb, &d, grid.points.len());
+        let nl = |z_ab: f64| vdw::nonlocal_of(&grid, &dens, &NonlocalSpec { z_ab, radial, theta, floor: vdw::FLOOR, smooth }, false).nl.energy;
         let (one, two) = (nl(-0.8491), nl(-1.887));
         for ((name, _, z), x) in PARTNERS.iter().zip(&semilocal).skip(1) {
             let e = s.energy - semilocal[0] + x + if *z == -0.8491 { one } else { two };
-            writeln!(out, "{label} {name} {radial},{theta} {e:.12}").expect("a string");
+            writeln!(out, "{label} {name} {radial},{theta}{} {e:.12}", if smooth { "s" } else { "" }).expect("a string");
         }
     }
     writeln!(out, "{label} seconds {:.0}", clock.elapsed().as_secs_f64()).expect("a string");
 }
-
-/// Whether the double sum goes to the installed row engine
-/// (`gpu/examples/pair_partners.rs`) and not to the processor.
-pub static ON_CARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let text = std::fs::read_to_string(&a[0]).expect("the arrangements");
     std::fs::create_dir_all(&a[1]).expect("a directory for the results");
     let tolerance: f64 = std::env::var("TOL").map_or(1e-8, |t| t.parse().expect("a tolerance"));
-    let grids: Vec<(usize, usize)> = std::env::var("GRIDS").unwrap_or("20,6;50,12".into()).split(';').map(|g| {
-        let (r, t) = g.split_once(',').expect("radial,theta");
-        (r.parse().expect("a count"), t.parse().expect("a count"))
+    let grids: Vec<(usize, usize, bool)> = std::env::var("GRIDS").unwrap_or("20,6;30,8".into()).split(';').map(|g| {
+        let g: Vec<&str> = g.split(',').collect();
+        (g[0].parse().expect("a count"), g[1].parse().expect("a count"), g.get(2) != Some(&"plain"))
     }).collect();
     let alone: Option<usize> = std::env::var("ALONE").ok().map(|n| n.parse().expect("a count of atoms"));
     let mut lines = text.lines();
