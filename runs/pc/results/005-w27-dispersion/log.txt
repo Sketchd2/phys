@@ -1,0 +1,4 @@
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+  set-up: overlap and kinetic energy by 5.1 s
+  set-up: exchange-correlation grid by 15.2 s
+  set-up: electrostatics by 239.5 s
