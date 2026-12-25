@@ -1,0 +1,9 @@
+box cc236 atoms 6
+whole converged true steps 2 solve 24 s
+whole pbe - -376.982147661544
+whole pbe-df1 20,10s -378.077713395773
+whole df1 20,10s -378.365589749539
+whole cx 20,10s -376.223782431290
+whole df2 20,10s -379.260039155057
+whole rev-df2 20,10s -376.654526295269
+whole seconds 44

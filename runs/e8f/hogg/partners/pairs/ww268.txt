@@ -1,0 +1,9 @@
+box ww268 atoms 6
+whole converged true steps 2 solve 10 s
+whole pbe - -152.776062429727
+whole pbe-df1 20,10s -153.236209432612
+whole df1 20,10s -153.356085397800
+whole cx 20,10s -152.484791506236
+whole df2 20,10s -153.721636637823
+whole rev-df2 20,10s -152.662188317676
+whole seconds 23

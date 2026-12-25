@@ -1,0 +1,9 @@
+box wc083 atoms 6
+whole converged true steps 2 solve 15 s
+whole pbe - -264.878906319557
+whole pbe-df1 20,10s -265.658429352259
+whole df1 20,10s -265.861143558562
+whole cx 20,10s -264.354319061313
+whole df2 20,10s -266.491372765199
+whole rev-df2 20,10s -264.658448798752
+whole seconds 35

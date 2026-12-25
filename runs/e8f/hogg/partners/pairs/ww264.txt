@@ -1,0 +1,9 @@
+box ww264 atoms 6
+whole converged true steps 2 solve 7 s
+whole pbe - -152.775430999851
+whole pbe-df1 20,10s -153.235501539596
+whole df1 20,10s -153.355389467626
+whole cx 20,10s -152.484086125639
+whole df2 20,10s -153.720990308687
+whole rev-df2 20,10s -152.661524235883
+whole seconds 17

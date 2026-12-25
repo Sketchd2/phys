@@ -1,0 +1,9 @@
+box wc285 atoms 6
+whole converged true steps 2 solve 22 s
+whole pbe - -264.879898260652
+whole pbe-df1 20,10s -265.658476734347
+whole df1 20,10s -265.862191567673
+whole cx 20,10s -264.355526716120
+whole df2 20,10s -266.491906711139
+whole rev-df2 20,10s -264.659308908738
+whole seconds 44

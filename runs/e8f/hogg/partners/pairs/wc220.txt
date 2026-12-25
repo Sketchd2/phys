@@ -1,0 +1,9 @@
+box wc220 atoms 6
+whole converged true steps 2 solve 24 s
+whole pbe - -264.863981526898
+whole pbe-df1 20,10s -265.642198244102
+whole df1 20,10s -265.841792419466
+whole cx 20,10s -264.338643360596
+whole df2 20,10s -266.473487660422
+whole rev-df2 20,10s -264.643192341686
+whole seconds 51
