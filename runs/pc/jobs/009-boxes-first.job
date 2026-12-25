@@ -1,0 +1,10 @@
+# The first 24 of the hundred boxes of 8 waters, vdW-DF2, with forces.
+commit 068acfdb277a3511f299092e7110deb4f837bff6
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/hundred/first.txt
+arg OUT
+arg partner/df2
+arg w
