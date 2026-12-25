@@ -13,6 +13,5 @@ fn main() {
         Ok(name) => println!("{name}"),
         Err(why) => panic!("no card: {why}"),
     }
-    pair_partners::ON_CARD.store(true, std::sync::atomic::Ordering::Relaxed);
     pair_partners::main();
 }

@@ -25,7 +25,7 @@
 //! sum on the same grid, the tail vanishing with `1 / Omega`.
 
 use super::super::grid::Grid;
-use super::super::vdw::{q0_and_slopes, Columns, KernelTable, RowPart, Nonlocal, NonlocalForces, ASYMPTOTE_C};
+use super::super::vdw::{q0_and_slopes, row_engine, take_kink_off, Columns, KernelTable, RowPoint, Nonlocal, NonlocalForces, ASYMPTOTE_C};
 use super::super::scf::parallel_interleaved;
 use super::periodic::Cell;
 
@@ -39,6 +39,23 @@ struct Point {
     q: f64,
     dq_dn: f64,
     dq_dg2: f64,
+}
+
+/// The lattice vectors, the zero one first, whose images of points between `lo` and
+/// `hi` can come within `cutoff` of one of them.
+fn lattice(cell: &Cell, lo: [f64; 3], hi: [f64; 3], cutoff: f64) -> Vec<[i64; 3]> {
+    let span: Vec<i64> = (0..3).map(|k| ((hi[k] - lo[k] + cutoff) / cell.lengths[k]).ceil() as i64).collect();
+    let mut lattice = vec![[0i64; 3]];
+    for i in -span[0]..=span[0] {
+        for j in -span[1]..=span[1] {
+            for k in -span[2]..=span[2] {
+                if (i, j, k) != (0, 0, 0) {
+                    lattice.push([i, j, k]);
+                }
+            }
+        }
+    }
+    lattice
 }
 
 /// [`super::super::vdw::nonlocal_for_forces`] in the box: the energy, its
@@ -74,19 +91,8 @@ pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_
             hi[k] = hi[k].max(p.r[k]);
         }
     }
-    let span: Vec<i64> = (0..3).map(|k| ((hi[k] - lo[k] + cutoff) / cell.lengths[k]).ceil() as i64).collect();
-    let mut lattice = vec![[0i64; 3]];
-    for i in -span[0]..=span[0] {
-        for j in -span[1]..=span[1] {
-            for k in -span[2]..=span[2] {
-                if (i, j, k) != (0, 0, 0) {
-                    lattice.push([i, j, k]);
-                }
-            }
-        }
-    }
     let mut images = Columns::default();
-    for t in &lattice {
+    for t in &lattice(cell, lo, hi, cutoff) {
         let tv = [t[0] as f64 * cell.lengths[0], t[1] as f64 * cell.lengths[1], t[2] as f64 * cell.lengths[2]];
         for p in &points {
             let y = [p.r[0] + tv[0], p.r[1] + tv[1], p.r[2] + tv[2]];
@@ -98,12 +104,12 @@ pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_
     }
     let volume: f64 = cell.lengths.iter().product();
     let spread = 4.0 * std::f64::consts::PI / (3.0 * volume * cutoff.powi(3));
-    let what = if with_c { RowPart::Forces } else { RowPart::Field };
+    let rows_of: Vec<RowPoint> = points.iter().map(|p| RowPoint { r: p.r, wn: p.wn, q: p.q }).collect();
+    let near = row_engine().rows_among(&rows_of, &images, cutoff, table, with_c);
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         idx.map(|i| {
             let a = &points[i];
-            let row = table.row(a.r, a.q, &images, 0, cutoff, what);
-            let (mut sa, mut sb, sc) = (row.a, row.b, row.c);
+            let (mut sa, mut sb, sc) = (near[i].a, near[i].b, near[i].c);
             // Beyond the cutoff: the asymptote over a uniform spread of images.
             let qi2 = a.q * a.q;
             for b in &points {
@@ -159,11 +165,22 @@ impl BoxNonlocalGrid {
         BoxNonlocalGrid { grid, images, batches }
     }
 
+    /// The term as `spec` has it, of a density on this grid.
+    fn nonlocal(&self, cell: &Cell, spec: &super::super::vdw::NonlocalSpec, dens: &[(f64, [f64; 3])], with_c: bool) -> NonlocalForces {
+        let mut f = nonlocal_in_box(cell, &self.grid, dens, spec.z_ab, spec.floor, super::super::vdw::kernel_table(), CUTOFF, with_c);
+        if spec.smooth {
+            let (lo, hi) = super::periodic::extent(&self.grid);
+            let images: Vec<[f64; 3]> = lattice(cell, lo, hi, CUTOFF).iter().map(|t| std::array::from_fn(|k| t[k] as f64 * cell.lengths[k])).collect();
+            take_kink_off(&mut f, &self.grid, dens, spec.z_ab, spec.floor, &images, CUTOFF, with_c);
+        }
+        f
+    }
+
     /// The non-local energy and its Kohn-Sham matrix (both spins) for the
     /// total density `d`.
     pub fn energy_and_matrix(&self, cell: &Cell, spec: &super::super::vdw::NonlocalSpec, d: &super::super::linalg::Matrix) -> (f64, super::super::linalg::Matrix) {
         let dens = super::super::vdw::density_and_gradient_on(&self.images.basis, &self.batches, d, self.grid.points.len());
-        let f = nonlocal_in_box(cell, &self.grid, &dens, spec.z_ab, spec.floor, super::super::vdw::kernel_table(), CUTOFF, false);
+        let f = self.nonlocal(cell, spec, &dens, false);
         let v = super::super::vdw::nonlocal_matrix_sized(&self.images.basis, &self.batches, &dens, &f.nl, d.n);
         (f.nl.energy, v)
     }
@@ -174,7 +191,7 @@ impl BoxNonlocalGrid {
     /// each shell sits on; `positions` the atoms (any image).
     pub fn gradient(&self, basis: &super::super::basis::Basis, cell: &Cell, positions: &[[f64; 3]], owner: &[usize], spec: &super::super::vdw::NonlocalSpec, d: &super::super::linalg::Matrix) -> Vec<[f64; 3]> {
         let dens = super::super::vdw::density_and_gradient_on(&self.images.basis, &self.batches, d, self.grid.points.len());
-        let f = nonlocal_in_box(cell, &self.grid, &dens, spec.z_ab, spec.floor, super::super::vdw::kernel_table(), CUTOFF, true);
+        let f = self.nonlocal(cell, spec, &dens, true);
         let mut fowner = vec![0usize; basis.size];
         for (is, sh) in basis.shells.iter().enumerate() {
             for k in 0..sh.size() {

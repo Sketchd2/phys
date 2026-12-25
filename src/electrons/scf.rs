@@ -1547,7 +1547,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64) -> Soluti
         let mut enl = 0.0;
         if let Some((spec, g, b)) = &nonlocal {
             let dens = super::vdw::density_and_gradient_on(basis, b, &dt, g.points.len());
-            let nl = super::vdw::nonlocal(g, &dens, spec.z_ab, spec.floor, super::vdw::kernel_table());
+            let nl = super::vdw::nonlocal_of(g, &dens, spec, false).nl;
             let v = super::vdw::nonlocal_matrix(basis, b, &dens, &nl);
             for k in 0..n * n {
                 vxa.a[k] += v.a[k];

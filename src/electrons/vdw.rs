@@ -644,6 +644,8 @@ pub struct NonlocalSpec {
     pub radial: usize,
     pub theta: usize,
     pub floor: f64,
+    /// Whether the kink is taken off the double sum ([`Own`]).
+    pub smooth: bool,
 }
 
 impl NonlocalSpec {
@@ -654,7 +656,15 @@ impl NonlocalSpec {
     /// time (211 s against 2140); (30, 8) gives 4.8359. The final grid is
     /// chosen separately, by the boiling points (PLAY.md E7).
     pub fn in_the_field(z_ab: f64) -> NonlocalSpec {
-        NonlocalSpec { z_ab, radial: 20, theta: 6, floor: FLOOR }
+        NonlocalSpec { z_ab, radial: 20, theta: 6, floor: FLOOR, smooth: false }
+    }
+
+    /// [`NonlocalSpec::in_the_field`] with the kink taken off, which leaves nothing
+    /// for a finer grid to do: the water dimer's non-local binding at (20, 6) is
+    /// 0.005 kcal/mol from its limit where the sum as it stands is 0.19 from it, and
+    /// 0.03 at (50, 12) (`runs/e8f/hogg/partners.md`).
+    pub fn smooth(z_ab: f64) -> NonlocalSpec {
+        NonlocalSpec { smooth: true, ..NonlocalSpec::in_the_field(z_ab) }
     }
 }
 
@@ -686,7 +696,11 @@ pub fn energy_on_finer_grid(problem: &super::scf::Problem, solution: &super::scf
         d.a[k] += solution.density_beta.a[k];
     }
     let dens = density_and_gradient_on(&problem.basis, &batches, &d, grid.points.len());
-    let fine = nonlocal_using(&*fine_row_engine(), &grid, &dens, spec.z_ab, spec.floor, kernel_table()).energy;
+    let mut fine = NonlocalForces { nl: nonlocal_using(&*fine_row_engine(), &grid, &dens, spec.z_ab, spec.floor, kernel_table()), de_dw: vec![0.0; dens.len()], de_dr: Vec::new() };
+    if spec.smooth {
+        take_kink_off(&mut fine, &grid, &dens, spec.z_ab, spec.floor, &[[0.0; 3]], f64::INFINITY, false);
+    }
+    let fine = fine.nl.energy;
     solution.energy - solution.nonlocal + fine
 }
 
@@ -779,9 +793,25 @@ pub struct RowSums {
 /// precision is to be measured after E8. The core crate carries no GPU code:
 /// a program that wants one installs it with [`set_row_engine`].
 pub trait RowEngine: Send + Sync {
-    /// Every row, in the order of `points`; `c` only when `with_c`.
-    fn rows(&self, points: &[RowPoint], table: &KernelTable, with_c: bool) -> Vec<RowSums>;
+    /// Every row, in the order of `points`, over the columns `among` that lie within
+    /// `reach` of its point; `c` only when `with_c`.
+    fn rows_among(&self, points: &[RowPoint], among: &Columns, reach: f64, table: &KernelTable, with_c: bool) -> Vec<RowSums>;
+    /// Every row over the points themselves.
+    fn rows(&self, points: &[RowPoint], table: &KernelTable, with_c: bool) -> Vec<RowSums> {
+        let mut among = Columns::default();
+        points.iter().for_each(|p| among.push(p.r, p.wn, p.q));
+        self.rows_among(points, &among, f64::INFINITY, table, with_c)
+    }
     /// A name for reports.
+    /// The rows of [`Own`]'s sums, over every column its reach takes in.
+    fn own_rows(&self, points: &[OwnPoint], among: &OwnColumns, with_c: bool) -> Vec<OwnRow> {
+        let job = |idx: &mut dyn Iterator<Item = usize>| idx.map(|i| (i, own().row(&points[i], among, with_c))).collect::<Vec<_>>();
+        let mut rows = vec![OwnRow::default(); points.len()];
+        for (i, r) in super::scf::parallel_interleaved(points.len(), &job).into_iter().flatten() {
+            rows[i] = r;
+        }
+        rows
+    }
     fn name(&self) -> &str;
 }
 
@@ -790,11 +820,9 @@ pub trait RowEngine: Send + Sync {
 pub struct CpuRows;
 
 impl RowEngine for CpuRows {
-    fn rows(&self, points: &[RowPoint], table: &KernelTable, with_c: bool) -> Vec<RowSums> {
-        let mut columns = Columns::default();
-        points.iter().for_each(|p| columns.push(p.r, p.wn, p.q));
+    fn rows_among(&self, points: &[RowPoint], among: &Columns, reach: f64, table: &KernelTable, with_c: bool) -> Vec<RowSums> {
         let what = if with_c { RowPart::Forces } else { RowPart::Field };
-        let job = |idx: &mut dyn Iterator<Item = usize>| idx.map(|i| (i, table.row(points[i].r, points[i].q, &columns, 0, f64::INFINITY, what))).collect::<Vec<_>>();
+        let job = |idx: &mut dyn Iterator<Item = usize>| idx.map(|i| (i, table.row(points[i].r, points[i].q, among, 0, reach, what))).collect::<Vec<_>>();
         let mut rows = vec![RowSums::default(); points.len()];
         for part in super::scf::parallel_interleaved(points.len(), &job) {
             for (i, r) in part {
@@ -838,4 +866,248 @@ pub fn fine_row_engine() -> std::sync::Arc<dyn RowEngine> {
 /// What computes the rows now: the installed engine, or the CPU's.
 pub fn row_engine() -> std::sync::Arc<dyn RowEngine> {
     ROW_ENGINE.lock().expect("the row engine").clone().unwrap_or_else(|| std::sync::Arc::new(CpuRows))
+}
+
+
+/// Each point's own uniform gas: what takes the kink off the double sum.
+///
+/// The kernel depends on `|r - r'|`, which has a kink where the two points meet,
+/// and a grid's sum over a kink converges slowly: at (20, 6) the water dimer's
+/// non-local binding is 0.19 kcal/mol out of 1.6 too large and at (75, 18) still
+/// 0.01. The kink is that of a uniform gas of the point's own density, whose
+/// integral is known, so that is subtracted from the sum and put back:
+///
+/// `E += 1/2 sum_i w_i n_i^2 [K / q_i^3 - sum_j w_j psi(q_i r_ij)]`,
+/// `psi(D) = phi(D, D) (1 - (D / 12)^2)^8`, `K` the integral of `psi` over all space.
+///
+/// Nothing is fitted and nothing added: the bracket is the error the grid makes in
+/// an integral that is known, and is zero for a grid that makes none. The window
+/// only keeps the sum near its point, and how wide it is is not felt (Gaussians of
+/// range 3 to 7, this one being nearly that of 4.2, moved the binding above by 0.004
+/// at (20, 6) and 0.001 at (30, 8)). It ends smoothly: a Gaussian cut off where it
+/// was 1e-4 left the potential 3e-6 of itself from the energy's derivative.
+pub struct Own {
+    /// `psi`, a cubic to each step of `D`.
+    pub cells: Vec<[f64; 4]>,
+    /// `K`.
+    pub integral: f64,
+}
+
+/// Where `psi` ends.
+pub const OWN_REACH: f64 = 12.0;
+/// Steps of `D` to one.
+pub const OWN_STEPS: f64 = 128.0;
+
+/// The process's one ([`kernel_table`]'s own).
+pub fn own() -> &'static Own {
+    static OWN: std::sync::OnceLock<Own> = std::sync::OnceLock::new();
+    OWN.get_or_init(|| Own::build(kernel_table()))
+}
+
+/// A point as [`Own`]'s rows see it: `n2` is its density squared, zero for a point
+/// that has no term of its own.
+#[derive(Debug, Clone, Copy)]
+pub struct OwnPoint {
+    pub r: [f64; 3],
+    pub q: f64,
+    pub n2: f64,
+}
+
+/// The columns: every point of the grid with its weight, and in a box its images.
+#[derive(Debug, Clone, Default)]
+pub struct OwnColumns {
+    pub r: [Vec<f64>; 3],
+    pub w: Vec<f64>,
+    pub q: Vec<f64>,
+    pub n2: Vec<f64>,
+}
+
+impl OwnColumns {
+    pub fn push(&mut self, r: [f64; 3], w: f64, q: f64, n2: f64) {
+        for (to, x) in self.r.iter_mut().zip(r) {
+            to.push(x);
+        }
+        self.w.push(w);
+        self.q.push(q);
+        self.n2.push(n2);
+    }
+}
+
+/// One row: `s = sum_j w_j psi(q_i r)`, `s1 = sum_j w_j r psi'(q_i r)`, and for the
+/// forces `t = sum_j w_j n_j^2 psi(q_j r)`, the point seen from the others, and
+/// `c = sum_j w_j (n_i^2 q_i psi'(q_i r) + n_j^2 q_j psi'(q_j r)) (r_i - r_j) / r`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OwnRow {
+    pub s: f64,
+    pub s1: f64,
+    pub t: f64,
+    pub c: [f64; 3],
+}
+
+impl Own {
+    pub fn build(table: &KernelTable) -> Own {
+        let h = 1.0 / OWN_STEPS;
+        let psi = |d: f64| {
+            let (f, a, b) = table.phi_and_slopes(d, d);
+            let x = 1.0 - (d / OWN_REACH).powi(2);
+            (f * x.powi(8), (a + b) * x.powi(8) - 16.0 * d / (OWN_REACH * OWN_REACH) * x.powi(7) * f)
+        };
+        let nodes: Vec<(f64, f64)> = (0..=(OWN_REACH * OWN_STEPS) as usize).map(|i| psi(i as f64 * h)).collect();
+        // Hermite's cubic in the fraction of a step.
+        let cells: Vec<[f64; 4]> = nodes.windows(2).map(|p| {
+            let ((a, da), (b, db)) = (p[0], p[1]);
+            [a, h * da, 3.0 * (b - a) - h * (2.0 * da + db), 2.0 * (a - b) + h * (da + db)]
+        }).collect();
+        // Of the cubics themselves, 4 pi D^2 against each term.
+        let integral = cells.iter().enumerate().map(|(i, c)| {
+            let i = i as f64;
+            (0..4).map(|k| {
+                let k1 = k as f64;
+                c[k] * (i * i / (k1 + 1.0) + 2.0 * i / (k1 + 2.0) + 1.0 / (k1 + 3.0))
+            }).sum::<f64>()
+        }).sum::<f64>() * 4.0 * PI * h.powi(3);
+        Own { cells, integral }
+    }
+
+    /// `psi` and its slope, for `d` below [`OWN_REACH`].
+    #[inline(always)]
+    fn at(&self, d: f64) -> (f64, f64) {
+        let x = d * OWN_STEPS;
+        let i = (x as usize).min(self.cells.len() - 1);
+        let (t, c) = (x - i as f64, &self.cells[i]);
+        (((c[3] * t + c[2]) * t + c[1]) * t + c[0], ((3.0 * c[3] * t + 2.0 * c[2]) * t + c[1]) * OWN_STEPS)
+    }
+
+    fn row(&self, p: &OwnPoint, among: &OwnColumns, with_c: bool) -> OwnRow {
+        #[cfg(target_arch = "x86_64")]
+        {
+            if std::is_x86_feature_detected!("avx2") {
+                // Safety: the processor has just been found to support AVX2.
+                return unsafe { self.row_avx2(p, among, with_c) };
+            }
+        }
+        self.row_body(p, among, with_c)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    unsafe fn row_avx2(&self, p: &OwnPoint, among: &OwnColumns, with_c: bool) -> OwnRow {
+        self.row_body(p, among, with_c)
+    }
+
+    #[inline(always)]
+    fn row_body(&self, p: &OwnPoint, among: &OwnColumns, with_c: bool) -> OwnRow {
+        const L: usize = 16;
+        let mut out = OwnRow::default();
+        let most = OWN_REACH * OWN_REACH;
+        let q2 = p.q * p.q;
+        if p.n2 == 0.0 && !with_c {
+            return out;
+        }
+        for from in (0..among.w.len()).step_by(L) {
+            let to = (from + L).min(among.w.len());
+            // Most columns are out of reach, sixteen at a time.
+            let (mut r2, mut mine, mut theirs) = ([0.0f64; L], false, false);
+            let (x, y, z, q, n2) = (&among.r[0][from..to], &among.r[1][from..to], &among.r[2][from..to], &among.q[from..to], &among.n2[from..to]);
+            for l in 0..to - from {
+                let (a, b, c) = (p.r[0] - x[l], p.r[1] - y[l], p.r[2] - z[l]);
+                r2[l] = a * a + b * b + c * c;
+                mine |= r2[l] * q2 < most;
+                theirs |= (r2[l] * q[l] * q[l] < most) & (n2[l] > 0.0);
+            }
+            if !((mine && p.n2 > 0.0) || (theirs && with_c)) {
+                continue;
+            }
+            for l in 0..to - from {
+                let (r, w) = (r2[l].sqrt(), among.w[from + l]);
+                let mut slope = 0.0;
+                if p.n2 > 0.0 && r2[l] * q2 < most {
+                    let (f, d) = self.at(p.q * r);
+                    out.s += w * f;
+                    out.s1 += w * r * d;
+                    slope = p.n2 * p.q * d;
+                }
+                if with_c && n2[l] > 0.0 && r2[l] * q[l] * q[l] < most {
+                    let (f, d) = self.at(q[l] * r);
+                    out.t += w * n2[l] * f;
+                    slope += n2[l] * q[l] * d;
+                }
+                if with_c && r > 0.0 {
+                    let radial = w * slope / r;
+                    out.c[0] += radial * (p.r[0] - x[l]);
+                    out.c[1] += radial * (p.r[1] - y[l]);
+                    out.c[2] += radial * (p.r[2] - z[l]);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Takes the kink off `f`, a double sum made on `grid` for `density`
+/// ([`Own`]). `images` are the lattice vectors of a box's images, the cell itself
+/// included, `reach` how far they go; a cluster has the one, and no end.
+pub fn take_kink_off(f: &mut NonlocalForces, grid: &super::grid::Grid, density: &[(f64, [f64; 3])], z_ab: f64, floor: f64, images: &[[f64; 3]], reach: f64, with_c: bool) {
+    let mut slopes = Vec::with_capacity(density.len());
+    let points: Vec<OwnPoint> = grid.points.iter().zip(&grid.weights).zip(density).map(|((r, w), (n, g))| {
+        if *n <= 0.0 || (w * n).abs() < floor {
+            slopes.push((0.0, 0.0));
+            return OwnPoint { r: *r, q: 1.0, n2: 0.0 };
+        }
+        let (q, dn, dg2) = q0_and_slopes(*n, g[0] * g[0] + g[1] * g[1] + g[2] * g[2], z_ab);
+        slopes.push((dn, dg2));
+        // Where the gas is so thin that its own term would reach past the images
+        // there is nothing of it to correct.
+        OwnPoint { r: *r, q, n2: if q * reach >= OWN_REACH { n * n } else { 0.0 } }
+    }).collect();
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for p in &points {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p.r[k]);
+            hi[k] = hi[k].max(p.r[k]);
+        }
+    }
+    let mut among = OwnColumns::default();
+    for t in images {
+        for (p, w) in points.iter().zip(&grid.weights) {
+            let y: [f64; 3] = std::array::from_fn(|k| p.r[k] + t[k]);
+            let outside = (0..3).map(|k| (lo[k] - y[k]).max(y[k] - hi[k]).max(0.0).powi(2)).sum::<f64>().sqrt();
+            if outside <= reach {
+                among.push(y, *w, p.q, p.n2);
+            }
+        }
+    }
+    let k = own().integral;
+    for (i, row) in row_engine().own_rows(&points, &among, with_c).iter().enumerate() {
+        let (p, w, n, (dn, dg2)) = (&points[i], grid.weights[i], density[i].0, slopes[i]);
+        if p.n2 > 0.0 {
+            let left = k / p.q.powi(3) - row.s;
+            // By q, and through it by the density and its gradient.
+            let by_q = 0.5 * p.n2 * (-3.0 * k / p.q.powi(4) - row.s1);
+            f.nl.energy += 0.5 * w * p.n2 * left;
+            f.nl.v_n[i] += n * left + by_q * dn;
+            f.nl.v_g2[i] += by_q * dg2;
+            f.de_dw[i] += 0.5 * p.n2 * left;
+        }
+        if with_c {
+            f.de_dw[i] -= 0.5 * row.t;
+            for e in 0..3 {
+                f.de_dr[i][e] -= 0.5 * w * row.c[e];
+            }
+        }
+    }
+}
+
+/// The non-local term as `spec` has it, with what its forces need if `with_c`.
+pub fn nonlocal_of(grid: &super::grid::Grid, density: &[(f64, [f64; 3])], spec: &NonlocalSpec, with_c: bool) -> NonlocalForces {
+    let mut f = if with_c {
+        nonlocal_for_forces(grid, density, spec.z_ab, spec.floor, kernel_table())
+    } else {
+        NonlocalForces { nl: nonlocal(grid, density, spec.z_ab, spec.floor, kernel_table()), de_dw: vec![0.0; density.len()], de_dr: Vec::new() }
+    };
+    if spec.smooth {
+        take_kink_off(&mut f, grid, density, spec.z_ab, spec.floor, &[[0.0; 3]], f64::INFINITY, with_c);
+    }
+    f
 }

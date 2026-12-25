@@ -62,3 +62,61 @@ fn the_gpu_computes_the_cpus_rows() {
     assert!(((e_gpu - e_cpu) / e_cpu).abs() < 1e-4, "the GPU's energy is {e_gpu} against {e_cpu}");
     assert!(wa < 1e-3 && wb < 1e-3 && wc < 1e-3, "a row differs by more than a single-precision port can: {wa:.2e} {wb:.2e} {wc:.2e}");
 }
+
+/// A box's rows: over the points and their images within a cutoff.
+#[test]
+fn the_gpu_computes_a_boxs_rows() {
+    use phys::electrons::vdw::Columns;
+    let gpu = phys_gpu::GpuRows::new().unwrap_or_else(|e| panic!("no GPU to test: {e}"));
+    let mut seed = 7u64;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let edge = 9.0;
+    let points: Vec<RowPoint> = (0..700).map(|_| RowPoint { r: [edge * next(), edge * next(), edge * next()], wn: 0.02 * next(), q: 0.5 + 3.0 * next() }).collect();
+    let mut among = Columns::default();
+    for (i, j, k) in (0..27).map(|t| (t % 3 - 1, t / 3 % 3 - 1, t / 9 - 1)) {
+        points.iter().for_each(|p| among.push([p.r[0] + edge * i as f64, p.r[1] + edge * j as f64, p.r[2] + edge * k as f64], p.wn, p.q));
+    }
+    let table = kernel_table();
+    for reach in [8.0, f64::INFINITY] {
+        let (cpu, card) = (CpuRows.rows_among(&points, &among, reach, table, true), gpu.rows_among(&points, &among, reach, table, true));
+        let worst = |f: &dyn Fn(&phys::electrons::vdw::RowSums) -> f64| cpu.iter().zip(&card).map(|(x, y)| (f(x) - f(y)).abs()).fold(0.0, f64::max) / cpu.iter().map(|r| f(r).abs()).fold(0.0, f64::max);
+        let off = [worst(&|r| r.a), worst(&|r| r.b), worst(&|r| r.c[0]), worst(&|r| r.c[2])];
+        println!("  within {reach}: worst rows off by {off:?}");
+        assert!(off.iter().all(|x| *x < 1e-3), "{off:?}");
+    }
+    let short = CpuRows.rows_among(&points, &among, 8.0, table, false);
+    let long = CpuRows.rows_among(&points, &among, f64::INFINITY, table, false);
+    assert!(short.iter().zip(&long).any(|(x, y)| (x.a - y.a).abs() > 1e-6), "the cutoff does nothing here");
+}
+
+/// The rows that take the kink off, in a box, with points that have no term of
+/// their own among them.
+#[test]
+fn the_gpu_takes_the_kink_off_as_the_cpu_does() {
+    use phys::electrons::vdw::{OwnColumns, OwnPoint, OwnRow};
+    let gpu = phys_gpu::GpuRows::new().unwrap_or_else(|e| panic!("no GPU to test: {e}"));
+    let mut seed = 11u64;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let edge = 9.0;
+    let points: Vec<OwnPoint> = (0..700).map(|i| OwnPoint { r: [edge * next(), edge * next(), edge * next()], q: 0.6 + 8.0 * next().powi(3), n2: if i % 5 == 0 { 0.0 } else { next() } }).collect();
+    let mut among = OwnColumns::default();
+    for (i, j, k) in (0..27).map(|t| (t % 3 - 1, t / 3 % 3 - 1, t / 9 - 1)) {
+        points.iter().for_each(|p| among.push([p.r[0] + edge * i as f64, p.r[1] + edge * j as f64, p.r[2] + edge * k as f64], 0.1 + p.r[0] / edge, p.q, p.n2));
+    }
+    for with_c in [false, true] {
+        let (cpu, card) = (CpuRows.own_rows(&points, &among, with_c), gpu.own_rows(&points, &among, with_c));
+        let worst = |f: &dyn Fn(&OwnRow) -> f64| {
+            let most = cpu.iter().map(|r| f(r).abs()).fold(0.0, f64::max);
+            (cpu.iter().zip(&card).map(|(x, y)| (f(x) - f(y)).abs()).fold(0.0, f64::max) / most.max(1e-300), most)
+        };
+        let off = [worst(&|r| r.s), worst(&|r| r.s1), worst(&|r| r.t), worst(&|r| r.c[0]), worst(&|r| r.c[2])];
+        println!("  forces {with_c}: rows off by, and their size, {off:?}");
+        assert!(off.iter().enumerate().all(|(i, (x, most))| *x < 1e-4 && (*most > 0.0 || (!with_c && i > 1))), "{off:?}");
+    }
+}

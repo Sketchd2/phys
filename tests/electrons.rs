@@ -753,12 +753,13 @@ fn a_fitted_potential_is_the_contracted_three_centre_integrals() {
 fn the_nonlocal_force_is_the_slope_of_its_energy() {
     use phys::electrons::gradient::gradient_parts;
     use phys::electrons::scf::Batches;
-    use phys::electrons::vdw::{density_and_gradient_on, kernel_table, nonlocal, NonlocalSpec, Z_AB_DF1};
+    use phys::electrons::vdw::{density_and_gradient_on, nonlocal_of, NonlocalSpec, Z_AB_DF1};
+    for spec in [NonlocalSpec::in_the_field(Z_AB_DF1), NonlocalSpec::smooth(Z_AB_DF1)] {
     let atoms = vec![(8.0, [0.05, -0.03, 0.02]), (1.0, [0.0, 1.43, 1.1]), (1.0, [0.1, -1.43, 1.0])];
     let with_nl = |a: &[(f64, [f64; 3])]| {
         let mut p = small_molecule(a);
         p.functional = Functional::PbeXLdaC;
-        p.nonlocal = Some(NonlocalSpec::in_the_field(Z_AB_DF1));
+        p.nonlocal = Some(spec);
         p
     };
     let p = with_nl(&atoms);
@@ -777,7 +778,7 @@ fn the_nonlocal_force_is_the_slope_of_its_energy() {
         let at: Vec<([f64; 3], f64)> = q.nuclei.iter().zip(&q.sizes).map(|((_, pp), r)| (*pp, *r)).collect();
         let grid = phys::electrons::grid::molecular_pruned(&at, spec.radial, spec.theta, false);
         let b = Batches::new(&q.basis, &grid);
-        nonlocal(&grid, &density_and_gradient_on(&q.basis, &b, &d, grid.points.len()), spec.z_ab, spec.floor, kernel_table()).energy
+        nonlocal_of(&grid, &density_and_gradient_on(&q.basis, &b, &d, grid.points.len()), &spec, false).nl.energy
     };
     for (a, dd) in [(1usize, 0usize), (0, 2), (2, 1)] {
         let h = 1e-4;
@@ -789,6 +790,7 @@ fn the_nonlocal_force_is_the_slope_of_its_energy() {
         println!("  atom {a}, axis {dd}: analytic {:+.9}, finite difference {fd:+.9}", nl_force[a][dd]);
         assert!((nl_force[a][dd] - fd).abs() < 1e-6, "atom {a} axis {dd}: {} against {fd}", nl_force[a][dd]);
     }
+    }
 }
 
 /// The whole force with non-local correlation in the field, against the slope
@@ -798,11 +800,12 @@ fn the_nonlocal_force_is_the_slope_of_its_energy() {
 fn the_force_with_nonlocal_correlation_is_the_slope_of_its_energy() {
     use phys::electrons::gradient::gradient;
     use phys::electrons::vdw::{NonlocalSpec, Z_AB_DF1};
+    for spec in [NonlocalSpec::in_the_field(Z_AB_DF1), NonlocalSpec::smooth(Z_AB_DF1)] {
     let atoms = vec![(8.0, [0.05, -0.03, 0.02]), (1.0, [0.0, 1.43, 1.1]), (1.0, [0.1, -1.43, 1.0])];
     let with_nl = |a: &[(f64, [f64; 3])]| {
         let mut p = small_molecule(a);
         p.functional = Functional::PbeXLdaC;
-        p.nonlocal = Some(NonlocalSpec::in_the_field(Z_AB_DF1));
+        p.nonlocal = Some(spec);
         p
     };
     let p = with_nl(&atoms);
@@ -817,6 +820,7 @@ fn the_force_with_nonlocal_correlation_is_the_slope_of_its_energy() {
     let fd = (e(h) - e(-h)) / (2.0 * h);
     println!("  water with non-local correlation: analytic {:+.7}, finite difference {fd:+.7}", g[a][dd]);
     assert!((g[a][dd] - fd).abs() < 2e-5, "{} against {fd}", g[a][dd]);
+    }
 }
 
 /// The fitted Coulomb table stores what fits in its memory budget and builds

@@ -454,7 +454,7 @@ fn nonlocal_gradient(problem: &Problem, owner: &[usize], d: &Matrix) -> Vec<[f64
     let grid = super::grid::molecular_pruned(&atoms, spec.radial, spec.theta, false);
     let batches = Batches::new(basis, &grid);
     let dens = super::vdw::density_and_gradient_on(basis, &batches, d, grid.points.len());
-    let forces = super::vdw::nonlocal_for_forces(&grid, &dens, spec.z_ab, spec.floor, super::vdw::kernel_table());
+    let forces = super::vdw::nonlocal_of(&grid, &dens, &spec, true);
     let mut fowner = vec![0usize; n];
     for (is, sh) in basis.shells.iter().enumerate() {
         for k in 0..sh.size() {

@@ -13,7 +13,8 @@ struct Params {
     asym_from: f32,
     asym_c: f32,
     with_c: u32,
-    _pad0: u32,
+    // Columns further than its root from a row's point add nothing to it.
+    reach2: f32,
     _pad1: u32,
     _pad2: u32,
 }
@@ -25,6 +26,9 @@ struct Params {
 @group(0) @binding(3) var<storage, read> table: array<f32>;
 // Per row: sums a, b, cx, cy, cz, then their compensations.
 @group(0) @binding(4) var<storage, read_write> acc: array<f32>;
+// The columns: the points themselves, or in a box they and their images.
+@group(0) @binding(5) var<storage, read> cols: array<vec4<f32>>;
+@group(0) @binding(6) var<storage, read> col_qs: array<f32>;
 
 const TILE: u32 = 256u;
 var<workgroup> tile_p: array<vec4<f32>, 256>;
@@ -116,14 +120,16 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
     loop {
         if (start >= params.j1) { break; }
         let j = start + lid.x;
-        if (j < params.j1) { tile_p[lid.x] = pts[j]; tile_q[lid.x] = qs[j]; }
+        if (j < params.j1) { tile_p[lid.x] = cols[j]; tile_q[lid.x] = col_qs[j]; }
         workgroupBarrier();
         let count = min(TILE, params.j1 - start);
         if (live) {
             for (var t = 0u; t < count; t = t + 1u) {
                 let o = tile_p[t];
                 let d = me.xyz - o.xyz;
-                let r = sqrt(dot(d, d));
+                let r2 = dot(d, d);
+                if (r2 > params.reach2) { continue; }
+                let r = sqrt(r2);
                 let f = phi3(qi * r, tile_q[t] * r);
                 var add: array<f32, 5>;
                 add[0] = o.w * f.x;
