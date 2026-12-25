@@ -48,7 +48,14 @@ fn energies(p: &Problem, tolerance: f64, grids: &[(usize, usize)], label: &str, 
         let grid = molecular_pruned(&atoms, radial, theta, false);
         let nb = Batches::new(&p.basis, &grid);
         let dens = vdw::density_on(&p.basis, &nb, &d, grid.points.len());
-        let nl = |z: f64| vdw::nonlocal_energy(&vdw::sites(&grid, &dens, z, vdw::FLOOR), vdw::kernel_table());
+        let nl = |z: f64| {
+            let sites = vdw::sites(&grid, &dens, z, vdw::FLOOR);
+            if !ON_CARD.load(std::sync::atomic::Ordering::Relaxed) {
+                return vdw::nonlocal_energy(&sites, vdw::kernel_table());
+            }
+            let points: Vec<vdw::RowPoint> = sites.iter().map(|s| vdw::RowPoint { r: s.r, wn: s.wn, q: s.q }).collect();
+            0.5 * vdw::row_engine().rows(&points, vdw::kernel_table(), false).iter().zip(&points).map(|(r, p)| p.wn * r.a).sum::<f64>()
+        };
         let (one, two) = (nl(-0.8491), nl(-1.887));
         for ((name, _, z), x) in PARTNERS.iter().zip(&semilocal).skip(1) {
             let e = s.energy - semilocal[0] + x + if *z == -0.8491 { one } else { two };
@@ -58,7 +65,11 @@ fn energies(p: &Problem, tolerance: f64, grids: &[(usize, usize)], label: &str, 
     writeln!(out, "{label} seconds {:.0}", clock.elapsed().as_secs_f64()).expect("a string");
 }
 
-fn main() {
+/// Whether the double sum goes to the installed row engine
+/// (`gpu/examples/pair_partners.rs`) and not to the processor.
+pub static ON_CARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let text = std::fs::read_to_string(&a[0]).expect("the arrangements");
     std::fs::create_dir_all(&a[1]).expect("a directory for the results");
