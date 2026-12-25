@@ -659,12 +659,14 @@ impl NonlocalSpec {
         NonlocalSpec { z_ab, radial: 20, theta: 6, floor: FLOOR, smooth: false }
     }
 
-    /// [`NonlocalSpec::in_the_field`] with the kink taken off, which leaves nothing
-    /// for a finer grid to do: the water dimer's non-local binding at (20, 6) is
-    /// 0.005 kcal/mol from its limit where the sum as it stands is 0.19 from it, and
-    /// 0.03 at (50, 12) (`runs/e8f/hogg/partners.md`).
+    /// With the kink taken off, on the grid (20, 10), which leaves nothing for a
+    /// finer one to do. A molecule's own energy, which must not change as it turns
+    /// against the grid's fixed directions, spreads by 0.004 kcal/mol for carbon
+    /// dioxide and 0.002 for water, where the sum as it stands spreads by 0.32 and
+    /// 0.25 on (20, 6) and 0.03 and 0.05 on (50, 12); (20, 6) with the kink off is
+    /// not enough, 0.05 and 0.02 (`runs/e8f/hogg/partners.md`).
     pub fn smooth(z_ab: f64) -> NonlocalSpec {
-        NonlocalSpec { smooth: true, ..NonlocalSpec::in_the_field(z_ab) }
+        NonlocalSpec { theta: 10, smooth: true, ..NonlocalSpec::in_the_field(z_ab) }
     }
 }
 
