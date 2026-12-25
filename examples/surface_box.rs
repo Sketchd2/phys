@@ -44,7 +44,11 @@ pub fn main() {
         // TOL=1e-7 for a looser one; 1e-7 is safe for the forces (`restart.md`).
         let tolerance: f64 = std::env::var("TOL").map_or(1e-9, |t| t.parse().expect("a tolerance"));
         let z = atoms.iter().map(|x| x[0] as u32).collect();
-        let mut p = Molecule { z, positions: atoms.iter().map(|x| [x[1], x[2], x[3]]).collect(), charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+        let molecule = Molecule { z, positions: atoms.iter().map(|x| [x[1], x[2], x[3]]).collect(), charge: 0, unpaired: 0 };
+        // SMALL=1 keeps each atom's own orbitals and their contracted responses and
+        // leaves the primitives out: a cheap level to learn from first (`cheaper.md`).
+        let none = vec![Vec::new(); n];
+        let mut p = molecule.problem_with(Functional::Pbe, std::env::var_os("SMALL").is_some().then_some(&none[..]));
         p.without_primitives_below(0.1);
         // `partner/rev-df2` among the names for dispersion in the field, with that exchange.
         if let Some(name) = a[2..].iter().find_map(|w| w.strip_prefix("partner/")) {
