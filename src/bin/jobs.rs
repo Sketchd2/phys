@@ -169,7 +169,12 @@ impl Runner {
             git(&self.results, &["add", "-A", "--", "runs"])?;
             // What git says is waiting, and not the exit of a comparison with a
             // commit that may not be there: the first one on the PC was never made.
-            if !git(&self.results, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
+            let waiting = git(&self.results, &["status", "--porcelain", "--untracked-files=all", "--", "runs"])?;
+            // Git left new files out for an afternoon and gave no error.
+            if let Some(out) = waiting.lines().find(|l| l.starts_with("??")) {
+                return Err(format!("git would not take a result: {out}"));
+            }
+            if !waiting.is_empty() {
                 git(&self.results, &["commit", "-q", "-m", message])?;
             }
             git(&self.results, &["rev-parse", "-q", "--verify", "HEAD"]).map_err(|_| format!("git committed nothing: {}", git(&self.results, &["status"]).unwrap_or_else(|e| e)))?;
