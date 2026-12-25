@@ -1,0 +1,9 @@
+# The same as 001 with the matrices made twice as fast.
+commit bc6ae963c6a365e9fee6f47020bdfe49e01d8526
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/faster/w27.txt
+arg OUT
+arg w27
