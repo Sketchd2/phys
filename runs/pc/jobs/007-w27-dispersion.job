@@ -1,0 +1,10 @@
+# 27 waters with dispersion.
+commit 09dad8d7ed6fb8642ade92a1408f0b06b3481f18
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/faster/w27.txt
+arg OUT
+arg partner/df2
+arg w27
