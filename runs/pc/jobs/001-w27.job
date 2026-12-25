@@ -1,0 +1,9 @@
+# 27 waters with forces, the matrices of changes on the card.
+commit 7c0f51c59c21cbbd49e0707067925d6f4207387c
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/faster/w27.txt
+arg OUT
+arg w27

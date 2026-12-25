@@ -292,3 +292,37 @@ local GPU worker; there is already a Windows firewall rule named `phys-queue`. *
 
 Results arrive at the desktop as lines in the four files; nothing is copied back by hand. The token is sent in the clear:
 trusted networks only.
+
+## Work by way of the repository
+
+`phys-jobs` takes work from a branch and pushes back what came of it, so that the
+cloud can give the owner's PC something to do with nobody passing messages. It is a
+plain program: it needs no Claude session, and waiting costs nothing.
+
+On the PC, once, in PowerShell:
+
+```powershell
+git clone --depth 1 --branch claude/e8f-orchestrator https://github.com/Sketchd2/phys.git E:\Projects\phys-jobs-src
+cd E:\Projects\phys-jobs-src
+cargo build --release --bin phys-jobs
+copy target\release\phys-jobs.exe E:\Projects\
+```
+
+and to start it, from that folder:
+
+```powershell
+E:\Projects\phys-jobs.exe E:\Projects\phys-runner
+```
+
+It looks every five minutes and does the jobs in `runs/pc/jobs/`, one at a time in the
+order of their names, that have no `outcome.txt` yet under `runs/pc/results/` on
+`claude/pc-results`. Results so far are pushed every twenty minutes. Ctrl-C ends it;
+started again, it takes up the job it was at, from its breakpoint. Taking a job's
+file off the branch stops it. What a job file looks like is in `src/bin/jobs.rs`.
+
+**What it lets in.** The programs, their settings and the form of their arguments are
+lists inside the program, so a job cannot state a command, and the copy that runs is
+outside the repository, so a push cannot change the lists. **What it does not
+protect from:** a job builds and runs the repository's code, so anyone who can push to
+`claude/e8f-orchestrator` can run code on that PC. Close the window when that is
+not wanted.

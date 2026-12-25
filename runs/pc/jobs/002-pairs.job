@@ -1,0 +1,14 @@
+# 602 pairs with every exchange partner; the cloud does cc0, ww0 and wc0.
+commit 7c0f51c59c21cbbd49e0707067925d6f4207387c
+program pair_partners
+env TOL 1e-8
+env GRIDS 30,8;50,12
+arg runs/e8f/hogg/overnight/pairs.txt
+arg OUT
+arg one
+arg cc1
+arg ww1
+arg wc1
+arg cc2
+arg ww2
+arg wc2
