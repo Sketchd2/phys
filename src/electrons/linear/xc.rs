@@ -48,7 +48,7 @@
 
 use super::super::basis::Basis;
 use super::super::functional::{evaluate, Functional};
-use super::super::linalg::{product_nt, product_nt_upper, transpose, DensityFactor, Matrix};
+use super::super::linalg::{Laid, product_nt, product_nt_upper, transpose, DensityFactor, Matrix};
 use super::super::values;
 use super::super::scf::{parallel_interleaved, Batches};
 use super::poisson::Work;
@@ -502,12 +502,16 @@ pub fn slopes(basis: &Basis, batches: &Batches, points: usize, f: Functional, da
 /// The matrix of a potential given by its slopes (`follow::Slopes`); without
 /// `gradient`, of a local one, whose last three are not read.
 pub fn matrix_of_slopes(basis: &Basis, batches: &Batches, slopes: &[Vec<f64>; 4], n: usize, gradient: bool) -> Matrix {
-    if n >= LARGE { matrix_in_strips(basis, batches, slopes, n, gradient) } else { matrix_in_parts(basis, batches, slopes, n, gradient) }
+    if n >= STRIPS { matrix_in_strips(basis, batches, slopes, n, gradient) } else { matrix_in_parts(basis, batches, slopes, n, gradient) }
 }
 
-/// The functions from which matrices are made in strips: at 1,096 the two ways
-/// take as long, at 274 the parts are a third faster.
-pub(super) const LARGE: usize = 2000;
+/// The functions from which matrices are made in strips: a seventh faster at 1,096,
+/// where at 274 the parts are a third faster.
+pub(super) const STRIPS: usize = 1000;
+
+/// The functions from which the memory of a matrix and a block to each thread is
+/// more than is worth having the functions' values once and not twice.
+const LARGE: usize = 2000;
 
 /// [`matrix_of_slopes`], a strip of the matrix's rows at a time, each by one thread from every
 /// batch in turn, so that no thread has a matrix or a block of its own: at 27
@@ -569,7 +573,7 @@ struct InOrder {
     runs: Vec<(usize, usize)>,
     np: usize,
     phi: Vec<f64>,
-    a: Vec<f64>,
+    a: Option<Laid>,
 }
 
 impl InOrder {
@@ -612,6 +616,7 @@ impl InOrder {
                 a[i * np + from..i * np + from + some].copy_from_slice(&g[i * some..(i + 1) * some]);
             }
         }
+        let a = (k > 0 && np > 0).then(|| Laid::of(&a, k, np));
         InOrder { funcs, runs, np, phi, a }
     }
 
@@ -621,13 +626,9 @@ impl InOrder {
     fn add(&self, first: usize, rows: &mut [f64], n: usize, gradient: bool, block: &mut Vec<f64>) {
         let last = first + rows.len() / n;
         let (lo, hi) = (self.funcs.partition_point(|&f| f < first), self.funcs.partition_point(|&f| f < last));
-        if lo == hi {
-            return;
-        }
+        let Some(a) = self.a.as_ref().filter(|_| lo < hi) else { return };
         let (k, np) = (self.funcs.len(), self.np);
-        let left = if gradient { 0 } else { lo };
-        block.resize((hi - lo) * (k - left), 0.0);
-        product_nt(&self.phi[lo * np..hi * np], &self.a[left * np..], hi - lo, k - left, np, block);
+        let left = a.times(&self.phi[lo * np..hi * np], hi - lo, if gradient { 0 } else { lo }, block);
         for (i, made) in (lo..hi).zip(block.chunks_exact(k - left)) {
             let to = &mut rows[(self.funcs[i] - first) * n..(self.funcs[i] - first + 1) * n];
             let from = if gradient {

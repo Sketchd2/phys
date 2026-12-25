@@ -7,7 +7,9 @@ taken down by a control: a pair law (charges, exponentials, damped r^-6 between
 atoms) fitted to the same energies has the same noise, and its own coefficient
 is known from millions of draws: B2 = B2(law) + mean(solved - law). The law need
 not be right; what it misses stays in the second term, and the error given is the
-scatter of that. Rigid molecules, classical nuclei, cm3/mol."""
+scatter of that. A partner's law is PBE's, which 300 pairs fix, and a law of the
+difference with two numbers a kind of atom pair: fitted by itself to a few tens
+of pairs a law finds wells where there are none. Rigid molecules, classical nuclei, cm3/mol."""
 import sys,re,json,os,numpy as np
 from scipy.optimize import least_squares
 D=os.path.dirname(os.path.abspath(__file__)); O=D+"/../overnight/"; J=json.load(open(O+"pairs.json")); R0,R1=J["R0"],J["R1"]; KB=0.0019872041; CM3=0.602214; B=0.529177210903; H=627.5095
@@ -42,6 +44,14 @@ def fit(kind,a,b,y):
         s=least_squares(lambda p: np.r_[(np.clip(u(p,a,b),-50,200)-y)[ok]*w[ok],1e-2*(p-p0)],p0,max_nfev=300)
         if best is None or s.cost<best.cost: best=s
     return best.x,u
+def shift(kind,a,b,y):
+    """The difference two energies of one pair make: r^-6, damped, and an exponential
+    of one range, for each kind of atom pair."""
+    n,_,m=law(kind); za,zb=({"w":[0,1,1],"c":[2,0,0]}[x] for x in kind); same=kind[0]==kind[1]; types=sorted({(min(x,y),max(x,y)) if same else (x,y) for x in za for y in zb}); ix=np.array([[types.index((min(x,y),max(x,y)) if same else (x,y)) for y in zb] for x in za])
+    def terms(a,b):
+        r=np.sqrt(((a[...,:,None,:]-b[...,None,:,:])**2).sum(-1)); f=np.stack([-1e3/(r**6+400.),np.exp(-1.8*(r-3))]); return np.stack([(f[k]*(ix==t)).sum((-1,-2)) for k in(0,1) for t in range(m)],-1)
+    A=terms(a,b); w=1/(0.03+0.05*np.abs(y)); p=np.linalg.lstsq(np.r_[A*w[:,None],0.3*np.eye(2*m)],np.r_[y*w,np.zeros(2*m)],rcond=None)[0]
+    return lambda a,b: terms(a,b)@p
 def rot(q): 
     w,x,y,z=(q/np.linalg.norm(q,axis=-1,keepdims=True)).T; return np.stack([1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)],-1).reshape(-1,3,3)
 rng=np.random.default_rng(5); mol={k:X["one"+k][:,1:]*B for k in "wc"}; Z={k:X["one"+k][:,0] for k in "wc"}
@@ -55,15 +65,17 @@ def coefficient(u,p,kind,N=2000000):
     m=S[:,0]/n; return m,np.sqrt(np.maximum(S[:,1]/n-m*m,0)/n)
 if __name__=="__main__":
     for kind in("cc","wc","ww"):
-        ks=[k for k in J["pairs"] if k[:2]==kind]; E={k:solved(k) for k in ks}; na=len(mol[kind[0]]); rows=[]
+        ks=[k for k in J["pairs"] if k[:2]==kind]; E={k:solved(k) for k in ks}; na=len(mol[kind[0]])
         print(f"\n{kind}: reference "+" ".join("%8d"%x for x in REF[kind])+"   at "+", ".join(map(str,T))+" K")
+        P=[i for i in ks if pbe(i) is not None]; at=lambda k:(np.array([X[i][:na,1:]*B for i in k]),np.array([X[i][na:,1:]*B for i in k])); y=np.array([pbe(i)-pbe("one"+kind[0])-pbe("one"+kind[1]) for i in P]); p,u=fit(kind,*at(P),y)
         for name in NAMES:
-            alone=one[kind[0]][name]+one[kind[1]][name]; k=[i for i in ks if E[i]]; y=[E[i][name]-alone for i in k]
-            if name=="pbe" and len(sys.argv)>2: k=[i for i in ks if pbe(i) is not None]; y=[pbe(i)-pbe("one"+kind[0])-pbe("one"+kind[1]) for i in k]
+            k=P if name=="pbe" else [i for i in P if E[i]]; near=[i for i in k if name=="pbe" or E[i]["pbe"]-one[kind[0]]["pbe"]-one[kind[1]]["pbe"]<40]
             if len(k)<20: continue
-            y=np.array(y); a=np.array([X[i][:na,1:]*B for i in k]); b=np.array([X[i][na:,1:]*B for i in k]); r,w=(np.array([J["pairs"][i][x] for i in k]) for x in("r","drawn"))
-            p,u=fit(kind,a,b,y); v=u(p,a,b); m,dm=coefficient(u,p,kind); far=r>7; out=[]
+            e=lambda k,name: np.array([E[i][name]-one[kind[0]][name]-one[kind[1]][name] for i in k])
+            if name!="pbe": y=e(k,name); d=shift(kind,*at(near),e(near,name)-e(near,"pbe"))
+            v_=(lambda q,a,b: u(q,a,b)) if name=="pbe" else (lambda q,a,b: u(q,a,b)+d(a,b)); a,b=at(k); v=v_(p,a,b); r,w=(np.array([J["pairs"][i][x] for i in k]) for x in("r","drawn"))
+            m,dm=coefficient(v_,p,kind); far=r>7; out=[]
             for j,t in enumerate(T):
-                f,g=(np.exp(-np.clip(x,-30,1e4)/(KB*t))-1 for x in(y,v)); d=r*r*(f-g)/w; c=(f/w*r**6)[far].sum()/(1/w)[far].sum()
-                out.append((CM3*(2*np.pi*R0**3/3-2*np.pi*(R1-R0)*(m[j]+d.mean())-2*np.pi*c/(3*R1**3)),CM3*2*np.pi*(R1-R0)*np.hypot(dm[j],d.std(ddof=1)/len(d)**.5)))
+                f,g=(np.exp(-np.clip(x,-30,1e4)/(KB*t))-1 for x in(y,v)); z=r*r*(f-g)/w; c=(f/w*r**6)[far].sum()/(1/w)[far].sum()
+                out.append((CM3*(2*np.pi*R0**3/3-2*np.pi*(R1-R0)*(m[j]+z.mean())-2*np.pi*c/(3*R1**3)),CM3*2*np.pi*(R1-R0)*np.hypot(dm[j],z.std(ddof=1)/len(z)**.5)))
             near=y<20; print(f"  {name:8s}{len(k):4d} "+" ".join("%7.0f+-%-3.0f"%o for o in out)+"  deepest %.2f, law off by %.2f"%(y.min(),np.sqrt(np.mean((v-y)[near&(y<5)]**2))))
