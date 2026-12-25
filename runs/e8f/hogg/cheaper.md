@@ -136,6 +136,20 @@ same number of steps.
 - **Ice is worst** (147 to 158 of 478 to be learned, one box of ice among the 18) and thin gas best (17 to 57).
 - Averaging two networks: 82. No gain.
 
-**A cheap level first.** The engine with each atom's own orbitals and their responses only (`SMALL=1`, 328 functions for 1,096) on the
-coarse grid is some six times cheaper than the full solve. Taken off as a first guess it leaves 177 of 336 meV/A in one box and
-368 of 499 in another: a third to a half gone, for a sixth of the time. Not yet tried: teaching the network on it first.
+## A cheap level first (2026-12-26, 10:00)
+
+The engine with each atom's own orbitals and their responses only (`SMALL=1`: 328 functions for 1,096), PBE, on the (50, 10, 8)
+grid: some 70 s a box on the cloud machine left to itself, about a sixth of the full solve. Everything in it is
+the engine's. All hundred boxes and the lone molecules are solved so. Two ways to use it, on the same six boxes kept back:
+
+| full boxes | from nothing | only the difference from the cheap level | taught 57 cheap boxes first, then the full ones |
+|---|---|---|---|
+| 9 | 153 meV/A | 121 | **91** |
+| 18 | 104 | 90 | **88** |
+
+- **Nine full boxes after 57 cheap ones do better than eighteen alone**, in about 3.3 hours of solving for 4.3.
+- **But 18 are hardly better than 9 that way** (energy scatter 5 meV an atom either way). One run each. Either the cheap level's
+  own errors are in the way (its grid is 57 meV/A off by itself, and the network gets it to 96 at best), or the ice is: that
+  one box is 147 to 157 where the others are 21 to 92, and there is one of ice to learn from.
+- Taken off as it stands the cheap level leaves 243 of 320 meV/A over 24 boxes. (An earlier version of this note said a
+  third to a half was gone; that was two boxes.)
