@@ -1,0 +1,11 @@
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+  set-up: overlap and kinetic energy by 10.2 s
+  set-up: exchange-correlation grid by 25.9 s
+  set-up: electrostatics by 326.0 s
+  set-up: nuclear attraction by 677.3 s
+  overlap: 78 of 3699 directions left out below 1e-8; eigenvalues 1.21e-10 to 4.77e1, 40 within a factor of 2 of the threshold
+  set-up: the overlap's inverse factor by 924.9 s
+  clean density: projector less its rank-135 factor 8.9e-16; L^T S L off the identity 3.2e-12, 1.6e-13, 2.2e-13
+  clean density: projector less its rank-135 factor 8.9e-16; L^T S L off the identity 3.2e-12, 1.6e-13, 2.2e-13
+  set-up: first density and coarse grids by 1165.8 s
+  density factor: rank 189 of 3699, remainder 2.2e-16 of the largest diagonal, used
