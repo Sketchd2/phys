@@ -46,3 +46,24 @@ gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
     coarse step 1: commutator 4.3e-3, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 59.8 s
   density factor: rank 135 of 3699, remainder 1.3e-15 of the largest diagonal, used
   density factor: rank 135 of 3699, remainder 1.2e-15 of the largest diagonal, used
+  clean density: projector less its rank-135 factor 3.9e-16; L^T S L off the identity 6.6e-12, 1.1e-14, 6.2e-15
+    coarse step 2: commutator 1.7e-3, change -4.90e-3; Coulomb 31.3 s, exchange-correlation 70.5 s, purification 52.1 s
+  density factor: rank 135 of 3699, remainder 1.9e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.5e-15 of the largest diagonal, used
+  clean density: projector less its rank-135 factor 3.9e-16; L^T S L off the identity 6.6e-12, 1.1e-14, 7.2e-15
+    coarse step 3: commutator 1.4e-3, change -4.92e-3; Coulomb 21.2 s, exchange-correlation 64.0 s, purification 49.4 s
+  density factor: rank 135 of 3699, remainder 1.8e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.7e-15 of the largest diagonal, used
+  clean density: projector less its rank-135 factor 3.6e-16; L^T S L off the identity 6.4e-12, 1.2e-14, 7.2e-15
+    coarse step 4: commutator 1.3e-3, change -4.95e-3; Coulomb 21.1 s, exchange-correlation 63.6 s, purification 49.9 s
+  density factor: rank 135 of 3699, remainder 1.9e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.7e-15 of the largest diagonal, used
+  clean density: projector less its rank-135 factor 4.2e-16; L^T S L off the identity 6.5e-12, 1.3e-14, 7.3e-15
+    coarse step 5: commutator 1.0e-4, change -4.99e-3; Coulomb 30.3 s, exchange-correlation 66.6 s, purification 53.6 s
+  full step 1: energy -2075.5684250616, commutator 4.3e-3, then 5 coarse steps to -5.0e-3 from here; so far Coulomb 646.9 s, exchange-correlation 1392.5 s, purification 1234.6 s
+  density factor: rank 135 of 3699, remainder 2.1e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 2.1e-15 of the largest diagonal, used
+  non-local correlation: 2.1434603542, 125.4 s
+  density factor: rank 135 of 3699, remainder 2.1e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
