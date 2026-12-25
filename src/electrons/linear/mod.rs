@@ -39,7 +39,6 @@ pub mod xc;
 use super::grid::molecular_pruned;
 use super::integrals::one_electron;
 use super::linalg::Matrix;
-use std::rc::Rc;
 use super::scf::{Batches, Fitted, Problem, Repulsion, Solution, COMMUTATOR_CONVERGED};
 use sparse::{Layout, Sparse};
 use std::path::PathBuf;
@@ -584,7 +583,7 @@ impl CoarseLevel {
     /// the coarse Coulomb energy, and that error is of the first order in the
     /// change.
     #[allow(clippy::too_many_arguments)]
-    fn settle(&self, h: &Matrix, shift: Option<&(Matrix, Matrix)>, problem: &Problem, mut da: Matrix, mut db: Matrix, first: Option<(Matrix, Matrix)>, past: &mut Vec<[(Rc<Matrix>, Rc<Matrix>); 2]>, enough: f64, tolerance: Option<f64>, s: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, settings: &Settings, timing: &mut [f64; 5]) -> (Option<Densities>, usize, f64) {
+    fn settle(&self, h: &Matrix, shift: Option<&(Matrix, Matrix)>, problem: &Problem, mut da: Matrix, mut db: Matrix, first: Option<(Matrix, Matrix)>, past: &mut Vec<Visited>, enough: f64, tolerance: Option<f64>, s: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, settings: &Settings, timing: &mut [f64; 5]) -> (Option<Densities>, usize, f64) {
         // The trace of both ends' matrices with the change of the density.
         let along = |(f0, d0): &(Matrix, Matrix), f: &Matrix, d: &Matrix| -> f64 { (0..f.a.len()).map(|k| (f0.a[k] + f.a[k]) * (d.a[k] - d0.a[k])).sum() };
         let shifted = |mut f: Matrix, spin: usize| {
@@ -598,15 +597,16 @@ impl CoarseLevel {
         let mut errors: Vec<Vec<f64>> = Vec::new();
         // Where the spins are the same and always have been, what is kept is
         // kept once: at 27 waters a matrix is 109 MB and the history six deep.
-        let alike = problem.alpha == problem.beta && da == db && past.iter().all(|[a, b]| Rc::ptr_eq(&a.0, &b.0)) && shift.is_none_or(|s| s.0 == s.1);
+        let alike = problem.alpha == problem.beta && da == db && past.iter().all(|p| p.other.is_none()) && shift.is_none_or(|s| s.0 == s.1);
         let nothing = || Matrix::zeros(0);
-        for [(fa, da), (fb, db)] in past.iter() {
-            let fa = shifted(Matrix::clone(fa), 0);
-            errors.push(if alike {
-                commutator(&fa, da, ss, ortho, layout, settings.filter)
+        for p in past.iter() {
+            let ((fa, da), other) = ((shifted(p.one.0.whole(), 0), p.one.1.whole()), p.other.as_ref());
+            errors.push(below(&if alike {
+                commutator(&fa, &da, ss, ortho, layout, settings.filter)
             } else {
-                commutators([&fa, &shifted(Matrix::clone(fb), 1)], [da, db], ss, ortho, layout, settings.filter)
-            });
+                let (f, d) = other.unwrap_or(&p.one);
+                commutators([&fa, &shifted(f.whole(), 1)], [&da, &d.whole()], ss, ortho, layout, settings.filter)
+            }, fa.n));
         }
         timing[4] += clock.elapsed().as_secs_f64();
         let mut known = first;
@@ -616,15 +616,13 @@ impl CoarseLevel {
             let before = *timing;
             let (fa, fb) = known.take().unwrap_or_else(|| self.fock(h, problem, &da, &db, settings, timing));
             let clock = std::time::Instant::now();
-            let a = (Rc::new(fa.clone()), Rc::new(da.clone()));
-            let b = if fa == fb && da == db { a.clone() } else { (Rc::new(fb.clone()), Rc::new(db.clone())) };
-            past.push([a, b]);
+            past.push(Visited { one: (Half::of(&fa), Half::of(&da)), other: (fa != fb || da != db).then(|| (Half::of(&fb), Half::of(&db))) });
             let fa = shifted(fa, 0);
             let fb = if alike { nothing() } else { shifted(fb, 1) };
             let e = if alike { commutator(&fa, &da, ss, ortho, layout, settings.filter) } else { commutators([&fa, &fb], [&da, &db], ss, ortho, layout, settings.filter) };
             let began = began.get_or_insert_with(|| [(fa.clone(), da.clone()), if alike { (nothing(), nothing()) } else { (fb.clone(), db.clone()) }]);
             let emax = e.iter().fold(0.0f64, |a, b| a.max(b.abs()));
-            errors.push(e);
+            errors.push(below(&e, fa.n));
             if errors.len() > REMEMBERED {
                 errors.remove(0);
                 past.remove(0);
@@ -642,7 +640,7 @@ impl CoarseLevel {
             let weights = if errors.len() >= 2 { super::scf::diis_weights(&errors.iter().map(|e| &e[..]).collect::<Vec<_>>()) } else { None };
             let (fa, fb) = match weights {
                 Some(c) => {
-                    let spin = |i: usize| shifted(super::scf::mixed(&c, &past.iter().map(|p| &*p[i].0).collect::<Vec<_>>()), i);
+                    let spin = |i: usize| shifted(Half::mixed(&c, &past.iter().map(|p| if i == 0 { &p.one.0 } else { &p.other.as_ref().unwrap_or(&p.one).0 }).collect::<Vec<_>>()), i);
                     drop((fa, fb));
                     (spin(0), if alike { nothing() } else { spin(1) })
                 }
@@ -661,6 +659,54 @@ impl CoarseLevel {
         }
         unreachable!("the loop returns")
     }
+}
+
+/// A symmetric matrix by its lower half, row by row: what is remembered is kept so,
+/// for at 27 waters a matrix is 109 MB and twelve are.
+struct Half {
+    n: usize,
+    a: Vec<f64>,
+}
+
+impl Half {
+    fn of(m: &Matrix) -> Half {
+        Half { n: m.n, a: (0..m.n).flat_map(|i| &m.a[i * m.n..i * m.n + i + 1]).copied().collect() }
+    }
+
+    fn whole(&self) -> Matrix {
+        let mut m = Matrix::zeros(self.n);
+        let mut from = 0;
+        for i in 0..self.n {
+            for (j, x) in self.a[from..from + i + 1].iter().enumerate() {
+                (m.a[i * self.n + j], m.a[j * self.n + i]) = (*x, *x);
+            }
+            from += i + 1;
+        }
+        m
+    }
+
+    /// The combination of `of` with the weights `c`.
+    fn mixed(c: &[f64], of: &[&Half]) -> Matrix {
+        let mut sum = Half { n: of[0].n, a: vec![0.0; of[0].a.len()] };
+        for (c, h) in c.iter().zip(of) {
+            sum.a.iter_mut().zip(&h.a).for_each(|(x, y)| *x += c * y);
+        }
+        sum.whole()
+    }
+}
+
+/// What lies below the diagonal in each of the `n x n` commutators end to end in
+/// `e`: they are antisymmetric, so it is all of them, and a sum of products over it
+/// is half the whole's.
+fn below(e: &[f64], n: usize) -> Vec<f64> {
+    e.chunks_exact((n * n).max(1)).flat_map(|e| (1..n).flat_map(move |i| &e[i * n..i * n + i])).copied().collect()
+}
+
+/// A density a settling has been at, and the matrix it gave, without a shift; the
+/// second spin's where it differs.
+struct Visited {
+    one: (Half, Half),
+    other: Option<(Half, Half)>,
 }
 
 /// How many of the coarse iterations' matrices are extrapolated from, and
@@ -1263,5 +1309,34 @@ impl std::fmt::Debug for PoissonKey {
             None => write!(f, "None"),
             Some(s) => write!(f, "Some(PoissonSpec {{ radial: {:?}, theta: {:?}, lmax: {:?}, matrix_radial: {:?}, skip: {:?} }})", s.radial, s.theta, s.lmax, s.matrix_radial, s.skip),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Halves stand for their wholes: a symmetric matrix comes back as it was, a
+    /// combination of halves is the wholes', and the errors' halves choose the
+    /// weights the whole errors do.
+    #[test]
+    fn what_is_remembered_by_halves_is_the_whole() {
+        let n = 7;
+        let m = |by: f64| Matrix { n, a: (0..n * n).map(|k| ((k / n + k % n) as f64 * by).sin() + ((k / n) * (k % n)) as f64 * by).collect() };
+        let e = |by: f64| -> Vec<f64> { (0..n * n).map(|k| ((k / n) as f64 - (k % n) as f64) * (1.0 + by * ((k / n) * (k % n)) as f64).cos()).collect() };
+        let ms = [m(0.3), m(0.7), m(1.9)];
+        let halves: Vec<Half> = ms.iter().map(Half::of).collect();
+        assert!(ms.iter().zip(&halves).all(|(m, h)| h.whole() == *m && h.a.len() == n * (n + 1) / 2));
+        let es = [e(0.1), e(0.2), e(0.5)];
+        let two: Vec<Vec<f64>> = es.iter().map(|e| [&e[..], &e[..]].concat()).collect();
+        let whole = super::super::scf::diis_weights(&es.iter().map(|e| &e[..]).collect::<Vec<_>>()).expect("weights");
+        for errors in [es.iter().map(|e| below(e, n)).collect::<Vec<_>>(), two.iter().map(|e| below(e, n)).collect()] {
+            assert_eq!(errors[0].len() % (n * (n - 1) / 2), 0);
+            let c = super::super::scf::diis_weights(&errors.iter().map(|e| &e[..]).collect::<Vec<_>>()).expect("weights");
+            assert!(c.iter().zip(&whole).all(|(a, b)| (a - b).abs() < 1e-12), "{c:?} against {whole:?}");
+        }
+        let mixed = Half::mixed(&whole, &halves.iter().collect::<Vec<_>>());
+        let want = super::super::scf::mixed(&whole, &ms.iter().collect::<Vec<_>>());
+        assert!(mixed.a.iter().zip(&want.a).all(|(a, b)| (a - b).abs() < 1e-13));
     }
 }
