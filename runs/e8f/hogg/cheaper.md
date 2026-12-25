@@ -94,3 +94,20 @@ atoms' images, the part a card would do, is 35%; the functions on the grid 32%, 
 Not from a faster box: that is worth perhaps two. From **smaller solves** (threes and pairs, a tenth or less of a box each) and from
 **fewer**, if a surface that starts from the lone molecule, the charges' long range and the clusters leaves only a small
 remainder for a few boxes to teach. That is what the hundred and the threes will say.
+
+## Do threes teach what a box does? A first look (2026-12-26, 03:00)
+
+The same network, tested on four boxes it never saw (w01, w03, w05, w07; forces of 340 meV/A left to learn). One run each:
+
+| learned from | electrons' time | force off, meV/A | energy off, mean and scatter, meV an atom |
+|---|---|---|---|
+| 4 boxes | 80 min, PC | 182 | -1.7, 0.5 |
+| 88 threes (8 more kept to check on) | 90 min, cloud | 155 | +18, 7 |
+| both | | 123 | -5.5, 12 |
+
+- **Threes teach forces no worse than boxes for about the same time, and what they teach is partly different:** together they beat
+  either.
+- **Threes alone will not do.** They put every box 13 to 29 meV an atom too high (0.9 to 2 kcal/mol a water): what four or
+  more molecules do together is not in them.
+- Four test boxes, one run each, and the two machines' minutes are not the same: a direction, not a measurement. The curve
+  comes when all 24 are in.
