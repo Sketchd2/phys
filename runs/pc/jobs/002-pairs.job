@@ -1,15 +1,12 @@
-# 602 pairs with every exchange partner; the cloud does cc0, ww0 and wc0.
-commit 10ee36a1d6d609bf3e3073b0801bb17134f3c6e8
+# All 902 pairs with every exchange partner, the kink taken off the non-local sum.
+commit 11e3e303276ca1ae47fbad700e9fa19e8c82a330
 crate gpu
 program pair_partners
 env TOL 1e-8
-env GRIDS 30,8;50,12;75,18
+env GRIDS 20,6;30,8
 arg runs/e8f/hogg/overnight/pairs.txt
 arg OUT
 arg one
-arg cc1
-arg ww1
-arg wc1
-arg cc2
-arg ww2
-arg wc2
+arg cc
+arg ww
+arg wc
