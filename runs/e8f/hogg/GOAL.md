@@ -32,6 +32,23 @@ What follows from that:
   Both need the solid's free energy *at* that edge, so its energy and structure there; nothing colder. The cold end of
   the range is then "solid" wherever the freezing curve says so.
 
+## The target, set by the owner, 2026-12-25
+
+> Whatever to get these results, following the axioms, with a target of under 8 hours for water on my pc (GPU allowed).
+> If we reach that goal, we can go ahead with the other 50+ molecules that are in this project.
+
+> That 8 hour limit is the target for the goal in GOAL.md btw
+
+What follows from that:
+- **The 8 hours cover the whole of the goal above for water:** every electron solve, the learning, the simulation at
+  every temperature and pressure, the corrections, and the stored liquid, gas and freezing properties, on the owner's PC
+  with its RTX 2060. Not one box or one temperature.
+- **Nothing chosen by hand for water to get there.** The same run has to serve the next substance.
+- **The other 50+ molecules in the project wait** until water meets it.
+- Working out *how* may take longer than 8 hours: the first 100 boxes of 8 waters are some 30 hours on the PC, and are
+  there to show how few are needed. The finished method is what is held to the 8.
+- Dispersion for these is vdW-DF2 (the owner's go-ahead, the same day).
+
 ## Still open
 
 - **Negative pressure.** Only a liquid can be under it, and only until it cavitates. Is a stretched liquid wanted
