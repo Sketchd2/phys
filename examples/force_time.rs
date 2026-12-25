@@ -25,6 +25,13 @@ fn main() {
     let settings = Settings { inverse: Inverse::WithoutRedundant(1e-8), grid_coulomb: Some(PoissonSpec::default()), periodic: Some(Periodic::new(Cell::cubic(edge), 1.5)), ..Settings::default() };
     let stored = std::path::Path::new(&a[2]);
     let m = p.basis.size;
+    // GUESS=1 stores the free atoms' density for one to be solved: no forces worth
+    // having, but as long to take, for a system too large to solve here.
+    if std::env::var_os("GUESS").is_some() && !stored.exists() {
+        let (d, _) = p.guess.as_ref().expect("a guess");
+        let bytes: Vec<u8> = d.a.iter().chain(&d.a).flat_map(|x| x.to_le_bytes()).collect();
+        std::fs::write(stored, bytes).expect("the guess can be stored");
+    }
     let s = if stored.exists() {
         // No iterations: only what the forces read is filled in.
         let bytes = std::fs::read(stored).expect("the stored solution");

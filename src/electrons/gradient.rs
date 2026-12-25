@@ -267,9 +267,9 @@ pub fn xc_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid
     let factors: Vec<Option<DensityFactor>> = [da, db].iter().take(spins).map(|d| DensityFactor::of(d, cutoff)).collect();
     let job = |batch_ids: &mut dyn Iterator<Item = usize>| {
         let mut g = vec![[0.0; 3]; atoms];
-        for b in batch_ids {
+        for (b, piece) in batch_ids.flat_map(|b| batches.pieces(b)) {
             let (pts, ws, funcs, shells) = &work[b];
-            let idx = &batches.indices[b];
+            let (pts, ws, idx) = (&pts[piece.clone()], &ws[piece.clone()], &batches.indices[b][piece]);
             let k = funcs.len();
             let np = pts.len();
             if k == 0 {

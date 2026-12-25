@@ -1122,6 +1122,14 @@ pub(crate) fn shell_bound(l: usize, a: f64, coef: f64, d: f64) -> f64 {
 }
 
 impl Batches {
+    /// Batch `bi` and its points a few at a time. The batches are large for the
+    /// matrices' sake ([`Batches::most_points`]); what works by the point is better
+    /// off with arrays that stay in the cache.
+    pub(super) fn pieces(&self, bi: usize) -> impl Iterator<Item = (usize, std::ops::Range<usize>)> {
+        let n = self.batches[bi].0.len();
+        (0..n).step_by(Self::MAX_POINTS).map(move |from| (bi, from..(from + Self::MAX_POINTS).min(n)))
+    }
+
     /// Batch `bi`'s points, by their place in the grid.
     pub fn points_of(&self, bi: usize) -> &[usize] {
         &self.indices[bi]

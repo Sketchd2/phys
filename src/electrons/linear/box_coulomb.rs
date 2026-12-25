@@ -1326,8 +1326,8 @@ impl BoxCoulomb {
         let wide: [i64; 3] = std::array::from_fn(|e| span[e].max(nspan[e]));
         // Each function's gradient and `X = D phi`, by function, and the density
         // at each point.
-        let batch_fields = |batches: &Batches, bi: usize| -> ([Vec<f64>; 3], Vec<f64>, Vec<f64>) {
-            let (pts, _, funcs, shells) = &batches.batches[bi];
+        let batch_fields = |batches: &Batches, bi: usize, pts: &[[f64; 3]]| -> ([Vec<f64>; 3], Vec<f64>, Vec<f64>) {
+            let (_, _, funcs, shells) = &batches.batches[bi];
             let k = funcs.len();
             let np = pts.len();
             let mut phi = vec![0.0; np * k];
@@ -1397,14 +1397,14 @@ impl BoxCoulomb {
             let mut phases = Phases::new(wide);
             let mut hb = Harmonics::new(lmax);
             let mut yb = vec![0.0; nlm];
-            for bi in idx {
+            for (bi, piece) in idx.flat_map(|bi| eb.pieces(bi)) {
                 let (pts, _, funcs, _) = &eb.batches[bi];
                 if funcs.is_empty() {
                     continue;
                 }
+                let (pts, of) = (&pts[piece.clone()], &eb.indices[bi][piece]);
                 let np = pts.len();
-                let of = &eb.indices[bi];
-                let (gr, x, rho) = batch_fields(eb, bi);
+                let (gr, x, rho) = batch_fields(eb, bi, pts);
                 let a: Vec<f64> = (0..np).map(|p| 0.5 * egrid.weights[of[p]] * rho[p]).collect();
                 let mut v = vec![0.0; np];
                 // The short potentials, every image in reach.
@@ -1590,15 +1590,16 @@ impl BoxCoulomb {
         let pb = &self.pbatches;
         let pjob = |idx: &mut dyn Iterator<Item = usize>| {
             let mut g = vec![[0.0; 3]; na];
-            for bi in idx {
+            for (bi, piece) in idx.flat_map(|bi| pb.pieces(bi)) {
                 let (pts, _, funcs, _) = &pb.batches[bi];
                 if funcs.is_empty() {
                     continue;
                 }
-                let (gr, x, rho) = batch_fields(pb, bi);
+                let (pts, of) = (&pts[piece.clone()], &pb.indices[bi][piece]);
+                let (gr, x, rho) = batch_fields(pb, bi, pts);
                 let mut t = vec![0.0; pts.len()];
                 for (p, y) in pts.iter().enumerate() {
-                    let (atom, shell, wa, dir, share) = self.layout[pb.indices[bi][p]];
+                    let (atom, shell, wa, dir, share) = self.layout[of[p]];
                     let c: f64 = wa * adj[atom][shell].iter().zip(&self.harmonics[dir]).map(|(a, h)| a * h).sum::<f64>();
                     if c == 0.0 {
                         continue;
@@ -1610,7 +1611,7 @@ impl BoxCoulomb {
                         }
                     }
                 }
-                pull(&mut g, funcs, &gr, &x, &t, &|p| self.layout[pb.indices[bi][p]].0);
+                pull(&mut g, funcs, &gr, &x, &t, &|p| self.layout[of[p]].0);
             }
             g
         };
