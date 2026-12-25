@@ -754,7 +754,7 @@ fn the_nonlocal_force_is_the_slope_of_its_energy() {
     use phys::electrons::gradient::gradient_parts;
     use phys::electrons::scf::Batches;
     use phys::electrons::vdw::{density_and_gradient_on, nonlocal_of, NonlocalSpec, Z_AB_DF1};
-    for spec in [NonlocalSpec::in_the_field(Z_AB_DF1), NonlocalSpec::smooth(Z_AB_DF1)] {
+    for spec in [NonlocalSpec::in_the_field(Z_AB_DF1), NonlocalSpec { theta: 6, ..NonlocalSpec::smooth(Z_AB_DF1) }] {
     let atoms = vec![(8.0, [0.05, -0.03, 0.02]), (1.0, [0.0, 1.43, 1.1]), (1.0, [0.1, -1.43, 1.0])];
     let with_nl = |a: &[(f64, [f64; 3])]| {
         let mut p = small_molecule(a);
@@ -800,7 +800,7 @@ fn the_nonlocal_force_is_the_slope_of_its_energy() {
 fn the_force_with_nonlocal_correlation_is_the_slope_of_its_energy() {
     use phys::electrons::gradient::gradient;
     use phys::electrons::vdw::{NonlocalSpec, Z_AB_DF1};
-    for spec in [NonlocalSpec::in_the_field(Z_AB_DF1), NonlocalSpec::smooth(Z_AB_DF1)] {
+    for spec in [NonlocalSpec::in_the_field(Z_AB_DF1), NonlocalSpec { theta: 6, ..NonlocalSpec::smooth(Z_AB_DF1) }] {
     let atoms = vec![(8.0, [0.05, -0.03, 0.02]), (1.0, [0.0, 1.43, 1.1]), (1.0, [0.1, -1.43, 1.0])];
     let with_nl = |a: &[(f64, [f64; 3])]| {
         let mut p = small_molecule(a);

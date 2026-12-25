@@ -14,7 +14,7 @@ import sys,re,json,os,numpy as np
 from scipy.optimize import least_squares
 D=os.path.dirname(os.path.abspath(__file__)); O=D+"/../overnight/"; J=json.load(open(O+"pairs.json")); R0,R1=J["R0"],J["R1"]; KB=0.0019872041; CM3=0.602214; B=0.529177210903; H=627.5095
 T=[300,400,600,800,1200]; REF={"ww":[-1201,-349,-100,-44,-10],"cc":[-121,-60,-13,6,23],"wc":[-187,-85,-24,-3,12]}
-NAMES=["pbe","pbe-df1","df1","cx","df2","rev-df2"]; FINE="30,8s"
+NAMES=["pbe","pbe-df1","df1","cx","df2","rev-df2"]; FINE="30,10s"
 X={}; L=open(O+"pairs.txt").read().split("\n"); i=0
 while i<len(L) and L[i]: _,k,_,n=L[i].split(); X[k]=np.array([[float(x) for x in l.split()] for l in L[i+1:i+1+int(n)]]); i+=1+int(n)
 def solved(k):
