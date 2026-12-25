@@ -103,8 +103,11 @@ fn the_gpu_takes_the_kink_off_as_the_cpu_does() {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         (seed >> 11) as f64 / (1u64 << 53) as f64
     };
-    let edge = 9.0;
-    let points: Vec<OwnPoint> = (0..700).map(|i| OwnPoint { r: [edge * next(), edge * next(), edge * next()], q: 0.6 + 8.0 * next().powi(3), n2: if i % 5 == 0 { 0.0 } else { next() } }).collect();
+    // Sorted, and the reach shorter than a block is wide, so that blocks are passed
+    // over and passing over one too many shows.
+    let edge = 30.0;
+    let mut points: Vec<OwnPoint> = (0..2000).map(|i| OwnPoint { r: [edge * next(), 6.0 * next(), 6.0 * next()], q: 6.0 + 10.0 * next().powi(3), n2: if i % 5 == 0 { 0.0 } else { next() } }).collect();
+    points.sort_by(|a, b| a.r[0].total_cmp(&b.r[0]));
     let mut among = OwnColumns::default();
     for (i, j, k) in (0..27).map(|t| (t % 3 - 1, t / 3 % 3 - 1, t / 9 - 1)) {
         points.iter().for_each(|p| among.push([p.r[0] + edge * i as f64, p.r[1] + edge * j as f64, p.r[2] + edge * k as f64], 0.1 + p.r[0] / edge, p.q, p.n2));

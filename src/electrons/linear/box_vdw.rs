@@ -25,12 +25,13 @@
 //! sum on the same grid, the tail vanishing with `1 / Omega`.
 
 use super::super::grid::Grid;
-use super::super::vdw::{q0_and_slopes, row_engine, take_kink_off, Columns, KernelTable, RowPoint, Nonlocal, NonlocalForces, ASYMPTOTE_C};
+use super::super::vdw::{by_place, images, outside, q0_and_slopes, row_engine, take_kink_off, wrapped, Columns, KernelTable, RowPoint, Nonlocal, NonlocalForces, ASYMPTOTE_C};
 use super::super::scf::parallel_interleaved;
 use super::periodic::Cell;
 
 /// One kept point: its index on the grid, position, weight times density,
 /// density, and `q0` with its slopes.
+#[derive(Clone, Copy)]
 struct Point {
     at: usize,
     r: [f64; 3],
@@ -41,21 +42,52 @@ struct Point {
     dq_dg2: f64,
 }
 
-/// The lattice vectors, the zero one first, whose images of points between `lo` and
-/// `hi` can come within `cutoff` of one of them.
-fn lattice(cell: &Cell, lo: [f64; 3], hi: [f64; 3], cutoff: f64) -> Vec<[i64; 3]> {
-    let span: Vec<i64> = (0..3).map(|k| ((hi[k] - lo[k] + cutoff) / cell.lengths[k]).ceil() as i64).collect();
-    let mut lattice = vec![[0i64; 3]];
-    for i in -span[0]..=span[0] {
-        for j in -span[1]..=span[1] {
-            for k in -span[2]..=span[2] {
-                if (i, j, k) != (0, 0, 0) {
-                    lattice.push([i, j, k]);
+/// `T(q) = sum_j w_j n_j / (q^2 q_j^2 (q^2 + q_j^2))`, what every point's tail is, by a
+/// cubic through values and slopes at steps of `ln q`: the sum itself is of every
+/// point with every other.
+struct Tail {
+    from: f64,
+    step: f64,
+    nodes: Vec<(f64, f64)>,
+}
+
+impl Tail {
+    fn new(points: &[Point]) -> Tail {
+        const N: usize = 1024;
+        let (lo, hi) = points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.q.ln()), hi.max(p.q.ln())));
+        let step = ((hi - lo) / N as f64).max(1e-12);
+        let job = |idx: &mut dyn Iterator<Item = usize>| {
+            idx.map(|i| {
+                // S(x) = q^2 T, x = ln q.
+                let q2 = (2.0 * (lo + i as f64 * step)).exp();
+                let (mut s, mut d) = (0.0, 0.0);
+                for p in points {
+                    let p2 = p.q * p.q;
+                    let over = 1.0 / (q2 + p2);
+                    let f = p.wn / p2 * over;
+                    s += f;
+                    d -= 2.0 * q2 * f * over;
                 }
-            }
+                (i, (s, d))
+            }).collect::<Vec<_>>()
+        };
+        let mut nodes = vec![(0.0, 0.0); N + 1];
+        for (i, x) in parallel_interleaved(N + 1, &job).into_iter().flatten() {
+            nodes[i] = x;
         }
+        Tail { from: lo, step, nodes }
     }
-    lattice
+
+    /// `T` and its slope.
+    fn at(&self, q: f64) -> (f64, f64) {
+        let x = (q.ln() - self.from) / self.step;
+        let i = (x.max(0.0) as usize).min(self.nodes.len().saturating_sub(2));
+        let (t, h) = (x - i as f64, self.step);
+        let ((a, da), (b, db)) = (self.nodes[i], self.nodes[i + 1]);
+        let c = [a, h * da, 3.0 * (b - a) - h * (2.0 * da + db), 2.0 * (a - b) + h * (da + db)];
+        let (s, d) = (((c[3] * t + c[2]) * t + c[1]) * t + c[0], ((3.0 * c[3] * t + 2.0 * c[2]) * t + c[1]) / h);
+        (s / (q * q), (d - 2.0 * s) / (q * q * q))
+    }
 }
 
 /// [`super::super::vdw::nonlocal_for_forces`] in the box: the energy, its
@@ -77,60 +109,34 @@ pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_
                 return None;
             }
             let (q, dq_dn, dq_dg2) = q0_and_slopes(*n, g[0] * g[0] + g[1] * g[1] + g[2] * g[2], z_ab);
-            Some(Point { at, r: *r, wn, n: *n, q, dq_dn, dq_dg2 })
+            Some(Point { at, r: wrapped(*r, cell.lengths), wn, n: *n, q, dq_dn, dq_dg2 })
         })
         .collect();
-    // Every kept point and image that can be within the cutoff of a kept
-    // point, lattice vector by lattice vector, the zero
-    // vector first.
-    let mut lo = [f64::INFINITY; 3];
-    let mut hi = [f64::NEG_INFINITY; 3];
-    for p in &points {
-        for k in 0..3 {
-            lo[k] = lo[k].min(p.r[k]);
-            hi[k] = hi[k].max(p.r[k]);
-        }
-    }
-    let mut images = Columns::default();
-    for t in &lattice(cell, lo, hi, cutoff) {
-        let tv = [t[0] as f64 * cell.lengths[0], t[1] as f64 * cell.lengths[1], t[2] as f64 * cell.lengths[2]];
+    // The kept points in the cell, neighbours next to one another, and every image that
+    // can be within the cutoff of one of them.
+    let order = by_place(&points.iter().map(|p| p.r).collect::<Vec<_>>());
+    let points: Vec<Point> = order.iter().map(|&i| points[i]).collect();
+    let mut among = Columns::default();
+    for t in images(cell.lengths, cutoff) {
         for p in &points {
-            let y = [p.r[0] + tv[0], p.r[1] + tv[1], p.r[2] + tv[2]];
-            let outside: f64 = (0..3).map(|k| if y[k] < lo[k] { lo[k] - y[k] } else if y[k] > hi[k] { y[k] - hi[k] } else { 0.0 }).map(|x| x * x).sum::<f64>().sqrt();
-            if outside <= cutoff {
-                images.push(y, p.wn, p.q);
+            let y: [f64; 3] = std::array::from_fn(|k| p.r[k] + t[k]);
+            if outside(y, cell.lengths) <= cutoff {
+                among.push(y, p.wn, p.q);
             }
         }
     }
     let volume: f64 = cell.lengths.iter().product();
     let spread = 4.0 * std::f64::consts::PI / (3.0 * volume * cutoff.powi(3));
     let rows_of: Vec<RowPoint> = points.iter().map(|p| RowPoint { r: p.r, wn: p.wn, q: p.q }).collect();
-    let near = row_engine().rows_among(&rows_of, &images, cutoff, table, with_c);
-    let job = |idx: &mut dyn Iterator<Item = usize>| {
-        idx.map(|i| {
-            let a = &points[i];
-            let (mut sa, mut sb, sc) = (near[i].a, near[i].b, near[i].c);
-            // Beyond the cutoff: the asymptote over a uniform spread of images.
-            let qi2 = a.q * a.q;
-            for b in &points {
-                let qj2 = b.q * b.q;
-                let s = qi2 + qj2;
-                let f = -ASYMPTOTE_C * spread / (qi2 * qj2 * s);
-                sa += b.wn * f;
-                sb += b.wn * f * (-2.0 / a.q - 2.0 * a.q / s);
-            }
-            (i, sa, sb, sc)
-        })
-        .collect::<Vec<_>>()
-    };
+    let near = row_engine().rows_among(&rows_of, &among, cutoff, table, with_c);
+    // Beyond the cutoff: the asymptote over a uniform spread of images.
+    let tail = Tail::new(&points);
     let m = grid.points.len();
     let (mut energy, mut v_n, mut v_g2, mut de_dw, mut de_dr) = (0.0, vec![0.0; m], vec![0.0; m], vec![0.0; m], vec![[0.0; 3]; m]);
-    let mut rows = vec![(0.0, 0.0, [0.0; 3]); points.len()];
-    for part in parallel_interleaved(points.len(), &job) {
-        for (i, sa, sb, sc) in part {
-            rows[i] = (sa, sb, sc);
-        }
-    }
+    let rows: Vec<(f64, f64, [f64; 3])> = points.iter().zip(&near).map(|(p, row)| {
+        let (f, slope) = tail.at(p.q);
+        (row.a - ASYMPTOTE_C * spread * f, row.b - ASYMPTOTE_C * spread * slope, row.c)
+    }).collect();
     for (p, (sa, sb, sc)) in points.iter().zip(&rows) {
         energy += 0.5 * p.wn * sa;
         v_n[p.at] = sa + p.n * sb * p.dq_dn;
@@ -169,9 +175,7 @@ impl BoxNonlocalGrid {
     fn nonlocal(&self, cell: &Cell, spec: &super::super::vdw::NonlocalSpec, dens: &[(f64, [f64; 3])], with_c: bool) -> NonlocalForces {
         let mut f = nonlocal_in_box(cell, &self.grid, dens, spec.z_ab, spec.floor, super::super::vdw::kernel_table(), CUTOFF, with_c);
         if spec.smooth {
-            let (lo, hi) = super::periodic::extent(&self.grid);
-            let images: Vec<[f64; 3]> = lattice(cell, lo, hi, CUTOFF).iter().map(|t| std::array::from_fn(|k| t[k] as f64 * cell.lengths[k])).collect();
-            take_kink_off(&mut f, &self.grid, dens, spec.z_ab, spec.floor, &images, CUTOFF, with_c);
+            take_kink_off(&mut f, &self.grid, dens, spec.z_ab, spec.floor, Some((cell.lengths, CUTOFF)), with_c);
         }
         f
     }
