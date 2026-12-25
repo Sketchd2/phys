@@ -111,3 +111,31 @@ The same network, tested on four boxes it never saw (w01, w03, w05, w07; forces 
   more molecules do together is not in them.
 - Four test boxes, one run each, and the two machines' minutes are not the same: a direction, not a measurement. The curve
   comes when all 24 are in.
+
+## The curve with 24 boxes (2026-12-26, 07:00)
+
+Six boxes kept back (w03, w07, w11, w15, w19, w23: three of liquid, two thin, one ice), and **every cluster cut from them**. The
+first look above did not do that: 16 of its threes came from the boxes it was tested on. With the clusters go 24 **fives** (a
+molecule and its nearest four, 4 min each here, `fives.py`), of which 18 are used, as are 72 threes. One run each, the
+same number of steps.
+
+| learned from | solving time | force off, meV/A | energy a box, scatter, meV an atom |
+|---|---|---|---|
+| 72 threes | 1.1 h (cloud) | 165 | 12, and 25 too high |
+| 18 fives | 1.2 h (cloud) | 156 | 10, and 18 too high |
+| both | 2.3 h | 128 | 8.5, and 16 too high |
+| 9 boxes | 2.2 h (PC) | 153 | 4.5 |
+| 9 boxes and the clusters | 4.5 h | 102 | 6.4 |
+| 18 boxes | 4.3 h | 104 | 3.2 |
+| **18 boxes and the clusters** | 6.6 h | **84** | 4.0 |
+
+- **Twice the boxes, two thirds of the error** (153 to 104: boxes to the power 0.56, where the pilot's forty said 0.3). Carried
+  on, 100 boxes give some 40 meV/A, about where others are for liquid water (36). Two points, one run each.
+- **The clusters are worth nine boxes to the forces and nothing to the energies.** Minute for minute they do what
+  boxes do, so they are not the 30 times that is wanted.
+- **Ice is worst** (147 to 158 of 478 to be learned, one box of ice among the 18) and thin gas best (17 to 57).
+- Averaging two networks: 82. No gain.
+
+**A cheap level first.** The engine with each atom's own orbitals and their responses only (`SMALL=1`, 328 functions for 1,096) on the
+coarse grid is some six times cheaper than the full solve. Taken off as a first guess it leaves 177 of 336 meV/A in one box and
+368 of 499 in another: a third to a half gone, for a sixth of the time. Not yet tried: teaching the network on it first.
