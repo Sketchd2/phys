@@ -84,9 +84,11 @@ kink. The errors are the draw's own; the zero (below) adds perhaps 10 at 300 K.
 
 References: water and carbon dioxide from their standard equations of state (IAPWS-95 and Span-Wagner, by CoolProp); the
 mixed one is the classical value of a high-level surface (Hellmann 2019, table 1), good to 11 at 300 K. **Water's is a
-quantum gas and ours a classical one**, which binds more: by a quarter at 300 K by one published account (seen in a
-search result, not read), so a perfect surface would give nearer -1,500 there. The others are heavy enough for it to
-matter little.
+quantum gas and ours a classical one of rigid molecules, which binds more.** The one published calculation of both on
+the same accurate surface (Garberoglio et al., Faraday Discuss. 2018, table 1; CCpol, rigid) has, classical against
+quantum, -1,330 against -1,061 at 300 K, -372 against -331 at 400, -99 against -93 at 600 and -41 against -40 at 800. **So
+water's target here is about -1,330 to -1,460 at 300 K, -372 to -395 at 400, -99 to -108 at 600**, the second of each being the
+measured value times the published ratio. The others are heavy enough for it to matter little.
 
 - **Something is needed:** PBE alone has carbon dioxide *repelling* at 300 K.
 - **Three are out:** the unfitted PBE-exchange form, published vdW-DF1 and vdW-DF-cx bind carbon dioxide two to five
