@@ -1,0 +1,9 @@
+box cc223 atoms 6
+whole converged true steps 2 solve 8 s
+whole pbe - -376.982117411064
+whole pbe-df1 20,10s -378.078266083493
+whole df1 20,10s -378.366103359171
+whole cx 20,10s -376.224229696476
+whole df2 20,10s -379.260157604052
+whole rev-df2 20,10s -376.654643288476
+whole seconds 20

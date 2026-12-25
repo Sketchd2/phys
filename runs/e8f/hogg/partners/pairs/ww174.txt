@@ -1,0 +1,9 @@
+box ww174 atoms 6
+whole converged true steps 2 solve 7 s
+whole pbe - -152.778380297093
+whole pbe-df1 20,10s -153.239602869969
+whole df1 20,10s -153.358644505900
+whole cx 20,10s -152.487137571660
+whole df2 20,10s -153.724383541217
+whole rev-df2 20,10s -152.664596847351
+whole seconds 23

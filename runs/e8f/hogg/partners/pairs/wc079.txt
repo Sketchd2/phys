@@ -1,0 +1,9 @@
+box wc079 atoms 6
+whole converged true steps 2 solve 5 s
+whole pbe - -264.878914369307
+whole pbe-df1 20,10s -265.656720924486
+whole df1 20,10s -265.860601240841
+whole cx 20,10s -264.354046973777
+whole df2 20,10s -266.490634315493
+whole rev-df2 20,10s -264.658142835907
+whole seconds 12

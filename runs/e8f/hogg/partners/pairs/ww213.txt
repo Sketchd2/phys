@@ -1,0 +1,9 @@
+box ww213 atoms 6
+whole converged true steps 2 solve 12 s
+whole pbe - -152.780787004309
+whole pbe-df1 20,10s -153.242017844648
+whole df1 20,10s -153.359082664858
+whole cx 20,10s -152.488762845960
+whole df2 20,10s -153.726276890411
+whole rev-df2 20,10s -152.666901080289
+whole seconds 26

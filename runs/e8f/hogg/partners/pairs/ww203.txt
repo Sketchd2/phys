@@ -1,0 +1,9 @@
+box ww203 atoms 6
+whole converged true steps 2 solve 6 s
+whole pbe - -152.775486011117
+whole pbe-df1 20,10s -153.235650240392
+whole df1 20,10s -153.355537504887
+whole cx 20,10s -152.484219737643
+whole df2 20,10s -153.721055549483
+whole rev-df2 20,10s -152.661592787847
+whole seconds 20
