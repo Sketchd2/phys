@@ -1,0 +1,10 @@
+# 252 lone waters, stretched and bent, with vdW-DF2.
+commit 068acfdb277a3511f299092e7110deb4f837bff6
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/hundred/lone.txt
+arg OUT
+arg partner/df2
+arg m
