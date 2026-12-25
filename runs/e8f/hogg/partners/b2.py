@@ -32,7 +32,6 @@ def law(kind):
     za,zb=({"w":[0,1,1],"c":[2,0,0]}[x] for x in kind); types=sorted({(min(x,y),max(x,y)) if kind[0]==kind[1] else (x,y) for x in za for y in zb}); at={t:i for i,t in enumerate(types)}; ix=[[at[(min(x,y),max(x,y)) if kind[0]==kind[1] else (x,y)] for y in zb] for x in za]; m=len(types)
     def u(p,a,b):
         r=np.sqrt(((a[...,:,None,:]-b[...,None,:,:])**2).sum(-1)); q=np.array(ix); A,s,C=np.exp(p[:m])[q],p[m:2*m][q],p[2*m:3*m][q]
-        d=lambda x,h: np.array([-2*x*h if x is p[-2] else 0,0,0])
         qa,qb=[np.array({"w":[-2,1,1],"c":[2,-1,-1]}[x]) for x in kind]; qq=p[-1]*np.outer(qa,qb)
         return (A*np.exp(-s*(r-3))-C*1e3/(r**6+3.0**6*(2.2/3)**6)+qq*332.06/r).sum((-1,-2))
     return 3*m+1,u,m
@@ -61,6 +60,7 @@ if __name__=="__main__":
         for name in NAMES:
             alone=one[kind[0]][name]+one[kind[1]][name]; k=[i for i in ks if E[i]]; y=[E[i][name]-alone for i in k]
             if name=="pbe" and len(sys.argv)>2: k=[i for i in ks if pbe(i) is not None]; y=[pbe(i)-pbe("one"+kind[0])-pbe("one"+kind[1]) for i in k]
+            if len(k)<20: continue
             y=np.array(y); a=np.array([X[i][:na,1:]*B for i in k]); b=np.array([X[i][na:,1:]*B for i in k]); r,w=(np.array([J["pairs"][i][x] for i in k]) for x in("r","drawn"))
             p,u=fit(kind,a,b,y); v=u(p,a,b); m,dm=coefficient(u,p,kind); far=r>7; out=[]
             for j,t in enumerate(T):
