@@ -196,3 +196,19 @@ figure is the mean of two networks (`pick.py`).
 - What the correction at the end needs is an energy scatter within twice kT for the box: 2.2 meV an atom for 8 waters at 300 K. **Not
   there yet**: 3.9 at best from 24 boxes.
 - One choice of twelve and one random draw.
+
+**Settling the energies (13:30).** The networks missed the energies even of the boxes they were shown by 2 to 4 meV an atom. A last
+stage at a tenth of the step and less, with ten times and more the weight on energy (`settle.sh`, 10 min), brings that to 1.0 to 1.3, and on
+the twelve kept back **the scatter from 4.8 to 3.2** (w11 to 0.3), the forces from 62 to 64. No solve.
+
+## What a box costs on the PC, now that nothing else is running there (2026-12-26, 13:30)
+
+It goes with the density: 250 to 500 s thin, 620 to 850 s for liquid under 1 g/cm3, 1,000 to 1,240 s squeezed. One of 825 s (w37, 0.954):
+
+| set-up, first density | 17 to 19 coarse steps and 3 visits to the full grids | forces |
+|---|---|---|
+| about 130 s | Coulomb 139, exchange-correlation 178 (dispersion 65), matrices 102 | 300 (electrostatics 196) |
+
+**A grid in between.** (80, 14, 10), and 60 radial points for exchange-correlation: off the pilot's full answers by 13 and 15 meV/A and 0.02 kcal/mol
+a water in scatter (two boxes), where the network is off by 60. In quadrature that is 62 for 60. What it saves is being measured on the
+PC (`0121-grid`, `0122-grid-loose`).
