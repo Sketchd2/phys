@@ -1,9 +1,8 @@
 # Twenty boxes of 27 waters on the first small network: what a step costs, and whether both say the same.
-commit 98bef659151cabd93b4b7138ac5072d7c70088cd
+commit a1cffcd6864596944cf537e15fecf3aca190db5c
 crate gpu
 program learned
 env LONE 27
-arg processor
 arg runs/e8f/hogg/simulation/first.surface
 arg OUT
 arg 373/0.92/27/4/2
