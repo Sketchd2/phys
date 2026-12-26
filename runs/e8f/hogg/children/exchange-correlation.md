@@ -93,6 +93,42 @@ to 5e-7.
 matrix is on Coulomb's own grid, so Coulomb's could be begun as the change from its negative, a neutral charge's potential;
 whether that is small enough I have not tried.
 
+## Third round: what the full grids still made on the processor
+
+Timed on the PC (job 0150): 54a819a00 takes `w37` in **196 s, 139 of them the solve and 57 the forces**, 3.3e-8 Ha and
+8.1e-6 Ha/bohr from job 0125, which began from another guess and so ended elsewhere within its tolerance. The full
+grids' three visits took 34.0, 15.9 and 16.3 s, a late coarse step 0.5 beside its purification.
+
+What followed, not yet timed on the PC:
+
+1. **The card's double works by chunks throughout** (`gpu/src/double.rs`, grown from the electrostatics' `first.rs`, which
+   it replaces along with the batch-by-batch code of `forces.rs`): the density with its gradient or alone, the
+   functions moving by first derivatives or second, and whole matrices.
+2. **The full grids' densities are asked of it at every visit**, Coulomb's (7.6 s on the processor), exchange-correlation's
+   and dispersion's, whole and in double, so no accuracy is traded. Whatever a card's rate in double: they are mostly
+   exponentials.
+3. **The first matrices, and the nuclei's in the set-up, may be made there too**, which `with/WHOLE/card` asks and
+   `with/WHOLE/processor` forbids. Without either the rule of a fifth stands, so a 2060 leaves them to the processor
+   until it is timed.
+4. **Dispersion's force is made beside the electrostatics'**, as its energy is beside the other matrices: its double
+   sum waits some 8 s for the card while the processor has the electrostatics.
+
+Two waters at 1e-9 with dispersion, on the software card, against the processor alone: 1.7e-10 Ha and 1.3e-8 Ha/bohr with
+the matrices on the card, 1.2e-9 Ha and 1.3e-8 with them on the processor. By itself each sum is the processor's to 4e-14
+of the largest.
+
+Eight waters (`train00`, 1e-9): 6.2e-11 Ha from the first round. The forces are 1.6e-6 Ha/bohr from it, and that is the
+start, which is from the lone molecules now, not the sums: from one stored density all the forces are the first code's to
+1.0e-12. A solve to 1e-9 in the energy leaves its commutator at 1e-6 and its forces about as far out, wherever it began, so
+forces from two starts cannot be held to 1e-7 at that tolerance.
+
+`tests/whole.rs` is new: what a solve in a box asks of the engine is counted, and each kind of answer made a thousandth wrong
+must move the energy. As first written it only counted, and passed with an answer asked for and thrown away. The card's test
+of the forces fails with two of the second derivatives exchanged.
+
+The card's single precision in others' sums moved the energy of two waters by 2.0e-8 Ha (dispersion's double sum) and
+2.1e-8 (the images'), as said above; that has been accepted.
+
 ## Where the time went before
 
 A coarse grid (50, 10) has 106,803 points in 1,024 batches; a point sees 1,056 functions of 2,120 shells, images counted, and

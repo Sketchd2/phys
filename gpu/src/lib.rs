@@ -30,7 +30,7 @@ pub mod ewald;
 pub mod ewald_step;
 pub mod fock;
 pub mod images;
-mod first;
+mod double;
 pub mod forces;
 pub mod induction;
 pub mod matrix;

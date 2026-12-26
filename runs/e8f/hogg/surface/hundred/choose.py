@@ -1,10 +1,13 @@
 """The next boxes to solve, out of what `draw.py` drew.   choose.py DRAWN OUT.txt TESTS PICKS NAME
 First TESTS conditions at random, kind by kind as they were drawn: kept back, a test on arrangements that can exist. Of the rest, one
 snapshot a condition at most, those the networks disagree on most: force and energy each over its own typical size, the larger counting.
+Conditions named in the files SKIP=A.conditions,B.conditions (drawn from the same directory) are left out.
 A snapshot whose energy its own chain does not give (|z| over 2.5) is passed over."""
 import sys,glob,os,numpy as np
 B=0.529177210903; d,out,nt,np_,name=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]),sys.argv[5]; C=[]
+skip={l.split("from ")[1].split()[0] for f in os.environ.get("SKIP","").split(",") if f for l in open(f)}
 for f in sorted(glob.glob(d+"/c*.npz")):
+    if os.path.basename(f)[:-4] in skip: continue
     a=np.load(f)
     for i in range(len(a["L"])): C.append(dict(c=os.path.basename(f)[:-4],k=str(a["kind"]),T=float(a["T"]),x=float(a["x"]),L=float(a["L"][i]),R=a["R"][i],e=float(a["e"][i]),f=float(a["f"][i]),u=float(a["u"][i]),z=float(a["z"][i])))
 bad=[c for c in C if abs(c["z"])>2.5]; C=[c for c in C if abs(c["z"])<=2.5]; print(len(C),"snapshots;",len(bad),"passed over:",[(c["c"],round(c["z"],1)) for c in bad])

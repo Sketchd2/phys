@@ -33,7 +33,7 @@ use super::super::vdw::{by_place, q0_and_slopes, row_engine, take_kink_off, whol
 use super::vdw_far::{far_rows, FarSpec};
 use super::super::scf::parallel_interleaved;
 use super::periodic::Cell;
-use super::follow::Followed;
+use super::follow::{Followed, Whole};
 
 /// What prints the seconds since it was last asked, where `PHYS_PROFILE` is set.
 fn laps() -> impl FnMut(&str) {
@@ -256,7 +256,9 @@ impl BoxNonlocalGrid {
     /// each shell sits on; `positions` the atoms (any image).
     pub fn gradient(&self, basis: &super::super::basis::Basis, cell: &Cell, positions: &[[f64; 3]], owner: &[usize], spec: &super::super::vdw::NonlocalSpec, d: &super::super::linalg::Matrix) -> Vec<[f64; 3]> {
         let mut lap = laps();
-        let dens = super::super::vdw::density_and_gradient_on(&self.images.basis, &self.batches, d, self.grid.points.len());
+        let points = self.grid.points.len();
+        let whole = Whole::default().density(&self.images.basis, &self.batches, points, d, super::super::linalg::DENSITY_CUTOFF, true);
+        let dens = whole.map_or_else(|| super::super::vdw::density_and_gradient_on(&self.images.basis, &self.batches, d, points), |[n, x, y, z]| (0..points).map(|i| (n[i], [x[i], y[i], z[i]])).collect());
         lap("the density");
         let f = self.nonlocal(cell, spec, &dens, true);
         lap("the sums");
