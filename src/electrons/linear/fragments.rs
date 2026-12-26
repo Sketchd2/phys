@@ -195,7 +195,7 @@ fn alone(p: &Problem, level: &CoarseLevel, settings: &Settings) -> Option<Vec<f6
     let ss = Sparse::from_dense(&s, &layout, settings.filter);
     let (ortho, _, _) = super::inverse_factor_checked(&s, &ss, settings);
     let (da, db) = p.guess.clone().unwrap_or_else(|| {
-        let d = super::density_of(&h, &s, &ortho, &layout, p.alpha, settings).0;
+        let d = super::density_of(&h, &s, &ortho, &layout, p.alpha, settings, (&mut Default::default(), 0)).0;
         (d.clone(), d)
     });
     let (made, _, _) = level.settle(&h, None, p, da, db, None, &mut Vec::new(), ENOUGH, None, None, &s, &ss, &ortho, &layout, settings, &mut [0.0; 5]);
@@ -253,7 +253,7 @@ impl Molecules {
             let level = CoarseLevel::new(&one, &settings, grid);
             let orbitals = alone(&one, &level, &settings)?;
             let m = functions.len();
-            let (root, _, _) = super::without_redundant(&block(&overlap.a, n, &functions), INDEPENDENT);
+            let (root, ..) = super::without_redundant(&block(&overlap.a, n, &functions), INDEPENDENT);
             let rows: Vec<f64> = functions.iter().flat_map(|&i| overlap.a[i * n..(i + 1) * n].iter().copied()).collect();
             Some(Part { onto: times(&times(&root.a, &root.a, m, m, m), &rows, m, m, n), functions, problem: one, level, orbitals })
         });

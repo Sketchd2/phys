@@ -1,21 +1,60 @@
-//! `examples/surface_box.rs` with the matrices of changes made on the card:
+//! `examples/surface_box.rs` with the matrices of changes, the sums over atoms'
+//! images and dispersion's made on the card:
 //! the same arguments, the same settings from the environment, the same results.
 //!
 //! ```sh
 //! cd gpu && cargo run --release --example box_on_card -- BOXES.txt OUT ID...
 //! ```
-//! `CARD=0` leaves the card out, for the same program without it.
+//! `CARD=0` leaves the card out, for the same program without it; `IMAGES=0` leaves
+//! only the sums over atoms' images to the processor, and `CARD=images` everything else.
+//!
+//! Windows can take the card away in the middle of a solve ("Parent device is
+//! lost": seen twice on the owner's PC, at different points of one box, the cause
+//! not found), and nothing made on that device can go on. So the work runs in a
+//! second process of the same program, and when it ends badly it is begun again:
+//! boxes that are done are passed over and the one it was at resumes from its
+//! breakpoint. Three bad ends in a row with no box finished between them stop it.
 #[path = "../../examples/surface_box.rs"]
 mod surface_box;
 
+/// How many boxes are done, by the results in the directory given.
+fn finished() -> usize {
+    let out = std::env::args().nth(2).unwrap_or_default();
+    std::fs::read_dir(out).map_or(0, |d| d.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "txt")).count())
+}
+
 fn main() {
-    if std::env::var("CARD").map_or(true, |c| c != "0") {
+    if std::env::var_os("BOX_WATCHED").is_none() {
+        let mut bad = 0;
+        loop {
+            let before = finished();
+            let mut run = std::process::Command::new(std::env::current_exe().expect("this program"));
+            let end = run.args(std::env::args_os().skip(1)).env("BOX_WATCHED", "1").status().expect("this program can be run again");
+            if end.success() {
+                return;
+            }
+            bad = if finished() > before { 1 } else { bad + 1 };
+            eprintln!("ended badly ({end}), {} boxes done; {}", finished(), if bad < 3 { "begun again in 20 s from the last breakpoint" } else { "three times with nothing finished between: given up" });
+            if bad == 3 {
+                std::process::exit(1);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(20));
+        }
+    }
+    let card = std::env::var("CARD").unwrap_or_default();
+    // The short potentials of atoms' images.
+    if card != "0" && std::env::var("IMAGES").map_or(true, |i| i != "0") {
+        println!("{}", phys_gpu::install_images().unwrap_or_else(|why| panic!("no card: {why}")));
+    }
+    if card != "0" && card != "images" {
         match phys_gpu::install_matrix() {
             Ok(name) => println!("{name}"),
             Err(why) => panic!("no card: {why}"),
         }
         // Dispersion's double sum, where there is one.
         phys_gpu::install().unwrap_or_else(|why| panic!("no card: {why}"));
+        // The forces' sums, in double; a card without it leaves them to the processor.
+        println!("{}", phys_gpu::install_forces().unwrap_or_else(|why| format!("forces on the processor: {why}")));
     }
     surface_box::main();
 }

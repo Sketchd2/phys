@@ -15,15 +15,23 @@
 //! functions' own values, being the same wherever they are used, is another
 //! potential's matrix and is not magnified.
 //!
+//! **The density at the points is followed the same way** ([`PointMatrix::density`]).
+//! It is quadratic in the density matrix's factor `L`, `n(p) = |phi(p) L|^2`, and a
+//! factor is only determined up to a rotation of its columns; with the last one's
+//! turned onto the new one's as nearly as they go, `L' Q`, the change is
+//! `(phi (L - L' Q)) . (phi (L + L' Q))` exactly, a small number times a large one
+//! and not a difference of two large ones. So its rounding is of the change too.
+//!
 //! The core crate carries no GPU code: `phys-gpu` implements [`MatrixEngine`] and
 //! a program that wants it installs it. Without one, everything is in double on
 //! the processor as it always was.
 
 use super::super::basis::Basis;
-use super::super::linalg::Matrix;
+use super::super::gradient::PointForces;
+use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
 use super::super::scf::Batches;
 use super::super::values;
-use super::xc;
+use super::xc::{self, AtPoints};
 use std::sync::{Arc, Mutex};
 
 /// The four numbers at each point of a grid, in the grid's order.
@@ -43,6 +51,14 @@ pub trait PointMatrix {
     /// `V` of the module's comment for the slopes `s`; `gradient` false where
     /// the last three are zero.
     fn matrix(&mut self, s: &Slopes, gradient: bool) -> Matrix;
+
+    /// `sum_e u_e v_e` and its gradient at each of the grid's `points`, in the grid's
+    /// order, for `u = phi a` and `v = phi b`, `a` and `b` a row of `r` for each of
+    /// the matrix's functions. `None` if the engine does not make densities, and the
+    /// processor then does.
+    fn density(&mut self, _a: &[f64], _b: &[f64], _r: usize, _points: usize) -> Option<AtPoints> {
+        None
+    }
 }
 
 static ENGINE: Mutex<Option<Arc<dyn MatrixEngine>>> = Mutex::new(None);
@@ -61,18 +77,194 @@ pub(super) fn engine() -> Option<Arc<dyn MatrixEngine>> {
 pub(super) struct Followed {
     engine: Box<dyn PointMatrix>,
     last: Option<(Slopes, Matrix)>,
+    density: Option<(Columns, AtPoints)>,
+    /// Whether every density is made whole.
+    exact: bool,
+    /// What makes a density or a matrix whole while one is wanted: the engine for the
+    /// forces, if one is installed.
+    double: Option<Box<dyn PointForces>>,
+}
+
+/// A density matrix's factor: `r` numbers for each function.
+struct Columns {
+    r: usize,
+    l: Vec<f64>,
+}
+
+impl Columns {
+    /// With columns of nothing up to `r`.
+    fn widened(self, r: usize) -> Columns {
+        let l = self.l.chunks_exact(self.r.max(1)).flat_map(|row| row.iter().copied().chain(std::iter::repeat_n(0.0, r - self.r))).collect();
+        Columns { r, l }
+    }
+
+    /// `self Q`, `Q` the rotation that brings it nearest to `to`, which is as wide.
+    fn turned_onto(&self, to: &Columns) -> Vec<f64> {
+        let (r, n) = (self.r, self.l.len() / self.r.max(1));
+        let by_column = |l: &[f64]| {
+            let mut t = vec![0.0; n * r];
+            transpose(l, n, r, &mut t);
+            t
+        };
+        let mut m = vec![0.0; r * r];
+        product_nt(&by_column(&self.l), &by_column(&to.l), r, r, n, &mut m);
+        let q = nearest_rotation(&m, r);
+        let (mut qt, mut out) = (vec![0.0; r * r], vec![0.0; n * r]);
+        transpose(&q, r, r, &mut qt);
+        product_nt(&self.l, &qt, n, r, r, &mut out);
+        out
+    }
+}
+
+/// The orthogonal `Q` with the largest `trace(Q^T M)`, `r` square, by rows: `U V^T`
+/// of `M = U s V^T`, by one-sided Jacobi rotations. Where `M` says nothing of a
+/// direction (a column of nothing), any that keeps `Q` orthogonal.
+fn nearest_rotation(m: &[f64], r: usize) -> Vec<f64> {
+    let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+    // Columns of `M V` and of `V`, each a vector of its own.
+    let mut a: Vec<Vec<f64>> = (0..r).map(|j| (0..r).map(|i| m[i * r + j]).collect()).collect();
+    let mut v: Vec<Vec<f64>> = (0..r).map(|j| (0..r).map(|i| (i == j) as u8 as f64).collect()).collect();
+    for _ in 0..60 {
+        let mut turned = false;
+        for i in 1..r {
+            for j in 0..i {
+                let (aa, bb, ab) = (dot(&a[i], &a[i]), dot(&a[j], &a[j]), dot(&a[i], &a[j]));
+                if ab.abs() <= 1e-15 * (aa * bb).sqrt() {
+                    continue;
+                }
+                turned = true;
+                let tau = (bb - aa) / (2.0 * ab);
+                let t = tau.signum() / (tau.abs() + (1.0 + tau * tau).sqrt());
+                let c = 1.0 / (1.0 + t * t).sqrt();
+                for x in [&mut a, &mut v] {
+                    let (below, above) = x.split_at_mut(i);
+                    for (p, q) in above[0].iter_mut().zip(&mut below[j]) {
+                        (*p, *q) = (c * *p - c * t * *q, c * t * *p + c * *q);
+                    }
+                }
+            }
+        }
+        if !turned {
+            break;
+        }
+    }
+    // `U`, the largest first, each made orthogonal to those before it twice.
+    let mut order: Vec<usize> = (0..r).collect();
+    order.sort_by(|&i, &j| dot(&a[j], &a[j]).total_cmp(&dot(&a[i], &a[i])));
+    let least = 1e-13 * order.first().map_or(0.0, |&i| dot(&a[i], &a[i]).sqrt());
+    let mut u: Vec<Vec<f64>> = Vec::new();
+    for &i in &order {
+        let mut x = a[i].clone();
+        let mut axis = 0;
+        loop {
+            let size = dot(&x, &x).sqrt();
+            if size > least {
+                x.iter_mut().for_each(|x| *x /= size);
+                for _ in 0..2 {
+                    for w in &u {
+                        let along = dot(&x, w);
+                        x.iter_mut().zip(w).for_each(|(x, w)| *x -= along * w);
+                    }
+                }
+                let left = dot(&x, &x).sqrt();
+                if left > 0.5 / (r as f64).sqrt() {
+                    x.iter_mut().for_each(|x| *x /= left);
+                    break;
+                }
+            }
+            // Nothing of its own: the next axis with something outside the others.
+            x = (0..r).map(|k| (k == axis) as u8 as f64).collect();
+            axis += 1;
+        }
+        u.push(x);
+    }
+    let mut q = vec![0.0; r * r];
+    for (u, &i) in u.iter().zip(&order) {
+        for (row, u) in q.chunks_exact_mut(r).zip(u) {
+            row.iter_mut().zip(&v[i]).for_each(|(q, v)| *q += u * v);
+        }
+    }
+    q
 }
 
 impl Followed {
-    pub(super) fn new(basis: &Basis, batches: &Batches, n: usize) -> Option<Followed> {
-        Some(Followed { engine: engine()?.prepare(basis, batches, n)?, last: None })
+    /// `exact` where an energy is taken of the densities: see [`Followed::density`].
+    pub(super) fn new(basis: &Basis, batches: &Batches, n: usize, exact: bool) -> Option<Followed> {
+        Some(Followed { engine: engine()?.prepare(basis, batches, n)?, last: None, density: None, exact, double: None })
+    }
+
+    /// `double`, ready for the grid; `None` where the processor is to do it.
+    fn double(&mut self, basis: &Basis, batches: &Batches, n: usize) -> Option<&mut Box<dyn PointForces>> {
+        if self.double.is_none() {
+            self.double = super::super::gradient::engine()?.prepare(basis, batches, n);
+        }
+        self.double.as_mut()
+    }
+
+    /// The density `d` gives and its gradient at each of the grid's `points`: made
+    /// whole, in double, the first time, and from the last one after. Without a
+    /// `gradient` its three are zero.
+    ///
+    /// Whole every time for `exact`. A matrix's rounding moves the density a solve
+    /// ends at, and the energy by the square of that; a density's rounding is in the
+    /// energy itself. Followed on the full grid it put two waters 9.0e-9 hartree out,
+    /// all of it in one change; on a coarse grid, whose energy is never reported and
+    /// whose error the next full visit takes off, it costs nothing.
+    pub(super) fn density(&mut self, basis: &Basis, batches: &Batches, points: usize, d: &Matrix, cutoff: f64, gradient: bool) -> AtPoints {
+        let factor = DensityFactor::of(d, cutoff);
+        // A change can only be told from a factor to a factor.
+        let columns = factor.as_ref().map(|f| Columns { r: f.r, l: f.rows(&(0..d.n).collect::<Vec<_>>()) });
+        let made = match (self.density.take(), columns) {
+            (Some((last, mut at)), Some(now)) => {
+                let r = last.r.max(now.r);
+                let (last, now) = (last.widened(r), now.widened(r));
+                let was = last.turned_onto(&now);
+                let by = |f: fn(f64, f64) -> f64| now.l.iter().zip(&was).map(|(x, y)| f(*x, *y)).collect::<Vec<f64>>();
+                match self.engine.density(&by(|x, y| x - y), &by(|x, y| x + y), r, points) {
+                    Some(change) => {
+                        for (at, by) in at.iter_mut().zip(&change).take(if gradient { 4 } else { 1 }) {
+                            at.iter_mut().zip(by).for_each(|(x, d)| *x += d);
+                        }
+                        Some((now, at))
+                    }
+                    None => Some((now, xc::density_at(basis, batches, d, factor, points, gradient))),
+                }
+            }
+            (None, Some(now)) => {
+                let made = self.double(basis, batches, d.n).and_then(|f| f.density(&now.l, now.r, points));
+                if self.last.is_some() {
+                    // There is no first matrix to come: the card has its room back.
+                    self.double = None;
+                }
+                let at = match made {
+                    Some(at) if gradient => at,
+                    Some([at, ..]) => [at, vec![0.0; points], vec![0.0; points], vec![0.0; points]],
+                    None => xc::density_at(basis, batches, d, factor, points, gradient),
+                };
+                Some((now, at))
+            }
+            (_, None) => None,
+        };
+        match made {
+            Some((l, at)) => {
+                if !self.exact {
+                    self.density = Some((l, at.clone()));
+                }
+                at
+            }
+            None => xc::density_at(basis, batches, d, None, points, gradient),
+        }
     }
 
     /// The matrix of the slopes `s`: made whole, in double, the first time, and
     /// from the last one after.
     pub(super) fn matrix(&mut self, basis: &Basis, batches: &Batches, n: usize, s: Slopes, gradient: bool) -> Matrix {
         let m = match self.last.take() {
-            None => xc::matrix_of_slopes(basis, batches, &s, n, gradient),
+            None => {
+                let made = self.double(basis, batches, n).and_then(|f| f.matrix(&s, gradient));
+                self.double = None;
+                made.unwrap_or_else(|| xc::matrix_of_slopes(basis, batches, &s, n, gradient))
+            }
             Some((before, mut m)) => {
                 let change: Slopes = std::array::from_fn(|k| s[k].iter().zip(&before[k]).map(|(a, b)| a - b).collect());
                 for (x, d) in m.a.iter_mut().zip(&self.engine.matrix(&change, gradient).a) {
@@ -150,6 +342,43 @@ impl PointMatrix for SingleOnGrid {
             }
         }).0
     }
+
+    fn density(&mut self, a: &[f64], b: &[f64], r: usize, points: usize) -> Option<AtPoints> {
+        let done = super::super::scf::parallel_interleaved(self.batches.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
+            it.map(|bi| {
+                let (pts, _, funcs, shells) = &self.batches.batches[bi];
+                let (k, np) = (funcs.len(), pts.len());
+                let mut f: [Vec<f64>; 4] = std::array::from_fn(|_| vec![0.0; k * np]);
+                let [phi, gx, gy, gz] = &mut f;
+                values::over_points(&self.basis, shells, self.batches.slots_of(bi), pts, phi, Some([gx, gy, gz]));
+                let mut out = vec![[0.0f32; 4]; np];
+                for (p, out) in out.iter_mut().enumerate() {
+                    for e in 0..r {
+                        let (mut u, mut v) = ([0.0f32; 4], [0.0f32; 4]);
+                        for (i, &fi) in funcs.iter().enumerate() {
+                            for c in 0..4 {
+                                let x = f[c][i * np + p] as f32;
+                                u[c] += x * a[fi * r + e] as f32;
+                                v[c] += x * b[fi * r + e] as f32;
+                            }
+                        }
+                        out[0] += u[0] * v[0];
+                        for c in 1..4 {
+                            out[c] += u[c] * v[0] + u[0] * v[c];
+                        }
+                    }
+                }
+                (bi, out)
+            }).collect::<Vec<_>>()
+        });
+        let mut all: AtPoints = std::array::from_fn(|_| vec![0.0; points]);
+        for (bi, of) in done.into_iter().flatten() {
+            for (&i, x) in self.batches.points_of(bi).iter().zip(&of) {
+                (0..4).for_each(|c| all[c][i] = x[c] as f64);
+            }
+        }
+        Some(all)
+    }
 }
 
 #[cfg(test)]
@@ -178,7 +407,7 @@ mod tests {
                 at(&|x: [f64; 3]| 0.1 * x[1].cos() - by * x[2].cos()),
             ]
         };
-        let mut f = Followed { engine: SinglePrecision.prepare(&p.basis, &batches, n).expect("an engine"), last: None };
+        let mut f = Followed { engine: SinglePrecision.prepare(&p.basis, &batches, n).expect("an engine"), last: None, density: None, exact: false, double: None };
         let largest = |m: &Matrix| m.a.iter().fold(0.0f64, |a, x| a.max(x.abs()));
         let whole = xc::matrix_of_slopes(&p.basis, &batches, &slopes(0.0), n, true);
         for (step, by) in [0.0, 1e-3, 3e-3, 2e-3].into_iter().enumerate() {
@@ -188,6 +417,102 @@ mod tests {
             println!("  step {step}: off by {off:.1e} where the matrix is {:.1e}", largest(&whole));
             // 2e-3 is the largest change here.
             assert!(off < 1e-6 * 2e-3 * largest(&whole).max(1.0) + 1e-13, "step {step}: {off:.1e}");
+        }
+    }
+
+    /// The rotation nearest to a matrix: one made from a rotation and a stretch comes
+    /// back, and where the matrix has nothing to say of some directions what comes
+    /// back is still a rotation.
+    #[test]
+    fn the_nearest_rotation_is_found() {
+        let r = 9;
+        let dot = |a: &[f64], b: &[f64]| (0..r * r).map(|k| {
+            let (i, j) = (k / r, k % r);
+            (0..r).map(|e| a[i * r + e] * b[j * r + e]).sum::<f64>()
+        }).collect::<Vec<f64>>();
+        let made: Vec<f64> = (0..r * r).map(|k| ((k * k + 3 * k) as f64 * 0.71).sin()).collect();
+        let q = nearest_rotation(&made, r);
+        let eye: Vec<f64> = (0..r * r).map(|k| (k / r == k % r) as u8 as f64).collect();
+        let off = |a: &[f64], b: &[f64]| a.iter().zip(b).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
+        assert!(off(&dot(&q, &q), &eye) < 1e-14);
+        // `S Q` with `S = B B^T + 1`: its nearest rotation is `Q`.
+        let b: Vec<f64> = (0..r * r).map(|k| (k as f64 * 1.3).cos()).collect();
+        let s: Vec<f64> = dot(&b, &b).iter().zip(&eye).map(|(x, e)| x + e).collect();
+        let qt: Vec<f64> = (0..r * r).map(|k| q[(k % r) * r + k / r]).collect();
+        assert!(off(&nearest_rotation(&dot(&s, &qt), r), &q) < 1e-13);
+        // Three columns of nothing, and nothing at all.
+        let thin: Vec<f64> = made.iter().enumerate().map(|(k, x)| if k % r < 6 { *x } else { 0.0 }).collect();
+        for m in [thin, vec![0.0; r * r]] {
+            let q = nearest_rotation(&m, r);
+            assert!(off(&dot(&q, &q), &eye) < 1e-13);
+        }
+    }
+
+    /// Four densities in turn, of different ranks and their factors' columns turned
+    /// about: each followed density is the one made whole, to single precision of
+    /// the *change*.
+    #[test]
+    fn a_followed_density_is_the_whole_one_to_the_precision_of_its_change() {
+        let mut p = Molecule { z: vec![8, 1, 1], positions: vec![[0.0; 3], [1.43, 1.11, 0.0], [-1.43, 1.11, 0.0]], charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+        p.without_primitives_below(0.1);
+        let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
+        let g = molecular(&atoms, 24, 8);
+        let batches = Batches::new(&p.basis, &g);
+        let (n, points) = (p.basis.size, g.points.len());
+        // `|phi C|^2` for `r` columns that move by `by`, each step's in another order. The
+        // two largest of its diagonal are `by` apart, the one or the other the larger by
+        // `by`'s sign: the factor starts from the largest, so that a step that changes
+        // which it is has another factor altogether for nearly the same density.
+        let density = |r: usize, by: f64, step: usize| -> Matrix {
+            let c = |i: usize, e: usize| {
+                let e = (e + step) % r;
+                0.3 * (((i + 1) * (e + 2)) as f64 * 0.37).sin() + by * (((i + 3) * (e + 1)) as f64 * 0.53).cos()
+            };
+            let mut d = Matrix { n, a: (0..n * n).map(|k| (0..r).map(|e| c(k / n, e) * c(k % n, e)).sum()).collect() };
+            let mut order: Vec<usize> = (0..n).collect();
+            order.sort_by(|i, j| d.a[j * n + j].total_cmp(&d.a[i * n + i]));
+            let (first, second) = (order[0], order[1]);
+            let scale = (d.a[first * n + first] * (1.0 + by) / d.a[second * n + second]).sqrt();
+            for k in 0..n {
+                d.a[second * n + k] *= scale;
+                d.a[k * n + second] *= scale;
+            }
+            d
+        };
+        let mut f = Followed { engine: SinglePrecision.prepare(&p.basis, &batches, n).expect("an engine"), last: None, density: None, exact: false, double: None };
+        for (step, (r, by)) in [(7, -1e-5), (5, -1e-5), (5, 1e-5), (5, -1e-5)].into_iter().enumerate() {
+            let d = density(r, by, step);
+            let got = f.density(&p.basis, &batches, points, &d, 1e-10, true);
+            let want = xc::density_and_gradient(&p.basis, &batches, &d, points);
+            // Weighted, as everything made of them is.
+            let (mut off, mut largest) = (0.0f64, 0.0f64);
+            for (i, (n, g3)) in want.iter().enumerate() {
+                for (c, x) in [*n, g3[0], g3[1], g3[2]].into_iter().enumerate() {
+                    off = off.max((got[c][i] - x).abs() * g.weights[i].abs());
+                    largest = largest.max(x.abs() * g.weights[i].abs());
+                }
+            }
+            println!("  step {step}, rank {r}: off by {off:.1e} where the density is {largest:.1e}");
+            // The second is a change of the whole size; the last two of 1e-4 of it, each
+            // with its factor's columns another set.
+            // What the second left stays.
+            assert!(off < if step == 0 { 1e-14 } else { 1e-6 } * largest, "step {step}: {off:.1e} of {largest:.1e}");
+            if step == 1 {
+                // From here on, from a density made whole.
+                f.density = None;
+                f.density(&p.basis, &batches, points, &d, 1e-10, true);
+            } else if step > 1 {
+                assert!(off < 1e-10 * largest, "step {step}: {off:.1e} of {largest:.1e}");
+            }
+        }
+        // Where an energy is taken of them nothing single comes in, whatever went before.
+        f.exact = true;
+        f.density = None;
+        for (step, r) in [7, 5].into_iter().enumerate() {
+            let d = density(r, 1e-5, step);
+            let got = f.density(&p.basis, &batches, points, &d, 1e-10, true);
+            let want = xc::density_and_gradient(&p.basis, &batches, &d, points);
+            assert!(want.iter().enumerate().all(|(i, (n, g))| [*n, g[0], g[1], g[2]] == std::array::from_fn(|c| got[c][i])), "step {step}");
         }
     }
 }

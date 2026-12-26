@@ -1,0 +1,11 @@
+# Two boxes with everything the sessions have made but fewer steps.
+commit d185c734f994533374a3fa32badc5f483987ef12
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w37
+arg w29

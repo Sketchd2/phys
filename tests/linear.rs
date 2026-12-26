@@ -160,6 +160,13 @@ fn a_resumed_solve_is_the_uninterrupted_solve() {
     assert_eq!(resumed.energy.to_bits(), whole.energy.to_bits());
     assert_eq!(resumed.iterations, whole.iterations);
     assert_eq!(resumed.density_alpha, whole.density_alpha);
+    // What the last save resumes to is converged at its first visit, and has
+    // made no density of its own: its energy-weighted one, which the forces
+    // read, must be the answer's and not the bare nuclei's.
+    let (again, rep) = linear_solve(&p, 100, 1e-10, &saving);
+    assert_eq!(Some(again.iterations - 1), rep.resumed_from, "converged at its first visit");
+    println!("  resumed at the end: energy-weighted density {:.1e} from the uninterrupted one", worst(&again.weighted_alpha, &whole.weighted_alpha));
+    assert!(worst(&again.weighted_alpha, &whole.weighted_alpha) < 1e-5);
 
     // Without its history the same save resumes to a different path.
     let _ = std::fs::remove_file(&path);
@@ -354,8 +361,7 @@ fn iterating_on_coarse_grids_gives_the_full_grids_answer() {
 
 /// Starting from the molecules and letting each one's field follow its own
 /// electrons (`Settings::start`) is the same answer in fewer steps; ending where
-/// the coarse steps settle (`Settings::finish`) is it to the tolerance in one
-/// visit to the full grids fewer.
+/// the coarse steps settle (`Settings::finish`) is it to the tolerance.
 #[test]
 fn starting_from_the_molecules_is_the_same_answer_sooner() {
     use phys::electrons::linear::periodic::Cell;
@@ -380,7 +386,7 @@ fn starting_from_the_molecules_is_the_same_answer_sooner() {
     let (given, molecules, settled) = std::thread::scope(|scope| {
         let a = scope.spawn(|| solved(Start::Given, Finish::Visited, 1e-9));
         let b = scope.spawn(|| solved(Start::Molecules, Finish::Visited, 1e-9));
-        let c = scope.spawn(|| solved(Start::Molecules, Finish::Settled, 1e-7));
+        let c = scope.spawn(|| solved(Start::Molecules, Finish::Settled, 1e-4));
         (a.join().expect("solved"), b.join().expect("solved"), c.join().expect("solved"))
     });
     for (name, (s, r)) in [("given", &given), ("molecules", &molecules), ("settled", &settled)] {
@@ -388,8 +394,37 @@ fn starting_from_the_molecules_is_the_same_answer_sooner() {
         assert!(s.converged);
     }
     assert!((given.0.energy - molecules.0.energy).abs() < 1e-8);
-    assert!((given.0.energy - settled.0.energy).abs() < 1e-7);
+    // To 1e-4 the first visit is the last, with 1.6e-5 left: what the coarse
+    // steps say of it has to be in the energy, and is right to a tenth.
+    let (first, _) = settled.0.history[0];
+    assert!(settled.0.iterations == 1 && first - given.0.energy > 1e-5, "{:.1e}", first - given.0.energy);
+    assert!((given.0.energy - settled.0.energy).abs() < 0.1 * (first - given.0.energy));
     assert!(4 * molecules.1.coarse_steps <= 3 * given.1.coarse_steps);
+}
+
+/// A solve resumed at its last visit has no step left to make, and its
+/// energy-weighted density, which the forces need, is still its own. It was the
+/// one of the electrons alone with the nuclei, 6 off in its largest element.
+#[test]
+fn a_solve_resumed_at_its_end_keeps_its_weighted_density() {
+    use phys::electrons::linear::poisson::PoissonSpec;
+    use phys::electrons::linear::{Coarse, CoarseGrid};
+    let dir = std::env::temp_dir().join(format!("phys-linear-end-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut p = water();
+    (p.auxiliary, p.radial, p.theta) = (None, 80, 14);
+    let settings = Settings {
+        coarse: Coarse::At(CoarseGrid { radial: 40, angular: 8, lmax: 6 }),
+        grid_coulomb: Some(PoissonSpec { radial: 80, theta: 14, lmax: 10, matrix_radial: 80, ..PoissonSpec::default() }),
+        breakpoint: Some(dir.join("water.breakpoint")),
+        ..Settings::default()
+    };
+    let (whole, _) = linear_solve(&p, 60, 1e-7, &settings);
+    let (again, rep) = linear_solve(&p, 60, 1e-7, &settings);
+    println!("  resumed from {:?} of {}: energy {:.1e} off, weighted density {:.1e}", rep.resumed_from, whole.iterations, again.energy - whole.energy, worst(&again.weighted_alpha, &whole.weighted_alpha));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(rep.resumed_from.is_some() && again.converged && (again.energy - whole.energy).abs() < 1e-7);
+    assert!(worst(&again.weighted_alpha, &whole.weighted_alpha) < 1e-3, "{:.1e}", worst(&again.weighted_alpha, &whole.weighted_alpha));
 }
 
 /// The coarse grid is there without being asked for, of the size measured, and

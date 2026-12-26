@@ -1,5 +1,5 @@
 # Three boxes again on a grid between the coarse and the full one: how much sooner, how far off.
-commit 682d6f8784c4dc6f44395bf91945608f2fa42f39
+commit c14a77f796168f8766d192c2f63fa249e1eb99e4
 crate gpu
 program box_on_card
 env PHYS_PROFILE 1
