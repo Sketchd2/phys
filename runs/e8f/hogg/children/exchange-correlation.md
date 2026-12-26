@@ -122,6 +122,15 @@ start, which is from the lone molecules now, not the sums: from one stored densi
 1.0e-12. A solve to 1e-9 in the energy leaves its commutator at 1e-6 and its forces about as far out, wherever it began, so
 forces from two starts cannot be held to 1e-7 at that tolerance.
 
+On the merge (722c57bae), card against processor alone from the same start, at 1e-9:
+
+| | energy, Ha | forces, Ha/bohr |
+|---|---|---|
+| eight waters, `WHOLE=processor` | 1.5e-11 | 1.8e-10 |
+| two waters with dispersion, `WHOLE=card` | 8.5e-10 | 1.5e-8 |
+
+Both with the images' sums left to the processor (`IMAGES=0`), and on the software card.
+
 `tests/whole.rs` is new: what a solve in a box asks of the engine is counted, and each kind of answer made a thousandth wrong
 must move the energy. As first written it only counted, and passed with an answer asked for and thrown away. The card's test
 of the forces fails with two of the second derivatives exchanged.
