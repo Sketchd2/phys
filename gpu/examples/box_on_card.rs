@@ -7,6 +7,8 @@
 //! ```
 //! `CARD=0` leaves the card out, for the same program without it; `IMAGES=0` leaves
 //! only the sums over atoms' images to the processor, and `CARD=images` everything else.
+//! `FIRST` is where the electrostatic forces' functions on the grids are made
+//! (`phys_gpu::First`): `none` on the processor, `double` (the default), `mixed` or `single`.
 //!
 //! Windows can take the card away in the middle of a solve ("Parent device is
 //! lost": seen twice on the owner's PC, at different points of one box, the cause
@@ -14,8 +16,28 @@
 //! second process of the same program, and when it ends badly it is begun again:
 //! boxes that are done are passed over and the one it was at resumes from its
 //! breakpoint. Three bad ends in a row with no box finished between them stop it.
+//!
+//! Arguments of the form `with/NAME/VALUE` anywhere after the third are the choices
+//! of [`CHOICES`], for measuring one way against another. `with/FORCES/1` takes
+//! `force_time.rs`' arguments and times the forces alone from a stored density.
 #[path = "../../examples/surface_box.rs"]
 mod surface_box;
+#[path = "../../examples/force_time.rs"]
+mod force_time;
+
+/// The ways of making the same answer that an argument may choose between.
+const CHOICES: [&str; 5] = ["FORCES", "FIRST", "DENSITIES", "CHECKED", "IMAGES"];
+
+/// Takes the choices among the arguments into the environment, before any thread is begun.
+fn choices() {
+    for a in std::env::args() {
+        if let Some((name, value)) = a.strip_prefix("with/").and_then(|a| a.split_once('/')) {
+            assert!(CHOICES.contains(&name), "no choice {name}");
+            // SAFETY: nothing else runs yet in this process.
+            unsafe { std::env::set_var(name, value) };
+        }
+    }
+}
 
 /// How many boxes are done, by the results in the directory given.
 fn finished() -> usize {
@@ -24,6 +46,7 @@ fn finished() -> usize {
 }
 
 fn main() {
+    choices();
     if std::env::var_os("BOX_WATCHED").is_none() {
         let mut bad = 0;
         loop {
@@ -56,5 +79,5 @@ fn main() {
         // The forces' sums, in double; a card without it leaves them to the processor.
         println!("{}", phys_gpu::install_forces().unwrap_or_else(|why| format!("forces on the processor: {why}")));
     }
-    surface_box::main();
+    if std::env::var_os("FORCES").is_some() { force_time::main() } else { surface_box::main() }
 }

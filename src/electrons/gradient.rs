@@ -54,6 +54,18 @@ pub trait PointForces {
     /// `x = D phi` and `z = D (v phi + w . grad phi)`, `s = (v, w)`.
     fn moving(&mut self, l: &[f64], r: usize, s: &AtPoints) -> Option<Moving>;
 
+    /// The density by itself, for a potential that asks for no gradient of it
+    /// (the electrostatics', `linear::box_coulomb`).
+    fn density_alone(&mut self, l: &[f64], r: usize, points: usize) -> Option<Vec<f64>> {
+        self.density(l, r, points).map(|[rho, ..]| rho)
+    }
+
+    /// [`PointForces::moving`] with slopes by the density only, `v`: first
+    /// derivatives, where that takes second ones.
+    fn moving_by_density(&mut self, l: &[f64], r: usize, v: &[f64]) -> Option<Moving> {
+        self.moving(l, r, &[v.to_vec(), vec![0.0; v.len()], vec![0.0; v.len()], vec![0.0; v.len()]])
+    }
+
     /// The matrix of the slopes `s`, `linear::follow`'s, whose first one, being no
     /// change of any other, is made here. `None` if the engine makes none.
     fn matrix(&mut self, _s: &AtPoints, _gradient: bool) -> Option<Matrix> {
@@ -476,7 +488,7 @@ fn by_atom(moving: &Moving, grid: &super::grid::Grid, atoms: usize, fowner: &[us
 }
 
 /// The factor as an engine takes it.
-fn columns(f: &DensityFactor, n: usize) -> Vec<f64> {
+pub(super) fn columns(f: &DensityFactor, n: usize) -> Vec<f64> {
     f.rows(&(0..n).collect::<Vec<_>>())
 }
 
