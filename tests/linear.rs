@@ -354,7 +354,7 @@ fn iterating_on_coarse_grids_gives_the_full_grids_answer() {
 
 /// A solve resumed at its last visit has no step left to make, and its
 /// energy-weighted density, which the forces need, is still its own. It was the
-/// one of the electrons alone with the nuclei, 1e2 off.
+/// one of the electrons alone with the nuclei, 6 off in its largest element.
 #[test]
 fn a_solve_resumed_at_its_end_keeps_its_weighted_density() {
     use phys::electrons::linear::poisson::PoissonSpec;
