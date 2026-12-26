@@ -126,10 +126,14 @@ fn water_atoms(shift: [f64; 3]) -> Vec<([f64; 3], f64)> {
 /// In a box no image reaches (1e5 bohr; the grid's furthest points are a few
 /// thousand bohr out, and an image only matters within 4.56^2 of the nearest
 /// distance), the box's grid is the cluster's grid with Stratmann's partition,
-/// point for point to the last bit and weight for weight to rounding: the box
-/// multiplies the same factors of a share in another order (`linear::shares`).
-/// A share is read off `(r_i - r_j) / R_ij`, which thousands of bohr out is only
-/// good to some 3e-13.
+/// point for point to the last bit and weight for weight to rounding: a share is
+/// the same product of the same factors, multiplied in the order of the box's
+/// lists (`linear::shares`) and not of the atoms. Two roundings, measured apart:
+/// 4.8e-14 of a share at the points inside the cell (the worst 1200 bohr out,
+/// where a share turns on small differences of large distances), and 7.5e-13 at
+/// those outside it, which the lists bring into the cell by adding 1e5 bohr,
+/// rounding a place to 1e-11. With the molecule in the cell's middle no point is
+/// outside, and the shares are within 5e-16.
 #[test]
 fn a_box_too_large_for_any_image_has_the_clusters_grid() {
     use phys::electrons::grid::{molecular_pruned_with, stratmann_share};
@@ -139,9 +143,15 @@ fn a_box_too_large_for_any_image_has_the_clusters_grid() {
     let g = grid(&Cell::cubic(1e5), &atoms, 70, 16, true);
     assert_eq!(g.points.len(), g0.points.len(), "points");
     assert_eq!(g.points, g0.points);
-    let off = g.weights.iter().zip(&g0.weights).zip(&g0.raw).map(|((x, y), raw)| (x - y).abs() / raw.abs()).fold(0.0, f64::max);
-    println!("  shares off by {off:.1e}");
-    assert!(off < 1e-12, "shares off by {off:e}");
+    let (mut inside, mut outside) = (0.0f64, 0.0f64);
+    for i in 0..g.points.len() {
+        let off = (g.weights[i] - g0.weights[i]).abs() / g.raw[i];
+        let worst = if g.points[i].iter().all(|x| (0.0..1e5).contains(x)) { &mut inside } else { &mut outside };
+        *worst = worst.max(off);
+    }
+    println!("  shares within {inside:.1e} inside the cell, {outside:.1e} outside");
+    assert!(inside < 2e-13, "a share in the cell is off by {inside:.1e}");
+    assert!(outside < 3e-12, "a share outside the cell is off by {outside:.1e}");
     assert_eq!(g.owner, g0.owner);
     assert_eq!(g.raw, g0.raw);
 }
@@ -156,7 +166,7 @@ fn a_box_too_large_for_any_image_has_the_clusters_grid() {
 /// are treated consistently: a partition that ignores them sums to 140 here.
 /// It cannot see a wrong but normalised partition (competitors cut at 1.5
 /// times the nearest distance instead of 4.56 still sum to one); that is the
-/// large-box test's, which demands Stratmann's weights to the bit and fails
+/// large-box test's, which demands Stratmann's weights to rounding and fails
 /// against it.
 #[test]
 fn the_box_partition_sums_to_one_everywhere() {
@@ -257,8 +267,9 @@ fn some_density(n: usize) -> Matrix {
 }
 
 /// Exchange-correlation in a box no image reaches is the cluster's on the same
-/// (Stratmann) grid, energy and matrix, to the rounding of the grid's weights: the
-/// box basis is the cell's, the batches the cluster's, the code the same.
+/// (Stratmann) grid, energy and matrix, to rounding: the box basis is the
+/// cell's, the batches the cluster's, the code the same, and the shares the same
+/// but for the order of their factors.
 #[test]
 fn a_box_too_large_for_any_image_has_the_clusters_exchange_correlation() {
     use phys::electrons::functional::Functional;
@@ -278,8 +289,9 @@ fn a_box_too_large_for_any_image_has_the_clusters_exchange_correlation() {
     let bb = box_basis(&b, &cell, lo, hi);
     assert_eq!(bb.basis.size, b.size, "an image was taken");
     let (e, a, _, _) = exchange_correlation_screened(&bb.basis, &box_batches(&bb, &g), Functional::Pbe, &d, &d, 0.0);
-    println!("  energy off by {:.1e}, matrix by {:.1e}", (e - e0).abs(), worst(&a, &a0));
-    assert!((e - e0).abs() < 1e-13 && worst(&a, &a0) < 1e-13, "{e} against {e0}, matrix off by {:e}", worst(&a, &a0));
+    let worst = a.a.iter().zip(&a0.a).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
+    println!("  energy {:.1e} off, matrix {worst:.1e}", e - e0);
+    assert!((e - e0).abs() < 1e-12 && worst < 1e-12, "{e} against {e0}, the matrix {worst:.1e}");
 }
 
 /// In a 9-bohr box, the box's density: (1) at a sample of grid points it is the

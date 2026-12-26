@@ -37,7 +37,7 @@ pub mod occupied;
 pub mod vdw_far;
 pub mod periodic;
 mod primitives;
-mod shares;
+pub mod shares;
 pub mod sparse;
 pub mod xc;
 
@@ -1293,6 +1293,13 @@ fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: 
         Kept { grid, batches, images: images.basis, coulomb }
     });
     lap("set-up");
+    // The electrostatics' own overlap term goes with the energy-weighted
+    // density's.
+    let (coulomb, constant) = c.gradient_but_overlap(basis, &d, &owner);
+    lap("grid electrostatics");
+    for (w, d) in w.a.iter_mut().zip(&d.a) {
+        *w -= 0.5 * constant * d;
+    }
     let mut g = c.one_electron_gradient(basis, &owner, &d, &w);
     lap("one-electron");
     let xc = periodic::xc_gradient_on_grid(basis, &p.cell, &atoms, &owner, &grid, &images, &batches, problem.functional, &solution.density_alpha, &solution.density_beta, settings.density_cutoff);
@@ -1302,8 +1309,7 @@ fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: 
         Some(spec) => box_vdw::BoxNonlocalGrid::new(basis, &p.cell, &atoms, &spec).gradient(basis, &p.cell, &positions, &owner, &spec, &d),
         None => vec![[0.0; 3]; atoms.len()],
     };
-    let coulomb = c.gradient(basis, &d, &owner);
-    lap("grid electrostatics");
+    lap("non-local correlation");
     for part in [coulomb, xc, c.nuclear_repulsion_gradient(), nl] {
         for (a, b) in g.iter_mut().zip(&part) {
             for k in 0..3 {
