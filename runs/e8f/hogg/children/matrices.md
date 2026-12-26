@@ -3,20 +3,22 @@
 Branch `claude/e8f-orchestrator-matrices`. The box is w37 (8 waters, 0.954 g/cm3, 1,096 functions, 40 orbitals, overlap down to
 2e-10, 22 directions left out), `TOL=1e-7`, four cores, nothing else running unless said.
 
-**In short: (being measured)**
+**In short: the matrix work of a solve takes 3.6 s where it took 20.0, five and a half times less, and the answers are the same to 1e-11 Ha and 2.4e-10 Ha/bohr.**
 
 ## Before and after
 
 | | before, s | after, s |
 |---|---|---|
 | a coarse step's matrices | 1.2 to 1.8 | 0.2; 0.4 to 0.5 for the first two |
-| all of a solve's (`purification`, 14 steps, 2 visits) | (being measured) | (being measured) |
+| all of a solve's (`purification`, 14 steps, 2 visits) | 20.0 | 3.6 |
 | levels and vectors, 1,096 functions | 0.75 | 0.23 |
 | the same, 3,699 (27 waters' order, a made-up matrix) | 18.3 | 6.7 |
-| the whole solve | (being measured) | (being measured) |
+| the whole solve | 259 | 238 |
 
 The solve is PBE, not vdW-DF2: without a card the dispersion visits take many minutes here and nothing in them is mine. The steps' matrix work is
-the same for both. **No solve of vdW-DF2 was finished on either code.**
+the same for both. **Of whole solves, trust the matrix lines and not the totals:** the machine's own speed wanders by a third. Another pair, with forces, gave
+matrices 19.3 to 4.0 s but the whole solve 234 to 286, the Coulomb and exchange-correlation parts and even the set-up being slower that time; the pair in the table ran one
+after the other with those parts equal to 1%. **No solve of vdW-DF2 was finished on either code.**
 
 ## What was wrong
 
@@ -62,14 +64,17 @@ step should have its forces made again**: the same path is taken in a box, thoug
 
 ## How the answers compare
 
-- Energy, w37: (being measured)
-- Forces, w37: (being measured)
+- Energy, w37: -611.111521170634 before, -611.111521170623 after: 1.1e-11 Ha, the same steps and visits.
+- Forces, w37: 2.4e-10 Ha/bohr at most, 7e-11 in the root mean square, over all 24 atoms.
 - On the 16 matrices of a w37 solve, each step's density against the same matrix solved from nothing: within 2e-12 in `S dD S`, the
   levels' sum within 2e-12 Ha. Idempotency `DSD - D` 1e-12 or better from step 4 on (1e-10 at the step with a gap of 0.024),
   electrons within 6e-13.
 - Two densities can differ by 1e-8 in single elements and still be the same to 1e-12: the functions are nearly dependent.
 
-(being measured)
+**Tests, in release, all passing:** `electrons` 25, `linear` 22, `box_coulomb` 4 (10 slow ones not run), `vdw` 11, `box_vdw` 5, the library's electrons 23; the
+wasm check. `linear_slow` (four waters): (still running). **Planted defects:** with the proof always saying yes, the test of following misses a
+level that came down; the resumed solve's test fails on the old code. **The card's tests did not run**: this container has no Vulkan driver, not
+even the software one. The `gpu` crate builds, and none of its files are changed. The whole repository's suite was not run.
 
 ## Tried, and what did not help
 
