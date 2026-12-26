@@ -337,6 +337,12 @@ impl MatrixEngine for GpuMatrices {
     fn name(&self) -> &str {
         &self.name
     }
+
+    /// Not as the densities are made now: on the owner's RTX 2060 a coarse step went from
+    /// 2.9 to 3.4 s by it, eight waters, against the processor's.
+    fn makes_densities(&self) -> bool {
+        false
+    }
 }
 
 /// `half` and its transpose together, a block at a time.

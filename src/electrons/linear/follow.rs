@@ -44,6 +44,11 @@ pub trait MatrixEngine: Send + Sync {
     /// them, and the processor then does.
     fn prepare(&self, basis: &Basis, batches: &Batches, n: usize) -> Option<Box<dyn PointMatrix>>;
     fn name(&self) -> &str;
+
+    /// Whether the densities' changes are worth making here ([`PointMatrix::density`]).
+    fn makes_densities(&self) -> bool {
+        true
+    }
 }
 
 /// One grid's matrices, made by an engine.
@@ -190,13 +195,16 @@ fn nearest_rotation(m: &[f64], r: usize) -> Vec<f64> {
 impl Followed {
     /// `exact` where an energy is taken of the densities: see [`Followed::density`].
     pub(super) fn new(basis: &Basis, batches: &Batches, n: usize, exact: bool) -> Option<Followed> {
-        Some(Followed { engine: engine()?.prepare(basis, batches, n)?, last: None, density: None, exact, double: None })
+        let engine = engine()?;
+        // Followed by nobody, a density is made whole every time.
+        let exact = exact || !engine.makes_densities();
+        Some(Followed { engine: engine.prepare(basis, batches, n)?, last: None, density: None, exact, double: None })
     }
 
     /// `double`, ready for the grid; `None` where the processor is to do it.
     fn double(&mut self, basis: &Basis, batches: &Batches, n: usize) -> Option<&mut Box<dyn PointForces>> {
         if self.double.is_none() {
-            self.double = super::super::gradient::engine()?.prepare(basis, batches, n);
+            self.double = super::super::gradient::engine().filter(|e| e.serves_solves())?.prepare(basis, batches, n);
         }
         self.double.as_mut()
     }
