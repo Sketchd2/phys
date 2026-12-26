@@ -133,3 +133,81 @@ PHYS_PROFILE=1 cargo run --release --example force_time -- runs/e8f/hogg/surface
 cargo run --release --example electrostatic_force_time -- runs/e8f/hogg/surface/pilot/boxes.txt train00 STATE REFERENCE
 cargo run --release --example share_time -- runs/e8f/hogg/surface/pilot/boxes.txt train00 80
 ```
+
+# Second round: the grids' functions on the card
+
+**The two grids' passes over the functions can now be made on the card, and are where one
+is installed for forces.** What that saves on the PC is not measured yet; the logs are awaited. All
+numbers below are from a container with 4 cores and no card.
+
+## Where the time goes
+
+`PHYS_PROFILE=1` prints it from inside `gradient_but_overlap`. Eight waters (train00),
+processor only, thread-seconds:
+
+| | matrix grid | Poisson grid |
+|---|---|---|
+| functions and density | 8.1 | 13.2 |
+| functions moving | 7.0 | 11.9 |
+| shares of space | 7.0 | 7.3 |
+| reciprocal sums | 2.9 | |
+| images (on the card on the PC) | 84.7 | |
+
+and 2.7 s of wall for the potential, nearly all of it the Poisson grid's density once
+more. The sums over reciprocal vectors, the chain back and the merging are 0.2 s together.
+
+So of what is not images, 40 of 57 thread-seconds, and the 2.7 s of wall, are functions on the
+grids, which the card can take. The shares and the reciprocal sums, 17, stay.
+
+## What was changed
+
+- `linear/beside.rs`: one thread asks the engine for both densities and both grids'
+  functions moving, while the processor does the potential, the shares and the chain. The
+  density is made once: the potential and the images' sums use it too, which made it
+  again. What an engine declines, the processor does.
+- `PointForces` has `density_alone` and `moving_by_density`, answered by its older
+  methods unless an engine does better; `gpu/src/first_*.wgsl` are the card's, a
+  quarter of the numbers kept and no second derivatives.
+
+## Precision
+
+Largest difference of the forces from the processor's, Ha/bohr, on a software card:
+
+| | two waters (largest force 1.4) | eight waters |
+|---|---|---|
+| double (what is installed) | 1.7e-14 | 1.09e-12 |
+| density in double, functions moving in single | 3.4e-8 | 1.10e-7 |
+| single | 1.7e-7 | 6.4e-7 |
+
+**Single misses the aim of 1e-7 by six times, and the mixed one by a tenth.** Neither is used
+unless `FIRST=single` or `mixed` asks for it.
+
+## The same density in a solve
+
+`BoxCoulomb::solve` makes it at every Coulomb build. Timed here in one solve of train00:
+
+| | points | builds | each | together |
+|---|---|---|---|---|
+| full grid | 920,537 | 3 | 2.84 s | 8.5 s |
+| coarse grid | 180,235 | 14 | 0.69 s | 9.7 s |
+
+18 of the 88 s this solve's Coulomb builds took, and the most a card could save here. On the full grid
+it must be in double, being in the energy (exchange-correlation's report has what single
+did there): `density_alone` does it as it stands. On the coarse one `follow.rs` can
+follow it by its changes in single. Both belong in `potential_of`, which is
+exchange-correlation's to change now, so nothing was done.
+
+## Tests
+
+`gpu/tests/first.rs`, new: the forces in each precision, and an engine that gives up after
+none, one, two or three of its four answers. It found a mistake of mine, the
+processor's part counted twice after a refusal; and fails with a power left out of a
+slope and with the exponential's second constant left out. `linear`, `linear_slow`,
+`box_coulomb` with its ignored ones, `vdw`, `box_vdw`, `electrons`, `periodic`, the library's
+`electrons` tests, `gpu`'s `forces` and the wasm32 check pass on 32e6664.
+
+## Left
+
+- The four runs on the PC, and from them whether double is fast enough there.
+- The shares and reciprocal sums, 17 thread-seconds here, on the processor beside the card.
+- The mixed precision under 1e-7, if double turns out slow: not tried.
