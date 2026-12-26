@@ -1,7 +1,7 @@
 # Exchange-correlation without dispersion's double sum (26 December)
 
 **On the processor it is a tenth to a fifth faster; with a card nearly all of it leaves the processor.** The answers are the
-same. On the owner's PC the first round made the forces nearly five times faster and the solve slower; the second round answers that.
+same. On the owner's PC the first round made the forces nearly five times faster and the solve slower; the second round brought the solve from 322 s, all of the box's changes in, to 192.
 
 Box: `surface/pilot/boxes.txt`, `train00`: eight waters, 11.75 bohr, 1,096 functions, basis cut 0.1. Machine: a container
 with four threads, nothing else running. The card's code was checked for its numbers on a software card (llvmpipe).
@@ -53,10 +53,29 @@ exponentials, won. So:
    single when the forces are installed, and it is given them from a fifth up. That fifth is a rule of mine: cards are a
    half or a third, or a 16th and less, and nothing lies between. The forces stay on the card.
 2. **The matrix of changes is made a chunk of the grid at a time**, some 15,000 points for 128, in one dense product, with
-   wgpu's bounds checks out of its inner loop. The densities' changes can go the same way with `DENSITIES=1`, and are
-   off until they are seen to win. **Neither is timed on the PC yet.**
+   wgpu's bounds checks out of its inner loop, and the densities' changes the same way. On the PC:
+
+   | seconds | solve | exchange-correlation in it | a late coarse step's | the box |
+   |---|---|---|---|---|
+   | before | 322 | 183 | 3.4 | 419 |
+   | matrices by the chunk | 224 | 106 | 1.7 | 296 |
+   | **and the densities, now the default** | **192** | **78** | **0.4** | **263** |
+   | matrices, with the bounds checks | 230 | 108 | 1.7 | 302 |
+
+   A coarse matrix is 0.25 s, near 6e11 multiply-adds a second counting both halves, where it had been 8e10.
 3. **The full grid's Coulomb matrix already went through the engine of changes** from the second visit on; only the first
-   is whole. What the 22 s a visit are is not known yet; `PHYS_PROFILE` now prints each part.
+   is whole, 7.4 s. The rest of a visit is the density on the Poisson grid with the radial solves, 6.8 s.
+4. **The coarse level's density on the Poisson grid by its changes**, and dispersion's matrix. Not timed yet.
+5. **Dispersion beside the rest**: while the card makes its double sum, 7 s, the processor makes the full grids' densities,
+   which it used to do before and after. The answers are the same to the last digit. Not timed yet.
+6. **The card is given positions in two numbers.** A density's rounding was up to 2.5e-6 of its change, all within 0.01 bohr
+   of a nucleus; now it is under 4e-7, the card's arithmetic.
+
+**Measured and left off: the full grids' densities by their changes.** Two waters came out 4.1e-8 Ha off, even with 6, for
+2e-10 without. The energy is taken of these densities, so their rounding is in it at first order.
+
+**Not mine, and over the limit of 1e-8 here**: on the software card dispersion's double sum moves two waters by 2.0e-8 Ha and
+2.9e-8 Ha/bohr, and the images' sums move PBE's by 2.1e-8 Ha. The software card's `rows` test fails, so the PC's may be better.
 
 Two waters at 1e-9 on a software card, with and without `DENSITIES`: within 2e-10 Ha and 3.6e-9 Ha/bohr of single precision
 on the processor.
@@ -65,9 +84,14 @@ Eight waters (`train00`, 1e-9), the branch merged with the other sessions' work 
 first round: 1.1e-9 Ha and 4.6e-9 Ha/bohr. Inside the limits of 1e-8 and 1e-7, but ten times the first round's 1.2e-10 Ha; how
 much of it is the others' changes and how much the card's densities was not separated.
 
-**The density test's 2.5e-6 for 1.5e-6 is the grid's points.** All of the error is within 0.01 bohr of a nucleus, and the
-processor in double makes the same 2.5e-6 of the single-precision positions the card is given. The card's arithmetic is
-2e-7. The test now holds the two apart, to 1e-6 and 1e-5.
+**The density test's 2.5e-6 for 1.5e-6** was the grid's points: the processor in double made the same of the
+single-precision positions the card was given then. The test holds the two apart, the arithmetic to 1e-6 and what is given
+to 5e-7.
+
+**What is left on the processor at the first visit** are three matrices made whole: Coulomb's 7.4 s, exchange-correlation's some
+11, dispersion's 2.4. They are changes of nothing known, and single precision of a whole matrix does not settle. The nuclei's
+matrix is on Coulomb's own grid, so Coulomb's could be begun as the change from its negative, a neutral charge's potential;
+whether that is small enough I have not tried.
 
 ## Where the time went before
 
@@ -138,6 +162,11 @@ New tests: the nearest rotation, the followed density, the functions moving with
 the density, the forces of both kinds, and the first density and matrices. Each was seen to fail on a planted defect, but for
 the transpose's and the part for dispersion's force, for which none was planted. One had to be mended for it: the
 followed density's test did not notice the rotation left out.
+
+Second round: the same core suites and the wasm check pass on 54a819a00, and in `gpu/` `matrix`; `forces`, `ewald` and
+`product` passed on the version before. One new test, a box's potential and dispersion's matrix followed; it fails with the
+gradient left out of the one and a ten-thousandth of the change left out of the other. Nothing tests dispersion beside the
+rest but two waters end to end, the same to the last digit.
 
 ## Files outside mine
 
