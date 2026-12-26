@@ -24,4 +24,4 @@ if __name__=="__main__":
             L=L or 30.0; s=f'{len(X)}\nLattice="{L} 0 0 0 {L} 0 0 0 {L}" Properties=species:S:1:pos:R:3:REF_forces:R:3 REF_energy={E*K:.10f} pbc="T T T" name={k}\n'
             for i,(x,f_) in enumerate(zip(X,F)): s+=("O" if i%3==0 else "H")+" "+" ".join("%.9f"%v for v in x)+" "+" ".join("%.9f"%(v*K) for v in f_)+"\n"
             open(f"{sys.argv[2]}/{k}.xyz","w").write(s); n+=1; E_.append(E/(len(X)//3)); F_.append(F)
-        print(b,n,"left: energy a water %.2f +- %.2f kcal/mol, force rms %.2f kcal/mol/A"%(np.mean(E_),np.std(E_),np.sqrt(np.mean(np.concatenate(F_)**2))))
+        if n: print(b,n,"left: energy a water %.2f +- %.2f kcal/mol, force rms %.2f kcal/mol/A"%(np.mean(E_),np.std(E_),np.sqrt(np.mean(np.concatenate(F_)**2))))
