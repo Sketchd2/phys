@@ -212,3 +212,23 @@ It goes with the density: 250 to 500 s thin, 620 to 850 s for liquid under 1 g/c
 **A grid in between.** (80, 14, 10), and 60 radial points for exchange-correlation: off the pilot's full answers by 13 and 15 meV/A and 0.02 kcal/mol
 a water in scatter (two boxes), where the network is off by 60. In quadrature that is 62 for 60. What it saves is being measured on the
 PC (`0121-grid`, `0122-grid-loose`).
+
+## Arrangements that cannot exist (the owner's question, 2026-12-26)
+
+**Some of the hundred cannot.** The pilot's network drew them, and it knew little about close contacts. By the electrons' own energies
+(`plausible.py`): w19, ice at 85 K, holds its molecules together by 5.1 kcal/mol where the other ice boxes have 8 to 14; w01, at 272 K, by 4.7 where its
+neighbours have 8 to 10. And the squeezest ones are outside the goal: 1.145 g/cm3 at 300 K is 4,800 bar of real water. They are also
+the dearest, 17 to 21 minutes each.
+
+w19 has been in every test above. With 47 boxes and two settled networks: 59 meV/A and 3.0 meV an atom with it, **55 and 2.2 without**; 2.2 is
+what the correction at the end asks for at 300 K.
+
+**So the next are drawn from the surface as it stands** (`draw.py`), at 240 to 1,000 K and 1 to 1,000 bar, the box finding its own density, quantum
+nuclei, the lone molecule's own fitted bonds. There is no list of least distances to choose by hand: an arrangement is there because the surface
+goes there at that temperature. A snapshot whose energy its own chain does not give is passed over, and a chain in which a molecule is pulled apart is begun
+again. In 80 chains of 2 ps none was, and one snapshot of 160 was passed over. Ice comes out at 11 to 14 kcal/mol, liquid at 6 to 12. At 499 K and 138 bar two snapshots of 8
+waters are at 0.64 and 0.87 g/cm3 where water has 0.84: too small a box to say more.
+
+**On these the two networks disagree by 9 to 33 meV/A**, a third to a half of what they are off by on the old test boxes. That is not yet an error.
+Seven of the new boxes are drawn at random and kept back to give one; seventeen are where the networks disagree most (`choose.py`). They take the place of the last 25 of the
+hundred on the PC (`014-boxes-drawn` for `013-boxes-last`).
