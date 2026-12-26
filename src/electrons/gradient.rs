@@ -80,6 +80,32 @@ pub trait PointForces {
     }
 }
 
+/// A grid's point whose share of space moves with the atoms, and what its share is worth.
+#[derive(Clone, Copy)]
+pub struct Moved {
+    pub owner: usize,
+    pub at: [f64; 3],
+    pub weight: f64,
+}
+
+/// The gradient of the points' shares of space, a point moving with its owner.
+pub trait SharesMoving: Sync {
+    /// One point's, for each atom with a part in it.
+    fn gradient(&self, owner: usize, p: [f64; 3]) -> Vec<(usize, [f64; 3])>;
+
+    /// Many points' against their weights, for each atom, where there is a better way than
+    /// one at a time.
+    fn moved(&self, _of: &[Moved]) -> Option<Vec<[f64; 3]>> {
+        None
+    }
+}
+
+impl<F: Fn(usize, [f64; 3]) -> Vec<(usize, [f64; 3])> + Sync> SharesMoving for F {
+    fn gradient(&self, owner: usize, p: [f64; 3]) -> Vec<(usize, [f64; 3])> {
+        self(owner, p)
+    }
+}
+
 static ENGINE: Mutex<Option<Arc<dyn ForceEngine>>> = Mutex::new(None);
 
 /// Install an engine for this process (`None` removes it).
@@ -332,7 +358,7 @@ fn xc_gradient(problem: &Problem, owner: &[usize], solution: &Solution) -> Vec<[
 /// function's two sums, `X = P L^T` and `Z = (v P + sum_e W_e P_e) L^T`, two
 /// thin products where forming `X` and `Y` took four by the whole matrix.
 #[allow(clippy::too_many_arguments)]
-pub fn xc_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], f: super::functional::Functional, da: &Matrix, db: &Matrix, cutoff: f64, share_gradient: &(dyn Fn(usize, [f64; 3]) -> Vec<(usize, [f64; 3])> + Sync)) -> Vec<[f64; 3]> {
+pub fn xc_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], f: super::functional::Functional, da: &Matrix, db: &Matrix, cutoff: f64, share_gradient: &dyn SharesMoving) -> Vec<[f64; 3]> {
     let grad = f.needs_gradient();
     let work = &batches.batches;
     let same = da.a == db.a;
@@ -410,7 +436,7 @@ pub fn xc_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid
                     // The partition itself moving: the share of this point changes
                     // as any atom moves.
                     let gi = idx[q];
-                    for (atom, sg) in share_gradient(batches_owner(grid, gi), *pt).iter() {
+                    for (atom, sg) in share_gradient.gradient(batches_owner(grid, gi), *pt).iter() {
                         for dir in 0..3 {
                             g[*atom][dir] += grid.raw[gi] * sg[dir] * e_here;
                         }
@@ -447,7 +473,11 @@ pub fn xc_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid
 
 /// The partition of space moving, on the processor: `by[i]` times how the raw weight of
 /// point `i` is shared out as each atom moves.
-fn partition_moving(grid: &super::grid::Grid, atoms: usize, by: &[f64], share_gradient: &(dyn Fn(usize, [f64; 3]) -> Vec<(usize, [f64; 3])> + Sync)) -> Vec<[f64; 3]> {
+fn partition_moving(grid: &super::grid::Grid, atoms: usize, by: &[f64], share_gradient: &dyn SharesMoving) -> Vec<[f64; 3]> {
+    let of = |i: usize| Moved { owner: grid.owner[i], at: grid.points[i], weight: grid.raw[i] * by[i] };
+    if let Some(g) = share_gradient.moved(&(0..by.len()).filter(|&i| by[i] != 0.0).map(of).collect::<Vec<_>>()) {
+        return g;
+    }
     // A few hundred points at a time: neighbours cost alike.
     const SOME: usize = 256;
     let parts = parallel_in_turn(by.len().div_ceil(SOME), &|it: &mut dyn Iterator<Item = usize>| {
@@ -455,7 +485,7 @@ fn partition_moving(grid: &super::grid::Grid, atoms: usize, by: &[f64], share_gr
             let mut g = vec![[0.0; 3]; atoms];
             for i in part * SOME..((part + 1) * SOME).min(by.len()) {
                 if by[i] != 0.0 {
-                    for (atom, sg) in share_gradient(grid.owner[i], grid.points[i]) {
+                    for (atom, sg) in share_gradient.gradient(grid.owner[i], grid.points[i]) {
                         (0..3).for_each(|e| g[atom][e] += grid.raw[i] * sg[e] * by[i]);
                     }
                 }
@@ -503,7 +533,7 @@ pub(super) fn columns(f: &DensityFactor, n: usize) -> Vec<f64> {
 /// one that can: the density, then on the processor the functional and, while the
 /// engine works on the rest, the partition.
 #[allow(clippy::too_many_arguments)]
-fn xc_gradient_by_engine(basis: &Basis, batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], f: super::functional::Functional, factors: &[&DensityFactor], share_gradient: &(dyn Fn(usize, [f64; 3]) -> Vec<(usize, [f64; 3])> + Sync)) -> Option<Vec<[f64; 3]>> {
+fn xc_gradient_by_engine(basis: &Basis, batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], f: super::functional::Functional, factors: &[&DensityFactor], share_gradient: &dyn SharesMoving) -> Option<Vec<[f64; 3]>> {
     let engine = engine()?;
     let (n, points, spins) = (fowner.len(), grid.points.len(), factors.len());
     let mut on = engine.prepare(basis, batches, n)?;
@@ -697,7 +727,7 @@ fn nonlocal_gradient(problem: &Problem, owner: &[usize], d: &Matrix) -> Vec<[f64
 /// batches naming functions by `fowner`'s index and `basis` the one their
 /// shells index, `share_gradient` the partition's.
 #[allow(clippy::too_many_arguments)]
-pub fn nonlocal_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], d: &Matrix, dens: &[(f64, [f64; 3])], forces: &super::vdw::NonlocalForces, share_gradient: &(dyn Fn(usize, [f64; 3]) -> Vec<(usize, [f64; 3])> + Sync)) -> Vec<[f64; 3]> {
+pub fn nonlocal_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], d: &Matrix, dens: &[(f64, [f64; 3])], forces: &super::vdw::NonlocalForces, share_gradient: &dyn SharesMoving) -> Vec<[f64; 3]> {
     let work = &batches.batches;
     let factor = DensityFactor::of(d, super::linalg::DENSITY_CUTOFF);
     if let Some(g) = factor.as_ref().and_then(|l| {
@@ -737,7 +767,7 @@ pub fn nonlocal_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid
                         g[own][dir] += forces.de_dr[gi][dir];
                     }
                     if forces.de_dw[gi] != 0.0 {
-                        for (atom, sg) in share_gradient(own, *pt).iter() {
+                        for (atom, sg) in share_gradient.gradient(own, *pt).iter() {
                             for dir in 0..3 {
                                 g[*atom][dir] += grid.raw[gi] * sg[dir] * forces.de_dw[gi];
                             }

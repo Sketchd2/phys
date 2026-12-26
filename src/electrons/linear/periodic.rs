@@ -769,6 +769,5 @@ pub fn xc_gradient_on_grid(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)]
     }
     let positions: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
     let shares = Partition::new(cell, &positions);
-    let sg = |own: usize, pt: [f64; 3]| shares.gradient(own, pt);
-    super::super::gradient::xc_gradient_on(images, batches, g, atoms.len(), &fowner, f, da, db, cutoff, &sg)
+    super::super::gradient::xc_gradient_on(images, batches, g, atoms.len(), &fowner, f, da, db, cutoff, &shares)
 }

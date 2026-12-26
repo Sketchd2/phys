@@ -115,19 +115,18 @@ pub(super) enum Part {
     Fields,
     Images,
     Reciprocal,
-    Shares,
     Pull,
 }
 
 /// One thread's seconds on each part, or nothing where `PHYS_PROFILE` is not set.
 pub(super) struct Spent {
     clock: Option<Instant>,
-    seconds: [f64; 5],
+    seconds: [f64; 4],
 }
 
 impl Spent {
     pub(super) fn new() -> Spent {
-        Spent { clock: std::env::var_os("PHYS_PROFILE").is_some().then(Instant::now), seconds: [0.0; 5] }
+        Spent { clock: std::env::var_os("PHYS_PROFILE").is_some().then(Instant::now), seconds: [0.0; 4] }
     }
 
     /// The next part begins here.
@@ -153,8 +152,8 @@ impl Spent {
 
     pub(super) fn say(&self, grid: &str) {
         if self.clock.is_some() {
-            let [fields, images, reciprocal, shares, pull] = self.seconds;
-            eprintln!("    {grid}, thread-seconds: functions and density {fields:.1}, images {images:.1}, reciprocal sums {reciprocal:.1}, shares {shares:.1}, functions moving {pull:.1}");
+            let [fields, images, reciprocal, pull] = self.seconds;
+            eprintln!("    {grid}, thread-seconds: functions and density {fields:.1}, images {images:.1}, reciprocal sums {reciprocal:.1}, functions moving {pull:.1}");
         }
     }
 }

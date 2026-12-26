@@ -24,6 +24,7 @@
 use phys::electrons::basis::{component_scale, components, Basis};
 use phys::electrons::gradient::{ForceEngine, Moving, PointForces};
 use crate::first::First;
+use crate::shares::GpuShares;
 use crate::matrix::with_its_transpose;
 use phys::electrons::linalg::Matrix;
 use phys::electrons::linear::xc::AtPoints;
@@ -211,6 +212,11 @@ impl GpuForces {
     pub fn name(&self) -> &str {
         &self.name
     }
+
+    /// The shares of space moving, on the same card.
+    pub fn shares(&self) -> GpuShares {
+        GpuShares::new(&self.card.device, &self.card.queue, &self.name)
+    }
 }
 
 /// Install the card's forces for this process, returning its name; or why not, in
@@ -218,6 +224,10 @@ impl GpuForces {
 pub fn install_forces() -> Result<String, String> {
     let gpu = GpuForces::new()?;
     let name = gpu.name.clone();
+    // `SHARES=0` leaves the shares of space to the processor.
+    if std::env::var("SHARES").map_or(true, |s| s != "0") {
+        phys::electrons::linear::shares::set_share_engine(Some(Arc::new(gpu.shares())));
+    }
     phys::electrons::gradient::set_force_engine(Some(Arc::new(gpu)));
     Ok(name)
 }
