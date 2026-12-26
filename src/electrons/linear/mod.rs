@@ -32,6 +32,7 @@ pub mod inverse;
 pub mod purify;
 pub mod box_coulomb;
 pub mod box_vdw;
+pub mod occupied;
 pub mod periodic;
 pub mod sparse;
 pub mod xc;
@@ -205,6 +206,8 @@ struct Orthonormal {
     /// `Some((kept, left out))` when directions were left out: the projector
     /// onto what is kept of the space `z` maps from, and onto the rest.
     spaces: Option<(Sparse, Sparse)>,
+    /// The directions left out themselves, a row of `dropped` for each function.
+    out: Option<Vec<f64>>,
     dropped: usize,
     /// The overlap's smallest eigenvalue, where it was diagonalised.
     smallest: f64,
@@ -289,10 +292,26 @@ impl Coulomb {
 /// The density (and energy-weighted density) for `count` electrons of one
 /// spin, from an atomic-basis Fock matrix: `P = Z X Z^T`, `X` the projector of
 /// `Z^T F Z`, and `W = P F P`.
-fn density_of(f: &Matrix, overlap: &Matrix, o: &Orthonormal, layout: &Layout, count: f64, s: &Settings) -> (Matrix, Matrix, purify::Iterated) {
+///
+/// Where the matrix has nothing to skip the projector is not formed: its orbitals
+/// are followed from the last step's (`occupied`), for the spin `following`
+/// says. A new [`occupied::Following`] makes the answer this matrix's alone.
+#[allow(clippy::too_many_arguments)]
+fn density_of(f: &Matrix, overlap: &Matrix, o: &Orthonormal, layout: &Layout, count: f64, s: &Settings, following: (&mut occupied::Following, usize)) -> (Matrix, Matrix, purify::Iterated) {
     let pr = s.product();
     let (z, zt) = (&o.z, &o.zt);
     let fs = Sparse::from_dense(f, layout, s.filter);
+    let r = count.round() as usize;
+    if s.clean_density && fs.is_full() && z.is_full() && (count - r as f64).abs() < 1e-9 && r > 0 && r + o.dropped < f.n {
+        let clock = std::time::Instant::now();
+        let found = following.0.lowest(f, &occupied::Metric { overlap, factor: z, out: o.out.as_deref() }, r, following.1);
+        if std::env::var_os("PHYS_PROFILE").is_some() {
+            let whole = found.gap.map_or(String::new(), |g| format!(", the whole matrix's levels once, gap {g:.3}"));
+            eprintln!("  occupied space: {} steps of {r} orbitals to {:.1e}{whole}; {:.2} s", found.steps, found.left, clock.elapsed().as_secs_f64());
+        }
+        let (d, w) = found.densities();
+        return (d, w, purify::Iterated { steps: found.steps, products: 4 * found.steps, residual: found.left });
+    }
     let mut fo = pr.mul(&pr.mul(zt, &fs), z);
     if let Some((_, out)) = &o.spaces {
         // What was left out has no level of its own (zero, among the occupied
@@ -470,7 +489,19 @@ fn fields(eri: &Coulomb, xc_basis: &super::basis::Basis, batches: &Batches, poin
 }
 
 /// The commutator `FDS - SDF`, by sparse products.
-fn commutator(f: &Matrix, d: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, filter: f64) -> Vec<f64> {
+///
+/// Where the matrices have nothing to skip and the density is few orbitals' (every
+/// one a step makes is, and the free atoms'), through its factor `D = L L^T`:
+/// `(F L)(S L)^T` less its own transpose, three products of the whole order by
+/// that few, where the four, or six with directions left out, are of the whole
+/// order.
+#[allow(clippy::too_many_arguments)]
+fn commutator(f: &Matrix, d: &Matrix, s: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, filter: f64) -> Vec<f64> {
+    if ss.is_full() {
+        if let Some(e) = commutator_of_orbitals(f, d, s, ortho) {
+            return e;
+        }
+    }
     let fs = Sparse::from_dense(f, layout, filter);
     let ds = Sparse::from_dense(d, layout, filter);
     let fds = fs.mul(&ds, filter).mul(ss, filter);
@@ -484,14 +515,63 @@ fn commutator(f: &Matrix, d: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: 
     }
 }
 
+/// [`commutator`] through the density's factor; `None` where it has none to rounding.
+fn commutator_of_orbitals(f: &Matrix, d: &Matrix, s: &Matrix, ortho: &Orthonormal) -> Option<Vec<f64>> {
+    use super::linalg::{product_nt_shared, transpose, DensityFactor};
+    let n = f.n;
+    let l = DensityFactor::of(d, TO_ROUNDING)?;
+    let r = l.r;
+    let mut on_side = vec![0.0; r * n];
+    transpose(&l.rows(&(0..n).collect::<Vec<_>>()), n, r, &mut on_side);
+    let applied = |m: &Matrix| {
+        let mut x = vec![0.0; n * r];
+        product_nt_shared(&m.a, &on_side, n, r, n, &mut x);
+        // A direction left out is not solved for, so what the commutator has along
+        // it is not an error.
+        if let Some(out) = &ortho.out {
+            let k = ortho.dropped;
+            let (mut xt, mut ot, mut in_it) = (vec![0.0; r * n], vec![0.0; k * n], vec![0.0; r * k]);
+            transpose(&x, n, r, &mut xt);
+            transpose(out, n, k, &mut ot);
+            product_nt_shared(&xt, &ot, r, k, n, &mut in_it);
+            let mut along = vec![0.0; n * r];
+            product_nt_shared(out, &in_it, n, r, k, &mut along);
+            x.iter_mut().zip(&along).for_each(|(x, a)| *x -= a);
+        }
+        x
+    };
+    let (fl, sl) = (applied(f), applied(s));
+    let mut e = vec![0.0; n * n];
+    product_nt_shared(&fl, &sl, n, n, r, &mut e);
+    // A block at a time, so that the reads down the columns stay in the cache.
+    const SIDE: usize = 32;
+    for i in (0..n).step_by(SIDE) {
+        for j in (0..=i).step_by(SIDE) {
+            for a in i..(i + SIDE).min(n) {
+                for b in j..(j + SIDE).min(a + 1) {
+                    let x = e[a * n + b] - e[b * n + a];
+                    (e[a * n + b], e[b * n + a]) = (x, -x);
+                }
+            }
+        }
+    }
+    Some(e)
+}
+
+/// How far from the product of its factor, of its largest diagonal element, a
+/// density may be for its commutator to be the factor's: what rounding leaves is
+/// 1e-15.
+const TO_ROUNDING: f64 = 1e-13;
+
 /// Both spins' commutators, one after the other; computed once where the spins
 /// are the same.
-fn commutators(f: [&Matrix; 2], d: [&Matrix; 2], ss: &Sparse, ortho: &Orthonormal, layout: &Layout, filter: f64) -> Vec<f64> {
-    let mut e = commutator(f[0], d[0], ss, ortho, layout, filter);
+#[allow(clippy::too_many_arguments)]
+fn commutators(f: [&Matrix; 2], d: [&Matrix; 2], s: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, filter: f64) -> Vec<f64> {
+    let mut e = commutator(f[0], d[0], s, ss, ortho, layout, filter);
     if f[0] == f[1] && d[0] == d[1] {
         e.extend_from_within(..);
     } else {
-        e.extend(commutator(f[1], d[1], ss, ortho, layout, filter));
+        e.extend(commutator(f[1], d[1], s, ss, ortho, layout, filter));
     }
     e
 }
@@ -503,6 +583,8 @@ struct CoarseLevel {
     eri: Coulomb,
     points: usize,
     followed: std::cell::RefCell<Option<Spins>>,
+    /// The occupied space, from one settling to the next too.
+    occupied: std::cell::RefCell<occupied::Following>,
 }
 
 /// A step's densities, their energy-weighted ones and how each was purified.
@@ -524,14 +606,14 @@ impl CoarseLevel {
                 let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
                 let eri = Coulomb::Box(box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 }));
                 let followed = std::cell::RefCell::new(Spins::new(&images.basis, &batches, basis.size, spins(problem)));
-                CoarseLevel { batches, images: Some(images.basis), eri, points, followed }
+                CoarseLevel { batches, images: Some(images.basis), eri, points, followed, occupied: Default::default() }
             }
             None => {
                 let grid = molecular_pruned(&atoms, c.radial, c.angular, problem.prune);
                 let batches = Batches::new(basis, &grid);
                 let points = grid.points.len();
                 let followed = std::cell::RefCell::new(Spins::new(basis, &batches, basis.size, spins(problem)));
-                CoarseLevel { batches, images: None, eri: Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid, spec), basis.clone()), points, followed }
+                CoarseLevel { batches, images: None, eri: Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid, spec), basis.clone()), points, followed, occupied: Default::default() }
             }
         }
     }
@@ -602,10 +684,10 @@ impl CoarseLevel {
         for p in past.iter() {
             let ((fa, da), other) = ((shifted(p.one.0.whole(), 0), p.one.1.whole()), p.other.as_ref());
             errors.push(below(&if alike {
-                commutator(&fa, &da, ss, ortho, layout, settings.filter)
+                commutator(&fa, &da, s, ss, ortho, layout, settings.filter)
             } else {
                 let (f, d) = other.unwrap_or(&p.one);
-                commutators([&fa, &shifted(f.whole(), 1)], [&da, &d.whole()], ss, ortho, layout, settings.filter)
+                commutators([&fa, &shifted(f.whole(), 1)], [&da, &d.whole()], s, ss, ortho, layout, settings.filter)
             }, fa.n));
         }
         timing[4] += clock.elapsed().as_secs_f64();
@@ -619,7 +701,7 @@ impl CoarseLevel {
             past.push(Visited { one: (Half::of(&fa), Half::of(&da)), other: (fa != fb || da != db).then(|| (Half::of(&fb), Half::of(&db))) });
             let fa = shifted(fa, 0);
             let fb = if alike { nothing() } else { shifted(fb, 1) };
-            let e = if alike { commutator(&fa, &da, ss, ortho, layout, settings.filter) } else { commutators([&fa, &fb], [&da, &db], ss, ortho, layout, settings.filter) };
+            let e = if alike { commutator(&fa, &da, s, ss, ortho, layout, settings.filter) } else { commutators([&fa, &fb], [&da, &db], s, ss, ortho, layout, settings.filter) };
             let began = began.get_or_insert_with(|| [(fa.clone(), da.clone()), if alike { (nothing(), nothing()) } else { (fb.clone(), db.clone()) }]);
             let emax = e.iter().fold(0.0f64, |a, b| a.max(b.abs()));
             errors.push(below(&e, fa.n));
@@ -646,8 +728,9 @@ impl CoarseLevel {
                 }
                 None => (fa, fb),
             };
-            let (pa, wa, ia) = density_of(&fa, s, ortho, layout, problem.alpha, settings);
-            let (pb, wb, ib) = if alike || (problem.alpha == problem.beta && fa == fb) { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings) };
+            let occupied = &mut *self.occupied.borrow_mut();
+            let (pa, wa, ia) = density_of(&fa, s, ortho, layout, problem.alpha, settings, (&mut *occupied, 0));
+            let (pb, wb, ib) = if alike || (problem.alpha == problem.beta && fa == fb) { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings, (occupied, 1)) };
             timing[4] += clock.elapsed().as_secs_f64();
             if std::env::var_os("PHYS_PROFILE").is_some() {
                 eprintln!("    coarse step {step}: commutator {emax:.1e}, change {change:.2e}; Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", timing[2] - before[2], timing[3] - before[3], timing[4] - before[4]);
@@ -865,16 +948,28 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let key = breakpoint_key(problem, settings);
     let saved = settings.breakpoint.as_deref().and_then(|p| checkpoint::load(p, &key));
     let resumed_from = saved.as_ref().map(|st| st.iterations);
-    let (ga, wa0, pa0) = density_of(&h, &s, &ortho, &layout, problem.alpha, settings);
-    let (gb, wb0, pb0) = density_of(&h, &s, &ortho, &layout, problem.beta, settings);
-    let mut purified = [pa0, pb0];
-    let (mut wa, mut wb) = (wa0, wb0);
-    let (mut da, mut db, mut hist, mut last, start) = match saved {
-        Some(st) => (st.da, st.db, st.history, st.last, st.iterations),
-        None => match &problem.guess {
-            Some((a, b)) => (a.clone(), b.clone(), Vec::new(), f64::INFINITY, 0),
-            None => (ga, gb, Vec::new(), f64::INFINITY, 0),
-        },
+    // The electrons alone with the nuclei, where nothing better is given to start
+    // from. The energy-weighted densities are `None` until a step makes them.
+    let bare = saved.is_none() && problem.guess.is_none();
+    let first = bare.then(|| {
+        let of = |count: f64| density_of(&h, &s, &ortho, &layout, count, settings, (&mut Default::default(), 0));
+        let a = of(problem.alpha);
+        let b = if problem.alpha == problem.beta { a.clone() } else { of(problem.beta) };
+        (a, b)
+    });
+    let mut purified = [purify::Iterated { steps: 0, products: 0, residual: 0.0 }; 2];
+    let mut weighted = None;
+    let (mut da, mut db, mut hist, mut last, start) = match (saved, first) {
+        (Some(st), _) => (st.da, st.db, st.history, st.last, st.iterations),
+        (None, Some(((ga, wa, pa), (gb, wb, pb)))) => {
+            purified = [pa, pb];
+            weighted = Some((wa, wb));
+            (ga, gb, Vec::new(), f64::INFINITY, 0)
+        }
+        (None, None) => {
+            let (a, b) = problem.guess.as_ref().expect("not bare");
+            (a.clone(), b.clone(), Vec::new(), f64::INFINITY, 0)
+        }
     };
     timing[4] += clock.elapsed().as_secs_f64();
     let mut coarse = settings.coarse_grid(problem).map(|c| {
@@ -888,7 +983,8 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     if let (Some(c), None) = (&coarse, resumed_from) {
         // To where the grids' difference is what is left, and no further.
         let (made, _, _) = c.settle(&h, None, problem, da, db, None, &mut past, 1e-3, None, &s, &ss, &ortho, &layout, settings, &mut timing);
-        (da, db, wa, wb, purified) = made.expect("without a tolerance the densities are made");
+        let (a, b, wa, wb, how) = made.expect("without a tolerance the densities are made");
+        (da, db, weighted, purified) = (a, b, Some((wa, wb)), how);
     }
     let mut energy = 0.0;
     let mut converged = false;
@@ -940,11 +1036,23 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             fa.a[k] += j.a[k] + vxa.a[k];
             fb.a[k] += j.a[k] + vxb.a[k];
         }
+        if weighted.is_none() {
+            // A resumed solve may be done at its first visit: the density it was
+            // saved with at this matrix's levels.
+            let at_levels = |f: &Matrix, d: &Matrix| {
+                let mut half = vec![0.0; n * n];
+                super::linalg::product_nt_shared(&d.a, &f.a, n, n, n, &mut half);
+                let mut w = Matrix::zeros(n);
+                super::linalg::symmetric_product(&half, &d.a, n, n, &mut w.a);
+                w
+            };
+            weighted = Some((at_levels(&fa, &da), at_levels(&fb, &db)));
+        }
         let e1 = h.dot(&dt);
         energy = e1 + ej + exc + enl + e_nn;
         last_nonlocal = enl;
         parts = (e1, ej, exc);
-        let e = commutators([&fa, &fb], [&da, &db], &ss, &ortho, &layout, settings.filter);
+        let e = commutators([&fa, &fb], [&da, &db], &s, &ss, &ortho, &layout, settings.filter);
         let emax = e.iter().fold(0.0f64, |a, b| a.max(b.abs()));
         history.push((energy, emax));
         if ((energy - last).abs() < tolerance && emax < tolerance.sqrt()) || emax < COMMUTATOR_CONVERGED {
@@ -982,7 +1090,8 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
                 break;
             }
             if change.is_finite() {
-                (da, db, wa, wb, purified) = made.expect("a change above the tolerance comes with densities");
+                let (a, b, wa, wb, how) = made.expect("a change above the tolerance comes with densities");
+                (da, db, weighted, purified) = (a, b, Some((wa, wb)), how);
             } else {
                 coarse = None;
             }
@@ -999,12 +1108,11 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             hist.remove(0);
         }
         let (fa_x, fb_x) = if hist.len() >= 2 { super::scf::diis(&hist).unwrap_or((fa, fb)) } else { (fa, fb) };
-        let (pa, wa_new, ia) = density_of(&fa_x, &s, &ortho, &layout, problem.alpha, settings);
-        let (pb, wb_new, ib) = if problem.alpha == problem.beta && fa_x == fb_x { (pa.clone(), wa_new.clone(), ia) } else { density_of(&fb_x, &s, &ortho, &layout, problem.beta, settings) };
+        let (pa, wa_new, ia) = density_of(&fa_x, &s, &ortho, &layout, problem.alpha, settings, (&mut Default::default(), 0));
+        let (pb, wb_new, ib) = if problem.alpha == problem.beta && fa_x == fb_x { (pa.clone(), wa_new.clone(), ia) } else { density_of(&fb_x, &s, &ortho, &layout, problem.beta, settings, (&mut Default::default(), 0)) };
         da = pa;
         db = pb;
-        wa = wa_new;
-        wb = wb_new;
+        weighted = Some((wa_new, wb_new));
         purified = [ia, ib];
         timing[4] += clock.elapsed().as_secs_f64();
         if std::env::var_os("PHYS_PROFILE").is_some() {
@@ -1034,6 +1142,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         }
         Coulomb::Exact(_) | Coulomb::Local(_) | Coulomb::Grid(..) | Coulomb::Box(_) => Vec::new(),
     };
+    let (wa, wb) = weighted.unwrap_or_else(|| (Matrix::zeros(n), Matrix::zeros(n)));
     let fill = (ortho.z.fill(), Sparse::from_dense(&da, &layout, settings.filter).fill());
     let solution = Solution {
         energy,
@@ -1247,13 +1356,13 @@ const ORTHONORMAL: f64 = 1e-6;
 /// onto the rest instead of to the identity.
 fn inverse_factor_checked(dense: &Matrix, s: &Sparse, settings: &Settings) -> (Orthonormal, purify::Iterated, f64) {
     let eye = Sparse::identity(&s.layout);
-    let mut spaces = None;
+    let (mut spaces, mut left_out) = (None, None);
     let (mut dropped, mut smallest) = (0, 0.0);
     let (z, it) = match settings.inverse {
         Inverse::NewtonSchulz => purify::inverse_sqrt_with(s, settings.product(), settings.max_steps),
         Inverse::Recursive => inverse::factor(s, settings.product(), settings.max_steps),
         Inverse::WithoutRedundant(least) => {
-            let (z, kept, values) = without_redundant(dense, least);
+            let (z, kept, out, values) = without_redundant(dense, least);
             dropped = values.iter().filter(|v| **v < least).count();
             smallest = values.first().copied().unwrap_or(0.0);
             if std::env::var_os("PHYS_PROFILE").is_some() {
@@ -1262,6 +1371,7 @@ fn inverse_factor_checked(dense: &Matrix, s: &Sparse, settings: &Settings) -> (O
             }
             let kept = Sparse::from_dense(&kept, &s.layout, 0.0);
             if dropped > 0 {
+                left_out = Some(out);
                 let out = eye.combine(1.0, &kept, -1.0, 0.0);
                 spaces = Some((kept, out));
             }
@@ -1272,13 +1382,13 @@ fn inverse_factor_checked(dense: &Matrix, s: &Sparse, settings: &Settings) -> (O
     let target = spaces.as_ref().map_or(&eye, |(kept, _)| kept);
     let whitening = target.combine(1.0, &zt.mul(s, 0.0).mul(&z, 0.0), -1.0, 0.0).largest();
     assert!(whitening < ORTHONORMAL, "the overlap's inverse factor ({:?}) leaves Z^T S Z off the identity by {whitening:.1e}: the basis is too nearly dependent for this solver", settings.inverse);
-    (Orthonormal { z, zt, spaces, dropped, smallest }, it, whitening)
+    (Orthonormal { z, zt, spaces, out: left_out, dropped, smallest }, it, whitening)
 }
 
 /// `V v^(-1/2) V^T` and `V V^T` over the eigenvectors of `s` with eigenvalue at
-/// least `least`, and all the eigenvalues, ascending.
-fn without_redundant(s: &Matrix, least: f64) -> (Matrix, Matrix, Vec<f64>) {
-    use super::linalg::{eigh, product_nt_shared};
+/// least `least`, the others' vectors, and all the eigenvalues, ascending.
+fn without_redundant(s: &Matrix, least: f64) -> (Matrix, Matrix, Vec<f64>, Vec<f64>) {
+    use super::linalg::{eigh, symmetric_product};
     let n = s.n;
     let (values, vectors) = eigh(s);
     let first = values.iter().take_while(|v| **v < least).count();
@@ -1295,9 +1405,10 @@ fn without_redundant(s: &Matrix, least: f64) -> (Matrix, Matrix, Vec<f64>) {
         }
     }
     let (mut z, mut kept) = (Matrix::zeros(n), Matrix::zeros(n));
-    product_nt_shared(&w, &w, n, n, m, &mut z.a);
-    product_nt_shared(&v, &v, n, n, m, &mut kept.a);
-    (z, kept, values)
+    symmetric_product(&w, &w, n, m, &mut z.a);
+    symmetric_product(&v, &v, n, m, &mut kept.a);
+    let out = vectors.a.chunks_exact(n).flat_map(|row| &row[..first]).copied().collect();
+    (z, kept, out, values)
 }
 
 /// The grid Coulomb's settings in a checkpoint key, written as they were
@@ -1341,5 +1452,40 @@ mod tests {
         let mixed = Half::mixed(&whole, &halves.iter().collect::<Vec<_>>());
         let want = super::super::scf::mixed(&whole, &ms.iter().collect::<Vec<_>>());
         assert!(mixed.a.iter().zip(&want.a).all(|(a, b)| (a - b).abs() < 1e-13));
+    }
+
+    /// The commutator through the density's factor is the one from the matrices, with
+    /// and without directions left out, and stands aside for a density of high rank.
+    #[test]
+    fn the_commutator_of_orbitals_is_the_commutator() {
+        let n = 70;
+        let wave = |i: usize, j: usize| ((i.max(j) * 7919 + i.min(j) * 104_729) as f64 * 0.37).sin();
+        let s = Matrix { n, a: (0..n * n).map(|k| if k / n == k % n { 1.0 } else { 0.01 * wave(k / n, k % n) }).collect() };
+        let f = Matrix { n, a: (0..n * n).map(|k| wave(k / n + 3, k % n + 3)).collect() };
+        let few = |r: usize| -> Matrix {
+            let l: Vec<f64> = (0..n * r).map(|k| (k / r, k % r)).map(|(i, j)| ((i * i * 37 + i * j * 13 + j * 101) as f64 * 0.11).sin()).collect();
+            let mut d = Matrix::zeros(n);
+            super::super::linalg::product_nt(&l, &l, n, n, r, &mut d.a);
+            d
+        };
+        let layout = Layout::uniform(n, 10);
+        let ss = Sparse::from_dense(&s, &layout, 0.0);
+        let levels = super::super::linalg::eigh(&s).0;
+        for least in [0.0, 0.5 * (levels[2] + levels[3])] {
+            let (z, kept, out, _) = without_redundant(&s, least);
+            let dropped = levels.iter().filter(|v| **v < least).count();
+            assert_eq!(dropped, if least > 0.0 { 3 } else { 0 });
+            let (z, kept) = (Sparse::from_dense(&z, &layout, 0.0), Sparse::from_dense(&kept, &layout, 0.0));
+            let mut o = Orthonormal { zt: z.transpose(), z, spaces: (dropped > 0).then(|| (kept.clone(), kept)), out: (dropped > 0).then_some(out), dropped, smallest: levels[0] };
+            let d = few(5);
+            let quick = commutator_of_orbitals(&f, &d, &s, &o).expect("a density of five");
+            assert!(commutator_of_orbitals(&f, &few(40), &s, &o).is_none());
+            let (fs, ds) = (Sparse::from_dense(&f, &layout, 0.0), Sparse::from_dense(&d, &layout, 0.0));
+            let e = fs.mul(&ds, 0.0).mul(&ss, 0.0).combine(1.0, &ss.mul(&ds, 0.0).mul(&fs, 0.0), -1.0, 0.0);
+            let whole = o.spaces.take().map_or(e.clone(), |(kept, _)| kept.mul(&e, 0.0).mul(&kept, 0.0)).to_dense();
+            let off = quick.iter().zip(&whole.a).fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+            let top = whole.a.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+            assert!(top > 1.0 && off < 1e-13 * top, "{off:.1e} of {top:.1e}");
+        }
     }
 }

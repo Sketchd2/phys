@@ -352,6 +352,31 @@ fn iterating_on_coarse_grids_gives_the_full_grids_answer() {
     });
 }
 
+/// A solve resumed at its last visit has no step left to make, and its
+/// energy-weighted density, which the forces need, is still its own. It was the
+/// one of the electrons alone with the nuclei, 1e2 off.
+#[test]
+fn a_solve_resumed_at_its_end_keeps_its_weighted_density() {
+    use phys::electrons::linear::poisson::PoissonSpec;
+    use phys::electrons::linear::{Coarse, CoarseGrid};
+    let dir = std::env::temp_dir().join(format!("phys-linear-end-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut p = water();
+    (p.auxiliary, p.radial, p.theta) = (None, 80, 14);
+    let settings = Settings {
+        coarse: Coarse::At(CoarseGrid { radial: 40, angular: 8, lmax: 6 }),
+        grid_coulomb: Some(PoissonSpec { radial: 80, theta: 14, lmax: 10, matrix_radial: 80, ..PoissonSpec::default() }),
+        breakpoint: Some(dir.join("water.breakpoint")),
+        ..Settings::default()
+    };
+    let (whole, _) = linear_solve(&p, 60, 1e-7, &settings);
+    let (again, rep) = linear_solve(&p, 60, 1e-7, &settings);
+    println!("  resumed from {:?} of {}: energy {:.1e} off, weighted density {:.1e}", rep.resumed_from, whole.iterations, again.energy - whole.energy, worst(&again.weighted_alpha, &whole.weighted_alpha));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(rep.resumed_from.is_some() && again.converged && (again.energy - whole.energy).abs() < 1e-7);
+    assert!(worst(&again.weighted_alpha, &whole.weighted_alpha) < 1e-3, "{:.1e}", worst(&again.weighted_alpha, &whole.weighted_alpha));
+}
+
 /// The coarse grid is there without being asked for, of the size measured, and
 /// is left out where there is no grid Coulomb or it would not be coarser.
 #[test]
