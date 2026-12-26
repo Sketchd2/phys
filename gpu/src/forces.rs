@@ -16,14 +16,14 @@
 //! third where the card holds it for all the points, and made again where not.
 //!
 //! The electrostatics ask for less (`PointForces::density_alone`, `moving_by_density`):
-//! the functions themselves, and their first derivatives against a weight. Those have
-//! shaders of their own (`first_*.wgsl`), a quarter of the numbers and no second
-//! derivatives, which can be made in either precision ([`First`]).
+//! the functions themselves, and their first derivatives against a weight. `first.rs`
+//! has those.
 //!
 //! `install_forces` puts it in place for a process.
 
 use phys::electrons::basis::{component_scale, components, Basis};
 use phys::electrons::gradient::{ForceEngine, Moving, PointForces};
+use crate::first::First;
 use crate::matrix::with_its_transpose;
 use phys::electrons::linalg::Matrix;
 use phys::electrons::linear::xc::AtPoints;
@@ -41,34 +41,6 @@ const HELD: u64 = 1 << 30;
 
 /// The widest factor `double_project.wgsl` takes.
 const WIDEST: usize = 256;
-
-/// The most primitives a shell may have for `first_*.wgsl`.
-const PRIMITIVES: usize = 64;
-
-/// The precision of the electrostatics' passes over the functions: of the density, and of
-/// the functions moving against a weight. The sums over points are in double always.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum First {
-    /// Left to the processor.
-    None,
-    Double,
-    /// The density in double and the functions moving in single.
-    DensityDouble,
-    Single,
-}
-
-impl First {
-    /// As the examples' `FIRST` names them; double where it is not set.
-    pub fn from_env() -> First {
-        match std::env::var("FIRST").as_deref() {
-            Err(_) | Ok("double") => First::Double,
-            Ok("none") => First::None,
-            Ok("mixed") => First::DensityDouble,
-            Ok("single") => First::Single,
-            Ok(x) => panic!("FIRST is none, double, mixed or single, not {x}"),
-        }
-    }
-}
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -112,12 +84,8 @@ struct Card {
     moving: wgpu::ComputePipeline,
     sums: wgpu::ComputePipeline,
     product: wgpu::ComputePipeline,
-    /// `first_*.wgsl`: values, project, moving.
-    first: [wgpu::ComputePipeline; 3],
-    /// Bytes to a number of the factor's products they keep.
-    kept: u64,
-    /// Whether they are asked for at all.
-    asked: bool,
+    /// The electrostatics' passes, unless they are left to the processor.
+    first: Option<Arc<First>>,
 }
 
 /// The card and its compiled shaders.
@@ -180,11 +148,17 @@ fn double_part(device: &wgpu::Device, queue: &wgpu::Queue) -> f64 {
 impl GpuForces {
     /// The first GPU wgpu finds, or why there is none that will do.
     pub fn new() -> Result<GpuForces, String> {
-        GpuForces::with(First::Double)
+        let first = match std::env::var("FIRST").as_deref() {
+            Err(_) | Ok("double") => true,
+            Ok("none") => false,
+            Ok(x) => panic!("FIRST is none or double, not {x}"),
+        };
+        GpuForces::with(first, None)
     }
 
-    /// [`GpuForces::new`], the electrostatics' passes in `first`.
-    pub fn with(first: First) -> Result<GpuForces, String> {
+    /// [`GpuForces::new`], with the electrostatics' passes or without, and with other bytes
+    /// for a chunk of theirs than its own.
+    pub fn with(first: bool, room: Option<u64>) -> Result<GpuForces, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
@@ -202,7 +176,7 @@ impl GpuForces {
         }
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("phys-gpu-forces"),
-            required_features: wgpu::Features::SHADER_F64,
+            required_features: wgpu::Features::SHADER_F64 | adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
             required_limits: adapter.limits(),
             ..Default::default()
         }))
@@ -210,7 +184,7 @@ impl GpuForces {
         // The parameters change from batch to batch within one submission, so
         // their binding takes an offset. The last `writes` are written.
         let pipeline = |label: &str, source: &str, reads: u32, writes: u32| {
-            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(format!("{}{source}", include_str!("double_head.wgsl")).into()) });
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(format!("{}{}{source}", include_str!("double_head.wgsl"), include_str!("double_exp.wgsl")).into()) });
             let buffer = |binding: u32, ty: wgpu::BufferBindingType| wgpu::BindGroupLayoutEntry {
                 binding,
                 visibility: wgpu::ShaderStages::COMPUTE,
@@ -229,19 +203,9 @@ impl GpuForces {
         let product = pipeline("double product", include_str!("double_product.wgsl"), 3, 1);
         let double = double_part(&device, &queue);
         let what = if double < LARGE_PART { "forces only" } else { "forces and whole matrices" };
-        let types = |real: &str, kept: &str| {
-            let exp = if real == "f32" { include_str!("single_exp.wgsl") } else { "fn exp_of(x: f64) -> f64 { return exp_neg(x); }" };
-            format!("alias real = {real};\nalias kept = {kept};\nconst HELD_PRIMS: u32 = {PRIMITIVES}u;\n{exp}\n")
-        };
-        let single = |x: bool| if x { "f32" } else { "f64" };
-        let (density, moved) = (single(first == First::Single), single(first != First::Double));
-        let (kept, asked) = (if first == First::Double { 8 } else { 4 }, first != First::None);
-        let first = [
-            pipeline("first values", &(types(density, moved) + include_str!("first_values.wgsl")), 6, 1),
-            pipeline("first project", &(types(density, moved) + include_str!("first_project.wgsl")), 3, 2),
-            pipeline("first moving", &(types(moved, moved) + include_str!("first_moving.wgsl")), 10, 1),
-        ];
-        Ok(GpuForces { double, card: Arc::new(Card { device, queue, values, project, moving, sums, product, first, kept, asked }), name: format!("gpu forces (f64, {} via {:?}; double {double:.3} of single: {what})", info.name, info.backend) })
+        let first = first.then(|| Arc::new(First::new(&device, &queue, room)));
+        let left = first.is_none();
+        Ok(GpuForces { double, card: Arc::new(Card { device, queue, values, project, moving, sums, product, first }), name: format!("gpu forces (f64, {} via {:?}; double {double:.3} of single: {what}{})", info.name, info.backend, if left { ", the electrostatics' left to the processor" } else { "" }) })
     }
 
     pub fn name(&self) -> &str {
@@ -252,9 +216,8 @@ impl GpuForces {
 /// Install the card's forces for this process, returning its name; or why not, in
 /// which case the processor's stay.
 pub fn install_forces() -> Result<String, String> {
-    let first = First::from_env();
-    let gpu = GpuForces::with(first)?;
-    let name = format!("{}, the electrostatics' functions {first:?}", gpu.name);
+    let gpu = GpuForces::new()?;
+    let name = gpu.name.clone();
     phys::electrons::gradient::set_force_engine(Some(Arc::new(gpu)));
     Ok(name)
 }
@@ -287,8 +250,6 @@ struct OnCard {
     /// The last factor taken, and its products with the functions at every point if
     /// they are all held.
     last: Option<Last>,
-    /// Whether every shell has few enough primitives for `first_*.wgsl`.
-    few: bool,
 }
 
 struct Last {
@@ -299,8 +260,6 @@ struct Last {
     made: bool,
     /// Whether there is room for those of all the points.
     whole: bool,
-    /// The functions alone (`first_project.wgsl`), or with their gradients.
-    alone: bool,
 }
 
 impl ForceEngine for GpuForces {
@@ -393,12 +352,15 @@ impl ForceEngine for GpuForces {
             batches: list,
             order,
             last: None,
-            few: basis.shells.iter().all(|s| s.exponents.len() <= PRIMITIVES),
         }))
     }
 
     fn name(&self) -> &str {
         &self.name
+    }
+
+    fn prepare_alone(&self, basis: &Basis, batches: &Batches, n: usize) -> Option<Box<dyn PointForces + Send>> {
+        First::prepare(self.card.first.as_ref()?, basis, batches, n)
     }
 
     fn serves_solves(&self) -> bool {
@@ -414,9 +376,6 @@ enum Step {
     Moving,
     Sums,
     Product,
-    FirstValues,
-    FirstProject,
-    FirstMoving,
 }
 
 impl OnCard {
@@ -450,9 +409,6 @@ impl OnCard {
                             Step::Values => (&self.card.values, [b.np.div_ceil(64), b.cells]),
                             Step::Project => (&self.card.project, [b.np.div_ceil(4), 1]),
                             Step::Moving => (&self.card.moving, [b.np.div_ceil(64), b.cells]),
-                            Step::FirstValues => (&self.card.first[0], [b.np.div_ceil(64), b.cells]),
-                            Step::FirstProject => (&self.card.first[1], [b.np.div_ceil(4), 1]),
-                            Step::FirstMoving => (&self.card.first[2], [b.np.div_ceil(64), b.cells]),
                             Step::Sums => (&self.card.sums, [b.np.max(b.cells).div_ceil(64), 2]),
                             Step::Product => (&self.card.product, [b.k.div_ceil(64), b.k.div_ceil(64)]),
                         };
@@ -480,19 +436,18 @@ impl OnCard {
         self.card.queue.write_buffer(&self.params, 0, &params);
     }
 
-    /// The factor on the card, room for its products with the functions `alone` or with
-    /// their gradients too, and every batch's parameters.
-    fn load(&mut self, l: &[f64], r: usize, alone: bool) -> Option<()> {
+    /// The factor on the card, room for its products, and every batch's parameters.
+    fn load(&mut self, l: &[f64], r: usize) -> Option<()> {
         if r == 0 || r > WIDEST {
             return None;
         }
-        if self.last.as_ref().is_some_and(|x| x.alone == alone && x.l == l) {
+        if self.last.as_ref().is_some_and(|x| x.l == l) {
             return Some(());
         }
         let dev = &self.card.device;
         let limits = dev.limits();
         let most = HELD.min(limits.max_storage_buffer_binding_size as u64).min(limits.max_buffer_size);
-        let each = r as u64 * if alone { self.card.kept } else { 32 };
+        let each = r as u64 * 32;
         let all = self.order.len() as u64 * each;
         let whole = all <= most;
         let widest = self.batches.iter().map(|b| b.np as usize).max().unwrap_or(1);
@@ -501,20 +456,13 @@ impl OnCard {
         let factor = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("factor"), contents: bytemuck::cast_slice(l), usage: wgpu::BufferUsages::STORAGE });
         let held = dev.create_buffer(&wgpu::BufferDescriptor { label: Some("held"), size: if whole { all } else { widest as u64 * each }, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
         self.send_params(|p| Params { r: r as u32, held0: if whole { p.point0 * r as u32 } else { 0 }, ..*p });
-        self.last = Some(Last { l: l.to_vec(), factor, held, made: false, whole, alone });
+        self.last = Some(Last { l: l.to_vec(), factor, held, made: false, whole });
         Some(())
     }
 
     /// The groups of the first two steps.
     fn first_steps(&self) -> Vec<(Step, wgpu::BindGroup)> {
-        let Last { factor, held, alone, .. } = self.last.as_ref().expect("a factor loaded");
-        if *alone {
-            let [values, project, _] = &self.card.first;
-            return vec![
-                (Step::FirstValues, self.group(values, &[&self.points, &self.cells, &self.images, &self.centres, &self.prims, &self.comps, &self.f])),
-                (Step::FirstProject, self.group(project, &[&self.f, &self.funcs, factor, held, &self.made])),
-            ];
-        }
+        let Last { factor, held, .. } = self.last.as_ref().expect("a factor loaded");
         vec![
             (Step::Values, self.group(&self.card.values, &[&self.points, &self.cells, &self.images, &self.centres, &self.prims, &self.comps, &self.f])),
             (Step::Project, self.group(&self.card.project, &[&self.f, &self.funcs, factor, held, &self.made])),
@@ -549,10 +497,9 @@ impl OnCard {
     fn moved(&mut self, points: usize, s: &dyn Fn(usize) -> [f64; 4]) -> Moving {
         let up: Vec<[f64; 4]> = self.order.iter().map(|&i| s(i as usize)).collect();
         self.card.queue.write_buffer(&self.slopes, 0, bytemuck::cast_slice(&up));
-        let Last { factor, held, made, alone, .. } = self.last.as_ref().expect("a factor loaded");
+        let Last { factor, held, made, .. } = self.last.as_ref().expect("a factor loaded");
         let mut steps = if *made { Vec::new() } else { self.first_steps() };
-        let (step, pipeline) = if *alone { (Step::FirstMoving, &self.card.first[2]) } else { (Step::Moving, &self.card.moving) };
-        steps.push((step, self.group(pipeline, &[&self.points, &self.cells, &self.images, &self.centres, &self.prims, &self.comps, &self.funcs, factor, held, &self.slopes, &self.parts])));
+        steps.push((Step::Moving, self.group(&self.card.moving, &[&self.points, &self.cells, &self.images, &self.centres, &self.prims, &self.comps, &self.funcs, factor, held, &self.slopes, &self.parts])));
         steps.push((Step::Sums, self.group(&self.card.sums, &[&self.parts, &self.cells, &self.funcs, &self.sums, &self.made])));
         let (count, n) = (self.order.len(), self.n);
         self.run(&steps, &|e| e.clear_buffer(&self.sums, 0, None), &|e| {
@@ -572,30 +519,15 @@ impl OnCard {
 
 impl PointForces for OnCard {
     fn density(&mut self, l: &[f64], r: usize, points: usize) -> Option<AtPoints> {
-        self.load(l, r, false)?;
+        self.load(l, r)?;
         let mut all: AtPoints = std::array::from_fn(|_| vec![0.0; points]);
         self.densities(&mut |i, x| (0..4).for_each(|c| all[c][i] = x[c]));
         Some(all)
     }
 
     fn moving(&mut self, l: &[f64], r: usize, s: &AtPoints) -> Option<Moving> {
-        self.load(l, r, false)?;
+        self.load(l, r)?;
         Some(self.moved(s[0].len(), &|i| std::array::from_fn(|c| s[c][i])))
-    }
-
-    fn density_alone(&mut self, l: &[f64], r: usize, points: usize) -> Option<Vec<f64>> {
-        if !self.card.asked {
-            return None;
-        }
-        self.load(l, r, self.few)?;
-        let mut all = vec![0.0; points];
-        self.densities(&mut |i, x| all[i] = x[0]);
-        Some(all)
-    }
-
-    fn moving_by_density(&mut self, l: &[f64], r: usize, v: &[f64]) -> Option<Moving> {
-        self.load(l, r, self.few)?;
-        Some(self.moved(v.len(), &|i| [v[i], 0.0, 0.0, 0.0]))
     }
 
     fn matrix(&mut self, s: &AtPoints, gradient: bool) -> Option<Matrix> {

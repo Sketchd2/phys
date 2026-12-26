@@ -1,49 +1,80 @@
-// `double_project.wgsl` for the functions alone: held[p r + e] = sum_i phi_i(p) L_ie,
-// and the density, their squares added.
+// A chunk's functions against the density matrix's factor, held[p r + e] =
+// sum_i phi_i(p) L_ie, and the density at each point, their squares added. A workgroup is
+// 32 points and, one after another, 32 columns: 8 x 8 threads of four points and four
+// columns, staged through workgroup memory sixteen functions at a time
+// (`matrix_project.wgsl`'s way).
 
-@group(0) @binding(1) var<storage, read> f: array<real>;
-@group(0) @binding(2) var<storage, read> funcs: array<u32>;
-@group(0) @binding(3) var<storage, read> factor: array<f64>;            // [i r + e]
-@group(0) @binding(4) var<storage, read_write> held: array<kept>;
-@group(0) @binding(5) var<storage, read_write> density: array<vec4<f64>>;
+@group(0) @binding(1) var<storage, read> f: array<f64>;                 // [i points + p]
+@group(0) @binding(2) var<storage, read> named: array<u32>;
+@group(0) @binding(3) var<storage, read> factor: array<f64>;            // [function r + e]
+@group(0) @binding(4) var<storage, read_write> held: array<f64>;
+@group(0) @binding(5) var<storage, read_write> density: array<f64>;
 
-const SHARES: u32 = 16u;
-const WIDEST: u32 = 16u;    // columns a thread can take
+const NONE: u32 = 0xffffffffu;
 
-var<workgroup> made: array<real, 64>;
+var<workgroup> tf: array<f64, 512>;     // [p 16 + i]
+var<workgroup> tl: array<f64, 512>;     // [i 32 + e]
+var<workgroup> parts: array<f64, 256>;  // [p 8 + thread]
 
-@compute @workgroup_size(64)
-fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) li: u32) {
-    let share = li % SHARES;
-    let p = wg.x * 4u + li / SHARES;
-    let wide = (b.r + SHARES - 1u) / SHARES;
-    let e0 = share * wide;
-    var sum = real(0.0);
-    if (p < b.np && e0 < b.r) {
-        let m = min(min(wide, b.r - e0), WIDEST);
-        var u: array<real, 16>;
-        for (var e = 0u; e < m; e = e + 1u) {
-            u[e] = real(0.0);
+@compute @workgroup_size(8, 8)
+fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id) li: vec3<u32>, @builtin(local_invocation_index) me: u32) {
+    let p0 = wg.x * 32u;
+    var sum = vec4<f64>(0.0lf, 0.0lf, 0.0lf, 0.0lf);
+    for (var e0 = 0u; e0 < b.r; e0 = e0 + 32u) {
+        // A column each, over this thread's four points.
+        var u0 = vec4<f64>(0.0lf, 0.0lf, 0.0lf, 0.0lf);
+        var u1 = u0;
+        var u2 = u0;
+        var u3 = u0;
+        for (var i0 = 0u; i0 < b.funcs; i0 = i0 + 16u) {
+            for (var l = 0u; l < 8u; l = l + 1u) {
+                let o = me + l * 64u;
+                tf[o] = f[(i0 + o % 16u) * b.points + p0 + o / 16u];
+                let i = named[b.func0 + i0 + o / 32u];
+                let e = e0 + o % 32u;
+                var x = 0.0lf;
+                if (i != NONE && e < b.r) {
+                    x = factor[i * b.r + e];
+                }
+                tl[o] = x;
+            }
+            workgroupBarrier();
+            for (var i = 0u; i < 16u; i = i + 1u) {
+                let row = li.y * 64u + i;
+                let x = vec4<f64>(tf[row], tf[row + 16u], tf[row + 32u], tf[row + 48u]);
+                let col = i * 32u + li.x * 4u;
+                u0 = u0 + x * tl[col];
+                u1 = u1 + x * tl[col + 1u];
+                u2 = u2 + x * tl[col + 2u];
+                u3 = u3 + x * tl[col + 3u];
+            }
+            workgroupBarrier();
         }
-        for (var i = 0u; i < b.k; i = i + 1u) {
-            let x = f[i * b.np + p];
-            let row = funcs[b.func0 + i] * b.r + e0;
-            for (var e = 0u; e < m; e = e + 1u) {
-                u[e] = u[e] + x * real(factor[row + e]);
+        sum = sum + u0 * u0 + u1 * u1 + u2 * u2 + u3 * u3;
+        let u = array<vec4<f64>, 4>(u0, u1, u2, u3);
+        for (var c = 0u; c < 4u; c = c + 1u) {
+            let e = e0 + li.x * 4u + c;
+            if (e < b.r) {
+                let v = u[c];
+                let to = b.held0 + (p0 + li.y * 4u) * b.r + e;
+                held[to] = v.x;
+                held[to + b.r] = v.y;
+                held[to + 2u * b.r] = v.z;
+                held[to + 3u * b.r] = v.w;
             }
         }
-        for (var e = 0u; e < m; e = e + 1u) {
-            held[b.held0 + p * b.r + e0 + e] = kept(u[e]);
-            sum = sum + u[e] * u[e];
-        }
     }
-    made[li] = sum;
+    let to = li.y * 32u + li.x;
+    parts[to] = sum.x;
+    parts[to + 8u] = sum.y;
+    parts[to + 16u] = sum.z;
+    parts[to + 24u] = sum.w;
     workgroupBarrier();
-    if (share == 0u && p < b.np) {
-        var whole = sum;
-        for (var s = 1u; s < SHARES; s = s + 1u) {
-            whole = whole + made[li + s];
+    if (me < 32u) {
+        var whole = 0.0lf;
+        for (var t = 0u; t < 8u; t = t + 1u) {
+            whole = whole + parts[me * 8u + t];
         }
-        density[b.point0 + p] = vec4<f64>(f64(whole), 0.0lf, 0.0lf, 0.0lf);
+        density[b.point0 + p0 + me] = whole;
     }
 }

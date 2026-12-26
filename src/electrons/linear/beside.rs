@@ -60,26 +60,33 @@ impl Served {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(super) fn serve(self, engine: &dyn ForceEngine, basis: &Basis, n: usize, l: &[f64], r: usize, grids: [(&Batches, usize); 2]) {
         let mut laps = Laps::new();
-        let mut on = [None, None];
-        for grid in [POISSON, MATRIX] {
-            let (batches, points) = grids[grid];
-            on[grid] = engine.prepare(basis, batches, n);
-            laps.lap(["engine: the Poisson grid sent", "engine: the matrix grid sent"][grid], true);
-            let rho = on[grid].as_mut().and_then(|on| on.density_alone(l, r, points));
-            laps.lap(["engine: its density", "engine: its density"][grid], true);
-            if rho.is_none() {
-                on[grid] = None;
+        // Both grids' lists are made at once, beside the first density.
+        std::thread::scope(|scope| {
+            let matrix = scope.spawn(|| engine.prepare_alone(basis, grids[MATRIX].0, n));
+            let mut on = [engine.prepare_alone(basis, grids[POISSON].0, n), None];
+            laps.lap("engine: the Poisson grid sent", true);
+            let mut matrix = Some(matrix);
+            for grid in [POISSON, MATRIX] {
+                if grid == MATRIX {
+                    on[MATRIX] = matrix.take().expect("once").join().expect("the matrix grid's lists");
+                    laps.lap("engine: the matrix grid sent, waited for", true);
+                }
+                let rho = on[grid].as_mut().and_then(|on| on.density_alone(l, r, grids[grid].1));
+                laps.lap("engine: its density", true);
+                if rho.is_none() {
+                    on[grid] = None;
+                }
+                // Nobody waiting is somebody who has failed, and says so himself.
+                let _ = self.density[grid].send(rho);
             }
-            // Nobody waiting is somebody who has failed, and says so himself.
-            let _ = self.density[grid].send(rho);
-        }
-        for grid in [MATRIX, POISSON] {
-            let Some(mut on) = on[grid].take() else { continue };
-            let Ok(weights) = self.weights[grid].recv() else { return };
-            laps.lap("engine: waiting", true);
-            let _ = self.moved[grid].send(on.moving_by_density(l, r, &weights));
-            laps.lap(["engine: the Poisson grid's functions moving", "engine: the matrix grid's functions moving"][grid], true);
-        }
+            for grid in [MATRIX, POISSON] {
+                let Some(mut on) = on[grid].take() else { continue };
+                let Ok(weights) = self.weights[grid].recv() else { return };
+                laps.lap("engine: waiting", true);
+                let _ = self.moved[grid].send(on.moving_by_density(l, r, &weights));
+                laps.lap(["engine: the Poisson grid's functions moving", "engine: the matrix grid's functions moving"][grid], true);
+            }
+        });
     }
 }
 
