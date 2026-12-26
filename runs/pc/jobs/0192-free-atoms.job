@@ -1,0 +1,11 @@
+# w37 from the free atoms, the same steps.
+commit 5a13acefab86211d5a4653c2b85961f32f0a4136
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w37
+arg with/ATOMS/1
