@@ -1,5 +1,5 @@
 # 24 boxes drawn at the goal's own temperatures and pressures, vdW-DF2, with forces.
-commit 1d8235df40fd3f063cc4e5db5b38df14527482ec
+commit b90b784d13ae2b9414ab9bc7ac457a1475b75767
 crate gpu
 program box_on_card
 env PHYS_PROFILE 1
