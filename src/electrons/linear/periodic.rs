@@ -11,6 +11,7 @@
 //! partition over atoms and their images). Exchange-correlation and the
 //! electrostatics (option 1 of `periodic.md`, the owner's choice) are not yet.
 
+use super::shares::{Partition, Working};
 use super::super::basis::Basis;
 use super::super::grid::{pruned_theta, radial, sphere, Grid, STRATMANN_A, STRATMANN_RATIO};
 use super::super::integrals::overlap_kinetic_block;
@@ -178,7 +179,7 @@ impl Cell {
 /// lattice vector: `atoms` are positions in the cell. A row of images is taken
 /// only where the sphere cuts it, a little wider than it does; the distance
 /// itself then decides.
-fn atoms_near(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], reach: f64) -> Vec<(usize, [f64; 3], f64)> {
+pub(super) fn atoms_near(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], reach: f64) -> Vec<(usize, [f64; 3], f64)> {
     let mut out = Vec::new();
     let r2max = reach * reach * (1.0 + 1e-9);
     let l = cell.lengths;
@@ -511,8 +512,8 @@ pub fn share(cell: &Cell, atoms: &[[f64; 3]], owner: [f64; 3], p: [f64; 3]) -> f
 /// cell, weighted by Stratmann's share over every atom and image. A periodic
 /// function integrates over the cell: the cell's atoms' shares and their
 /// images' cover space once. In a box no image reaches it is the cluster's
-/// `molecular_pruned_with(.., stratmann_share)` grid, to the last bit
-/// (`tests/periodic.rs`).
+/// `molecular_pruned_with(.., stratmann_share)` grid, its points to the last bit
+/// and its weights to rounding (`tests/periodic.rs`).
 pub fn grid(cell: &Cell, atoms: &[([f64; 3], f64)], n_radial: usize, n_theta: usize, prune: bool) -> Grid {
     let positions: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
     let mut spheres: std::collections::HashMap<usize, (Vec<[f64; 3]>, Vec<f64>)> = std::collections::HashMap::new();
@@ -525,15 +526,17 @@ pub fn grid(cell: &Cell, atoms: &[([f64; 3], f64)], n_radial: usize, n_theta: us
             jobs.push((ia, *r, *wr, nt));
         }
     }
+    let shares = Partition::new(cell, &positions);
     let parts = parallel_interleaved(jobs.len(), &|idx: &mut dyn Iterator<Item = usize>| {
         let mut out = Vec::new();
+        let mut working = Working::default();
         for i in idx {
             let (ia, r, wr, nt) = jobs[i];
             let (sph, sw) = &spheres[&nt];
             let c = positions[ia];
             for (d, wa) in sph.iter().zip(sw.iter()) {
                 let p = [c[0] + r * d[0], c[1] + r * d[1], c[2] + r * d[2]];
-                let w = share(cell, &positions, c, p);
+                let w = shares.share(ia, p, &mut working);
                 let weight = wr * wa * w;
                 if weight > 1e-20 {
                     out.push((i, p, weight, ia, wr * wa));
@@ -812,6 +815,7 @@ pub fn xc_gradient_on_grid(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)]
         }
     }
     let positions: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
-    let sg = |own: usize, pt: [f64; 3]| share_gradient(cell, &positions, own, pt);
+    let shares = Partition::new(cell, &positions);
+    let sg = |own: usize, pt: [f64; 3]| shares.gradient(own, pt);
     super::super::gradient::xc_gradient_on(images, batches, g, atoms.len(), &fowner, f, da, db, cutoff, &sg)
 }
