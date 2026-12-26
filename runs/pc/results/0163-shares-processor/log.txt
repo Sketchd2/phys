@@ -1,0 +1,46 @@
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan; double 0.040 of single: forces only)
+    electrostatics' tables: the Poisson grid by 2.89 s
+    electrostatics' tables: its batches by 4.48 s
+    electrostatics' tables: the matrix grid's batches by 5.73 s
+    electrostatics' tables: the overlap by 5.97 s
+    electrostatics' tables: the nuclei's Gaussians by 6.00 s
+  forces, set-up: 10.4 s
+  density factor: rank 40 of 1096, remainder 2.0e-15 of the largest diagonal, used
+    electrostatic forces, engine: the Poisson grid sent: 1.98 s
+  card, functions on a grid: 61 chunks of 923296 points; given by 0.016 s, waited 1.697, read by 1.717; by its own clock functions 0.879, against the factor 0.607
+    electrostatic forces, engine: its density: 1.72 s
+    electrostatic forces, engine: the matrix grid sent, waited for: 0.00 s
+    electrostatic forces, the density on the Poisson grid by an engine: 3.71 s
+    electrostatic forces, the potential: 0.05 s
+  card, functions on a grid: 35 chunks of 525408 points; given by 0.005 s, waited 0.825, read by 0.832; by its own clock functions 0.462, against the factor 0.333
+    electrostatic forces, engine: its density: 0.83 s
+    electrostatic forces, the density on the matrix grid by an engine: 0.79 s
+  images with gradients: 525194 points, 140979904 pairs looked at, 125629629 put back, 2.41 s, 0.94 of them waiting for the card 54 times, 0.023 at most
+    electrostatic forces, the images' sums by an engine: 2.63 s
+    electrostatic forces, the matrix grid's points: 0.49 s
+    electrostatic forces, its merging: 0.06 s
+    electrostatic forces, engine: waiting: 3.17 s
+  card, functions on a grid: 35 chunks of 525408 points; given by 0.010 s, waited 0.941, read by 0.960; by its own clock moving 0.901, sums 0.025
+    electrostatic forces, engine: the matrix grid's functions moving: 0.96 s
+    electrostatic forces, its points' shares moving: 5.87 s
+    electrostatic forces, the sums over reciprocal vectors: 0.01 s
+    electrostatic forces, the chain back to the Poisson grid: 0.44 s
+    electrostatic forces, the Poisson grid's points: 0.06 s
+    electrostatic forces, engine: waiting: 5.40 s
+  card, functions on a grid: 61 chunks of 923296 points; given by 0.020 s, waited 1.936, read by 1.969; by its own clock moving 1.822, sums 0.059
+    electrostatic forces, engine: the Poisson grid's functions moving: 1.98 s
+    electrostatic forces, its points' shares moving: 5.67 s
+    electrostatic forces, the matrix grid's functions moving, waited for: 0.00 s
+    electrostatic forces, the Poisson grid's functions moving, waited for: 0.01 s
+    the matrix grid, thread-seconds: functions and density 0.0, images 0.0, reciprocal sums 5.0, functions moving 0.0
+    the Poisson grid, thread-seconds: functions and density 0.0, images 0.0, reciprocal sums 0.0, functions moving 0.4
+  forces, grid electrostatics: 19.8 s
+  forces, one-electron: 2.1 s
+  density factor: rank 40 of 1096, remainder 3.0e-15 of the largest diagonal, used
+  forces, exchange-correlation: 12.6 s
+  forces, non-local correlation: 0.0 s
+1096 functions: forces in 45.2 s
+net force 1.16e-8
+largest difference from the reference 1.15e-13
