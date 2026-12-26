@@ -1,6 +1,6 @@
 //! The electrostatic forces' functions on the grids, made on the card, against the
-//! processor's: two waters in a box with every image, in each precision; and an engine
-//! that gives up part of the way.
+//! processor's: two waters in a box with every image, in chunks of several sizes; and an
+//! engine that gives up part of the way.
 
 use phys::electrons::basis::Basis;
 use phys::electrons::functional::Functional;
@@ -12,7 +12,7 @@ use phys::electrons::linear::poisson::PoissonSpec;
 use phys::electrons::linear::xc::AtPoints;
 use phys::electrons::molecule::Molecule;
 use phys::electrons::scf::Batches;
-use phys_gpu::{First, GpuForces};
+use phys_gpu::GpuForces;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -24,11 +24,15 @@ struct Counted {
     most: usize,
 }
 
-struct On(Box<dyn PointForces>, Arc<AtomicUsize>, usize);
+struct On(Box<dyn PointForces + Send>, Arc<AtomicUsize>, usize);
 
 impl ForceEngine for Counted {
-    fn prepare(&self, basis: &Basis, batches: &Batches, n: usize) -> Option<Box<dyn PointForces>> {
-        Some(Box::new(On(self.card.prepare(basis, batches, n)?, self.did.clone(), self.most)))
+    fn prepare(&self, _: &Basis, _: &Batches, _: usize) -> Option<Box<dyn PointForces>> {
+        unreachable!("the electrostatics want neither the density's gradient nor second derivatives")
+    }
+
+    fn prepare_alone(&self, basis: &Basis, batches: &Batches, n: usize) -> Option<Box<dyn PointForces + Send>> {
+        Some(Box::new(On(self.card.prepare_alone(basis, batches, n)?, self.did.clone(), self.most)))
     }
 
     fn name(&self) -> &str {
@@ -44,11 +48,11 @@ impl On {
 
 impl PointForces for On {
     fn density(&mut self, _: &[f64], _: usize, _: usize) -> Option<AtPoints> {
-        unreachable!("the electrostatics want no gradient of the density")
+        None
     }
 
     fn moving(&mut self, _: &[f64], _: usize, _: &AtPoints) -> Option<Moving> {
-        unreachable!("nor second derivatives")
+        None
     }
 
     fn density_alone(&mut self, l: &[f64], r: usize, points: usize) -> Option<Vec<f64>> {
@@ -92,13 +96,14 @@ fn the_cards_electrostatic_forces_are_the_processors() {
         set_force_engine(None);
         want.iter().flatten().zip(got.iter().flatten()).fold(0.0f64, |m, (x, y)| m.max((x - y).abs())) / largest
     };
-    for (first, within) in [(First::Double, 1e-12), (First::DensityDouble, 1e-6), (First::Single, 1e-6)] {
-        let card = GpuForces::with(first).unwrap_or_else(|e| panic!("this test needs a GPU with double precision: {e}"));
+    // Its own chunks, which take either grid whole here, and two smaller.
+    for room in [None, Some(1 << 21), Some(1 << 19)] {
+        let card = GpuForces::with(true, room).unwrap_or_else(|e| panic!("this test needs a GPU with double precision: {e}"));
         let did = Arc::new(AtomicUsize::new(0));
         let off = off(Counted { card, did: did.clone(), most: usize::MAX });
-        println!("  {first:?}: off by {off:.1e} of {largest:.1e} Ha/bohr");
+        println!("  a chunk in {room:?} bytes: off by {off:.1e} of {largest:.1e} Ha/bohr");
         assert_eq!(did.load(Ordering::SeqCst), 4, "both grids' densities and both grids' functions moving");
-        assert!(off > 0.0 && off < within, "{first:?}: {off:.1e}");
+        assert!(off > 0.0 && off < 1e-12, "{room:?}: {off:.1e}");
     }
     // What it declines the processor does.
     for most in 0..4 {

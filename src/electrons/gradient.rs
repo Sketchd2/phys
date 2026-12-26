@@ -30,6 +30,13 @@ pub trait ForceEngine: Send + Sync {
     fn prepare(&self, basis: &Basis, batches: &Batches, n: usize) -> Option<Box<dyn PointForces>>;
     fn name(&self) -> &str;
 
+    /// Ready for one grid to be asked only for [`PointForces::density_alone`] and
+    /// [`PointForces::moving_by_density`], which the electrostatics want; `None` where they
+    /// are the processor's.
+    fn prepare_alone(&self, _basis: &Basis, _batches: &Batches, _n: usize) -> Option<Box<dyn PointForces + Send>> {
+        None
+    }
+
     /// Whether a solve's whole densities and matrices are worth making here too. They are
     /// products, which a processor does at its best, where the forces are mostly
     /// exponentials.
@@ -56,14 +63,14 @@ pub trait PointForces {
 
     /// The density by itself, for a potential that asks for no gradient of it
     /// (the electrostatics', `linear::box_coulomb`).
-    fn density_alone(&mut self, l: &[f64], r: usize, points: usize) -> Option<Vec<f64>> {
-        self.density(l, r, points).map(|[rho, ..]| rho)
+    fn density_alone(&mut self, _l: &[f64], _r: usize, _points: usize) -> Option<Vec<f64>> {
+        None
     }
 
     /// [`PointForces::moving`] with slopes by the density only, `v`: first
     /// derivatives, where that takes second ones.
-    fn moving_by_density(&mut self, l: &[f64], r: usize, v: &[f64]) -> Option<Moving> {
-        self.moving(l, r, &[v.to_vec(), vec![0.0; v.len()], vec![0.0; v.len()], vec![0.0; v.len()]])
+    fn moving_by_density(&mut self, _l: &[f64], _r: usize, _v: &[f64]) -> Option<Moving> {
+        None
     }
 
     /// The matrix of the slopes `s`, `linear::follow`'s, whose first one, being no
