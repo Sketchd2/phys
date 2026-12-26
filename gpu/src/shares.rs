@@ -13,10 +13,10 @@ use wgpu::util::DeviceExt;
 /// Lanes, at most: enough to fill a card.
 const LANES: usize = 8192;
 
-/// Points a lane takes in one dispatch. With all the lanes a hundred thousand points: 2e9
-/// operations, a hundredth of a second at an RTX 2060's best in double. Unmeasured there,
-/// so with room to be wrong before Windows' two seconds.
-const EACH: usize = 16;
+/// Points a lane takes in one dispatch: 32,768 with all the lanes, which a thread of the
+/// owner's PC takes some two seconds over. Windows resets a display driver whose work
+/// runs past two seconds, so a card may be as slow as that thread. Unmeasured on a card.
+const EACH: usize = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
