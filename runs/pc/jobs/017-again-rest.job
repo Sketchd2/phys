@@ -1,0 +1,19 @@
+# And the 51 after them.
+commit 3c57db0b2fc53bf300c4e7678f20a83bd201f74b
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w2
+arg w3
+arg w4
+arg w5
+arg w6
+arg w70
+arg w71
+arg w72
+arg w73
+arg w74
