@@ -4,7 +4,7 @@
 //!
 //! A force is a small remainder of large terms and has no last value to be a change
 //! of, so what `matrix.rs` does in single precision cannot be done here. A card of the
-//! owner's kind makes double-precision numbers at a 32nd of its single rate, which is
+//! owner's kind makes double-precision numbers at some 25th of its single rate, which is
 //! still a hundred thousand million multiply-adds a second; and the work is mostly
 //! exponentials, which a processor does badly. The numbers are the processor's
 //! to its own rounding.
@@ -30,58 +30,13 @@ pub struct GpuForces {
     /// Whether the electrostatics' passes are done here.
     alone: bool,
     name: String,
-    /// Whether a solve's whole matrices are made here.
+    /// Whether a solve's whole matrices are made here. They are, unless `WHOLE=processor` in
+    /// the environment: eight waters' first visit to the full grids took 18.8 s with them on
+    /// the owner's RTX 2060 and 28.7 without, though that card's double is a 25th of its
+    /// single. A rule by that ratio stood here, a fifth or more, from when the card was given
+    /// a batch at a time and lost by two to one; what it is given now is dense enough that
+    /// its double beats the processor's all the same.
     products: bool,
-}
-
-/// The part of its single rate that a card's double must reach to be given a solve's
-/// whole matrices. Cards come in two kinds, a half or a third on one side and a 16th to a
-/// 64th on the other, and this lies between. The owner's RTX 2060 is a 32nd, and a batch
-/// at a time its first coarse step of eight waters took 11.7 s for the processor's 5.8.
-/// `WHOLE=card` or `WHOLE=processor` in the environment decides it instead, to measure one
-/// against the other.
-const LARGE_PART: f64 = 0.2;
-
-/// Multiply-adds alone, in one precision: what `double_part` times.
-const RATE: &str = "
-@group(0) @binding(0) var<storage, read_write> v: array<REAL>;
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    var x = vec4<REAL>(v[id.x], v[id.x] + ONE, v[id.x] - ONE, v[id.x] * v[id.x]);
-    let y = vec4<REAL>(v[id.x + 1u]);
-    for (var i = 0u; i < 1024u; i = i + 1u) {
-        x = x * y + y;
-        x = x * y - y;
-        x = x * y + y;
-        x = x * y - y;
-    }
-    v[id.x] = x.x + x.y + x.z + x.w;
-}";
-
-/// How fast the card multiplies and adds in double, as a part of how fast in single:
-/// the best of a few goes of each.
-fn double_part(device: &wgpu::Device, queue: &wgpu::Queue) -> f64 {
-    const THREADS: u32 = 1 << 16;
-    let best = |real: &str, one: &str, size: u64| {
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("rate"), source: wgpu::ShaderSource::Wgsl(RATE.replace("REAL", real).replace("ONE", one).into()) });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("rate"), layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
-        let v = device.create_buffer(&wgpu::BufferDescriptor { label: Some("rate"), size: (THREADS as u64 + 1) * size, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pipeline.get_bind_group_layout(0), entries: &[wgpu::BindGroupEntry { binding: 0, resource: v.as_entire_binding() }] });
-        (0..4).map(|_| {
-            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("rate") });
-            {
-                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("rate"), timestamp_writes: None });
-                pass.set_pipeline(&pipeline);
-                pass.set_bind_group(0, &group, &[]);
-                pass.dispatch_workgroups(THREADS / 64, 1, 1);
-            }
-            let clock = std::time::Instant::now();
-            queue.submit(Some(encoder.finish()));
-            let _ = device.poll(wgpu::PollType::wait_indefinitely());
-            clock.elapsed().as_secs_f64()
-        }).fold(f64::INFINITY, f64::min)
-    };
-    best("f32", "1.0", 4) / best("f64", "1.0lf", 8)
 }
 
 impl GpuForces {
@@ -120,16 +75,14 @@ impl GpuForces {
             ..Default::default()
         }))
         .map_err(|e| format!("no device: {e}"))?;
-        let double = double_part(&device, &queue);
         let products = match std::env::var("WHOLE").as_deref() {
-            Err(_) => double >= LARGE_PART,
-            Ok("card") => true,
+            Err(_) | Ok("card") => true,
             Ok("processor") => false,
             Ok(x) => panic!("WHOLE is card or processor, not {x}"),
         };
         let what = if products { "forces, whole densities and matrices" } else { "forces and whole densities" };
         let card = Arc::new(Double::new(&device, &queue, room));
-        Ok(GpuForces { products, alone: first, card, name: format!("gpu forces (f64, {} via {:?}; double {double:.3} of single: {what}{})", info.name, info.backend, if first { "" } else { ", the electrostatics' left to the processor" }) })
+        Ok(GpuForces { products, alone: first, card, name: format!("gpu forces (f64, {} via {:?}: {what}{})", info.name, info.backend, if first { "" } else { ", the electrostatics' left to the processor" }) })
     }
 
     pub fn name(&self) -> &str {
