@@ -1,5 +1,5 @@
 # The first 24 boxes again but for w01 and w19, which cannot exist: dispersion's sum was wrong by an amount that grows with density.
-commit 08b6ca5b6b11e4810e6aeef12e469e662e535cc0
+commit a8cc7759a4bb277a678116f3315416a90a5daca6
 crate gpu
 program box_on_card
 env PHYS_PROFILE 1
