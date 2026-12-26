@@ -23,6 +23,10 @@
 //! molecules has `q` of a few tenths. How the energy converges with `R_c` is
 //! measured (`tests/box_vdw.rs`). In a box no image reaches it is the cluster's
 //! sum on the same grid, the tail vanishing with `1 / Omega`.
+//!
+//! With `NonlocalSpec::far` only pairs a few bohr apart are summed so, and the rest
+//! of the kernel through the reciprocal lattice ([`super::vdw_far`]). The sums that
+//! take the kink off always are.
 
 use super::super::grid::Grid;
 use super::super::vdw::{by_place, q0_and_slopes, row_engine, take_kink_off, whole_blocks, wrapped, Columns, KernelTable, RowPoint, Nonlocal, NonlocalForces, ASYMPTOTE_C};
