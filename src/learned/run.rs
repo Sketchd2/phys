@@ -16,7 +16,8 @@
 //! energy over the ideal gas's, which is what the stored properties are read from
 //! (`runs/e8f/hogg/children/simulation.md`, 2). A state where a molecule came apart says
 //! so and gives no numbers. `OUT/T-RHO.txt` has arrangements every
-//! 100 fs, one drawn bead of each box, in the form `examples/surface_box.rs` solves.
+//! 100 fs, one drawn bead of each box, in the form `examples/surface_box.rs` solves; and
+//! `OUT/holes.txt` the last ten glances, 10 fs apart, of each box before it was lost.
 
 use super::ring::{Boxes, Pace, Reading, Vessel};
 use super::{Between, Surface};
@@ -87,7 +88,12 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
     println!("{} boxes, {} of them lone molecules; eased in {:.0} s", all.boxes.len(), all.boxes.iter().filter(|b| b.edge.is_infinite()).count(), clock.elapsed().as_secs_f64());
     let longest = states.iter().map(|s| s.ps).fold(0.0, f64::max);
     let settle = set("SETTLE", longest / 5.0);
-    let steps = |ps: f64| (ps * 1000.0 / all.covers()).round() as usize;
+    let put = |out: &mut String, name: &str, a: &super::Arrangement| {
+        writeln!(out, "box {name} {:.10} {}", a.edge, a.at.len()).expect("text");
+        a.at.iter().zip(a.kinds.iter()).for_each(|(x, k)| writeln!(out, "{} {:.8} {:.8} {:.8}", surface.elements[*k], x[0], x[1], x[2]).expect("text"));
+    };
+    let covers = all.covers();
+    let steps = |ps: f64| (ps * 1000.0 / covers).round() as usize;
     let (settling, total) = (steps(settle), steps(settle + longest));
     let every = steps(0.02).max(1);
     let keep = steps(0.1).max(1);
@@ -95,6 +101,10 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
     let mut kept: Vec<String> = vec![String::new(); states.len()];
     all.spent = [0.0; 3];
     let begun = Instant::now();
+    // What each box looked like over the last tenth of a picosecond, to teach from if it is lost.
+    let (glance, glances) = (steps(0.01).max(1), 10);
+    let mut before: Vec<std::collections::VecDeque<super::Arrangement>> = vec![Default::default(); all.boxes.len()];
+    let mut holes = String::new();
     let mut lost: Vec<Option<usize>> = vec![None; all.boxes.len()];
     for i in 1..=total {
         all.step();
@@ -102,6 +112,14 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
             if lost.is_none() && !b.holds(&surface) {
                 *lost = Some(i);
                 b.stopped = true;
+            }
+        }
+        for (n, (b, seen)) in all.boxes.iter().zip(&mut before).enumerate() {
+            if lost[n] == Some(i) {
+                seen.drain(..).enumerate().for_each(|(k, a)| put(&mut holes, &format!("h{:.0}n{n}s{i}g{k}", b.kelvin), &a));
+            } else if !b.stopped && i % glance == 0 {
+                seen.truncate(glances - 1);
+                b.drawn().into_iter().next().into_iter().for_each(|a| seen.push_front(a));
             }
         }
         if i > settling && i % every == 0 {
@@ -112,16 +130,13 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
                 for b in s.boxes.clone().filter(|b| lost[*b].is_none()) {
                     let mut beads = all.boxes[b].drawn();
                     let a = beads.swap_remove(i / keep % beads.len());
-                    writeln!(out, "box t{:.0}d{:.3}b{}s{} {:.10} {}", s.kelvin, s.density, b - s.boxes.start, i / keep, a.edge, a.at.len()).expect("text");
-                    for (x, k) in a.at.iter().zip(a.kinds.iter()) {
-                        writeln!(out, "{} {:.8} {:.8} {:.8}", surface.elements[*k], x[0], x[1], x[2]).expect("text");
-                    }
+                    put(out, &format!("t{:.0}d{:.3}b{}s{}", s.kelvin, s.density, b - s.boxes.start, i / keep), &a);
                 }
             }
         }
         if i % (total / 20).max(1) == 0 {
             let (done, left) = (begun.elapsed().as_secs_f64(), (total - i) as f64 / i as f64);
-            println!("{:.1} ps of {:.1}, {:.0} s, {:.0} to go; {:.1} ms a step of {} fs", i as f64 * all.covers() / 1000.0, settle + longest, done, done * left, 1000.0 * done / i as f64, all.covers());
+            println!("{:.1} ps of {:.1}, {:.0} s, {:.0} to go; {:.1} ms a step of {} fs", i as f64 * covers / 1000.0, settle + longest, done, done * left, 1000.0 * done / i as f64, covers);
         }
     }
     let ms = all.spent.map(|s| 1000.0 * s / total as f64);
@@ -131,7 +146,7 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
         let of = |r: std::ops::Range<usize>, f: &dyn Fn(&Reading) -> f64| -> (f64, f64) { said(&readings[r].iter().map(|b| b.iter().map(f).collect()).collect::<Vec<_>>()) };
         std::fs::write(format!("{}/{:.0}-{:.3}.txt", args[1], s.kelvin, s.density), kept).expect("the arrangements");
         if let Some(i) = s.boxes.clone().chain(s.alone.clone()).filter_map(|b| lost[b]).min() {
-            let line = format!("{:.1} {:.4} {} lost: after {:.2} ps a molecule came apart, where the surface was never taught", s.kelvin, s.density, s.molecules, i as f64 * all.covers() / 1000.0);
+            let line = format!("{:.1} {:.4} {} lost: after {:.2} ps a molecule came apart, where the surface was never taught", s.kelvin, s.density, s.molecules, i as f64 * covers / 1000.0);
             println!("{line}");
             writeln!(table, "{line}").expect("text");
             continue;
@@ -145,5 +160,6 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
         println!("{line}");
         writeln!(table, "{line}").expect("text");
     }
+    std::fs::write(format!("{}/holes.txt", args[1]), holes).expect("the holes");
     std::fs::write(format!("{}/states.txt", args[1]), table).expect("the states");
 }
