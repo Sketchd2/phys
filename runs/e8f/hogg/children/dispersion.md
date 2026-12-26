@@ -41,15 +41,16 @@ next box on the PC says it in seconds.
    half its last digit. Kahan's compensation was there for that, and the shader's compiler removes it. Now a block is summed
    alone, then 64 blocks.
 
-| the card against `CpuRows` | before | now |
-|---|---|---|
-| one water, energy, relative (`gpu/tests/rows.rs`) | 4.4e-5 | 3.3e-9 |
-| eight waters, (12, 6), energy | 1.6e-4 Ha | 3.0e-6, block sums only; not run again with the 64s |
-| the same, `FAR=1` | | 3.1e-8, likewise |
-| largest force off | 2.0e-5 Ha/bohr | not run apart |
+| the card against `CpuRows` | before | now | now, `FAR=1` |
+|---|---|---|---|
+| one water, energy, relative (`gpu/tests/rows.rs`) | 4.4e-5 | 3.3e-9 | |
+| eight waters, (12, 6), energy, Ha | 1.6e-4 | 5.5e-8 | 7.8e-9 |
+| the same, largest matrix element, Ha | 3.6e-5 | 2.1e-8 | 3.8e-9 |
+| the same, largest force off, Ha/bohr | 2.0e-5 | 1.3e-7 | 1.4e-7 |
 
-The 4.4e-5 is the figure measured on the RTX 2060 too, so the PC has the same fault. **Boxes solved so far with dispersion on the
-card carry it**, some 1e-4 Ha a box if the PC behaves as here (0.1 meV an atom; the networks are at 3).
+The 4.4e-5 is what was measured on the RTX 2060 too, so the PC has the same fault. **Boxes solved so far with dispersion on
+the card carry it**: some 1e-4 Ha a box if the PC behaves as here (0.1 to 0.2 meV an atom; the networks are at 3). Each `CpuRows`
+column here is the same sum in double precision.
 
 ## How `FAR=1` compares
 
@@ -98,10 +99,11 @@ thought: 7e-6 Ha is 0.008 meV an atom, far under what the networks see.
 - A different interpolation for the kink: `psi` itself errs by the density squared, 1e5 in a core. `q^6 psi` does not.
 - Summing only what changed since the last visit: not tried. With the pairs gone there is little left to save.
 - **What is left of a visit is the density and the matrix**, 4 s of 5.5 here. They are `xc.rs`'s, another session's.
-- Not measured: anything on the PC. 27 waters.
+- Not measured: anything on the PC, and 27 waters. The old direct sum in double precision on the full (20, 10) grid was run for the
+  12-bohr box only (24 minutes here); the thin box and 27 waters were compared on (12, 6).
 
 ## Also touched
 
-`src/bin/jobs.rs` (`FAR` among a job's settings), `examples/surface_box.rs` (reads it), `examples/pair_partners.rs` and
-`examples/box_vdw.rs` (a new argument). New: `examples/dispersion_time.rs` and `gpu/examples/dispersion_on_card.rs`, which time a visit or
+`src/bin/jobs.rs` (`FAR` among a job's settings), `examples/surface_box.rs` (reads it), `examples/pair_partners.rs` 
+`examples/box_vdw.rs` and `tests/vdw.rs` (a new argument). New: `examples/dispersion_time.rs` and `gpu/examples/dispersion_on_card.rs`, which time a visit or
 the forces from a stored density.
