@@ -511,6 +511,8 @@ fn spins(problem: &Problem) -> usize {
 /// The full grids' matrices, followed.
 struct FullGrids {
     coulomb: follow::Followed,
+    /// What makes the density at the Poisson grid's points.
+    density: follow::Whole,
     xc: Spins,
 }
 
@@ -524,7 +526,7 @@ fn fields(eri: &Coulomb, xc_basis: &super::basis::Basis, batches: &Batches, poin
     }
     let clock = std::time::Instant::now();
     let (j, ej) = match (eri, &mut *followed) {
-        (Coulomb::Box(c), Some(f)) => c.build_followed(&dt, &mut f.coulomb),
+        (Coulomb::Box(c), Some(f)) => c.build_followed(&dt, &mut f.coulomb, &mut f.density),
         _ => eri.build(&dt),
     };
     timing[2] += clock.elapsed().as_secs_f64();
@@ -1085,7 +1087,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let mut visited = f64::INFINITY;
     let mut changed: f64 = 0.0;
     let mut followed = match &eri {
-        Coulomb::Box(c) => c.followed().zip(Spins::new(xc_basis, &batches, n, spins(problem), true)).map(|(coulomb, xc)| FullGrids { coulomb, xc }),
+        Coulomb::Box(c) => c.followed().zip(Spins::new(xc_basis, &batches, n, spins(problem), true)).map(|(coulomb, xc)| FullGrids { coulomb, density: Default::default(), xc }),
         _ => None,
     };
     let mut followed_nonlocal = box_nonlocal.as_ref().and_then(|(_, _, g)| g.followed(n));
@@ -1408,23 +1410,39 @@ fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: 
         Kept { grid, batches, images: images.basis, coulomb }
     });
     lap("set-up");
-    // The electrostatics' own overlap term goes with the energy-weighted
-    // density's.
-    let (coulomb, constant) = c.gradient_but_overlap(basis, &d, &owner);
-    lap("grid electrostatics");
-    for (w, d) in w.a.iter_mut().zip(&d.a) {
-        *w -= 0.5 * constant * d;
-    }
-    let mut g = c.one_electron_gradient(basis, &owner, &d, &w);
-    lap("one-electron");
-    let xc = periodic::xc_gradient_on_grid(basis, &p.cell, &atoms, &owner, &grid, &images, &batches, problem.functional, &solution.density_alpha, &solution.density_beta, settings.density_cutoff);
-    lap("exchange-correlation");
     let positions: Vec<[f64; 3]> = problem.nuclei.iter().map(|(_, x)| *x).collect();
-    let nl = match problem.nonlocal {
-        Some(spec) => box_vdw::BoxNonlocalGrid::new(basis, &p.cell, &atoms, &spec).gradient(basis, &p.cell, &positions, &owner, &spec, &d),
-        None => vec![[0.0; 3]; atoms.len()],
+    let nonlocal = || problem.nonlocal.map_or_else(|| vec![[0.0; 3]; atoms.len()], |spec| {
+        let clock = std::time::Instant::now();
+        let nl = box_vdw::BoxNonlocalGrid::new(basis, &p.cell, &atoms, &spec).gradient(basis, &p.cell, &positions, &owner, &spec, &d);
+        if profile {
+            eprintln!("  forces, non-local correlation: {:.1} s", clock.elapsed().as_secs_f64());
+        }
+        nl
+    });
+    let mut of_the_rest = || {
+        // The electrostatics' own overlap term goes with the energy-weighted
+        // density's.
+        let (coulomb, constant) = c.gradient_but_overlap(basis, &d, &owner);
+        lap("grid electrostatics");
+        for (w, d) in w.a.iter_mut().zip(&d.a) {
+            *w -= 0.5 * constant * d;
+        }
+        let mut g = c.one_electron_gradient(basis, &owner, &d, &w);
+        lap("one-electron");
+        let xc = periodic::xc_gradient_on_grid(basis, &p.cell, &atoms, &owner, &grid, &images, &batches, problem.functional, &solution.density_alpha, &solution.density_beta, settings.density_cutoff);
+        lap("exchange-correlation");
+        (g, coulomb, xc)
     };
-    lap("non-local correlation");
+    // As in the solve: dispersion's double sum waits for its engine, if it has one, and the
+    // processor has the electrostatics to do.
+    let ((mut g, coulomb, xc), nl) = if problem.nonlocal.is_some() && super::vdw::has_row_engine() {
+        std::thread::scope(|s| {
+            let beside = s.spawn(nonlocal);
+            (of_the_rest(), beside.join().expect("dispersion beside the others"))
+        })
+    } else {
+        (of_the_rest(), nonlocal())
+    };
     for part in [coulomb, xc, c.nuclear_repulsion_gradient(), nl] {
         for (a, b) in g.iter_mut().zip(&part) {
             for k in 0..3 {
