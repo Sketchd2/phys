@@ -34,7 +34,10 @@ use super::periodic::Cell;
 use std::sync::OnceLock;
 
 /// A product of two primitives whose overlap has fallen by `exp(-36)` is no
-/// product (`periodic::reach`'s rule).
+/// product (`periodic::reach`'s rule). High orders bring back powers of the
+/// distance: with f functions of exponent 1.1 it loses 1.3e-11 of a kinetic
+/// element and 2.4e-11 Ha/bohr of a gradient (`tests`), as the shell-by-shell
+/// sums it replaced did.
 const NO_OVERLAP: f64 = 36.0;
 
 /// What of a product's attraction to all the nuclei the reciprocal sum may
@@ -414,6 +417,10 @@ impl<'a> Lattice<'a> {
     fn shorter(&self, p: f64, order: usize) -> bool {
         if order > MOST_ORDER || !self.reach.is_finite() {
             return false;
+        }
+        #[cfg(test)]
+        if let Some(waves) = tests::forced() {
+            return waves;
         }
         let pi = std::f64::consts::PI;
         // A nucleus: two Boys functions (an exponential, a Taylor series and the
@@ -1290,4 +1297,131 @@ pub(super) fn gradient(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: 
         }
     }
     g
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::box_coulomb::{one_electron_gradient_by_shells, screened_attraction_by_shells};
+    use super::*;
+    use crate::electrons::basis::Shell;
+    use crate::electrons::integrals::overlap_kinetic_block;
+    use std::sync::atomic::{AtomicU8, Ordering};
+
+    /// What [`Lattice::shorter`] is made to answer: 0 what it counts, 1 the
+    /// nuclei one by one, 2 the vectors. Another test that meets it forced gets
+    /// the same sums the other way.
+    static FORCED: AtomicU8 = AtomicU8::new(0);
+
+    pub(super) fn forced() -> Option<bool> {
+        match FORCED.load(Ordering::Relaxed) {
+            0 => None,
+            way => Some(way == 2),
+        }
+    }
+
+    fn worst(a: &[f64], b: &[f64]) -> f64 {
+        assert_eq!(a.len(), b.len());
+        a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max)
+    }
+
+    /// Three atoms, one outside the cell, with contracted shells that share
+    /// primitives with bare ones, functions up to f, exponents from diffuse
+    /// enough to meet their own images to 7, in a cell of three unlike edges.
+    fn a_box() -> (Basis, Vec<usize>, Cell, Vec<[f64; 3]>, Vec<f64>) {
+        let atoms = vec![[0.3, 0.1, -0.2], [0.1, 1.6, 1.0], [7.9, -1.3, 9.4]];
+        let mut shells = Vec::new();
+        let mut owner = Vec::new();
+        let mut put = |atom: usize, shell: Shell| {
+            shells.push(shell);
+            owner.push(atom);
+        };
+        put(0, Shell::contracted(atoms[0], 0, vec![7.0, 2.1, 0.6], vec![0.4, 0.5, 0.3]));
+        put(0, Shell::primitive(atoms[0], 0, 0.6));
+        put(0, Shell::contracted(atoms[0], 1, vec![3.0, 0.7, 0.2], vec![0.2, 0.6, -0.4]));
+        put(0, Shell::primitive(atoms[0], 1, 0.2));
+        put(0, Shell::primitive(atoms[0], 2, 0.9));
+        put(0, Shell::primitive(atoms[0], 3, 1.1));
+        for k in 1..3 {
+            put(k, Shell::contracted(atoms[k], 0, vec![4.0, 0.8, 0.15], vec![0.3, 0.5, 0.4]));
+            put(k, Shell::primitive(atoms[k], 0, 0.15));
+            put(k, Shell::primitive(atoms[k], 1, 0.5));
+        }
+        (Basis::new(shells), owner, Cell { lengths: [7.0, 8.5, 9.5] }, atoms, vec![8.0, 1.0, 1.5])
+    }
+
+    /// A symmetric matrix of numbers between -1 and 1.
+    fn some_matrix(n: usize, mut seed: u64) -> Matrix {
+        let mut m = Matrix::zeros(n);
+        for i in 0..n {
+            for j in 0..=i {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let x = (seed >> 11) as f64 / (1u64 << 52) as f64 - 1.0;
+                (m.a[i * n + j], m.a[j * n + i]) = (x, x);
+            }
+        }
+        m
+    }
+
+    /// The overlap and kinetic matrices are the shells' own, image by image, but
+    /// for what [`NO_OVERLAP`] leaves out: 3.6e-13 and 1.3e-11, against 1.2e-15
+    /// and 1.8e-15 with it at 60.
+    #[test]
+    fn overlaps_by_primitives_are_the_shells() {
+        let (basis, _, cell, _, _) = a_box();
+        let (s, t) = overlap_kinetic(&basis, &cell);
+        let n = basis.size;
+        let (mut s0, mut t0) = (vec![0.0; n * n], vec![0.0; n * n]);
+        for (a, at) in basis.shells.iter().zip(&basis.offsets) {
+            for (b, bt) in basis.shells.iter().zip(&basis.offsets) {
+                for t in cell.images_within(std::array::from_fn(|e| b.centre[e] - a.centre[e]), 40.0) {
+                    let mut moved = b.clone();
+                    for e in 0..3 {
+                        moved.centre[e] += t[e];
+                    }
+                    for (k, x) in overlap_kinetic_block(a, &moved).iter().enumerate() {
+                        let at = (at + k / b.size()) * n + bt + k % b.size();
+                        s0[at] += x[0];
+                        t0[at] += x[1];
+                    }
+                }
+            }
+        }
+        let off = [worst(&s.a, &s0), worst(&t.a, &t0)];
+        println!("  overlap off by {:.1e}, kinetic by {:.1e}", off[0], off[1]);
+        assert!(off[0] < 1e-12 && off[1] < 3e-11, "{off:?}");
+    }
+
+    /// The attraction and the gradient are the ones summed shell by shell and
+    /// nucleus by nucleus, whether the nuclei are taken one by one, over the
+    /// vectors, or as counted; with pairs left to the grid and without. The two
+    /// ways leave out different things, so that each is the reference to this
+    /// bounds what either leaves out.
+    #[test]
+    fn attraction_by_primitives_is_the_shells() {
+        let (basis, owner, cell, atoms, charges) = a_box();
+        let (d, w) = (some_matrix(basis.size, 7), some_matrix(basis.size, 11));
+        for (omega, skip) in [(0.47, 0.0), (0.47, 0.55), (0.9, 0.0)] {
+            let v0 = screened_attraction_by_shells(&basis, &cell, &atoms, &charges, omega, skip);
+            let g0 = one_electron_gradient_by_shells(&basis, &cell, &atoms, &charges, omega, skip, &owner, &d, &w);
+            let reach = 5.9 / omega;
+            for way in [0, 1, 2] {
+                FORCED.store(way, Ordering::Relaxed);
+                let v = screened_attraction(&basis, &cell, &atoms, &charges, omega, reach, skip);
+                let g = gradient(&basis, &cell, &atoms, &charges, omega, reach, skip, &owner, &d, &w);
+                FORCED.store(0, Ordering::Relaxed);
+                let off = [worst(&v.a, &v0.a), worst(g.as_flattened(), g0.as_flattened())];
+                println!("  omega {omega}, below {skip}, way {way}: matrix off by {:.1e} (largest {:.0}), gradient by {:.1e} (largest {:.0})", off[0], v0.a.iter().fold(0.0f64, |m, x| m.max(x.abs())), off[1], g0.as_flattened().iter().fold(0.0f64, |m, x| m.max(x.abs())));
+                assert!(off[0] < 1e-11 && off[1] < 1e-10, "omega {omega}, below {skip}, way {way}: {off:?}");
+            }
+        }
+    }
+
+    /// Whichever way is counted the shorter, both are used in a box like a
+    /// liquid's: the test above would not see a count that always said one.
+    #[test]
+    fn a_box_uses_both_ways() {
+        let (_, _, cell, atoms, charges) = a_box();
+        let l = Lattice::new(&cell, &atoms, &charges, 0.47, 5.9 / 0.47, &[]);
+        assert!(l.shorter(0.3, 2) && !l.shorter(2000.0, 2));
+    }
 }

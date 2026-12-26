@@ -421,8 +421,9 @@ pub(crate) fn pairs_ext(a: &Shell, b: &Shell, extra_i: usize, extra_j: usize) ->
 /// One shell pair's overlap and kinetic blocks, `[S, T]` per component pair
 /// (row-major, `a`'s components by `b`'s): the arithmetic of
 /// [`one_electron_where`] for those two, term for term and in the same order,
-/// for callers that place `b` somewhere else (a periodic image,
-/// `linear::periodic`).
+/// with `b` placed somewhere else (a periodic image). The box's are made by
+/// `linear::primitives`; this is what that is checked against.
+#[cfg(test)]
 pub(crate) fn overlap_kinetic_block(a: &Shell, b: &Shell) -> Vec<[f64; 2]> {
     let pi = std::f64::consts::PI;
     let ca = components(a.l);
