@@ -1,0 +1,11 @@
+# Eight boxes at random to test on, and thirty more where the networks disagree.
+commit 198767c105e6544f997b3b252163b31b56d97bfb
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/sixth.txt
+arg OUT
+arg partner/df2
+arg x
+arg with/WHOLE/card
