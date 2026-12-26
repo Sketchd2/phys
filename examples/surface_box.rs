@@ -63,11 +63,11 @@ pub fn main() {
             p.functional = functional;
             p.nonlocal = Some(NonlocalSpec::smooth(z_ab));
         }
-        // GRID=radial,angular,lmax for a check of the grids themselves.
+        // GRID=radial,angular,lmax[,the exchange-correlation grid's radial] for other grids.
         let mut spec = PoissonSpec::default();
         if let Ok(g) = std::env::var("GRID") {
             let g: Vec<usize> = g.split(',').map(|x| x.parse().expect("a count")).collect();
-            (p.radial, p.theta) = (g[0], g[1]);
+            (p.radial, p.theta) = (*g.get(3).unwrap_or(&g[0]), g[1]);
             spec = PoissonSpec { radial: g[0], theta: g[1], lmax: g[2], matrix_radial: g[0], ..spec };
         }
         // FULL=1 iterates on the full grid throughout.
