@@ -39,7 +39,7 @@ pub use ewald::{install_ewald, GpuEwald};
 pub use ewald_step::{install_ewald_step, GpuEwaldStep};
 pub use fock::install_fock;
 pub use images::{install_images, GpuImages};
-pub use forces::{install_forces, GpuForces};
+pub use forces::{First, install_forces, GpuForces};
 pub use induction::{install_induction, GpuInduction};
 pub use sitepair::{install_pairs, GpuPairs};
 pub use matrix::{install_matrix, GpuMatrices};

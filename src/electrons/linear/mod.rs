@@ -37,6 +37,7 @@ pub mod occupied;
 pub mod vdw_far;
 pub mod periodic;
 mod primitives;
+mod beside;
 pub mod shares;
 pub mod sparse;
 pub mod xc;
