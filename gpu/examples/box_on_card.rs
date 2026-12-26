@@ -8,7 +8,7 @@
 //! `CARD=0` leaves the card out, for the same program without it; `IMAGES=0` leaves
 //! only the sums over atoms' images to the processor, and `CARD=images` everything else.
 //! `FIRST=none` leaves the electrostatic forces' functions on the grids to the processor,
-//! and `SHARES=0` the shares of space moving in any force.
+//! and `SHARES=1` puts the shares of space moving in any force on the card as well.
 //!
 //! Windows can take the card away in the middle of a solve ("Parent device is
 //! lost": seen twice on the owner's PC, at different points of one box, the cause

@@ -224,8 +224,11 @@ impl GpuForces {
 pub fn install_forces() -> Result<String, String> {
     let gpu = GpuForces::new()?;
     let name = gpu.name.clone();
-    // `SHARES=0` leaves the shares of space to the processor.
-    if std::env::var("SHARES").map_or(true, |s| s != "0") {
+    // The shares of space moving.
+    // Asked for with SHARES=1. On the owner's RTX 2060 the card is slower at them than eight
+    // threads: 6.3 and 9.7 s for 5.9 and 5.7 in the electrostatics' two passes, and the
+    // exchange-correlation forces 17.8 s for 12.6.
+    if std::env::var("SHARES").is_ok_and(|s| s != "0") {
         phys::electrons::linear::shares::set_share_engine(Some(Arc::new(gpu.shares())));
     }
     phys::electrons::gradient::set_force_engine(Some(Arc::new(gpu)));
