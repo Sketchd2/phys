@@ -292,3 +292,20 @@ correction takes off exactly. By `children/simulation.md`'s table 1.6 kT and 24 
 a quantum path; what is to be corrected is the mean over its beads, which scatters less: an upper bound, not measured further.
 
 **So the surface is good enough at 373 K to begin the simulation's trial.** Not yet asked at other states, of ice, or of 27 waters.
+
+## Later the same night: 107 s a box, and 120 boxes taught
+
+**On the PC, w37, solve and forces:** the forces' first matrices on the card, 139 s by the job's clock and **132 s** by its own; then plain steps after the lone molecules' start, in
+place of steps that solve each molecule's field, **107 s**. From the free atoms it is 108: the two starts cost the same on eight waters. The three energies are within 7e-8 Ha.
+At this 24 boxes are 43 minutes.
+
+**The networks**, each the mean of a reach of 5 A and one of 6.5; force in meV/A, energy's scatter in meV an atom, on boxes none of them was taught:
+
+| taught | seven drawn boxes (y) | twelve at 373 K (s) | eight of the second drawing (x) |
+|---|---|---|---|
+| 88 boxes | 37, 3.5 | 44, 2.1 | |
+| **120 boxes** | **32, 2.6** | **41, 1.67** (mean +1.7) | 36, 3.3 |
+
+At 373 K that is 40 meV a box or **1.25 kT** (1.6 before).
+
+**The third choice** (`seventh.txt`, v00-v58) is what was left of the second drawing, asked again of the newer networks (`again.py`) and put in order by them; three were passed over.
