@@ -460,11 +460,11 @@ impl MatrixEngine for GpuMatrices {
         &self.name
     }
 
-    /// Asked for with DENSITIES=1. A batch at a time they lost to the processor, a coarse
+    /// DENSITIES=0 leaves them to the processor. A batch at a time they lost to it, a coarse
     /// step of eight waters 3.4 s with them for 2.9 on the owner's RTX 2060; many batches at
-    /// a time they are not timed yet.
+    /// a time they win, exchange-correlation 0.4 s of a coarse step for 1.7.
     fn makes_densities(&self) -> bool {
-        std::env::var("DENSITIES").is_ok_and(|d| d != "0")
+        std::env::var("DENSITIES").map_or(true, |d| d != "0")
     }
 }
 
