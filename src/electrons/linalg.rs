@@ -114,10 +114,28 @@ pub fn eigh(m: &Matrix) -> (Vec<f64>, Matrix) {
     if n == 0 {
         return (Vec::new(), Matrix::zeros(0));
     }
+    if n >= SHARED_ORDER {
+        return super::eigen::eigh(m);
+    }
     let mut t = m.transpose().a;
     let mut d = vec![0.0; n];
     let mut e = vec![0.0; n];
     tridiagonal(&mut t, &mut d, &mut e);
+    in_order(t, d, e)
+}
+
+/// The levels of the tridiagonal matrix `d` with `e` between them, and its vectors
+/// as columns.
+pub(super) fn small_tridiagonal(d: &[f64], e: &[f64]) -> (Vec<f64>, Matrix) {
+    let mut before = vec![0.0; d.len()];
+    before[1..].copy_from_slice(e);
+    in_order(Matrix::identity(d.len()).a, d.to_vec(), before)
+}
+
+/// The levels of the tridiagonal `d`, `e` ascending, and the vectors in `t`'s rows,
+/// turned with them, as columns.
+fn in_order(mut t: Vec<f64>, mut d: Vec<f64>, mut e: Vec<f64>) -> (Vec<f64>, Matrix) {
+    let n = d.len();
     implicit_ql(&mut t, &mut d, &mut e);
     // Sort ascending, carrying the vectors.
     let mut order: Vec<usize> = (0..n).collect();
@@ -149,7 +167,7 @@ macro_rules! along {
         }
 
         $(#[$doc])*
-        fn $name($($arg: $t),*) $(-> $r)? {
+        pub(super) fn $name($($arg: $t),*) $(-> $r)? {
             #[cfg(target_arch = "x86_64")]
             if std::is_x86_feature_detected!("avx2") {
                 // SAFETY: the processor has the feature the function is compiled for.
@@ -190,6 +208,26 @@ along!(
         for (y, x) in y.iter_mut().zip(x) {
             *y += a * x;
         }
+    }
+);
+
+along!(
+    /// `y_k += a x_k`, and `sum_k x_k z_k`: one reading of a row for both.
+    add_and_dot, add_and_dot_wide, add_and_dot_body, (y: &mut [f64], a: f64, x: &[f64], z: &[f64]) -> f64, {
+        let mut sums = [0.0; 8];
+        let (mut cy, cx, cz) = (y.chunks_exact_mut(8), x.chunks_exact(8), z.chunks_exact(8));
+        let mut rest = 0.0;
+        for ((y, x), z) in cy.by_ref().zip(cx.clone()).zip(cz.clone()) {
+            for l in 0..8 {
+                sums[l] += x[l] * z[l];
+                y[l] += a * x[l];
+            }
+        }
+        for ((y, x), z) in cy.into_remainder().iter_mut().zip(cx.remainder()).zip(cz.remainder()) {
+            rest += x * z;
+            *y += a * x;
+        }
+        rest + ((sums[0] + sums[4]) + (sums[1] + sums[5])) + ((sums[2] + sums[6]) + (sums[3] + sums[7]))
     }
 );
 
@@ -541,7 +579,7 @@ pub fn generalised(f: &Matrix, x: &[f64], m: usize) -> (Vec<f64>, Vec<f64>) {
 /// numbers by the library, slowly.
 pub fn product_nt(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
     assert!(a.len() >= m * kd && b.len() >= n * kd && out.len() >= m * n);
-    product::<false>(a, b, n, kd, std::slice::from_ref(&(0..m)), out);
+    product::<false>(a, b, n, kd, std::slice::from_ref(&(0..m)), out, Into { stride: n, onto: false });
 }
 
 /// [`product_nt`] for a square result of which only the upper triangle
@@ -551,7 +589,7 @@ pub fn product_nt(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut
 /// below the diagonal are left as they were or written, unspecified.
 pub fn product_nt_upper(a: &[f64], b: &[f64], n: usize, kd: usize, out: &mut [f64]) {
     assert!(a.len() >= n * kd && b.len() >= n * kd && out.len() >= n * n);
-    product::<true>(a, b, n, kd, std::slice::from_ref(&(0..n)), out);
+    product::<true>(a, b, n, kd, std::slice::from_ref(&(0..n)), out, Into { stride: n, onto: false });
 }
 
 /// The second factor of [`product_nt`] laid out once for many products with it,
@@ -608,11 +646,11 @@ impl Laid {
         match &self.by {
             // SAFETY: laid out so only where the tile's features were found.
             #[cfg(target_arch = "x86_64")]
-            Tiles::Sixteen(b) => tiles_of::<false, 8, 16>(a, b, n, self.kd, whole, out, &|a, b, s| unsafe { tile_avx512(a, b, s) }),
+            Tiles::Sixteen(b) => tiles_of::<false, 8, 16>(a, b, n, self.kd, whole, out, Into { stride: n, onto: false }, &|a, b, s| unsafe { tile_avx512(a, b, s) }),
             // SAFETY: as above.
             #[cfg(target_arch = "x86_64")]
-            Tiles::Eight(b) => tiles_of::<false, 6, 8>(a, b, n, self.kd, whole, out, &|a, b, s| unsafe { tile_avx2(a, b, s) }),
-            Tiles::Four(b) => tiles_of::<false, 4, 4>(a, b, n, self.kd, whole, out, &tile),
+            Tiles::Eight(b) => tiles_of::<false, 6, 8>(a, b, n, self.kd, whole, out, Into { stride: n, onto: false }, &|a, b, s| unsafe { tile_avx2(a, b, s) }),
+            Tiles::Four(b) => tiles_of::<false, 4, 4>(a, b, n, self.kd, whole, out, Into { stride: n, onto: false }, &tile),
         }
         from
     }
@@ -621,21 +659,21 @@ impl Laid {
 /// The rows `rows` of `a b^T` (all of them, or a share), on as many threads as
 /// there are pieces of `rows`.
 #[allow(clippy::too_many_arguments)]
-fn product<const UPPER: bool>(a: &[f64], b: &[f64], n: usize, kd: usize, pieces: &[std::ops::Range<usize>], out: &mut [f64]) {
+fn product<const UPPER: bool>(a: &[f64], b: &[f64], n: usize, kd: usize, pieces: &[std::ops::Range<usize>], out: &mut [f64], to: Into) {
     #[cfg(target_arch = "x86_64")]
     {
         if std::is_x86_feature_detected!("avx512f") {
             // SAFETY: the tile's feature has just been found.
-            tiles::<UPPER, 8, 16>(a, b, n, kd, pieces, out, &|a, b, s| unsafe { tile_avx512(a, b, s) });
+            tiles::<UPPER, 8, 16>(a, b, n, kd, pieces, out, to, &|a, b, s| unsafe { tile_avx512(a, b, s) });
             return;
         }
         if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
             // SAFETY: the tile's features have just been found.
-            tiles::<UPPER, 6, 8>(a, b, n, kd, pieces, out, &|a, b, s| unsafe { tile_avx2(a, b, s) });
+            tiles::<UPPER, 6, 8>(a, b, n, kd, pieces, out, to, &|a, b, s| unsafe { tile_avx2(a, b, s) });
             return;
         }
     }
-    tiles::<UPPER, 4, 4>(a, b, n, kd, pieces, out, &tile);
+    tiles::<UPPER, 4, 4>(a, b, n, kd, pieces, out, to, &tile);
 }
 
 /// [`product_nt`]'s tiles, each made by `tile(rows of a, packed columns of b, the
@@ -648,9 +686,9 @@ fn product<const UPPER: bool>(a: &[f64], b: &[f64], n: usize, kd: usize, pieces:
 /// stays in the next: taken instead for the whole result at each depth, a large
 /// product was mostly spent carrying the result to memory and back.
 #[allow(clippy::too_many_arguments)]
-fn tiles<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], b: &[f64], n: usize, kd: usize, pieces: &[std::ops::Range<usize>], out: &mut [f64], tile: &(dyn Fn([&[f64]; R], &[[f64; C]], [[f64; C]; R]) -> [[f64; C]; R] + Sync)) {
+fn tiles<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], b: &[f64], n: usize, kd: usize, pieces: &[std::ops::Range<usize>], out: &mut [f64], to: Into, tile: &(dyn Fn([&[f64]; R], &[[f64; C]], [[f64; C]; R]) -> [[f64; C]; R] + Sync)) {
     if pieces.last().map_or(0, |p| p.end) > 0 && n > 0 {
-        tiles_of::<UPPER, R, C>(a, &laid_out(b, n, kd), n, kd, pieces, out, tile);
+        tiles_of::<UPPER, R, C>(a, &laid_out(b, n, kd), n, kd, pieces, out, to, tile);
     }
 }
 
@@ -673,13 +711,25 @@ fn laid_out<const C: usize>(b: &[f64], n: usize, kd: usize) -> Vec<[f64; C]> {
     panel
 }
 
+/// Where a product's result goes.
+#[derive(Clone, Copy)]
+struct Into {
+    /// From the start of one row to the start of the next.
+    stride: usize,
+    /// Added to what is there, instead of written over it.
+    onto: bool,
+}
+
 /// [`tiles`] from what [`laid_out`] made, or from its columns after the first few
 /// blocks of `C`, `n` of them.
 #[allow(clippy::too_many_arguments)]
-fn tiles_of<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], panel: &[[f64; C]], n: usize, kd: usize, pieces: &[std::ops::Range<usize>], out: &mut [f64], tile: &(dyn Fn([&[f64]; R], &[[f64; C]], [[f64; C]; R]) -> [[f64; C]; R] + Sync)) {
+fn tiles_of<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], panel: &[[f64; C]], n: usize, kd: usize, pieces: &[std::ops::Range<usize>], out: &mut [f64], to: Into, tile: &(dyn Fn([&[f64]; R], &[[f64; C]], [[f64; C]; R]) -> [[f64; C]; R] + Sync)) {
     let m = pieces.last().map_or(0, |p| p.end);
+    let Into { stride, onto } = to;
     if kd == 0 {
-        out[..m * n].fill(0.0);
+        if !onto {
+            out[..m * n].fill(0.0);
+        }
         return;
     }
     let blocks = panel.len() / kd;
@@ -708,9 +758,9 @@ fn tiles_of<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], panel:
                         }
                         let j = C * jb;
                         let wide = C.min(n - j);
-                        let place = |r: usize| (i - rows.start + r) * n + j..(i - rows.start + r) * n + j + wide;
+                        let place = |r: usize| (i - rows.start + r) * stride + j..(i - rows.start + r) * stride + j + wide;
                         let mut s = [[0.0; C]; R];
-                        if from > 0 {
+                        if from > 0 || onto {
                             for (r, s) in s.iter_mut().enumerate().take(high) {
                                 s[..wide].copy_from_slice(&out[place(r)]);
                             }
@@ -727,9 +777,10 @@ fn tiles_of<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], panel:
     #[cfg(not(target_arch = "wasm32"))]
     if pieces.len() > 1 {
         std::thread::scope(|scope| {
-            let mut rest = &mut out[..m * n];
+            let mut rest = &mut out[..(m - 1) * stride + n];
             for piece in pieces {
-                let (mine, others) = rest.split_at_mut(piece.len() * n);
+                // The last row of all ends with its last number, not its stride.
+                let (mine, others) = rest.split_at_mut((piece.len() * stride).min(rest.len()));
                 rest = others;
                 let (work, piece) = (&work, piece.clone());
                 scope.spawn(move || work(piece, mine));
@@ -737,7 +788,7 @@ fn tiles_of<const UPPER: bool, const R: usize, const C: usize>(a: &[f64], panel:
         });
         return;
     }
-    work(0..m, &mut out[..m * n]);
+    work(0..m, out);
 }
 
 /// How many terms of [`product_nt`]'s sums are taken at a time. Each sum goes on
@@ -774,14 +825,21 @@ fn threads(work: usize) -> usize {
 /// bits, each element being one thread's.
 pub fn product_nt_shared(a: &[f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64]) {
     assert!(a.len() >= m * kd && b.len() >= n * kd && out.len() >= m * n);
-    product::<false>(a, b, n, kd, &shares(m, threads(m * n * kd), false), out);
+    product::<false>(a, b, n, kd, &shares(m, threads(m * n * kd), false), out, Into { stride: n, onto: false });
 }
 
 /// `x x` for a symmetric `x`, `n` square, into `out`: the upper triangle, its
 /// rows shared among threads by area, and its mirror.
 pub fn symmetric_square(x: &[f64], n: usize, out: &mut [f64]) {
     assert!(x.len() >= n * n && out.len() >= n * n);
-    product::<true>(x, x, n, n, &shares(n, threads(n * n * n), true), out);
+    symmetric_product(x, x, n, n, out);
+}
+
+/// `a b^T`, `n` rows of `kd` each, where that is known to be symmetric: the
+/// upper triangle, its rows shared among threads by area, and its mirror.
+pub fn symmetric_product(a: &[f64], b: &[f64], n: usize, kd: usize, out: &mut [f64]) {
+    assert!(a.len() >= n * kd && b.len() >= n * kd && out.len() >= n * n);
+    product::<true>(a, b, n, kd, &shares(n, threads(n * n * kd), true), out, Into { stride: n, onto: false });
     // A block at a time, so that the reads down the columns stay in the cache.
     const SIDE: usize = 32;
     for i in (0..n).step_by(SIDE) {
@@ -793,6 +851,84 @@ pub fn symmetric_square(x: &[f64], n: usize, out: &mut [f64]) {
             }
         }
     }
+}
+
+/// `out -= a b^T`, `out` with `stride` from row to row; `a` is left negated.
+pub(super) fn subtract_product(a: &mut [f64], b: &[f64], m: usize, n: usize, kd: usize, out: &mut [f64], stride: usize) {
+    assert!(a.len() >= m * kd && b.len() >= n * kd && out.len() >= (m - 1) * stride + n);
+    a.iter_mut().for_each(|x| *x = -*x);
+    product::<false>(a, b, n, kd, &shares(m, threads(m * n * kd), false), out, Into { stride, onto: true });
+}
+
+/// [`subtract_product`] of a symmetric product from a symmetric matrix, of
+/// which the upper triangle is kept.
+pub(super) fn subtract_symmetric(a: &mut [f64], b: &[f64], n: usize, kd: usize, out: &mut [f64], stride: usize) {
+    assert!(a.len() >= n * kd && b.len() >= n * kd && out.len() >= (n - 1) * stride + n);
+    a.iter_mut().for_each(|x| *x = -*x);
+    product::<true>(a, b, n, kd, &shares(n, threads(n * n * kd), true), out, Into { stride, onto: true });
+}
+
+/// Whether the symmetric `a`, `n` square, is positive definite; only its upper
+/// triangle is read, and what is left in it is of no use.
+///
+/// A Cholesky factorisation, `a = U^T U`, which exists exactly where it is. By
+/// blocks: a block row is finished and taken off everything below it in one
+/// product, so that nearly all the work is [`product_nt`]'s kind, a sixth of one
+/// whole product. By Sylvester's law the answer for `F - mu S` says whether any
+/// level of `F` lies below `mu`, without finding one.
+pub fn positive_definite(a: &mut [f64], n: usize) -> bool {
+    const SIDE: usize = 96;
+    assert!(a.len() >= n * n);
+    for from in (0..n).step_by(SIDE) {
+        let side = SIDE.min(n - from);
+        let end = from + side;
+        // The block on the diagonal: U, and its inverse's transpose, row by row.
+        let mut u = vec![0.0; side * side];
+        for i in 0..side {
+            u[i * side + i..(i + 1) * side].copy_from_slice(&a[(from + i) * n + from + i..(from + i) * n + end]);
+        }
+        for i in 0..side {
+            let (done, row) = u.split_at_mut(i * side);
+            let row = &mut row[..side];
+            for above in done.chunks_exact(side) {
+                add_one(&mut row[i..], -above[i], &above[i..]);
+            }
+            // Not `<=`: a NaN is not positive.
+            if !(row[i] > 0.0) {
+                return false;
+            }
+            let by = 1.0 / row[i].sqrt();
+            row[i..].iter_mut().for_each(|x| *x *= by);
+        }
+        let rest = n - end;
+        if rest == 0 {
+            break;
+        }
+        // Row i of U^-T: (e_i - sum_k<i U_ki row k) / U_ii.
+        let mut inverse = vec![0.0; side * side];
+        for i in 0..side {
+            let (done, row) = inverse.split_at_mut(i * side);
+            let row = &mut row[..side];
+            row[i] = 1.0;
+            for (k, above) in done.chunks_exact(side).enumerate() {
+                add_one(&mut row[..=k], -u[k * side + i], &above[..=k]);
+            }
+            row[..=i].iter_mut().for_each(|x| *x /= u[i * side + i]);
+        }
+        // The rest of the block row, on its side: W = A^T U^-1, and W W^T off
+        // what is below.
+        let mut right = vec![0.0; rest * side];
+        for i in 0..side {
+            for (to, x) in right.iter_mut().skip(i).step_by(side).zip(&a[(from + i) * n + end..(from + i + 1) * n]) {
+                *to = *x;
+            }
+        }
+        let mut w = vec![0.0; rest * side];
+        product_nt_shared(&right, &inverse, rest, side, side, &mut w);
+        right.copy_from_slice(&w);
+        subtract_symmetric(&mut right, &w, rest, side, &mut a[end * n + end..], n);
+    }
+    true
 }
 
 /// A tile by the plain loop, its sums going on from `s`.
@@ -1112,6 +1248,32 @@ mod tests {
     }
 
     /// The square of a symmetric matrix is the full product, mirrored.
+    /// What a product by itself gives: a matrix is positive definite up to its lowest
+    /// eigenvalue and not beyond, at orders either side of a block and of the
+    /// threads' share; and with nothing below, nothing above the diagonal is read.
+    #[test]
+    fn a_matrix_is_positive_definite_down_to_its_lowest_level() {
+        for n in [1usize, 7, 95, 96, 97, 200, 389] {
+            let mut m = Matrix::zeros(n);
+            for i in 0..n {
+                for j in 0..=i {
+                    let x = ((i * 7919 + j * 104_729) as f64 * 0.37).sin();
+                    m.a[i * n + j] = x;
+                    m.a[j * n + i] = x;
+                }
+            }
+            let least = eigh(&m).0[0];
+            for (off, is) in [(1e-9, true), (1.0, true), (-1e-9, false), (-1.0, false)] {
+                let mut a = m.a.clone();
+                for i in 0..n {
+                    a[i * n + i] += off - least;
+                    a[i * n..i * n + i].fill(f64::NAN);
+                }
+                assert_eq!(positive_definite(&mut a, n), is, "{n}: {off:e} from its lowest eigenvalue");
+            }
+        }
+    }
+
     #[test]
     fn a_symmetric_square_is_the_product() {
         for n in [1, 23, 130, 301] {
@@ -1153,11 +1315,11 @@ mod tests {
                 assert!(from <= left && left < from + 16 && some.len() == m * (n - from));
                 assert!((0..m).all(|i| (from..n).all(|j| some[i * (n - from) + j - from].to_bits() == plain[i * n + j])), "{m} {n} {kd} from {left}");
             }
-            assert_eq!(of(&|out| tiles::<false, 4, 4>(&a, &b, n, kd, &[0..m], out, &tile)), plain);
+            assert_eq!(of(&|out| tiles::<false, 4, 4>(&a, &b, n, kd, &[0..m], out, Into { stride: n, onto: false }, &tile)), plain);
             #[cfg(target_arch = "x86_64")]
             if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
                 // SAFETY: the features have just been found.
-                assert_eq!(of(&|out| tiles::<false, 6, 8>(&a, &b, n, kd, &[0..m], out, &|a, b, s| unsafe { tile_avx2(a, b, s) })), plain);
+                assert_eq!(of(&|out| tiles::<false, 6, 8>(&a, &b, n, kd, &[0..m], out, Into { stride: n, onto: false }, &|a, b, s| unsafe { tile_avx2(a, b, s) })), plain);
             }
         }
     }
@@ -1354,46 +1516,37 @@ impl DensityFactor {
         Some(DensityFactor { r, l })
     }
 
-    /// `max |D - L L^T|`, row by row (no `n x n` product is held), the rows
-    /// split across threads.
+    /// `max |D - L L^T|`, a band of rows at a time (no `n x n` product is held),
+    /// the bands split across threads.
     fn remainder(d: &Matrix, l: &[f64], r: usize) -> f64 {
+        const ROWS: usize = 48;
         let n = d.n;
-        let rows = |range: std::ops::Range<usize>| {
+        if r == 0 {
+            return d.a.iter().fold(0.0, |m, x| m.max(x.abs()));
+        }
+        let job = |it: &mut dyn Iterator<Item = usize>| {
             let mut worst = 0.0f64;
-            for i in range {
-                let li = &l[i * r..(i + 1) * r];
-                for j in i..n {
-                    let lj = &l[j * r..(j + 1) * r];
-                    let v: f64 = li.iter().zip(lj).map(|(a, b)| a * b).sum();
-                    worst = worst.max((d.a[i * n + j] - v).abs()).max((d.a[j * n + i] - v).abs());
+            let mut band = vec![0.0; ROWS * n];
+            for b in it {
+                let (from, to) = (b * ROWS, ((b + 1) * ROWS).min(n));
+                let wide = n - from;
+                product_nt(&l[from * r..to * r], &l[from * r..], to - from, wide, r, &mut band);
+                for i in from..to {
+                    let row = &band[(i - from) * wide..(i - from + 1) * wide];
+                    for j in i..n {
+                        let v = row[j - from];
+                        worst = worst.max((d.a[i * n + j] - v).abs()).max((d.a[j * n + i] - v).abs());
+                    }
                 }
             }
             worst
         };
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let workers = if n * n * r >= 50_000_000 { std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1) } else { 1 };
-            if workers > 1 {
-                // Interleaved rows, since row i's work falls as i rises.
-                return std::thread::scope(|scope| {
-                    let parts: Vec<_> = (0..workers)
-                        .map(|w| {
-                            scope.spawn(move || {
-                                let mut worst = 0.0f64;
-                                let mut i = w;
-                                while i < n {
-                                    worst = worst.max(rows(i..i + 1));
-                                    i += workers;
-                                }
-                                worst
-                            })
-                        })
-                        .collect();
-                    parts.into_iter().map(|h| h.join().expect("a remainder worker")).fold(0.0, f64::max)
-                });
-            }
+        let bands = n.div_ceil(ROWS);
+        if threads(n * n * r) > 1 {
+            // Taken in turn, since a band's work falls as it goes down.
+            return super::scf::parallel_interleaved(bands, &job).into_iter().fold(0.0, f64::max);
         }
-        rows(0..n)
+        job(&mut (0..bands))
     }
 
     /// Whether a batch of `k` functions gains from the factor.
