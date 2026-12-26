@@ -21,6 +21,7 @@ pub mod hf;
 pub mod grid;
 pub mod integrals;
 pub mod linear;
+mod eigen;
 pub mod linalg;
 pub mod localise;
 pub mod molecule;
