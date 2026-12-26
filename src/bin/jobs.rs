@@ -3,7 +3,7 @@
 //! (`docs/CLUSTER.md`, "Work by way of the repository").
 //!
 //! ```sh
-//! phys-jobs DIRECTORY [--every SECONDS] [--once] [--branch NAME] [--results NAME] [--from URL]
+//! phys-jobs DIRECTORY [--every SECONDS] [--once] [--branch NAME] [--results NAME] [--from URL] [--trial SECONDS]
 //! ```
 //!
 //! `DIRECTORY` is its own: it keeps a clone to build in (`code`) and one for the
@@ -27,12 +27,20 @@
 //! `OUT` is the job's place on the results branch, `runs/pc/results/JOB`. A job taken
 //! off the branch while it runs is stopped.
 //!
-//! **What a job may be is decided here and not by the branch.** A program from
+//! **It can be made anew from afar.** A job of two lines, `commit` and `rebuild runner`,
+//! builds this program at that commit and hands over to it. What is started by hand is
+//! only a launcher: it runs the newest runner there is, kept in `DIRECTORY/runner`, as a
+//! process of its own. A new one has to look at the branch once before it is kept; one
+//! that ends before that, or takes more than [`TRIAL`], is given up for the one before,
+//! and the job's outcome says so. A launcher built again by hand starts with itself.
+//!
+//! **What a job may be is decided here and not by the job.** A program from
 //! [`PROGRAMS`], settings from [`SETTINGS`], arguments that are plain relative paths and
 //! names, and a commit that the branch already contains; anything else is refused and
 //! said so. There is no way to state a command. What this does *not* do is make the
-//! repository's own code safe: a job builds and runs it, so whoever can push to the
-//! branch can run code on the machine, as with any build server.
+//! repository's own code safe: a job builds and runs it, and may put a new runner with
+//! other lists in this one's place, so whoever can push to the branch can run code on the
+//! machine, as with any build server. The lists keep out mistakes, not them.
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -46,6 +54,10 @@ const PUSH_EVERY: Duration = Duration::from_secs(1200);
 /// Free memory under which a job is stopped, bytes, if it stays there a minute: a peak may
 /// lean on the page file for less.
 const LEAST_FREE: u64 = 500_000_000;
+/// How long a new runner has to show that it can look at the branch: the network may be away a while.
+const TRIAL: Duration = Duration::from_secs(1800);
+/// What a runner ends with when another is to be started in its place.
+const HAND_OVER: i32 = 75;
 
 #[derive(Debug, Default, PartialEq)]
 struct Job {
@@ -53,6 +65,8 @@ struct Job {
     /// The directory of the crate whose example it is: the repository's own or `gpu`.
     gpu: bool,
     program: String,
+    /// Not a program to run but this one to be built again.
+    rebuild: bool,
     settings: Vec<(String, String)>,
     arguments: Vec<String>,
 }
@@ -69,6 +83,7 @@ fn parse(text: &str) -> Result<Job, String> {
         let value = value.trim();
         match key {
             "commit" if value.len() == 40 && value.chars().all(|c| c.is_ascii_hexdigit()) => job.commit = value.into(),
+            "rebuild" if value == "runner" => job.rebuild = true,
             "crate" if value == "gpu" => job.gpu = true,
             "program" if PROGRAMS.contains(&value) => job.program = value.into(),
             "env" => {
@@ -82,6 +97,10 @@ fn parse(text: &str) -> Result<Job, String> {
             "arg" if plain(value, "-_./") && !value.starts_with(['/', '-', '.']) && !value.split('/').any(|p| p == "..") => job.arguments.push(value.into()),
             _ => return Err(format!("not allowed: {line:?}")),
         }
+    }
+    if job.rebuild {
+        let only = Job { commit: job.commit.clone(), rebuild: true, ..Job::default() };
+        return if job == only && !job.commit.is_empty() { Ok(job) } else { Err("a new runner is a commit and nothing else".into()) };
     }
     if job.commit.is_empty() || job.program.is_empty() {
         return Err("a job needs a commit and a program".into());
@@ -103,6 +122,8 @@ fn git(at: &Path, arguments: &[&str]) -> Result<String, String> {
 struct Runner {
     code: PathBuf,
     results: PathBuf,
+    /// Where the runners are that were built from afar.
+    runners: PathBuf,
     branch: String,
     results_branch: String,
 }
@@ -112,6 +133,8 @@ enum End {
     Done,
     Failed(String),
     Stopped(String),
+    /// A new runner is ready, and this one is to end.
+    HandOver,
 }
 
 impl Runner {
@@ -130,7 +153,7 @@ impl Runner {
                 return Err(format!("{} is not a git repository", at.display()));
             }
         }
-        let r = Runner { code, results, branch: branch.into(), results_branch: results_branch.into() };
+        let r = Runner { code, results, runners: directory.join("runner"), branch: branch.into(), results_branch: results_branch.into() };
         match git(&r.results, &["fetch", "-q", "origin", &r.results_branch]) {
             // What was made here and not pushed before a stop is kept.
             Ok(_) if git(&r.results, &["rev-parse", "-q", "--verify", "HEAD"]).is_err() => drop(git(&r.results, &["checkout", "-q", "-B", &r.results_branch, "FETCH_HEAD"])?),
@@ -250,6 +273,9 @@ impl Runner {
         }
         git(&self.code, &["checkout", "-q", "--detach", "--force", &job.commit])?;
         let place = self.place(name);
+        if job.rebuild {
+            return self.rebuild(name, &job.commit, every);
+        }
         let log = |file: &str| std::fs::File::create(place.join(file)).map_err(|e| format!("{file}: {e}"));
         let at = if job.gpu { self.code.join("gpu") } else { self.code.clone() };
         let target = self.code.join("target");
@@ -275,10 +301,63 @@ impl Runner {
         Ok(self.attend(name, child, every))
     }
 
+    /// Builds this program at `commit` and leaves it on trial.
+    fn rebuild(&self, name: &str, commit: &str, every: Duration) -> Result<End, String> {
+        println!("  building a new runner at {}", &commit[..8]);
+        let target = self.code.join("target");
+        let build = std::fs::File::create(self.place(name).join("build.log")).map_err(|e| format!("build.log: {e}"))?;
+        let child = Command::new("cargo").args(["build", "--release", "--bin", "phys-jobs"]).current_dir(&self.code).env("CARGO_TARGET_DIR", &target).stdin(Stdio::null()).stdout(build.try_clone().map_err(|e| e.to_string())?).stderr(build).spawn().map_err(|e| format!("cargo: {e}"))?;
+        match self.attend(name, child, every) {
+            End::Done => {}
+            End::Failed(e) => return Ok(End::Failed(format!("the build: {e}"))),
+            other => return Ok(other),
+        }
+        // A name of its own: the one that is running cannot be written over.
+        let file = format!("{name}-{}{}", &commit[..12], std::env::consts::EXE_SUFFIX);
+        let made = target.join("release").join(format!("phys-jobs{}", std::env::consts::EXE_SUFFIX));
+        std::fs::create_dir_all(&self.runners).and_then(|_| std::fs::copy(made, self.runners.join(&file))).map_err(|e| format!("the new runner: {e}"))?;
+        std::fs::write(self.runners.join("trial"), format!("{file}\n{name}\n{commit}\n")).map_err(|e| format!("the new runner: {e}"))?;
+        Ok(End::HandOver)
+    }
+
+    fn outcome(&self, name: &str, text: &str) -> Result<(), String> {
+        std::fs::create_dir_all(self.place(name)).and_then(|_| std::fs::write(self.place(name).join("outcome.txt"), text)).map_err(|e| e.to_string())
+    }
+
+    /// Having looked at the branch, a runner on trial is the one to keep; and one that was
+    /// given up is told of by the one before it.
+    fn settle_trial(&self) -> Result<(), String> {
+        let (trial, failed) = (self.runners.join("trial"), self.runners.join("failed"));
+        if let Ok(said) = std::fs::read_to_string(&failed) {
+            let mut lines = said.lines();
+            let name = lines.nth(1).unwrap_or_default().to_string();
+            let why = lines.nth(1).unwrap_or_default();
+            self.outcome(&name, &format!("failed the new runner was given up for the one before: {why}\n"))?;
+            self.push(&format!("{name}: failed"))?;
+            std::fs::remove_file(&failed).map_err(|e| e.to_string())?;
+        }
+        let Ok(said) = std::fs::read_to_string(&trial) else { return Ok(()) };
+        let mut lines = said.lines();
+        let (file, name, commit) = (lines.next().unwrap_or_default(), lines.next().unwrap_or_default(), lines.next().unwrap_or_default());
+        std::fs::rename(&trial, self.runners.join("current")).map_err(|e| e.to_string())?;
+        println!("  this is the runner of {commit}");
+        // The ones before it are of no more use.
+        for old in std::fs::read_dir(&self.runners).into_iter().flatten().flatten() {
+            let n = old.file_name().to_string_lossy().into_owned();
+            if n != file && !["current", "started-by"].contains(&&n[..]) {
+                std::fs::remove_file(old.path()).ok();
+            }
+        }
+        self.outcome(name, &format!("done the runner is now that of {commit}\n"))?;
+        self.push(&format!("{name}: done"))
+    }
+
     /// Does the first job that has not been done; false if there is none.
     fn next(&self, every: Duration) -> Result<bool, String> {
         self.fetch()?;
-        let Some(name) = self.listed()?.into_iter().find(|n| !self.place(n).join("outcome.txt").exists()) else { return Ok(false) };
+        let listed = self.listed()?;
+        self.settle_trial()?;
+        let Some(name) = listed.into_iter().find(|n| !self.place(n).join("outcome.txt").exists()) else { return Ok(false) };
         println!("{name}");
         let place = self.place(&name);
         std::fs::create_dir_all(&place).map_err(|e| format!("{}: {e}", place.display()))?;
@@ -289,10 +368,14 @@ impl Runner {
             End::Done => ("done", String::new()),
             End::Failed(e) => ("failed", e),
             End::Stopped(e) => ("stopped", e),
+            End::HandOver => ("done", "built; handing over to it".into()),
         };
         println!("  {word} after {:.0} s {why}", clock.elapsed().as_secs_f64());
         std::fs::write(place.join("outcome.txt"), format!("{word} {why}\nseconds {:.0}\n", clock.elapsed().as_secs_f64())).map_err(|e| e.to_string())?;
         self.push(&format!("{name}: {word}")).unwrap_or_else(|e| println!("  {e}"));
+        if self.runners.join("trial").exists() {
+            std::process::exit(HAND_OVER);
+        }
         Ok(true)
     }
 }
@@ -311,6 +394,60 @@ fn stay_awake() {
     }
 }
 
+/// Starts the newest runner there is, and the one before when it is no good.
+fn launch(directory: &Path, arguments: &[String], trial_time: Duration) -> i32 {
+    let at = directory.join("runner");
+    let me = std::env::current_exe().expect("this program");
+    std::fs::create_dir_all(&at).expect("a directory for the runners");
+    // Built again by hand since: then this is the newest.
+    let mark = std::fs::metadata(&me).map(|m| format!("{} {:?}", m.len(), m.modified().ok())).unwrap_or_default();
+    if std::fs::read_to_string(at.join("started-by")).ok().as_deref() != Some(&mark) {
+        ["current", "trial", "failed"].iter().for_each(|f| drop(std::fs::remove_file(at.join(f))));
+        std::fs::write(at.join("started-by"), &mark).expect("a place to keep the runners");
+    }
+    let named = |f: &str| std::fs::read_to_string(at.join(f)).ok();
+    let program = |said: &Option<String>| said.as_ref().and_then(|s| s.lines().next()).map(|f| at.join(f)).filter(|p| p.exists());
+    loop {
+        let trial = named("trial");
+        let on_trial = trial.is_some();
+        let which = if on_trial { program(&trial) } else { Some(program(&named("current")).unwrap_or(me.clone())) };
+        let began = Instant::now();
+        let mut late = false;
+        let end = which.ok_or("it is not there".to_string()).and_then(|p| Command::new(p).args(arguments).arg("--worker").spawn().map_err(|e| format!("it could not be started: {e}"))).and_then(|mut child| loop {
+            match child.try_wait() {
+                Ok(Some(s)) => break Ok(s),
+                Ok(None) => {}
+                Err(e) => break Err(e.to_string()),
+            }
+            if on_trial && !late && began.elapsed() > trial_time && at.join("trial").exists() {
+                late = true;
+                child.kill().ok();
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        });
+        // One still on trial when it ended was never able to look at the branch.
+        if on_trial && named("trial") == trial {
+            let why = match end {
+                _ if late => format!("it had not looked at the branch after {} s", trial_time.as_secs()),
+                Ok(s) => format!("it ended with {s}"),
+                Err(e) => e,
+            };
+            println!("  the new runner is given up: {why}");
+            std::fs::write(at.join("failed"), format!("{}{why}\n", trial.unwrap_or_default())).expect("a note of it");
+            std::fs::remove_file(at.join("trial")).expect("the trial to be over");
+            continue;
+        }
+        match end {
+            Ok(s) if s.code() == Some(HAND_OVER) => continue,
+            Ok(s) => return s.code().unwrap_or(1),
+            Err(e) => {
+                println!("  {e}");
+                return 1;
+            }
+        }
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let option = |name: &str| a.iter().position(|x| x == name).and_then(|i| a.get(i + 1)).cloned();
@@ -321,6 +458,10 @@ fn main() {
     let every = Duration::from_secs(option("--every").map_or(300, |s| s.parse().expect("seconds")));
     let (branch, results) = (option("--branch").unwrap_or("claude/e8f-orchestrator".into()), option("--results").unwrap_or("claude/pc-results".into()));
     let directory = std::path::absolute(directory).expect("a directory");
+    if !a.iter().any(|x| x == "--worker") {
+        let trial = option("--trial").map_or(TRIAL, |s| Duration::from_secs(s.parse().expect("seconds")));
+        std::process::exit(launch(&directory, &a, trial));
+    }
     // Its own clone's, once it has one, wherever it is started.
     let known = |at: &Path| git(at, &["remote", "get-url", "origin"]).ok();
     let Some(url) = option("--from").or_else(|| known(&directory.join("code")).filter(|_| directory.join("code/.git").exists())).or_else(|| known(Path::new("."))) else {
@@ -365,5 +506,11 @@ mod tests {
             assert!(parse(&format!("{GOOD}{bad}\n")).is_err(), "{bad:?} was let through");
         }
         assert!(parse("program surface_box\n").is_err(), "no commit");
+        let commit = GOOD.lines().next().expect("a line");
+        assert!(parse(&format!("{commit}\nrebuild runner\n")).expect("a new runner").rebuild);
+        assert!(!j.rebuild);
+        for bad in [format!("{GOOD}rebuild runner\n"), format!("{commit}\nrebuild x\n"), "rebuild runner\n".into(), format!("{commit}\nrebuild runner\nenv TOL 1\n"), format!("{commit}\nrebuild runner\narg OUT\n")] {
+            assert!(parse(&bad).is_err(), "{bad:?} was let through");
+        }
     }
 }

@@ -320,9 +320,18 @@ order of their names, that have no `outcome.txt` yet under `runs/pc/results/` on
 started again, it takes up the job it was at, from its breakpoint. Taking a job's
 file off the branch stops it. What a job file looks like is in `src/bin/jobs.rs`.
 
+**It is made anew from afar** (the owner's request, 2026-12-27). A job of two lines,
+`commit HASH` and `rebuild runner`, builds the runner at that commit and hands over to
+it. What was started by hand is only a launcher, which runs the newest runner in
+`phys-runner\runner` as a process of its own. A new one is kept once it has looked at
+the branch; one that crashes first, or has not looked within half an hour, is given up
+for the one before and the job says it failed. Building the launcher again by hand
+starts afresh from it. Rehearsed on a repository made here: a good one, one that
+crashes and one that hangs.
+
 **What it lets in.** The programs, their settings and the form of their arguments are
-lists inside the program, so a job cannot state a command, and the copy that runs is
-outside the repository, so a push cannot change the lists. **What it does not
-protect from:** a job builds and runs the repository's code, so anyone who can push to
-`claude/e8f-orchestrator` can run code on that PC. Close the window when that is
-not wanted.
+lists inside the program, so a job cannot state a command. **What it does not protect
+from:** a job builds and runs the repository's code, and may now put a runner with
+other lists in this one's place, so anyone who can push to `claude/e8f-orchestrator`
+can run code on that PC. That was so before; the lists keep out mistakes. Close the
+window when it is not wanted.
