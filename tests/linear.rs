@@ -359,9 +359,10 @@ fn iterating_on_coarse_grids_gives_the_full_grids_answer() {
     });
 }
 
-/// Starting from the molecules and letting each one's field follow its own
-/// electrons (`Settings::start`) is the same answer in fewer steps; ending where
-/// the coarse steps settle (`Settings::finish`) is it to the tolerance.
+/// Starting from the molecules (`Settings::start`) is the same answer in fewer
+/// steps, and in fewer again where each one's field follows its own electrons
+/// (`Settings::answering`); ending where the coarse steps settle
+/// (`Settings::finish`) is it to the tolerance.
 #[test]
 fn starting_from_the_molecules_is_the_same_answer_sooner() {
     use phys::electrons::linear::periodic::Cell;
@@ -382,23 +383,28 @@ fn starting_from_the_molecules_is_the_same_answer_sooner() {
         periodic: Some(Periodic::new(Cell::cubic(11.0), 1.5)),
         ..Settings::default()
     };
-    let solved = |start, finish, tolerance| linear_solve(&p, 60, tolerance, &Settings { start, finish, ..settings.clone() });
-    let (given, molecules, settled) = std::thread::scope(|scope| {
-        let a = scope.spawn(|| solved(Start::Given, Finish::Visited, 1e-9));
-        let b = scope.spawn(|| solved(Start::Molecules, Finish::Visited, 1e-9));
-        let c = scope.spawn(|| solved(Start::Molecules, Finish::Settled, 1e-4));
-        (a.join().expect("solved"), b.join().expect("solved"), c.join().expect("solved"))
+    let solved = |start, answering, finish, tolerance| linear_solve(&p, 60, tolerance, &Settings { start, answering, finish, ..settings.clone() });
+    let (given, molecules, answering, settled) = std::thread::scope(|scope| {
+        let a = scope.spawn(|| solved(Start::Given, 0, Finish::Visited, 1e-9));
+        let b = scope.spawn(|| solved(Start::Molecules, 0, Finish::Visited, 1e-9));
+        let d = scope.spawn(|| solved(Start::Molecules, usize::MAX, Finish::Visited, 1e-9));
+        let c = scope.spawn(|| solved(Start::Molecules, 0, Finish::Settled, 1e-4));
+        (a.join().expect("solved"), b.join().expect("solved"), d.join().expect("solved"), c.join().expect("solved"))
     });
-    for (name, (s, r)) in [("given", &given), ("molecules", &molecules), ("settled", &settled)] {
+    for (name, (s, r)) in [("given", &given), ("molecules", &molecules), ("answering", &answering), ("settled", &settled)] {
         println!("  {name}: {:.10} in {} visits and {} coarse steps, density {:.1e} off", s.energy, s.iterations, r.coarse_steps, worst(&s.density_alpha, &given.0.density_alpha));
         assert!(s.converged);
     }
-    assert!((given.0.energy - molecules.0.energy).abs() < 1e-8);
+    assert!((given.0.energy - molecules.0.energy).abs() < 1e-8 && (given.0.energy - answering.0.energy).abs() < 1e-8);
+    assert!(answering.1.coarse_steps < molecules.1.coarse_steps);
     // To 1e-4 the first visit is the last, with 1.6e-5 left: what the coarse
     // steps say of it has to be in the energy, and is right to a tenth.
     let (first, _) = settled.0.history[0];
     assert!(settled.0.iterations == 1 && first - given.0.energy > 1e-5, "{:.1e}", first - given.0.energy);
     assert!((given.0.energy - settled.0.energy).abs() < 0.1 * (first - given.0.energy));
+    // Its density is the coarse steps' own, and they go on until it is one: not
+    // only until the energy stands still, which left four CO2's forces 1.9e-4 off.
+    assert!(worst(&settled.0.density_alpha, &given.0.density_alpha) < 5e-6);
     assert!(4 * molecules.1.coarse_steps <= 3 * given.1.coarse_steps);
 }
 

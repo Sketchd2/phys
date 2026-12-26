@@ -57,6 +57,7 @@ fn the_lone_molecules_keep_off_the_engine() {
     };
     let settings = |start| Settings {
         start,
+        answering: usize::MAX,
         coarse: Coarse::At(CoarseGrid { radial: 40, angular: 8, lmax: 6 }),
         grid_coulomb: Some(PoissonSpec { radial: 60, theta: 12, lmax: 8, matrix_radial: 60, ..PoissonSpec::default() }),
         periodic: Some(Periodic::new(Cell::cubic(11.0), 1.5)),

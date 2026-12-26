@@ -3,8 +3,10 @@
 Branch `claude/e8f-orchestrator-fewer-steps`. Boxes of `surface/hundred/`: w37 (liquid), w29 (squeezed), w22 (thin), w33 (ice), and one that is
 not water, four CO2 in 12.6 bohr (`c4`, in `fewer-steps-boxes.txt`). `partner/df2`, `TOL=1e-7`, four cores, no card.
 
-**In short: a box of eight waters takes 10 to 13 coarse steps where it took 22 or 23, and four CO2 take 10 where they took 27, to the same energies. Three full visits as
-before (one box in five made a fourth). One visit fewer is possible and is a proposal, off: it moves energies by up to 7e-7 Ha and leaves the forces as they were.**
+**In short: to the second visit, where a box now ends, eight waters take 13 to 18 coarse steps where the free atoms' start takes 17 or 18, and four CO2 take 16 where it takes 23. A solve starts from its molecules, takes plain
+steps, and stops where the owner has since agreed it may. The same forces, energies within 1.1e-7 Ha. On the PC, where a step has come down to a second, that is worth 2 to 3 s a box of
+water before the 1 to 3 s that the lone molecules' own solves cost: about nothing. The visit saved by stopping earlier (13 s there) is worth far more.** The sections below are the three rounds in the
+order they were done, the third being what the code does.
 
 ## Before and after
 
@@ -54,6 +56,48 @@ showed here. That the card is where the PC's seconds went is what is left after 
 (The machine ran a fifth to a third slower in the later runs, by the Coulomb lines, which nothing here touched.) Energies: c4 3e-11 Ha from before, w29 7e-9, w37 2.6e-8, which stopped a visit sooner. c4's forces are 4.3e-6 from before, within
 what `TOL=1e-7` leaves. `PHYS_PROFILE` now says each step's two parts, so the PC's next log answers the question above. **The gain on the PC is not measured.**
 
+## The third round: plain steps after the molecules' start (this is what the code does now)
+
+The PC (0161) said the fields cost it 1.8 to 2.4 s a step on w37 and 4.4 to 6.3 on w29, on eight threads slower than these four, where a plain coarse step had come down to about 1.0 s. So
+steps were counted here and priced there: a plain step 1.0 s, the fields 2.1 more. Steps to the second visit (`Settled` ends there, by the owner's decision of 2026-12-26), every variant
+making the same two visits:
+
+| the molecules' fields in | w37 | w29 | w22 | w33 | c4 | all five, s |
+|---|---|---|---|---|---|---|
+| no step | 14 | 13 | 13 | 16 | 15 | **71** |
+| the first | 13 | 13 | 12 | 14 | 11 | 73.5 |
+| the first two | 14 | 13 | 12 | 13 | 11 | 84 |
+| every one | 10 | 9 | 9 | 9 | 8 | 139.5 |
+
+So none is the default (`Settings::answering`, `FIELDS=n`). Asked for 1e-7 without `Settled`, w37 makes a fourth visit with none, one or two and not with every one: it is the box on the edge.
+
+**That default would have spoiled the forces, and did until it was mended.** `Settled` hands over the coarse steps' own density, and they stopped as soon as the energy stood still to a tenth of the
+tolerance. With the fields the density had arrived by then; with plain steps it had not. Under `Settled` they now go on until the commutator is 0.03 of the visit's (`ANSWER`), one to three steps more:
+
+| worst force, Ha/bohr, from a solve to 1e-9, `TOL=1e-6` | w37 | w29 | w22 | w33 | c4 |
+|---|---|---|---|---|---|
+| fields in every step (before) | 4.5e-5 | | 4.7e-6 | | 1.7e-5 |
+| plain steps, stopped by the energy | | | | | **1.9e-4** |
+| plain steps, to a tenth of the commutator | 5.1e-5 | 4.7e-5 | 4.4e-6 | 3.0e-5 | 3.4e-5 |
+| **plain steps, to 0.03 (now)** | 5.2e-5 | 4.7e-5 | 4.4e-6 | 3.3e-5 | 1.4e-5 |
+| energy now, Ha | -7.0e-7 | -9e-9 | 3e-8 | 5.9e-7 | -3.2e-7 |
+
+**What the start is worth by itself:**
+
+| steps to the second visit, both by the rules above | w37 | w29 | w22 | w33 | c4 |
+|---|---|---|---|---|---|
+| free atoms (`ATOMS=1`) | 18 | 17 | 18 | 17 | 23 |
+| **the molecules (now)** | 15 | 14 | 13 | 18 | 16 |
+
+**For water that is little more than break-even on the PC.** It is 2.5 steps a box on average, so 2.5 s, and the lone molecules' own solves took 1.1 to 3.3 s there. On c4 it is seven. It is not lost on
+any box by more than the lone solves and one step (w33), and it is what is left of this session's gain once a step costs a second. Energies of the two agree to 1.1e-7 Ha (c4) and 3.5e-8 or
+better (water), within the 1e-6 asked for.
+
+Two more things tried. The old errors (commutators) with the new start: 13, 16, 12, 16 and 17 steps against 14, 13, 13, 16 and 15, so the new ones are worth 0.6 of a step on average and
+nothing on three of the five. Lone molecules solved to 2e-2 and not 1e-3: 43 to 48 lone steps down to 32, and one step more of the whole on w22 and c4; left as it was.
+
+The rows above were run on the merged code, whose energies differ from the earlier tables' (dispersion's far part is made another way now).
+
 ## What was wrong
 
 - **The first steps built the molecules.** From the free atoms' densities the first commutator is 0.9 and takes eight steps to reach 1e-3. The
@@ -97,7 +141,7 @@ Where there is one molecule, unpaired spins, a charge or no coarse grid, the old
 **This matters beyond this session: at `TOL=1e-7` the forces are good to about 5e-5 Ha/bohr, whichever start.** If the surface's training needs better, the
 tolerance is what to change.
 
-## Proposal, off by default: stop at the coarse steps' own answer (`Finish::Settled`, `SETTLED=1`)
+## Proposal (since agreed by the owner, and on in `surface_box` at 1e-6): stop at the coarse steps' own answer (`Finish::Settled`, `SETTLED=1`)
 
 After a visit the coarse steps say what is left. This takes their density and energy without the visit that would confirm it.
 
@@ -117,7 +161,7 @@ After a visit the coarse steps say what is left. This takes their density and en
 Why it cannot do better: what is left is measured along the matrices, and at the third visits of w37, w29 and w33 it was 7e-8, 4.6e-8 and 3.1e-8 from what the fourth then found. That
 falls in proportion to the step and not to its square, which is what a grid's energy that is not quite the integral of its own matrix would do. I have not tested that directly.
 
-**Question for the owner: may the boxes for the surface be solved with `SETTLED=1 TOL=1e-6`?** I would say yes.
+**The owner agreed to it on 2026-12-26** (commit `7ca4fa5`).
 
 ## Tried, and what did not help
 
@@ -131,7 +175,8 @@ falls in proportion to the step and not to its square, which is what a grid's en
 ## What is left, and what it would be worth
 
 - **The PC.** Not measured. From 5.5 s a coarse step, seven or so fewer is about 40 s of 419, and `Settled` another 45 to 50.
-- **The inner rounds** are now most of the step, 4 to 6 of about 0.1 s here. Stopping them at a third of the first change and not a tenth might save two; whether it costs coarse steps I have not measured.
+- **The lone molecules' solves**, 1 to 3 s on the PC, are now about what the start saves on water. Their grids are tiny and could be smaller; nothing was tried but stopping them sooner.
+- **The molecules' fields** stay as an option. In every step they save a third of the steps, so they pay where a step costs more than about twice what they do; on the PC it costs half. 27 waters were not run.
 - **A resumed `Settled` solve** may make one visit more: the last visit's figure is not in the breakpoint. The energy's parts in a `Settled` solution are the visit's, and only the total has the correction.
 - **Open shells and charged boxes** take the old path.
 
@@ -143,7 +188,9 @@ molecules' start has not been run on a card. The whole repository's suite was no
 
 After the second round: the same suites again and `molecule_engine` (new, 1), all passing, and the library's electrons 35. `gpu` compiles with its tests; they were not run.
 
-**Planted defects, each caught:** a lone molecule given the engine (`the_lone_molecules_keep_off_the_engine`); odd pieces not joined and molecules not put back together across a face (`the_molecules_are_read_off_the_arrangement`); the molecules' answer with its sign
+After the third round: all of these again, `linear_slow` too, and the library's electrons 36.
+
+**Planted defects, each caught:** a `Settled` density stopped by its energy (the same test as the next but one); a lone molecule given the engine (`the_lone_molecules_keep_off_the_engine`); odd pieces not joined and molecules not put back together across a face (`the_molecules_are_read_off_the_arrangement`); the molecules' answer with its sign
 turned (75 coarse steps for 6) and what is left missing from a `Settled` energy (`starting_from_the_molecules_is_the_same_answer_sooner`). The last got past the test as first
 written, which had 3e-10 Ha left to miss; it now has 1.6e-5.
 

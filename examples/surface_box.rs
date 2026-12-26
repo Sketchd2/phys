@@ -89,6 +89,8 @@ pub fn main() {
             periodic: (edge > 0.0).then(|| Periodic::new(Cell::cubic(edge), 1.5)),
             breakpoint: Some(saved.clone()),
             // ATOMS=1 starts from the free atoms' densities instead of the lone molecules'.
+            // FIELDS=n has each molecule's field follow its electrons for the first n steps.
+            answering: std::env::var("FIELDS").map_or(0, |f| f.parse().expect("a count")),
             start: if std::env::var_os("ATOMS").is_some() { Start::Given } else { Start::Molecules },
             // At 1e-6 and looser the coarse steps' own answer is taken without the visit that
             // would confirm it (`Finish::Settled`), the owner's decision of 2026-12-26 for the
