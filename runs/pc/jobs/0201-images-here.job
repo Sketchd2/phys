@@ -1,0 +1,11 @@
+# w37 with the images sums on the processor: is that what is between the PC and here (7e-7 Ha)? Here -614.9219329836.
+commit 3f7f8f0a8361f77e4c3af1ef5065db82f0e8bfb7
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w37
+arg with/IMAGES/0
