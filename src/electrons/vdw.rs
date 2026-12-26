@@ -209,6 +209,32 @@ impl KernelTable {
         self.bicubic(x, y)
     }
 
+    /// [`KernelTable::phi`] without the hold at `d_max`: past it the table's edge is
+    /// carried on by how the kernel falls with one large argument ([`KernelTable::beyond`]).
+    pub fn phi_continued(&self, d1: f64, d2: f64) -> f64 {
+        self.phi(d1, d2) * self.beyond(d1, d2).0
+    }
+
+    /// What the held value is to be multiplied by where one argument is past `d_max`
+    /// and the other short of [`ASYMPTOTIC_FROM`] (one everywhere else), and its
+    /// slopes with respect to `d1` and `d2`. In Dion's integrand a large argument's two
+    /// frequencies are `d^2 / 2 gamma` each and leave `d^-4`; written
+    /// `D^2 (m^2 + D^2) / (d^2 (m^2 + d^2))`, `D` the edge and `m` the other argument, it meets
+    /// the asymptote where that takes over, where the held value is up to
+    /// `(d / D)^4` too large and jumps.
+    #[inline(always)]
+    pub fn beyond(&self, d1: f64, d2: f64) -> (f64, f64, f64) {
+        let (m, d) = (d1.min(d2), d1.max(d2));
+        if d <= self.d_max || m >= ASYMPTOTIC_FROM {
+            return (1.0, 0.0, 0.0);
+        }
+        let (m2, d2_, e2) = (m * m, d * d, self.d_max * self.d_max);
+        let g = e2 * (m2 + e2) / (d2_ * (m2 + d2_));
+        let by_m = g * 2.0 * m * (1.0 / (m2 + e2) - 1.0 / (m2 + d2_));
+        let by_d = g * (-2.0 / d - 2.0 * d / (m2 + d2_));
+        if d1 < d2 { (g, by_m, by_d) } else { (g, by_d, by_m) }
+    }
+
     /// `phi(d1, d2)` and its partial derivatives with respect to `d1` and
     /// `d2`, of exactly the function [`KernelTable::phi`] evaluates: the
     /// interpolant's own derivatives inside the table, the asymptote's where
@@ -262,28 +288,28 @@ impl KernelTable {
     }
 
     /// One row of the double sum over the columns `range` within `reach`
-    /// of the point at `r` (infinite for all of them): [`RowSums`]'s `a`, and `b`
+    /// of the point at `r` (infinite for all of them), the kernel times `fade`: [`RowSums`]'s `a`, and `b`
     /// and `c` as `what` asks. Each kernel value is [`KernelTable::phi_and_slopes`]'s,
     /// eight columns at a time.
-    pub fn row(&self, r: [f64; 3], q: f64, columns: &Columns, range: std::ops::Range<usize>, reach: f64, what: RowPart) -> RowSums {
+    pub fn row(&self, r: [f64; 3], q: f64, columns: &Columns, range: std::ops::Range<usize>, reach: f64, fade: Option<&Fade>, what: RowPart) -> RowSums {
         #[cfg(target_arch = "x86_64")]
         {
             if std::is_x86_feature_detected!("avx2") {
                 // Safety: the processor has just been found to support AVX2.
-                return unsafe { self.row_avx2(r, q, columns, range, reach, what) };
+                return unsafe { self.row_avx2(r, q, columns, range, reach, fade, what) };
             }
         }
-        self.row_body(r, q, columns, range, reach, what)
+        self.row_body(r, q, columns, range, reach, fade, what)
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2")]
-    unsafe fn row_avx2(&self, r: [f64; 3], q: f64, columns: &Columns, range: std::ops::Range<usize>, reach: f64, what: RowPart) -> RowSums {
-        self.row_body(r, q, columns, range, reach, what)
+    unsafe fn row_avx2(&self, r: [f64; 3], q: f64, columns: &Columns, range: std::ops::Range<usize>, reach: f64, fade: Option<&Fade>, what: RowPart) -> RowSums {
+        self.row_body(r, q, columns, range, reach, fade, what)
     }
 
     #[inline(always)]
-    fn row_body(&self, r: [f64; 3], q: f64, columns: &Columns, range: std::ops::Range<usize>, reach: f64, what: RowPart) -> RowSums {
+    fn row_body(&self, r: [f64; 3], q: f64, columns: &Columns, range: std::ops::Range<usize>, reach: f64, fade: Option<&Fade>, what: RowPart) -> RowSums {
         const L: usize = 8;
         let n = range.end;
         let reach2 = reach * reach;
@@ -312,6 +338,7 @@ impl KernelTable {
                 d1[l] = q * dist[l];
                 d2[l] = qj[l] * dist[l];
             }
+            let mut stepping = [0.0; L];
             // The asymptote, good where both are past it.
             let (mut f, mut f1, mut f2) = ([0.0; L], [0.0; L], [0.0; L]);
             let mut near = [false; L];
@@ -356,6 +383,17 @@ impl KernelTable {
                     }
                 }
             }
+            if let Some(fade) = fade {
+                for l in 0..L {
+                    // Of the kernel as the far part has it, carried on past its table.
+                    let (by, slope) = fade.at(dist[l]);
+                    let (g, g1, g2) = self.beyond(d1[l], d2[l]);
+                    f1[l] = by * (f1[l] * g + f[l] * g1);
+                    f2[l] = by * (f2[l] * g + f[l] * g2);
+                    stepping[l] = slope * g * f[l];
+                    f[l] *= by * g;
+                }
+            }
             for l in 0..L {
                 a[l] += within[l] * f[l];
             }
@@ -366,7 +404,7 @@ impl KernelTable {
             }
             if what == RowPart::Forces {
                 for l in 0..L {
-                    let radial = if dist[l] > 0.0 { within[l] * (q * f1[l] + qj[l] * f2[l]) / dist[l] } else { 0.0 };
+                    let radial = if dist[l] > 0.0 { within[l] * (q * f1[l] + qj[l] * f2[l] + stepping[l]) / dist[l] } else { 0.0 };
                     c[0][l] += radial * d[0][l];
                     c[1][l] += radial * d[1][l];
                     c[2][l] += radial * d[2][l];
@@ -471,7 +509,7 @@ pub fn nonlocal_energy(sites: &[Site], table: &KernelTable) -> f64 {
     let job = |idx: &mut dyn Iterator<Item = usize>| {
         idx.map(|i| {
             let a = &sites[i];
-            (i, a.wn * (0.5 * a.wn * table.phi(0.0, 0.0) + table.row(a.r, a.q, &columns, i + 1..sites.len(), f64::INFINITY, RowPart::Energy).a))
+            (i, a.wn * (0.5 * a.wn * table.phi(0.0, 0.0) + table.row(a.r, a.q, &columns, i + 1..sites.len(), f64::INFINITY, None, RowPart::Energy).a))
         }).collect::<Vec<_>>()
     };
     let mut rows = vec![0.0; sites.len()];
@@ -584,6 +622,12 @@ pub struct NonlocalSpec {
     pub floor: f64,
     /// Whether the kink is taken off the double sum ([`Own`]).
     pub smooth: bool,
+    /// In a box, how the kernel's far part is summed through the reciprocal lattice
+    /// (`linear::vdw_far`); without it every pair to 30 bohr is summed as it stands. The
+    /// two are not the same number: the waves carry the kernel on past its table's edge
+    /// and to twice the cutoff, 7e-6 hartree in eight waters
+    /// (`runs/e8f/hogg/children/dispersion.md`), so it is asked for and not assumed.
+    pub far: Option<super::linear::vdw_far::FarSpec>,
 }
 
 impl NonlocalSpec {
@@ -594,7 +638,7 @@ impl NonlocalSpec {
     /// time (211 s against 2140); (30, 8) gives 4.8359. The final grid is
     /// chosen separately, by the boiling points (PLAY.md E7).
     pub fn in_the_field(z_ab: f64) -> NonlocalSpec {
-        NonlocalSpec { z_ab, radial: 20, theta: 6, floor: FLOOR, smooth: false }
+        NonlocalSpec { z_ab, radial: 20, theta: 6, floor: FLOOR, smooth: false, far: None }
     }
 
     /// With the kink taken off, on the grid (20, 10), which leaves nothing for a
@@ -638,7 +682,7 @@ pub fn energy_on_finer_grid(problem: &super::scf::Problem, solution: &super::scf
     let dens = density_and_gradient_on(&problem.basis, &batches, &d, grid.points.len());
     let mut fine = NonlocalForces { nl: nonlocal_using(&*fine_row_engine(), &grid, &dens, spec.z_ab, spec.floor, kernel_table()), de_dw: vec![0.0; dens.len()], de_dr: Vec::new() };
     if spec.smooth {
-        take_kink_off(&mut fine, &grid, &dens, spec.z_ab, spec.floor, None, false);
+        take_kink_off(&mut fine, &grid, &dens, spec.z_ab, spec.floor, None, None, false);
     }
     let fine = fine.nl.energy;
     solution.energy - solution.nonlocal + fine
@@ -716,6 +760,64 @@ impl Columns {
     }
 }
 
+/// A smooth step in the distance, one below `from` and nothing past `to`: what cuts
+/// the kernel into a near part and a far one (`linear::vdw_far`). Its slope is a
+/// Kaiser-Bessel window, the shape whose own waves end soonest for its width.
+#[derive(Debug, Clone)]
+pub struct Fade {
+    pub from: f64,
+    pub to: f64,
+    /// A cubic to each step between.
+    pub cells: Vec<[f64; 4]>,
+}
+
+impl Fade {
+    /// `beta` is the wave number at which the step's waves end times half its width.
+    pub fn new(from: f64, to: f64, beta: f64) -> Fade {
+        const N: usize = 1024;
+        let i0 = |x: f64| {
+            let (mut sum, mut term, mut k) = (1.0f64, 1.0f64, 1.0);
+            while term > 1e-17 * sum {
+                term *= 0.25 * x * x / (k * k);
+                sum += term;
+                k += 1.0;
+            }
+            sum
+        };
+        let window = |z: f64| i0(beta * (1.0 - z * z).max(0.0).sqrt());
+        let (x, w) = super::grid::gauss_legendre(8);
+        let long = 2.0 / N as f64;
+        let mut below = vec![0.0];
+        for i in 0..N {
+            let part: f64 = x.iter().zip(&w).map(|(x, w)| 0.5 * long * w * window(-1.0 + long * (i as f64 + 0.5 * (1.0 + x)))).sum();
+            below.push(below[i] + part);
+        }
+        let all = below[N];
+        let node = |i: usize| (1.0 - below[i] / all, -window(-1.0 + long * i as f64) / all * long);
+        let cells = (0..N).map(|i| {
+            let ((a, da), (b, db)) = (node(i), node(i + 1));
+            [a, da, 3.0 * (b - a) - (2.0 * da + db), 2.0 * (a - b) + (da + db)]
+        }).collect();
+        Fade { from, to, cells }
+    }
+
+    /// The step and its slope at `r`.
+    #[inline(always)]
+    pub fn at(&self, r: f64) -> (f64, f64) {
+        let per = self.cells.len() as f64 / (self.to - self.from);
+        let x = (r - self.from) * per;
+        if x <= 0.0 {
+            return (1.0, 0.0);
+        }
+        if r >= self.to {
+            return (0.0, 0.0);
+        }
+        let i = (x as usize).min(self.cells.len() - 1);
+        let (t, c) = (x - i as f64, &self.cells[i]);
+        (((c[3] * t + c[2]) * t + c[1]) * t + c[0], ((3.0 * c[3] * t + 2.0 * c[2]) * t + c[1]) * per)
+    }
+}
+
 /// One row of the double sum, over every point `j` (the row's own included):
 /// `a = sum_j w_j n_j phi(q_i r, q_j r)`, `b = sum_j w_j n_j r d1phi`, and,
 /// when asked for, `c = sum_j w_j n_j (q_i d1phi + q_j d2phi) (r_i - r_j) / r`.
@@ -736,33 +838,75 @@ pub trait RowEngine: Send + Sync {
     /// Every row, in the order of `points`, over the columns `among` that lie within
     /// `reach` of its point; `c` only when `with_c`.
     fn rows_among(&self, points: &[RowPoint], among: &Columns, reach: f64, table: &KernelTable, with_c: bool) -> Vec<RowSums>;
+    /// The rows of the near part alone: `fade` times the kernel carried on past its table
+    /// ([`KernelTable::phi_continued`]), over the columns within the step's end.
+    fn near_rows(&self, points: &[RowPoint], among: &Columns, fade: &Fade, table: &KernelTable, with_c: bool) -> Vec<RowSums> {
+        rows_by_blocks(points, among, fade.to, Some(fade), table, with_c)
+    }
     /// Every row over the points themselves.
     fn rows(&self, points: &[RowPoint], table: &KernelTable, with_c: bool) -> Vec<RowSums> {
         let mut among = Columns::default();
         points.iter().for_each(|p| among.push(p.r, p.wn, p.q));
         self.rows_among(points, &among, f64::INFINITY, table, with_c)
     }
-    /// A name for reports.
     /// The rows of [`Own`]'s sums, over every column its reach takes in.
     fn own_rows(&self, points: &[OwnPoint], among: &OwnColumns, with_c: bool) -> Vec<OwnRow> {
-        let blocks = own_blocks(among);
-        let job = |idx: &mut dyn Iterator<Item = usize>| {
-            idx.map(|i| {
-                let mut row = OwnRow::default();
-                let mine = if points[i].n2 > 0.0 { OWN_REACH / points[i].q } else { 0.0 };
-                for range in within(&blocks, among.w.len(), points[i].r, mine, with_c) {
-                    own().row(&points[i], among, range, with_c, &mut row);
-                }
-                (i, row)
-            }).collect::<Vec<_>>()
-        };
-        let mut rows = vec![OwnRow::default(); points.len()];
-        for (i, r) in super::scf::parallel_interleaved(points.len(), &job).into_iter().flatten() {
+        own_rows_by_blocks(points, among, None, with_c)
+    }
+    /// The same of `fade` times `psi`, over the columns within the step's end.
+    fn own_near_rows(&self, points: &[OwnPoint], among: &OwnColumns, fade: &Fade, with_c: bool) -> Vec<OwnRow> {
+        own_rows_by_blocks(points, among, Some(fade), with_c)
+    }
+    /// A name for reports.
+    fn name(&self) -> &str;
+}
+
+/// The processor's rows, whole blocks of columns out of reach passed over.
+fn rows_by_blocks(points: &[RowPoint], among: &Columns, reach: f64, fade: Option<&Fade>, table: &KernelTable, with_c: bool) -> Vec<RowSums> {
+    let what = if with_c { RowPart::Forces } else { RowPart::Field };
+    let blocks = blocks([&among.r[0], &among.r[1], &among.r[2]], |_| 0.0);
+    let job = |idx: &mut dyn Iterator<Item = usize>| {
+        idx.map(|i| {
+            let mut row = RowSums::default();
+            for range in within(&blocks, among.wn.len(), points[i].r, reach, false) {
+                let some = table.row(points[i].r, points[i].q, among, range, reach, fade, what);
+                row.a += some.a;
+                row.b += some.b;
+                row.c.iter_mut().zip(some.c).for_each(|(x, y)| *x += y);
+            }
+            (i, row)
+        }).collect::<Vec<_>>()
+    };
+    let mut rows = vec![RowSums::default(); points.len()];
+    for part in super::scf::parallel_interleaved(points.len(), &job) {
+        for (i, r) in part {
             rows[i] = r;
         }
-        rows
     }
-    fn name(&self) -> &str;
+    rows
+}
+
+/// The processor's rows of [`Own`]'s sums, whole blocks of columns out of reach passed
+/// over.
+fn own_rows_by_blocks(points: &[OwnPoint], among: &OwnColumns, fade: Option<&Fade>, with_c: bool) -> Vec<OwnRow> {
+    let end = fade.map_or(f64::INFINITY, |f| f.to);
+    let mut blocks = own_blocks(among);
+    blocks.iter_mut().for_each(|b| b.reach = b.reach.min(end));
+    let job = |idx: &mut dyn Iterator<Item = usize>| {
+        idx.map(|i| {
+            let mut row = OwnRow::default();
+            let mine = if points[i].n2 > 0.0 { (OWN_REACH / points[i].q).min(end) } else { 0.0 };
+            for range in within(&blocks, among.w.len(), points[i].r, mine, with_c) {
+                own().row(&points[i], among, range, fade, with_c, &mut row);
+            }
+            (i, row)
+        }).collect::<Vec<_>>()
+    };
+    let mut rows = vec![OwnRow::default(); points.len()];
+    for (i, r) in super::scf::parallel_interleaved(points.len(), &job).into_iter().flatten() {
+        rows[i] = r;
+    }
+    rows
 }
 
 /// The rows on the CPU, in double precision, each row its own sum in the
@@ -771,27 +915,7 @@ pub struct CpuRows;
 
 impl RowEngine for CpuRows {
     fn rows_among(&self, points: &[RowPoint], among: &Columns, reach: f64, table: &KernelTable, with_c: bool) -> Vec<RowSums> {
-        let what = if with_c { RowPart::Forces } else { RowPart::Field };
-        let blocks = blocks([&among.r[0], &among.r[1], &among.r[2]], |_| 0.0);
-        let job = |idx: &mut dyn Iterator<Item = usize>| {
-            idx.map(|i| {
-                let mut row = RowSums::default();
-                for range in within(&blocks, among.wn.len(), points[i].r, reach, false) {
-                    let some = table.row(points[i].r, points[i].q, among, range, reach, what);
-                    row.a += some.a;
-                    row.b += some.b;
-                    row.c.iter_mut().zip(some.c).for_each(|(x, y)| *x += y);
-                }
-                (i, row)
-            }).collect::<Vec<_>>()
-        };
-        let mut rows = vec![RowSums::default(); points.len()];
-        for part in super::scf::parallel_interleaved(points.len(), &job) {
-            for (i, r) in part {
-                rows[i] = r;
-            }
-        }
-        rows
+        rows_by_blocks(points, among, reach, None, table, with_c)
     }
 
     fn name(&self) -> &str {
@@ -933,34 +1057,35 @@ impl Own {
 
     /// `psi` and its slope, for `d` below [`OWN_REACH`].
     #[inline(always)]
-    fn at(&self, d: f64) -> (f64, f64) {
+    pub fn at(&self, d: f64) -> (f64, f64) {
         let x = d * OWN_STEPS;
         let i = (x as usize).min(self.cells.len() - 1);
         let (t, c) = (x - i as f64, &self.cells[i]);
         (((c[3] * t + c[2]) * t + c[1]) * t + c[0], ((3.0 * c[3] * t + 2.0 * c[2]) * t + c[1]) * OWN_STEPS)
     }
 
-    fn row(&self, p: &OwnPoint, among: &OwnColumns, range: std::ops::Range<usize>, with_c: bool, out: &mut OwnRow) {
+    fn row(&self, p: &OwnPoint, among: &OwnColumns, range: std::ops::Range<usize>, fade: Option<&Fade>, with_c: bool, out: &mut OwnRow) {
         #[cfg(target_arch = "x86_64")]
         {
             if std::is_x86_feature_detected!("avx2") {
                 // Safety: the processor has just been found to support AVX2.
-                return unsafe { self.row_avx2(p, among, range, with_c, out) };
+                return unsafe { self.row_avx2(p, among, range, fade, with_c, out) };
             }
         }
-        self.row_body(p, among, range, with_c, out)
+        self.row_body(p, among, range, fade, with_c, out)
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2")]
-    unsafe fn row_avx2(&self, p: &OwnPoint, among: &OwnColumns, range: std::ops::Range<usize>, with_c: bool, out: &mut OwnRow) {
-        self.row_body(p, among, range, with_c, out)
+    unsafe fn row_avx2(&self, p: &OwnPoint, among: &OwnColumns, range: std::ops::Range<usize>, fade: Option<&Fade>, with_c: bool, out: &mut OwnRow) {
+        self.row_body(p, among, range, fade, with_c, out)
     }
 
     #[inline(always)]
-    fn row_body(&self, p: &OwnPoint, among: &OwnColumns, range: std::ops::Range<usize>, with_c: bool, out: &mut OwnRow) {
+    fn row_body(&self, p: &OwnPoint, among: &OwnColumns, range: std::ops::Range<usize>, fade: Option<&Fade>, with_c: bool, out: &mut OwnRow) {
         const L: usize = 16;
         let most = OWN_REACH * OWN_REACH;
+        let end2 = fade.map_or(f64::INFINITY, |f| f.to * f.to);
         let q2 = p.q * p.q;
         if p.n2 == 0.0 && !with_c {
             return;
@@ -973,25 +1098,29 @@ impl Own {
             for l in 0..to - from {
                 let (a, b, c) = (p.r[0] - x[l], p.r[1] - y[l], p.r[2] - z[l]);
                 r2[l] = a * a + b * b + c * c;
-                mine |= r2[l] * q2 < most;
-                theirs |= (r2[l] * q[l] * q[l] < most) & (n2[l] > 0.0);
+                mine |= (r2[l] * q2 < most) & (r2[l] < end2);
+                theirs |= (r2[l] * q[l] * q[l] < most) & (n2[l] > 0.0) & (r2[l] < end2);
             }
             if !((mine && p.n2 > 0.0) || (theirs && with_c)) {
                 continue;
             }
             for l in 0..to - from {
+                if r2[l] >= end2 {
+                    continue;
+                }
                 let (r, w) = (r2[l].sqrt(), among.w[from + l]);
+                let (by, step) = fade.map_or((1.0, 0.0), |f| f.at(r));
                 let mut slope = 0.0;
                 if p.n2 > 0.0 && r2[l] * q2 < most {
                     let (f, d) = self.at(p.q * r);
-                    out.s += w * f;
-                    out.s1 += w * r * d;
-                    slope = p.n2 * p.q * d;
+                    out.s += w * f * by;
+                    out.s1 += w * r * d * by;
+                    slope = p.n2 * (p.q * d * by + f * step);
                 }
                 if with_c && n2[l] > 0.0 && r2[l] * q[l] * q[l] < most {
                     let (f, d) = self.at(q[l] * r);
-                    out.t += w * n2[l] * f;
-                    slope += n2[l] * q[l] * d;
+                    out.t += w * n2[l] * f * by;
+                    slope += n2[l] * (q[l] * d * by + f * step);
                 }
                 if with_c && r > 0.0 {
                     let radial = w * slope / r;
@@ -1005,8 +1134,9 @@ impl Own {
 }
 
 /// Takes the kink off `f`, a double sum made on `grid` for `density`
-/// ([`Own`]). In a box `edges` are its lengths and `reach` how far its images go.
-pub fn take_kink_off(f: &mut NonlocalForces, grid: &super::grid::Grid, density: &[(f64, [f64; 3])], z_ab: f64, floor: f64, edges: Option<([f64; 3], f64)>, with_c: bool) {
+/// ([`Own`]). In a box `edges` are its lengths and how far its images go; with `far` what
+/// is past its step is summed through the waves (`linear::vdw_far`), the same sums.
+pub fn take_kink_off(f: &mut NonlocalForces, grid: &super::grid::Grid, density: &[(f64, [f64; 3])], z_ab: f64, floor: f64, edges: Option<([f64; 3], f64)>, far: Option<&super::linear::vdw_far::FarSpec>, with_c: bool) {
     let reach = edges.map_or(f64::INFINITY, |e| e.1);
     let place = |r: &[f64; 3]| edges.map_or(*r, |(l, _)| wrapped(*r, l));
     let mut slopes = Vec::with_capacity(density.len());
@@ -1025,15 +1155,31 @@ pub fn take_kink_off(f: &mut NonlocalForces, grid: &super::grid::Grid, density: 
     let order = by_place(&points.iter().map(|p| p.r).collect::<Vec<_>>());
     let sorted: Vec<OwnPoint> = order.iter().map(|&i| points[i]).collect();
     let mut among = OwnColumns::default();
+    let far = far.filter(|_| edges.is_some());
+    let fade = far.map(|f| f.fade());
     match edges {
         None => sorted.iter().zip(&order).for_each(|(p, &i)| among.push(p.r, grid.weights[i], p.q, p.n2)),
-        Some((l, reach)) => whole_blocks(&sorted.iter().map(|p| p.r).collect::<Vec<_>>(), l, reach, |r, i| match i {
+        Some((l, reach)) => whole_blocks(&sorted.iter().map(|p| p.r).collect::<Vec<_>>(), l, fade.as_ref().map_or(reach, |f| f.to), |r, i| match i {
             Some(i) => among.push(r, grid.weights[order[i]], sorted[i].q, sorted[i].n2),
             None => among.push(r, 0.0, 1.0, 0.0),
         }),
     }
     let k = own().integral;
-    for (row, &i) in row_engine().own_rows(&sorted, &among, with_c).iter().zip(&order) {
+    let rows = match (far, &fade, edges) {
+        (Some(spec), Some(fade), Some((l, _))) => {
+            let mut rows = row_engine().own_near_rows(&sorted, &among, fade, with_c);
+            let w: Vec<f64> = order.iter().map(|&i| grid.weights[i]).collect();
+            for (row, more) in rows.iter_mut().zip(super::linear::vdw_far::far_own_rows(&sorted, &w, l, fade, spec, with_c)) {
+                row.s += more.s;
+                row.s1 += more.s1;
+                row.t += more.t;
+                row.c.iter_mut().zip(more.c).for_each(|(x, y)| *x += y);
+            }
+            rows
+        }
+        _ => row_engine().own_rows(&sorted, &among, with_c),
+    };
+    for (row, &i) in rows.iter().zip(&order) {
         let (p, w, n, (dn, dg2)) = (&points[i], grid.weights[i], density[i].0, slopes[i]);
         if p.n2 > 0.0 {
             let left = k / p.q.powi(3) - row.s;
@@ -1061,7 +1207,7 @@ pub fn nonlocal_of(grid: &super::grid::Grid, density: &[(f64, [f64; 3])], spec: 
         NonlocalForces { nl: nonlocal(grid, density, spec.z_ab, spec.floor, kernel_table()), de_dw: vec![0.0; density.len()], de_dr: Vec::new() }
     };
     if spec.smooth {
-        take_kink_off(&mut f, grid, density, spec.z_ab, spec.floor, None, with_c);
+        take_kink_off(&mut f, grid, density, spec.z_ab, spec.floor, None, None, with_c);
     }
     f
 }

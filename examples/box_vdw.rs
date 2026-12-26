@@ -50,7 +50,7 @@ fn box_energy(basis: &Basis, atoms: &[([f64; 3], f64)], cell: Cell, d: &Matrix, 
     let (lo, hi) = extent(&g);
     let bb = box_basis(basis, &cell, lo, hi);
     let dens = density_and_gradient_on(&bb.basis, &box_batches(&bb, &g), d, g.points.len());
-    let nl = nonlocal_in_box(&cell, &g, &dens, Z_AB_DF1, FLOOR, kernel_table(), cutoff, false);
+    let nl = nonlocal_in_box(&cell, &g, &dens, Z_AB_DF1, FLOOR, kernel_table(), cutoff, None, false);
     (nl.nl.energy, g.points.len())
 }
 

@@ -34,6 +34,7 @@ pub mod purify;
 pub mod box_coulomb;
 pub mod box_vdw;
 pub mod occupied;
+pub mod vdw_far;
 pub mod periodic;
 mod primitives;
 mod shares;
