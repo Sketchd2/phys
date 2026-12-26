@@ -1,0 +1,11 @@
+# w37 whole: the card's double by chunks, the first matrices on the card.
+commit 4ba8d4a2b181aeb4363e9d73ad6ddf3e24da2b53
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w37
+arg with/WHOLE/card
