@@ -126,7 +126,10 @@ fn water_atoms(shift: [f64; 3]) -> Vec<([f64; 3], f64)> {
 /// In a box no image reaches (1e5 bohr; the grid's furthest points are a few
 /// thousand bohr out, and an image only matters within 4.56^2 of the nearest
 /// distance), the box's grid is the cluster's grid with Stratmann's partition,
-/// point for point and weight for weight, to the last bit.
+/// point for point to the last bit and weight for weight to rounding: the box
+/// multiplies the same factors of a share in another order (`linear::shares`).
+/// A share is read off `(r_i - r_j) / R_ij`, which thousands of bohr out is only
+/// good to some 3e-13.
 #[test]
 fn a_box_too_large_for_any_image_has_the_clusters_grid() {
     use phys::electrons::grid::{molecular_pruned_with, stratmann_share};
@@ -136,7 +139,9 @@ fn a_box_too_large_for_any_image_has_the_clusters_grid() {
     let g = grid(&Cell::cubic(1e5), &atoms, 70, 16, true);
     assert_eq!(g.points.len(), g0.points.len(), "points");
     assert_eq!(g.points, g0.points);
-    assert_eq!(g.weights, g0.weights);
+    let off = g.weights.iter().zip(&g0.weights).zip(&g0.raw).map(|((x, y), raw)| (x - y).abs() / raw.abs()).fold(0.0, f64::max);
+    println!("  shares off by {off:.1e}");
+    assert!(off < 1e-12, "shares off by {off:e}");
     assert_eq!(g.owner, g0.owner);
     assert_eq!(g.raw, g0.raw);
 }
@@ -252,8 +257,8 @@ fn some_density(n: usize) -> Matrix {
 }
 
 /// Exchange-correlation in a box no image reaches is the cluster's on the same
-/// (Stratmann) grid, energy and matrix, to the last bit: the box basis is the
-/// cell's, the batches the cluster's, the code the same.
+/// (Stratmann) grid, energy and matrix, to the rounding of the grid's weights: the
+/// box basis is the cell's, the batches the cluster's, the code the same.
 #[test]
 fn a_box_too_large_for_any_image_has_the_clusters_exchange_correlation() {
     use phys::electrons::functional::Functional;
@@ -273,7 +278,8 @@ fn a_box_too_large_for_any_image_has_the_clusters_exchange_correlation() {
     let bb = box_basis(&b, &cell, lo, hi);
     assert_eq!(bb.basis.size, b.size, "an image was taken");
     let (e, a, _, _) = exchange_correlation_screened(&bb.basis, &box_batches(&bb, &g), Functional::Pbe, &d, &d, 0.0);
-    assert!(e == e0 && a.a == a0.a, "{e} against {e0}");
+    println!("  energy off by {:.1e}, matrix by {:.1e}", (e - e0).abs(), worst(&a, &a0));
+    assert!((e - e0).abs() < 1e-13 && worst(&a, &a0) < 1e-13, "{e} against {e0}, matrix off by {:e}", worst(&a, &a0));
 }
 
 /// In a 9-bohr box, the box's density: (1) at a sample of grid points it is the
