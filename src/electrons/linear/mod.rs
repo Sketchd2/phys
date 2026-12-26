@@ -118,6 +118,19 @@ pub struct Settings {
     pub periodic: Option<Periodic>,
     /// Where the solve starts.
     pub start: Start,
+    /// How many of the first steps from the molecules have each one's own field
+    /// follow its own electrons (`fragments`). In seconds of the owner's PC
+    /// (2026-12-26: a plain step 1.0, the fields 2.1 more), up to the second visit,
+    /// eight waters liquid, squeezed, thin and ice, and four CO2:
+    ///
+    /// ```text
+    /// none        14   13   13   16   15
+    /// the first   15   15   14   16   13
+    /// every one   31   28   28   28   25
+    /// ```
+    ///
+    /// Default none. It is for where the grids are dear and the molecules are not.
+    pub answering: usize,
     /// Where the solve ends.
     pub finish: Finish,
 }
@@ -143,7 +156,8 @@ pub enum Finish {
     /// 7.0e-7 was lacking, for eight waters, and 6.7e-8 where 2.2e-7 was, for
     /// four carbon dioxides. Nor is it worth asking for 1e-7: at the third visit
     /// what was said to be left was 3e-8 to 7e-8 from what the fourth then found.
-    /// Off by default: an accuracy trade, for the owner.
+    /// Off by default here: an accuracy trade, which the owner agreed to for the
+    /// surface's boxes on 2026-12-26 (`examples/surface_box.rs`).
     Settled,
 }
 
@@ -285,7 +299,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, start: Start::Given, finish: Finish::Visited }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited }
     }
 }
 
@@ -465,6 +479,9 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     }
     if settings.start == Start::Molecules {
         xc += " from molecules";
+        if settings.answering > 0 {
+            xc += &format!(" answering {}", settings.answering);
+        }
     }
     if let Some(c) = settings.coarse_grid(problem) {
         xc += &format!(" coarse {} {} {}", c.radial, c.angular, c.lmax);
@@ -788,7 +805,7 @@ impl CoarseLevel {
                 None
             };
             // Where the molecules answer for themselves, what they answer from.
-            let mean = molecules.map(|_| match &weights {
+            let mean = molecules.filter(|m| m.answer()).map(|_| match &weights {
                 Some(c) => Half::mixed(c, &past.iter().map(|p| &p.one.1).collect::<Vec<_>>()),
                 None => da.clone(),
             });
@@ -801,9 +818,9 @@ impl CoarseLevel {
                 None => (fa, fb),
             };
             let following = &mut *self.occupied.borrow_mut();
-            let (pa, wa, ia) = match (molecules, mean) {
-                (Some(m), Some(mean)) => m.step(&fa, &mean, &occupied::Metric { overlap: s, factor: &ortho.z, out: ortho.out.as_deref() }, following).map(|(p, w)| (p, w, purify::Iterated { steps: 1, products: 1, residual: 0.0 })),
-                _ => None,
+            let (pa, wa, ia) = match molecules {
+                Some(m) => m.step(&fa, mean.as_ref(), &occupied::Metric { overlap: s, factor: &ortho.z, out: ortho.out.as_deref() }, following).map(|(p, w)| (p, w, purify::Iterated { steps: 1, products: 1, residual: 0.0 })),
+                None => None,
             }.unwrap_or_else(|| density_of(&fa, s, ortho, layout, problem.alpha, settings, (&mut *following, 0)));
             let (pb, wb, ib) = if alike || (problem.alpha == problem.beta && fa == fb) { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings, (following, 1)) };
             timing[4] += clock.elapsed().as_secs_f64();
@@ -880,6 +897,12 @@ const BEGUN: f64 = 4e-3;
 /// about a twenty-fifth of this one's however far it goes (eight waters: 4.3e-3
 /// then 1.7e-4 from here, 4.8e-3 then 1.9e-4 from 0.03).
 const SETTLED: f64 = 0.1;
+
+/// The same where the coarse steps' density is the answer (`Finish::Settled`): below
+/// the twenty-fifth that the grids leave in it. Four CO2's worst force,
+/// hartree/bohr, from a solve to 1e-9: 1.9e-4 ended where the energy stood still to a
+/// tenth of 1e-6, 3.4e-5 at a tenth of the commutator, 1.4e-5 here.
+const ANSWER: f64 = 0.03;
 
 /// Coarse steps between two visits to the full grid, at most: a coarse
 /// problem that will not settle is not waited for, and the solve goes on without
@@ -1184,8 +1207,11 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             let (ca, cb) = c.fock(&h, problem, &da, &db, settings, &mut timing);
             let less = |f: &Matrix, c: &Matrix| Matrix { n, a: f.a.iter().zip(&c.a).map(|(x, y)| x - y).collect() };
             let shift = (less(&fa, &ca), less(&fb, &cb));
-            let enough = (SETTLED * emax).max(COMMUTATOR_CONVERGED);
-            let near = (emax < tolerance.sqrt()).then_some(tolerance);
+            // Where this settling may be the last, its density is the answer, and the
+            // energy standing still says little of that.
+            let answer = settings.finish == Finish::Settled && emax < tolerance.sqrt();
+            let enough = (if answer { ANSWER } else { SETTLED } * emax).max(COMMUTATOR_CONVERGED);
+            let near = (settings.finish == Finish::Visited && emax < tolerance.sqrt()).then_some(tolerance);
             let (made, steps, change) = c.settle(&h, Some(&shift), problem, da.clone(), db.clone(), Some((ca, cb)), &mut past, enough, near, molecules.as_ref(), &s, &ss, &ortho, &layout, settings, &mut timing);
             coarse_steps += steps;
             if std::env::var_os("PHYS_PROFILE").is_some() {

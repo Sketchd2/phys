@@ -1,4 +1,4 @@
-//! The molecules an arrangement is made of, each by itself, used twice to
+//! The molecules an arrangement is made of, each by itself, used to
 //! shorten the solve of the whole (`Settings::start`, `runs/e8f/hogg/children/fewer-steps.md`).
 //!
 //! **The start.** The free atoms' densities put no electrons in the bonds, and
@@ -8,11 +8,16 @@
 //! orbitals are put together and made orthonormal. All of them cost less than one
 //! step of the whole.
 //!
-//! **The step** ([`Molecules::step`]). A plain step fills the levels of the
-//! field the electrons made before they moved, and so moves them too far: where
-//! they go they are not yet repelled. Most of that answer is inside a molecule,
-//! where it costs next to nothing to have, so each step is taken with every
-//! molecule's own field following its own electrons.
+//! **The errors.** What is extrapolated from is weighed by the changes of density
+//! it stands for ([`Molecules::weights`]).
+//!
+//! **The step** ([`Molecules::step`]), for as many of the first as
+//! `Settings::answering` says, and that is none. A plain step fills the levels of
+//! the field the electrons made before they moved, and so moves them too far: where
+//! they go they are not yet repelled. Most of that answer is inside a molecule, so
+//! a step can be taken with every molecule's own field following its own
+//! electrons. It saves a third of the steps and costs, on the owner's PC with the
+//! grids on its card, twice what a step does.
 //!
 //! **Which atoms are one molecule is read off the arrangement**, and nothing
 //! about it can reach the answer: the solve goes to the same fixed point from
@@ -29,6 +34,7 @@
 use super::super::basis::{Basis, Shell};
 use super::super::integrals::one_electron;
 use super::super::linalg::{alone, eigh, pivoted_factor, product_nt_shared, transpose, Matrix};
+use std::sync::atomic::Ordering::Relaxed;
 use super::super::scf::{diis_weights, parallel_in_turn, Problem};
 use super::occupied::{applied, between, combined, less, Following, Found, Metric};
 use super::sparse::{Layout, Sparse};
@@ -144,6 +150,8 @@ pub(super) struct Molecules {
     known: Vec<f64>,
     /// The levels of the last step, which the next one's errors are measured by.
     levels: std::sync::Mutex<Option<Levels>>,
+    /// Steps taken so far.
+    taken: std::sync::atomic::AtomicUsize,
 }
 
 /// The occupied orbitals, a row of `n` each, and their energies.
@@ -263,9 +271,14 @@ impl Molecules {
         };
         let mut parts: Vec<(usize, Option<Part>)> = parallel_in_turn(pieces.len(), &|it: &mut dyn Iterator<Item = usize>| alone(|| it.map(|i| (i, part(&pieces[i]))).collect::<Vec<_>>())).into_iter().flatten().collect();
         parts.sort_by_key(|x| x.0);
-        let mut made = Molecules { parts: parts.into_iter().map(|x| x.1).collect::<Option<_>>()?, settings, known: Vec::new(), levels: std::sync::Mutex::new(None) };
+        let mut made = Molecules { parts: parts.into_iter().map(|x| x.1).collect::<Option<_>>()?, settings, known: Vec::new(), levels: std::sync::Mutex::new(None), taken: Default::default() };
         made.known = times(&overlap.a, &made.orbitals(n), n, n, problem.alpha.round() as usize);
         Some(made)
+    }
+
+    /// Whether the next step's molecules answer for themselves (`Settings::answering`).
+    pub(super) fn answer(&self) -> bool {
+        self.taken.load(Relaxed) < self.settings.answering
     }
 
     pub(super) fn count(&self) -> usize {
@@ -365,9 +378,12 @@ impl Molecules {
     /// by the levels of the last whole matrix that `following` diagonalised, a
     /// step or more old: how good a step is and nothing about the answer.
     ///
+    /// Without `d` it is the plain step, `P[f]`, whose levels the errors of the next
+    /// are measured by (`weights`).
+    ///
     /// `None` where there is no telling the molecules' orbitals apart, or their
     /// answers do not settle: the caller takes the plain step.
-    pub(super) fn step(&self, f: &Matrix, d: &Matrix, metric: &Metric, following: &mut Following) -> Option<(Matrix, Matrix)> {
+    pub(super) fn step(&self, f: &Matrix, d: Option<&Matrix>, metric: &Metric, following: &mut Following) -> Option<(Matrix, Matrix)> {
         let n = f.n;
         let r = self.known.len() / n;
         if r + metric.out.map_or(0, |o| o.len() / n) >= n {
@@ -377,6 +393,13 @@ impl Molecules {
         let Found { orbitals: c, levels: e, steps, whole, .. } = following.lowest(f, metric, r, 0);
         let followed = clock.elapsed().as_secs_f64();
         *self.levels.lock().expect("the levels") = Some(Levels { occupied: c.clone(), energies: e.clone() });
+        self.taken.fetch_add(1, Relaxed);
+        let Some(d) = d else {
+            if std::env::var_os("PHYS_PROFILE").is_some() {
+                eprintln!("  molecules' step: orbitals followed in {steps} steps, whole matrices {whole}, {followed:.2} s");
+            }
+            return Some(Found { orbitals: c, levels: e, steps, whole, left: 0.0, gap: None }.densities());
+        };
         let sc = applied(&metric.overlap.a, n, n, &c);
         let before = self.fields(&times(&d.a, &self.known, n, n, r), n)?;
         // Each molecule's functions' part of the orbitals, a column each.
