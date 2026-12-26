@@ -31,15 +31,15 @@ pub trait ForceEngine: Send + Sync {
     fn name(&self) -> &str;
 
     /// Ready for one grid to be asked only for [`PointForces::density_alone`] and
-    /// [`PointForces::moving_by_density`], which the electrostatics want; `None` where they
-    /// are the processor's.
+    /// [`PointForces::moving_by_density`], which the electrostatics want, and for a matrix
+    /// without a gradient; `None` where they are the processor's.
     fn prepare_alone(&self, _basis: &Basis, _batches: &Batches, _n: usize) -> Option<Box<dyn PointForces + Send>> {
         None
     }
 
-    /// Whether a solve's whole densities and matrices are worth making here too. They are
-    /// products, which a processor does at its best, where the forces are mostly
-    /// exponentials.
+    /// Whether a solve's whole matrices are worth making here too. They are products of
+    /// every function with every other, which a processor does at its best, where the
+    /// forces and the densities are mostly exponentials.
     fn serves_solves(&self) -> bool {
         false
     }

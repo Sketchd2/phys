@@ -25,7 +25,7 @@ mod surface_box;
 mod force_time;
 
 /// The ways of making the same answer that an argument may choose between.
-const CHOICES: [&str; 5] = ["FORCES", "FIRST", "DENSITIES", "CHECKED", "IMAGES"];
+const CHOICES: [&str; 6] = ["FORCES", "FIRST", "DENSITIES", "CHECKED", "IMAGES", "WHOLE"];
 
 /// Takes the choices among the arguments into the environment, before any thread is begun.
 fn choices() {
