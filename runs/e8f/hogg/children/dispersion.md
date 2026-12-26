@@ -61,6 +61,14 @@ Against every pair summed in double precision by the code before:
 | energy | +7.2e-6 Ha (0.638779 against 0.638772) |
 | largest force off | 1.4e-6 Ha/bohr (0.07 meV/A), of 1.1e-2 |
 
+The three boxes on the (12, 6) grid, the same comparison:
+
+| | energy, Ha | largest force off, Ha/bohr |
+|---|---|---|
+| w11, 0.17 g/cm3 | +5.8e-7 | 5.9e-8 |
+| w37, 0.95 | +6.4e-6 | 1.8e-6 |
+| w27, 1.13 | +7.3e-6 | 1.0e-6 |
+
 It is not error of the new sum, which is converged to 1.4e-9 Ha and 5e-9 in the matrix (nodes, waves and mesh, w37).
 It is where the old one departs from its own kernel:
 
@@ -87,8 +95,8 @@ If the owner would rather keep the old sum, 20 bohr costs it at most 1.3e-6 Ha a
 ## For the owner
 
 **Turn `FAR=1` on?** I would. It is worth about 15 s of each visit and of the forces, a minute of a box's 825 s, and more at
-27 waters (the pairs grow with the square of the points as before, but from 27 times fewer). It moves energies by 7e-6 Ha a box, nearly the
-same in each, and towards the kernel as derived. Boxes solved both ways should not be mixed in one set without a
+27 waters (the pairs grow with the square of the points as before, but from 27 times fewer). It moves energies by up to 7e-6 Ha a box, more
+in a dense one than a thin one, and towards the kernel as derived. Boxes solved both ways should not be mixed in one set without a
 thought: 7e-6 Ha is 0.008 meV an atom, far under what the networks see.
 
 ## What did not help, or was not done
@@ -99,11 +107,11 @@ thought: 7e-6 Ha is 0.008 meV an atom, far under what the networks see.
 - A different interpolation for the kink: `psi` itself errs by the density squared, 1e5 in a core. `q^6 psi` does not.
 - Summing only what changed since the last visit: not tried. With the pairs gone there is little left to save.
 - **What is left of a visit is the density and the matrix**, 4 s of 5.5 here. They are `xc.rs`'s, another session's.
-- Not measured: anything on the PC, and 27 waters. The old direct sum in double precision on the full (20, 10) grid was run for the
-  12-bohr box only (24 minutes here); the thin box and 27 waters were compared on (12, 6).
+- Not measured: anything on the PC, and 27 waters. The old sum in double precision was run on the full (20, 10) grid for w37 only
+  (24 minutes here); w27 and w11 were compared on (12, 6).
 
 ## Also touched
 
-`src/bin/jobs.rs` (`FAR` among a job's settings), `examples/surface_box.rs` (reads it), `examples/pair_partners.rs` 
+`src/bin/jobs.rs` (`FAR` among a job's settings), `examples/surface_box.rs` (reads it), `examples/pair_partners.rs`,
 `examples/box_vdw.rs` and `tests/vdw.rs` (a new argument). New: `examples/dispersion_time.rs` and `gpu/examples/dispersion_on_card.rs`, which time a visit or
 the forces from a stored density.
