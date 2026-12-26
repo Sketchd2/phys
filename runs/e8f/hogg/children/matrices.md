@@ -72,7 +72,7 @@ step should have its forces made again**: the same path is taken in a box, thoug
 - Two densities can differ by 1e-8 in single elements and still be the same to 1e-12: the functions are nearly dependent.
 
 **Tests, in release, all passing:** `electrons` 25, `linear` 22, `box_coulomb` 4 (10 slow ones not run), `vdw` 11, `box_vdw` 5, the library's electrons 23; the
-wasm check. `linear_slow` (four waters): (still running). **Planted defects:** with the proof always saying yes, the test of following misses a
+wasm check. `linear_slow` (four waters, 1). **Planted defects:** with the proof always saying yes, the test of following misses a
 level that came down; the resumed solve's test fails on the old code. **The card's tests did not run**: this container has no Vulkan driver, not
 even the software one. The `gpu` crate builds, and none of its files are changed. The whole repository's suite was not run.
 
