@@ -1,7 +1,7 @@
 // The non-local correlation's double sum, one row per invocation, in single
 // precision: phys::electrons::vdw::CpuRows on the GPU (PLAY.md E7). Each
-// dispatch adds the columns [j0, j1) to every row's running sums, with Kahan
-// compensation carried across dispatches in `acc`.
+// dispatch adds the columns [j0, j1) to every row's running sums, kept across
+// dispatches in `acc`.
 
 struct Params {
     n: u32,
@@ -17,7 +17,13 @@ struct Params {
     reach2: f32,
     // Where the columns' blocks begin among `blocks`, after the rows'.
     col_blocks: u32,
-    _pad2: u32,
+    // Whether only the near part is wanted, of the kernel carried on past its table
+    // (`vdw::Fade`); where its step begins and ends, and its cells, to a bohr and in all.
+    near: u32,
+    from_r: f32,
+    to_r: f32,
+    per: f32,
+    fades: u32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -25,7 +31,7 @@ struct Params {
 @group(0) @binding(1) var<storage, read> pts: array<vec4<f32>>;
 @group(0) @binding(2) var<storage, read> qs: array<f32>;
 @group(0) @binding(3) var<storage, read> table: array<vec4<f32>>;
-// Per row: sums a, b, cx, cy, cz, then their compensations.
+// Per row: sums a, b, cx, cy, cz.
 @group(0) @binding(4) var<storage, read_write> acc: array<f32>;
 // The columns: the points themselves, or in a box they and their images.
 @group(0) @binding(5) var<storage, read> cols: array<vec4<f32>>;
@@ -35,8 +41,12 @@ struct Params {
 // bohr, whose differences single precision has exactly: a separation is then good to
 // its own size and not to the box's.
 @group(0) @binding(7) var<storage, read> blocks: array<vec4<f32>>;
+// The step's cubics.
+@group(0) @binding(8) var<storage, read> fade: array<vec4<f32>>;
 
 const TILE: u32 = 256u;
+// Blocks added together before they are added to the rest.
+const LEVEL: u32 = 64u;
 var<workgroup> tile_p: array<vec4<f32>, 256>;
 var<workgroup> tile_q: array<f32, 256>;
 
@@ -74,6 +84,32 @@ fn phi3(d1: f32, d2: f32) -> vec3<f32> {
     return vec3<f32>(s, sx * gx, sy * gy);
 }
 
+// The step and its slope: Fade::at.
+fn step_at(r: f32) -> vec2<f32> {
+    let x = (r - params.from_r) * params.per;
+    if (x <= 0.0) { return vec2<f32>(1.0, 0.0); }
+    if (r >= params.to_r) { return vec2<f32>(0.0, 0.0); }
+    let i = min(u32(x), params.fades - 1u);
+    let t = x - f32(i);
+    let c = fade[i];
+    return vec2<f32>(((c.w * t + c.z) * t + c.y) * t + c.x, ((3.0 * c.w * t + 2.0 * c.z) * t + c.y) * params.per);
+}
+
+// KernelTable::beyond.
+fn beyond(d1: f32, d2: f32) -> vec3<f32> {
+    let m = min(d1, d2);
+    let d = max(d1, d2);
+    if (d <= params.d_max || m >= params.asym_from) { return vec3<f32>(1.0, 0.0, 0.0); }
+    let m2 = m * m;
+    let dd = d * d;
+    let e2 = params.d_max * params.d_max;
+    let g = (e2 / dd) * ((m2 + e2) / (m2 + dd));
+    let by_m = g * 2.0 * m * (1.0 / (m2 + e2) - 1.0 / (m2 + dd));
+    let by_d = g * (-2.0 / d - 2.0 * d / (m2 + dd));
+    if (d1 < d2) { return vec3<f32>(g, by_m, by_d); }
+    return vec3<f32>(g, by_d, by_m);
+}
+
 @compute @workgroup_size(256)
 fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation_id) lid: vec3<u32>) {
     let i = gid.x;
@@ -82,9 +118,10 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(global_invocation_id) gid
     var qi = 0.0;
     if (live) { me = pts[i]; qi = qs[i]; }
     var s: array<f32, 5>;
-    var c: array<f32, 5>;
+    var run: array<f32, 5>;
+    var blocks_in = 0u;
     for (var k = 0u; k < 5u; k = k + 1u) {
-        if (live) { s[k] = acc[i * 10u + k]; c[k] = acc[i * 10u + 5u + k]; } else { s[k] = 0.0; c[k] = 0.0; }
+        if (live) { s[k] = acc[i * 5u + k]; }
     }
     var start = params.j0;
     loop {
@@ -100,34 +137,46 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(global_invocation_id) gid
         workgroupBarrier();
         let count = min(TILE, params.j1 - start);
         if (live) {
+            var part: array<f32, 5>;
             for (var t = 0u; t < count; t = t + 1u) {
                 let o = tile_p[t];
                 let d = (me.xyz - o.xyz) + shift;
                 let r2 = dot(d, d);
                 if (r2 > params.reach2) { continue; }
                 let r = sqrt(r2);
-                let f = phi3(qi * r, tile_q[t] * r);
-                var add: array<f32, 5>;
-                add[0] = o.w * f.x;
-                add[1] = o.w * r * f.y;
-                add[2] = 0.0; add[3] = 0.0; add[4] = 0.0;
+                let d1 = qi * r;
+                let d2 = tile_q[t] * r;
+                var f = phi3(d1, d2);
+                var stepping = 0.0;
+                if (params.near != 0u) {
+                    let by = step_at(r);
+                    let g = beyond(d1, d2);
+                    stepping = by.y * g.x * f.x;
+                    f = by.x * vec3<f32>(f.x * g.x, f.y * g.x + f.x * g.y, f.z * g.x + f.x * g.z);
+                }
+                part[0] += o.w * f.x;
+                part[1] += o.w * r * f.y;
                 if (params.with_c != 0u && r > 0.0) {
-                    let radial = o.w * (qi * f.y + tile_q[t] * f.z) / r;
-                    add[2] = radial * d.x; add[3] = radial * d.y; add[4] = radial * d.z;
+                    let radial = o.w * (qi * f.y + tile_q[t] * f.z + stepping) / r;
+                    part[2] += radial * d.x; part[3] += radial * d.y; part[4] += radial * d.z;
                 }
-                for (var k = 0u; k < 5u; k = k + 1u) {
-                    // Kahan.
-                    let yk = add[k] - c[k];
-                    let tk = s[k] + yk;
-                    c[k] = (tk - s[k]) - yk;
-                    s[k] = tk;
-                }
+            }
+            // By level: a block's terms, some of the blocks' sums, and those. A term is
+            // then added to nothing much larger than itself. One running sum loses
+            // most of the far terms, each under half its last digit, and Kahan's
+            // compensation for that does not survive the card's compiler, which knows
+            // that (a + b) - a is b.
+            for (var k = 0u; k < 5u; k = k + 1u) { run[k] += part[k]; }
+            blocks_in += 1u;
+            if (blocks_in == LEVEL) {
+                for (var k = 0u; k < 5u; k = k + 1u) { s[k] += run[k]; run[k] = 0.0; }
+                blocks_in = 0u;
             }
         }
         workgroupBarrier();
         start = start + TILE;
     }
     if (live) {
-        for (var k = 0u; k < 5u; k = k + 1u) { acc[i * 10u + k] = s[k]; acc[i * 10u + 5u + k] = c[k]; }
+        for (var k = 0u; k < 5u; k = k + 1u) { acc[i * 5u + k] = s[k] + run[k]; }
     }
 }
