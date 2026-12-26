@@ -1,7 +1,8 @@
 # Exchange-correlation without dispersion's double sum (26 December)
 
 **On the processor it is a tenth to a fifth faster; with a card nearly all of it leaves the processor.** The answers are the
-same. On the owner's PC the first round made the forces nearly five times faster and the solve slower; the second round brought the solve from 322 s, all of the box's changes in, to 192.
+same. On the owner's PC the first round made the forces nearly five times faster and the solve slower; the second round brought the solve from 322 s, all of the box's changes in, to 192. The third
+takes `w37` from 167 s to 131, 98 of them the solve and 33 the forces.
 
 Box: `surface/pilot/boxes.txt`, `train00`: eight waters, 11.75 bohr, 1,096 functions, basis cut 0.1. Machine: a container
 with four threads, nothing else running. The card's code was checked for its numbers on a software card (llvmpipe).
@@ -51,7 +52,8 @@ exponentials, won. So:
 
 1. **The solve's whole densities and matrices are off a card that is slow in double.** The card's double is timed against its
    single when the forces are installed, and it is given them from a fifth up. That fifth is a rule of mine: cards are a
-   half or a third, or a 16th and less, and nothing lies between. The forces stay on the card.
+   half or a third, or a 16th and less, and nothing lies between. The forces stay on the card. (The third round did away with
+   this rule: by chunks the card wins though its double is a 25th.)
 2. **The matrix of changes is made a chunk of the grid at a time**, some 15,000 points for 128, in one dense product, with
    wgpu's bounds checks out of its inner loop, and the densities' changes the same way. On the PC:
 
@@ -99,7 +101,15 @@ Timed on the PC (job 0150): 54a819a00 takes `w37` in **196 s, 139 of them the so
 8.1e-6 Ha/bohr from job 0125, which began from another guess and so ended elsewhere within its tolerance. The full
 grids' three visits took 34.0, 15.9 and 16.3 s, a late coarse step 0.5 beside its purification.
 
-What followed, not yet timed on the PC:
+What followed, each run on the PC once, `w37` with `partner/df2` at 1e-6:
+
+| seconds | solve | forces | the box | first visit to the full grids | exchange-correlation's forces | dispersion's |
+|---|---|---|---|---|---|---|
+| job 0151, before | 109 | 58 | 167 | | 13.9 | 9.6 |
+| job 0171, `WHOLE=processor` | 108 | 33 | 141 | 28.7 | 7.4 | 8.0 |
+| job 0172, `WHOLE=card`, now the default | 98 | 33 | 131 | 18.8 | 7.5 | 7.4 |
+
+0151 is without the other sessions' work merged since, so not all of the forces' gain need be this round's.
 
 1. **The card's double works by chunks throughout** (`gpu/src/double.rs`, grown from the electrostatics' `first.rs`, which
    it replaces along with the batch-by-batch code of `forces.rs`): the density with its gradient or alone, the
@@ -107,9 +117,9 @@ What followed, not yet timed on the PC:
 2. **The full grids' densities are asked of it at every visit**, Coulomb's (7.6 s on the processor), exchange-correlation's
    and dispersion's, whole and in double, so no accuracy is traded. Whatever a card's rate in double: they are mostly
    exponentials.
-3. **The first matrices, and the nuclei's in the set-up, may be made there too**, which `with/WHOLE/card` asks and
-   `with/WHOLE/processor` forbids. Without either the rule of a fifth stands, so a 2060 leaves them to the processor
-   until it is timed.
+3. **The first matrices, and the nuclei's in the set-up, are made there too**, unless `with/WHOLE/processor`. The rule by the
+   card's rate in double is gone, having been wrong for the one card measured. A much slower card beside a much faster
+   processor may still lose, and is not looked for.
 4. **Dispersion's force is made beside the electrostatics'**, as its energy is beside the other matrices: its double
    sum waits some 8 s for the card while the processor has the electrostatics.
 
@@ -130,6 +140,25 @@ On the merge (722c57bae), card against processor alone from the same start, at 1
 | two waters with dispersion, `WHOLE=card` | 8.5e-10 | 1.5e-8 |
 
 Both with the images' sums left to the processor (`IMAGES=0`), and on the software card.
+
+**`WHOLE` moves the energy by more than 1e-8 when the images' sums are on the card, and by their rounding.** Jobs 0171 and
+0172 end 6.8e-8 Ha apart (forces 5.6e-8 Ha/bohr) from one start. The tolerance is not why, as I first thought: `train00` at
+1e-6 without those sums has the two within 3.5e-11. `WHOLE=card` against `WHOLE=processor` at 1e-6, on the software card:
+
+| | images' sums on the card | on the processor |
+|---|---|---|
+| two waters with dispersion, Ha | 5.4e-9 | 2.4e-10 |
+| `w37` with dispersion, Ha | 6.2e-8 | 6.5e-10 |
+| `w37`, Ha/bohr | 3.7e-8 | 2.0e-8 |
+
+A setting repeated on the smaller boxes gives the same digits. So the images' sums in single precision answer an input
+changed in its last digits with some 6e-8 Ha at eight waters. Any change to a solve will move its energy so while they are
+on, and a comparison to 1e-8 needs `IMAGES=0`.
+
+**Found and not explained: the PC and this machine are 7.2e-7 to 7.9e-7 Ha apart on `w37`**, their forces 1.2e-7 Ha/bohr. Job
+0151 has it too, so it is older than this round. The functions kept are the same 1,074 and dispersion's energy agrees to
+4e-8. By the above it is over ten times what the images' sums do here, though the PC's card may round them otherwise. `w37`
+on the PC with `with/IMAGES/0` would say whether it is them (here -614.9219329836), and with `CARD=0` whether it is the card.
 
 `tests/whole.rs` is new: what a solve in a box asks of the engine is counted, and each kind of answer made a thousandth wrong
 must move the energy. As first written it only counted, and passed with an answer asked for and thrown away. The card's test
