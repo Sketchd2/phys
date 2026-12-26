@@ -1,0 +1,13 @@
+# Three boxes again on a grid between the coarse and the full one: how much sooner, how far off.
+commit 682d6f8784c4dc6f44395bf91945608f2fa42f39
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+env GRID 80,14,10,60
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w29
+arg w37
+arg w42
