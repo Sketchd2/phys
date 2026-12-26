@@ -153,3 +153,23 @@ the engine's. All hundred boxes and the lone molecules are solved so. Two ways t
   one box is 147 to 157 where the others are 21 to 92, and there is one of ice to learn from.
 - Taken off as it stands the cheap level leaves 243 of 320 meV/A over 24 boxes. (An earlier version of this note said a
   third to a half was gone; that was two boxes.)
+
+## 39 boxes, and two networks asked at once (2026-12-26, 11:00)
+
+The same six boxes kept back. 39 full boxes: the first 18, and 21 of the next.
+
+| | force off, meV/A | energy, scatter, meV an atom |
+|---|---|---|
+| 39 boxes from nothing | 78 | 2.8 |
+| 39 boxes after 91 cheap ones | 73 | 5.6 |
+| **the mean of the two** | **61** | 4.0 |
+
+- **The curve bends:** 153, 104, 78 for 9, 18, 39 boxes. From the last two, boxes to the power 0.37: a hundred would give about
+  55, not the 40 said above. By then the cheap level is worth little to the forces, and it costs the energies.
+- **It is not the ice.** Three boxes of ice to learn from leave the one kept back at 129 to 132. The error there is one place: a
+  molecule with bonds of 1.07 and 1.10 A whose hydrogen is 1.57 A from a neighbour's (atoms off by 414 and 286 of
+  1,253 and 750). Over all six boxes, atoms in the closest contacts are off by 145, the others by 20 to 76 (`contacts.py`).
+- **The two networks' mistakes are mostly their own**, so their mean is better than either, for no more solving.
+- **Where they disagree is where they are wrong** (atom by atom, 0.70; the tenth they disagree on most is off by 123, the rest by
+  50), and that needs no solve to see. So the next boxes need not be drawn blind (`committee.py`). To be tested when the hundred are in: learn
+  from those the networks disagree on most, against as many at random.
