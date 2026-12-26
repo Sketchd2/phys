@@ -7,6 +7,8 @@
 //! ```
 //! `CARD=0` leaves the card out, for the same program without it; `IMAGES=0` leaves
 //! only the sums over atoms' images to the processor, and `CARD=images` everything else.
+//! `FIRST` is where the electrostatic forces' functions on the grids are made
+//! (`phys_gpu::First`): `none` on the processor, `double` (the default), `mixed` or `single`.
 //!
 //! Windows can take the card away in the middle of a solve ("Parent device is
 //! lost": seen twice on the owner's PC, at different points of one box, the cause

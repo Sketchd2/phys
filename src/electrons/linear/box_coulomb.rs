@@ -36,11 +36,15 @@
 //! measured (`tests/periodic.rs`).
 
 use super::super::basis::Basis;
+#[cfg(not(target_arch = "wasm32"))]
+use super::super::gradient::columns;
+use super::super::gradient::{engine as force_engine, ForceEngine};
 use super::super::grid::{radial, sphere, Grid};
 use super::super::integrals::{nuclear_screened_block, one_electron_pair_gradient, screened_reach};
 use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values;
+use super::beside::{Beside, Laps, Part, Spent, MATRIX, POISSON};
 use super::follow::Followed;
 use super::images::{self, AtomTable, ImageEngine, Pulled, Reached};
 use super::periodic::{self, BoxBasis, Cell};
@@ -982,10 +986,14 @@ impl BoxCoulomb {
     /// coefficients `kappa[atom][lm]`, and the short charges' second moment
     /// summed over the atoms.
     fn solve(&self, d: &Matrix) -> (Vec<Short>, Vec<Vec<f64>>, f64) {
+        self.solve_of(&density_on(&self.images.basis, &self.pbatches, d, self.pgrid.points.len(), 0.0, self.spec.poisson.density_cutoff).0)
+    }
+
+    /// [`BoxCoulomb::solve`] from the density at the Poisson grid's points.
+    fn solve_of(&self, rho: &[f64]) -> (Vec<Short>, Vec<Vec<f64>>, f64) {
         let ps = self.spec.poisson;
         let nlm = (ps.lmax + 1) * (ps.lmax + 1);
         let n = ps.radial;
-        let (rho, _) = density_on(&self.images.basis, &self.pbatches, d, self.pgrid.points.len(), 0.0, self.spec.poisson.density_cutoff);
         let na = self.atoms.len();
         let solved = parallel_interleaved(na, &|it: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
@@ -1497,7 +1505,7 @@ impl BoxCoulomb {
     /// [`BoxCoulomb::gradient`], the sums over images by `engine` if there is one
     /// that can.
     fn gradient_with(&self, basis: &Basis, d: &Matrix, owner: &[usize], engine: Option<&dyn ImageEngine>) -> Vec<[f64; 3]> {
-        let (mut g, k_constant) = self.gradient_but_overlap_with(basis, d, owner, engine);
+        let (mut g, k_constant) = self.gradient_but_overlap_with(basis, d, owner, engine, force_engine().as_deref());
         // The constant's overlap moving: + K/2 tr(D dS).
         let mut w = d.clone();
         for x in w.a.iter_mut() {
@@ -1517,11 +1525,33 @@ impl BoxCoulomb {
     /// energy-weighted density `W`, takes both at once with `W - K / 2 D` (two
     /// passes over every pair of shells and its images were one too many).
     pub fn gradient_but_overlap(&self, basis: &Basis, d: &Matrix, owner: &[usize]) -> (Vec<[f64; 3]>, f64) {
-        self.gradient_but_overlap_with(basis, d, owner, images::engine().as_deref())
+        self.gradient_but_overlap_with(basis, d, owner, images::engine().as_deref(), force_engine().as_deref())
     }
 
-    /// [`BoxCoulomb::gradient_but_overlap`], the sums over images by `engine`.
-    fn gradient_but_overlap_with(&self, basis: &Basis, d: &Matrix, owner: &[usize], engine: Option<&dyn ImageEngine>) -> (Vec<[f64; 3]>, f64) {
+    /// [`BoxCoulomb::gradient_but_overlap`], the sums over images by `engine`, and
+    /// the functions on the grids by `forces`, in a thread of its own beside the
+    /// processor's share of the work ([`Beside`]).
+    fn gradient_but_overlap_with(&self, basis: &Basis, d: &Matrix, owner: &[usize], engine: Option<&dyn ImageEngine>, forces: Option<&dyn ForceEngine>) -> (Vec<[f64; 3]>, f64) {
+        // D's factor (`linalg::DensityFactor`), once for both grids' passes.
+        let factor = DensityFactor::of(d, self.spec.poisson.density_cutoff);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let (Some(forces), Some(f)) = (forces, &factor) {
+            let grids = [(&self.pbatches, self.pgrid.points.len()), (&self.ebatches, self.egrid.points.len())];
+            let l = columns(f, d.n);
+            return std::thread::scope(|scope| {
+                let (beside, served) = Beside::new();
+                let (basis_, l) = (&self.images.basis, &l);
+                scope.spawn(move || served.serve(forces, basis_, d.n, l, f.r, grids));
+                self.gradient_passes(basis, d, owner, engine, Some(f), Some(&beside))
+            });
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = forces;
+        self.gradient_passes(basis, d, owner, engine, factor.as_ref(), None)
+    }
+
+    fn gradient_passes(&self, basis: &Basis, d: &Matrix, owner: &[usize], engine: Option<&dyn ImageEngine>, factor: Option<&DensityFactor>, beside: Option<&Beside>) -> (Vec<[f64; 3]>, f64) {
+        let mut laps = Laps::new();
         let n = d.n;
         let na = self.atoms.len();
         let ps = self.spec.poisson;
@@ -1540,7 +1570,14 @@ impl BoxCoulomb {
         }
         // The electrons' potential itself is summed below, in the same pass as
         // its gradient.
-        let (shorts, kappa, second) = self.solve(d);
+        let by_card = |grid: usize| beside.and_then(|b| b.density[grid].recv().ok().flatten());
+        let prho = by_card(POISSON);
+        laps.lap("the density on the Poisson grid by an engine", prho.is_some());
+        let (shorts, kappa, second) = match &prho {
+            Some(rho) => self.solve_of(rho),
+            None => self.solve(d),
+        };
+        laps.lap("the potential", true);
         // The nuclei's Gaussians' transform, as `new` made it, on their own
         // reciprocal vectors.
         let sigma_n = self.spec.nuclear_width;
@@ -1592,8 +1629,6 @@ impl BoxCoulomb {
         let nw = self.waves.len();
         let new = every.len();
         let shares = Partition::new(&cell, &self.atoms);
-        // D's factor (`linalg::DensityFactor`), once for both grids' passes.
-        let factor = DensityFactor::of(d, self.spec.poisson.density_cutoff);
         let smooth_series = Series::new(every, &coef);
         // `X = D phi`, by function, and the density at each point.
         let batch_fields = |batches: &Batches, bi: usize, pts: &[[f64; 3]]| -> (Vec<f64>, Vec<f64>) {
@@ -1604,7 +1639,7 @@ impl BoxCoulomb {
             values::over_points(ib, shells, batches.slots_of(bi), pts, &mut phi, None);
             let mut by_point = vec![0.0; np * k];
             transpose(&phi, k, np, &mut by_point);
-            if let Some(f) = factor.as_ref().filter(|f| f.fits(k)) {
+            if let Some(f) = factor.filter(|f| f.fits(k)) {
                 let ls = f.rows(funcs);
                 let p = f.project(&by_point, np, &ls);
                 // `X` in the room `phi` is done with.
@@ -1661,11 +1696,52 @@ impl BoxCoulomb {
         let eb = &self.ebatches;
         // The images' sums by an engine, if there is one: it wants every point's
         // weight beforehand, which costs the density once more.
+        let erho = by_card(MATRIX);
+        laps.lap("the density on the matrix grid by an engine", erho.is_some());
         let pulled = engine.and_then(|e| {
-            let rho = density_on(ib, eb, d, egrid.points.len(), 0.0, ps.density_cutoff).0;
-            let a: Vec<f64> = egrid.weights.iter().zip(&rho).map(|(w, r)| 0.5 * w * r).collect();
+            let made: Vec<f64>;
+            let rho = match &erho {
+                Some(rho) => rho,
+                None => {
+                    made = density_on(ib, eb, d, egrid.points.len(), 0.0, ps.density_cutoff).0;
+                    &made
+                }
+            };
+            let a: Vec<f64> = egrid.weights.iter().zip(rho).map(|(w, r)| 0.5 * w * r).collect();
             self.by_engine(e, &shorts, Some(&a))
         });
+        laps.lap("the images' sums by an engine", pulled.is_some());
+        // A grid's functions moving: an engine's answer to the weights `t`, or, where
+        // it declines, the pass made here.
+        let moved = |g: &mut [[f64; 3]], grid: usize, batches: &Batches, t: &[f64], at: &(dyn Fn(usize) -> usize + Sync)| {
+            if let Some((sums, points)) = beside.and_then(|b| b.moved[grid].recv().ok().flatten()) {
+                for (i, v) in sums.iter().enumerate() {
+                    (0..3).for_each(|e| g[fowner[i]][e] -= v[e]);
+                }
+                for i in 0..t.len() {
+                    (0..3).for_each(|e| g[at(i)][e] += points[e][i]);
+                }
+                return;
+            }
+            for part in parallel_interleaved(batches.batches.len(), &|idx: &mut dyn Iterator<Item = usize>| {
+                let mut g = vec![[0.0; 3]; na];
+                for (bi, piece) in idx.flat_map(|bi| batches.pieces(bi)) {
+                    if batches.batches[bi].2.is_empty() {
+                        continue;
+                    }
+                    let (pts, of) = (&batches.batches[bi].0[piece.clone()], &batches.indices[bi][piece]);
+                    let (x, _) = batch_fields(batches, bi, pts);
+                    // `pull` doubles its weights itself.
+                    let t: Vec<f64> = of.iter().map(|&i| 0.5 * t[i]).collect();
+                    pull(&mut g, batches, bi, pts, x, &t, &|p| at(of[p]));
+                }
+                g
+            }) {
+                for (a, b) in g.iter_mut().zip(&part) {
+                    (0..3).for_each(|e| a[e] += b[e]);
+                }
+            }
+        };
         // The matrix grid: the explicit terms, the adjoint sources at the
         // short potentials' nodes, and the weights' structure factor.
         let job = |idx: &mut dyn Iterator<Item = usize>| {
@@ -1681,6 +1757,9 @@ impl BoxCoulomb {
             let mut working = Working::default();
             let mut hb = Harmonics::new(lmax);
             let mut yb = vec![0.0; nlm];
+            // The functions' weights, for an engine to move them by.
+            let mut ts: Vec<(usize, f64)> = Vec::new();
+            let mut spent = Spent::new();
             for (bi, piece) in idx.flat_map(|bi| eb.pieces(bi)) {
                 let (pts, _, funcs, _) = &eb.batches[bi];
                 if funcs.is_empty() {
@@ -1688,7 +1767,12 @@ impl BoxCoulomb {
                 }
                 let (pts, of) = (&pts[piece.clone()], &eb.indices[bi][piece]);
                 let np = pts.len();
-                let (x, rho) = batch_fields(eb, bi, pts);
+                spent.from();
+                let (x, rho) = match &erho {
+                    Some(rho) => (Vec::new(), of.iter().map(|&i| rho[i]).collect()),
+                    None => batch_fields(eb, bi, pts),
+                };
+                spent.on(Part::Fields);
                 let a: Vec<f64> = (0..np).map(|p| 0.5 * egrid.weights[of[p]] * rho[p]).collect();
                 let mut v = pulled.as_ref().map_or_else(|| vec![0.0; np], |x| of.iter().map(|&i| x.potential[i]).collect());
                 // The short potentials, every image in reach.
@@ -1717,6 +1801,7 @@ impl BoxCoulomb {
                         }
                     }
                 });
+                spent.on(Part::Images);
                 let mut t = vec![0.0; np];
                 for (p, y) in pts.iter().enumerate() {
                     if a[p] == 0.0 {
@@ -1731,21 +1816,35 @@ impl BoxCoulomb {
                     for e in 0..3 {
                         g[own][e] += a[p] * slope[e];
                     }
+                    spent.on(Part::Reciprocal);
                     // `both` is the electrons' smooth potential less twice the
                     // nuclei's.
                     let u = 0.5 * (v[p] + both);
                     t[p] = egrid.weights[gi] * u;
                     shares.add_gradient(own, *y, egrid.raw[gi] * u * rho[p], &mut working, &mut g);
+                    spent.on(Part::Shares);
                 }
-                pull(&mut g, eb, bi, pts, x, &t, &|p| egrid.owner[of[p]]);
+                if erho.is_some() {
+                    ts.extend(of.iter().copied().zip(t));
+                } else {
+                    pull(&mut g, eb, bi, pts, x, &t, &|p| egrid.owner[of[p]]);
+                }
+                spent.on(Part::Pull);
             }
             let together = |s: [Vec<f64>; 2]| -> Vec<[f64; 2]> { s[0].iter().zip(&s[1]).map(|(a, b)| [*a, *b]).collect() };
-            (g, src, together(structure))
+            (g, src, together(structure), ts, spent)
         };
         let mut g = vec![[0.0; 3]; na];
         let mut src = vec![vec![vec![0.0; nr + 2]; nlm]; na];
         let mut structure = vec![[0.0; 2]; new];
-        for (pg, psrc, pst) in parallel_interleaved(eb.batches.len(), &job) {
+        let mut weights = vec![0.0; if erho.is_some() { egrid.points.len() } else { 0 }];
+        let mut spent = Spent::new();
+        let parts = parallel_interleaved(eb.batches.len(), &job);
+        laps.lap("the matrix grid's points", true);
+        for (pg, psrc, pst, ts, s) in parts {
+            spent.add(&s);
+            // Twice, as `pull` has it: a density is two functions.
+            ts.into_iter().for_each(|(i, t)| weights[i] = 2.0 * t);
             for b in 0..na {
                 for e in 0..3 {
                     g[b][e] += pg[b][e];
@@ -1773,6 +1872,10 @@ impl BoxCoulomb {
                 }
             }
         }
+        if let Some(b) = beside.filter(|_| erho.is_some()) {
+            b.send(MATRIX, &weights);
+        }
+        laps.lap("its merging", true);
         // The nuclei's Gaussians' centres moving: their transform is
         // -2 Z_b exp(-G^2 s_n^2 / 2) e^{-iGR_b} against the weights' S(G).
         for (w, &i) in self.nuclear_waves.iter().zip(&at_nuclear) {
@@ -1838,6 +1941,7 @@ impl BoxCoulomb {
                 }
             }
         }
+        laps.lap("the sums over reciprocal vectors", true);
         // The constant: 1/2 K tr(D S), K = (2 pi / 3 Omega) sum M2.
         let count = d.dot(&self.overlap);
         let k_constant = 2.0 * pi / (3.0 * volume) * second;
@@ -1875,18 +1979,26 @@ impl BoxCoulomb {
                 out
             })
             .collect();
+        laps.lap("the chain back to the Poisson grid", true);
         // The Poisson grid: c_q d(share rho)(x_q), c_q = wa sum_lm adj Y_lm.
         let pb = &self.pbatches;
         let pjob = |idx: &mut dyn Iterator<Item = usize>| {
             let mut g = vec![[0.0; 3]; na];
             let mut working = Working::default();
+            let mut ts: Vec<(usize, f64)> = Vec::new();
+            let mut spent = Spent::new();
             for (bi, piece) in idx.flat_map(|bi| pb.pieces(bi)) {
                 let (pts, _, funcs, _) = &pb.batches[bi];
                 if funcs.is_empty() {
                     continue;
                 }
                 let (pts, of) = (&pts[piece.clone()], &pb.indices[bi][piece]);
-                let (x, rho) = batch_fields(pb, bi, pts);
+                spent.from();
+                let (x, rho) = match &prho {
+                    Some(rho) => (Vec::new(), of.iter().map(|&i| rho[i]).collect()),
+                    None => batch_fields(pb, bi, pts),
+                };
+                spent.on(Part::Fields);
                 let mut t = vec![0.0; pts.len()];
                 for (p, y) in pts.iter().enumerate() {
                     let (atom, shell, wa, dir, share) = self.layout[of[p]];
@@ -1897,17 +2009,41 @@ impl BoxCoulomb {
                     t[p] = c * share;
                     shares.add_gradient(atom, *y, c * rho[p], &mut working, &mut g);
                 }
-                pull(&mut g, pb, bi, pts, x, &t, &|p| self.layout[of[p]].0);
+                spent.on(Part::Shares);
+                if prho.is_some() {
+                    ts.extend(of.iter().copied().zip(t));
+                } else {
+                    pull(&mut g, pb, bi, pts, x, &t, &|p| self.layout[of[p]].0);
+                }
+                spent.on(Part::Pull);
             }
-            g
+            (g, ts, spent)
         };
-        for part in parallel_interleaved(pb.batches.len(), &pjob) {
+        let mut pweights = vec![0.0; if prho.is_some() { self.pgrid.points.len() } else { 0 }];
+        let mut pspent = Spent::new();
+        for (part, ts, s) in parallel_interleaved(pb.batches.len(), &pjob) {
+            pspent.add(&s);
+            ts.into_iter().for_each(|(i, t)| pweights[i] = 2.0 * t);
             for (a, b) in g.iter_mut().zip(&part) {
                 for e in 0..3 {
                     a[e] += b[e];
                 }
             }
         }
+        laps.lap("the Poisson grid's points", true);
+        if let Some(b) = beside.filter(|_| prho.is_some()) {
+            b.send(POISSON, &pweights);
+        }
+        if erho.is_some() {
+            moved(&mut g, MATRIX, eb, &weights, &|i| egrid.owner[i]);
+        }
+        laps.lap("the matrix grid's functions moving, waited for", erho.is_some());
+        if prho.is_some() {
+            moved(&mut g, POISSON, pb, &pweights, &|i| self.layout[i].0);
+        }
+        laps.lap("the Poisson grid's functions moving, waited for", prho.is_some());
+        spent.say("the matrix grid");
+        pspent.say("the Poisson grid");
         (g, k_constant)
     }
 }
