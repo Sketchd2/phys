@@ -17,9 +17,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// The processor's own sums as an engine's, counted: densities with their gradients,
-/// densities alone, matrices with and without.
+/// densities alone, matrices with and without. One of the four may be made wrong by a
+/// thousandth, to see whether it is used.
 #[derive(Default)]
-struct Counted([AtomicUsize; 4]);
+struct Counted([AtomicUsize; 4], Option<usize>);
 
 struct On {
     basis: Basis,
@@ -49,8 +50,10 @@ impl ForceEngine for Engine {
 }
 
 impl On {
-    fn count(&self, what: usize) {
+    /// What the answer is to be multiplied by.
+    fn count(&self, what: usize) -> f64 {
         self.counts.0[what].fetch_add(1, Ordering::SeqCst);
+        if self.counts.1 == Some(what) { 1.001 } else { 1.0 }
     }
 
     fn made(&self, l: &[f64], r: usize, points: usize) -> Vec<(f64, [f64; 3])> {
@@ -62,9 +65,9 @@ impl On {
 
 impl PointForces for On {
     fn density(&mut self, l: &[f64], r: usize, points: usize) -> Option<AtPoints> {
-        self.count(0);
+        let by = self.count(0);
         let made = self.made(l, r, points);
-        Some(std::array::from_fn(|c| made.iter().map(|(n, g)| if c == 0 { *n } else { g[c - 1] }).collect()))
+        Some(std::array::from_fn(|c| made.iter().map(|(n, g)| by * if c == 0 { *n } else { g[c - 1] }).collect()))
     }
 
     /// The forces' own passes are the processor's.
@@ -73,13 +76,15 @@ impl PointForces for On {
     }
 
     fn density_alone(&mut self, l: &[f64], r: usize, points: usize) -> Option<Vec<f64>> {
-        self.count(1);
-        Some(self.made(l, r, points).into_iter().map(|x| x.0).collect())
+        let by = self.count(1);
+        Some(self.made(l, r, points).into_iter().map(|x| by * x.0).collect())
     }
 
     fn matrix(&mut self, s: &AtPoints, gradient: bool) -> Option<Matrix> {
-        self.count(if gradient { 2 } else { 3 });
-        Some(matrix_of_slopes(&self.basis, &self.batches, s, self.n, gradient))
+        let by = self.count(if gradient { 2 } else { 3 });
+        let mut m = matrix_of_slopes(&self.basis, &self.batches, s, self.n, gradient);
+        m.a.iter_mut().for_each(|x| *x *= by);
+        Some(m)
     }
 }
 
@@ -113,11 +118,14 @@ fn a_solve_in_a_box_asks_the_forces_engine_for_what_must_be_whole() {
     set_matrix_engine(Some(Arc::new(SinglePrecision)));
     let of = || solve_with_gradient(&p, 60, 1e-9, &settings);
     let (want, _, forces) = of();
-    let counts = Arc::new(Counted::default());
-    set_force_engine(Some(Arc::new(Engine(counts.clone()))));
-    let (got, report, with) = of();
-    set_force_engine(None);
-    set_matrix_engine(None);
+    let by = |wrong: Option<usize>| {
+        let counts = Arc::new(Counted(Default::default(), wrong));
+        set_force_engine(Some(Arc::new(Engine(counts.clone()))));
+        let made = of();
+        set_force_engine(None);
+        (made, counts)
+    };
+    let ((got, report, with), counts) = by(None);
     assert!(want.converged && got.converged);
     let off = forces.iter().flatten().zip(with.iter().flatten()).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
     let [both, alone, slopes, plain] = std::array::from_fn(|k| counts.0[k].load(Ordering::SeqCst));
@@ -127,4 +135,11 @@ fn a_solve_in_a_box_asks_the_forces_engine_for_what_must_be_whole() {
     // first, and the forces' own two; Coulomb's likewise, with its forces' two grids; the
     // first matrix on each grid, and the nuclei's.
     assert_eq!([both, alone, slopes, plain], [2 * got.iterations + 3, got.iterations + 3, 3, 2]);
+    // Asked for is not used: what is wrong must be felt.
+    for (k, what) in ["densities with gradients", "densities alone", "matrices with slopes", "matrices without"].iter().enumerate() {
+        let moved = (by(Some(k)).0.0.energy - want.energy).abs();
+        println!("  {what} a thousandth out: energy moved by {moved:.1e}");
+        assert!(moved > 1e-7, "{what} are asked for and not used: {moved:.1e}");
+    }
+    set_matrix_engine(None);
 }
