@@ -77,7 +77,7 @@ fn the_cards_density_is_the_processors_to_single_precision() {
     let whole = |l: &[f64]| density_and_gradient(&images.basis, &batches, &Matrix { n, a: (0..n * n).map(|k| (0..r).map(|e| l[k / n * r + e] * l[k % n * r + e]).sum()).collect() }, points);
     let (new, old) = (whole(&now), whole(&was));
     // The same from what the card is given, in double: each batch from its own middle, the
-    // positions, primitives and factor to single precision.
+    // primitives and factor to single precision, the positions to twice it.
     let given = |a: &[f64], b: &[f64]| {
         let [a, b] = [a, b].map(|l| l.iter().map(|x| *x as f32 as f64).collect::<Vec<f64>>());
         let d = Matrix { n, a: (0..n * n).map(|k| (0..r).map(|e| 0.5 * (a[k / n * r + e] * b[k % n * r + e] + b[k / n * r + e] * a[k % n * r + e])).sum()).collect() };
@@ -85,7 +85,7 @@ fn the_cards_density_is_the_processors_to_single_precision() {
         for b in 0..batches.batches.len() {
             let pts = &batches.batches[b].0;
             let middle: [f64; 3] = std::array::from_fn(|e| pts.iter().map(|p| p[e]).sum::<f64>() / pts.len() as f64);
-            let near = |x: [f64; 3]| -> [f64; 3] { std::array::from_fn(|e| (x[e] - middle[e]) as f32 as f64) };
+            let near = |x: [f64; 3]| -> [f64; 3] { std::array::from_fn(|e| x[e] - middle[e]) };
             let (mut basis, mut one) = (images.basis.clone(), batches.clone());
             for s in &mut basis.shells {
                 s.centre = near(s.centre);
@@ -114,9 +114,7 @@ fn the_cards_density_is_the_processors_to_single_precision() {
             let apart = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt() / size;
             let (off, made, from) = (apart(&want, &got[c]), apart(&given, &got[c]), apart(&want, &given));
             println!("  change {change}, {c}: {points} points, rms {off:.1e} of it: {made:.1e} the card's arithmetic, {from:.1e} what it is given");
-            // A point 0.003 bohr from a nucleus, where the gradient is largest, is held to 1e-7
-            // of that far or worse: how near the grid's nearest points come sets the second.
-            assert!(size > 0.0 && made < 1e-6 && from < 1e-5, "{made:.1e} {from:.1e}");
+            assert!(size > 0.0 && made < 1e-6 && from < 5e-7, "{made:.1e} {from:.1e}");
         }
     }
 }
