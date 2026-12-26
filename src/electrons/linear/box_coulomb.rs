@@ -42,6 +42,7 @@ use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values;
 use super::follow::Followed;
+use super::images::{self, AtomTable, ImageEngine, Pulled, Reached};
 use super::periodic::{self, BoxBasis, Cell};
 use super::primitives;
 use super::shares::Shares;
@@ -1088,6 +1089,9 @@ impl BoxCoulomb {
     /// matrix grid point.
     fn short_potential(&self, shorts: &[Short]) -> Vec<f64> {
         let eb = &self.ebatches;
+        if let Some(v) = images::engine().and_then(|e| self.by_engine(&*e, shorts, None)) {
+            return v.potential;
+        }
         let parts = parallel_interleaved(eb.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
             let mut sum = Sum::new(self.spec.poisson.lmax);
@@ -1111,6 +1115,80 @@ impl BoxCoulomb {
             }
         }
         v
+    }
+
+    /// The short potentials at each matrix grid point by `engine`, and with
+    /// `weights` (a number a point) what those give through them; both in the
+    /// grid's order. Each point's pair with the nearest image of its own atom,
+    /// which holds the only large values, is done here in double
+    /// ([`super::images`]). `None` where the engine cannot.
+    fn by_engine(&self, engine: &dyn ImageEngine, shorts: &[Short], weights: Option<&[f64]>) -> Option<Pulled> {
+        let l = self.cell.lengths;
+        let order: Vec<usize> = self.ebatches.indices.iter().flatten().copied().collect();
+        let points: Vec<[f64; 3]> = order.iter().map(|&i| self.egrid.points[i]).collect();
+        let nearest = |atom: usize, p: [f64; 3]| -> [i32; 3] { std::array::from_fn(|e| ((p[e] - self.atoms[atom][e]) / l[e]).round() as i32) };
+        let from = |atom: usize, k: [i32; 3], p: [f64; 3]| -> [f64; 3] { std::array::from_fn(|e| p[e] - (self.atoms[atom][e] + k[e] as f64 * l[e])) };
+        let distance = |d: [f64; 3]| (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        let without: Vec<(usize, [i32; 3])> = order.iter().zip(&points).map(|(&i, p)| (self.egrid.owner[i], nearest(self.egrid.owner[i], *p))).collect();
+        // A gradient at another atom's nucleus has no closed form
+        // ([`Short::differences`]); the processor has the way round it.
+        if weights.is_some() && points.iter().zip(&without).any(|(p, (own, _))| (0..self.atoms.len()).any(|b| b != *own && distance(from(b, nearest(b, *p), *p)) < 1e-6)) {
+            return None;
+        }
+        let atoms: Vec<AtomTable> = shorts.iter().map(|s| AtomTable { centre: s.centre, scale: s.scale, nodes: s.n, u: &s.u, reach: s.reach }).collect();
+        let at = Reached { lengths: l, lmax: self.spec.poisson.lmax, points: &points, without: &without, atoms: &atoms };
+        let mut got = match weights {
+            None => Pulled { potential: engine.potential(&at)?, gradient: Vec::new(), sources: Vec::new() },
+            Some(w) => engine.pulled(&at, &order.iter().map(|&i| w[i]).collect::<Vec<f64>>())?,
+        };
+        // Each point's own.
+        let own = parallel_interleaved(shorts.len(), &|it: &mut dyn Iterator<Item = usize>| {
+            let mut sum = Sum::new(self.spec.poisson.lmax);
+            it.map(|b| {
+                let short = &shorts[b];
+                let mut src = vec![0.0; if weights.is_some() { short.u.len() } else { 0 }];
+                let mut v = Vec::new();
+                let near: Vec<(usize, [f64; 3], f64)> = (0..points.len())
+                    .filter(|&p| without[p].0 == b)
+                    .map(|p| {
+                        let d = from(b, without[p].1, points[p]);
+                        (p, d, distance(d))
+                    })
+                    .filter(|x| x.2 <= short.reach)
+                    .collect();
+                for near in near.chunks(LANES) {
+                    let mut block = Block::new();
+                    let mut a = [0.0; LANES];
+                    block.n = near.len();
+                    for (q, (p, d, r)) in near.iter().enumerate() {
+                        (block.point[q], block.r[q]) = (*p, *r);
+                        for e in 0..3 {
+                            block.d[e][q] = d[e];
+                        }
+                        a[q] = weights.map_or(0.0, |w| w[order[*p]]);
+                    }
+                    short.sum::<false>(&block, &mut sum);
+                    if weights.is_some() {
+                        short.spread(block.n, &a, &mut sum, &mut src);
+                    }
+                    v.extend((0..block.n).map(|q| (block.point[q], sum.v[q])));
+                }
+                (b, v, src)
+            }).collect::<Vec<_>>()
+        });
+        for (b, v, src) in own.into_iter().flatten() {
+            for (p, v) in v {
+                got.potential[p] += v;
+            }
+            for (x, y) in got.sources.get_mut(b).into_iter().flatten().zip(&src) {
+                *x += y;
+            }
+        }
+        let mut potential = vec![0.0; self.egrid.points.len()];
+        for (&i, v) in order.iter().zip(&got.potential) {
+            potential[i] = *v;
+        }
+        Some(Pulled { potential, ..got })
     }
 
     /// Calls `with(atom, short, image centre, block)` until every pair of a
@@ -1183,7 +1261,7 @@ impl BoxCoulomb {
 
     /// The potential of the total density `d` at the matrix grid's points, less
     /// a constant, and that constant (which a matrix takes times the overlap).
-    pub(super) fn potential_of(&self, d: &Matrix) -> (Vec<f64>, f64) {
+    pub fn potential_of(&self, d: &Matrix) -> (Vec<f64>, f64) {
         let (shorts, kappa, second) = self.solve(d);
         let mut v = self.short_potential(&shorts);
         let smooth = self.reciprocal_potential(&self.waves, self.span, &self.compensation_transform(&kappa));
@@ -1399,6 +1477,12 @@ impl BoxCoulomb {
     /// Poisson point. The constant's overlap, `K / 2 tr(D S)`, moves with the
     /// overlap's own derivative.
     pub fn gradient(&self, basis: &Basis, d: &Matrix, owner: &[usize]) -> Vec<[f64; 3]> {
+        self.gradient_with(basis, d, owner, images::engine().as_deref())
+    }
+
+    /// [`BoxCoulomb::gradient`], the sums over images by `engine` if there is one
+    /// that can.
+    fn gradient_with(&self, basis: &Basis, d: &Matrix, owner: &[usize], engine: Option<&dyn ImageEngine>) -> Vec<[f64; 3]> {
         let n = d.n;
         let na = self.atoms.len();
         let ps = self.spec.poisson;
@@ -1527,6 +1611,13 @@ impl BoxCoulomb {
         };
         let egrid = &self.egrid;
         let eb = &self.ebatches;
+        // The images' sums by an engine, if there is one: it wants every point's
+        // weight beforehand, which costs the density once more.
+        let pulled = engine.and_then(|e| {
+            let rho = density_on(ib, eb, d, egrid.points.len(), 0.0, ps.density_cutoff).0;
+            let a: Vec<f64> = egrid.weights.iter().zip(&rho).map(|(w, r)| 0.5 * w * r).collect();
+            self.by_engine(e, &shorts, Some(&a))
+        });
         // The matrix grid: the explicit terms, the adjoint sources at the
         // short potentials' nodes, and the weights' structure factor.
         let job = |idx: &mut dyn Iterator<Item = usize>| {
@@ -1551,9 +1642,9 @@ impl BoxCoulomb {
                 let np = pts.len();
                 let (gr, x, rho) = batch_fields(eb, bi, pts);
                 let a: Vec<f64> = (0..np).map(|p| 0.5 * egrid.weights[of[p]] * rho[p]).collect();
-                let mut v = vec![0.0; np];
+                let mut v = pulled.as_ref().map_or_else(|| vec![0.0; np], |x| of.iter().map(|&i| x.potential[i]).collect());
                 // The short potentials, every image in reach.
-                self.near_images(pts, &shorts, |b, sh, c, block| {
+                self.near_images(pts, if pulled.is_some() { &[] } else { &shorts[..] }, |b, sh, c, block| {
                     let mut weight = [0.0; LANES];
                     let mut others = false;
                     for q in 0..block.n {
@@ -1628,6 +1719,18 @@ impl BoxCoulomb {
             for (x, y) in nstructure.iter_mut().zip(&pnst) {
                 x[0] += y[0];
                 x[1] += y[1];
+            }
+        }
+        if let Some(p) = &pulled {
+            for b in 0..na {
+                for e in 0..3 {
+                    g[b][e] += p.gradient[b][e];
+                }
+                for (row, from) in p.sources[b].chunks_exact(nlm).enumerate() {
+                    for (lm, x) in from.iter().enumerate() {
+                        src[b][lm][row] += x;
+                    }
+                }
             }
         }
         // The nuclei's Gaussians' centres moving: their transform is
@@ -2184,6 +2287,129 @@ mod tests {
     fn lcg(seed: &mut u64) -> f64 {
         *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         (*seed >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// [`ImageEngine`] written out plainly in double: every image of every atom, one
+    /// point at a time, gradients by differences.
+    struct Plain;
+
+    impl Plain {
+        /// `with(point, atom, separation)` for every pair that counts.
+        fn pairs(at: &Reached, mut with: impl FnMut(usize, usize, [f64; 3])) {
+            for (p, x) in at.points.iter().enumerate() {
+                for (b, a) in at.atoms.iter().enumerate() {
+                    let n = at.lengths.map(|l| ((a.reach + 30.0) / l) as i32 + 1);
+                    for i in -n[0]..=n[0] {
+                        for j in -n[1]..=n[1] {
+                            for k in -n[2]..=n[2] {
+                                let k = [i, j, k];
+                                if at.without[p] != (b, k) {
+                                    with(p, b, std::array::from_fn(|e| x[e] - a.centre[e] - k[e] as f64 * at.lengths[e]));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        fn table(at: &Reached, b: usize) -> Short {
+            let a = &at.atoms[b];
+            Short { centre: a.centre, scale: a.scale, n: a.nodes, nlm: (at.lmax + 1).pow(2), u: a.u.to_vec(), reach: a.reach }
+        }
+
+        fn value(s: &Short, lmax: usize, d: [f64; 3]) -> f64 {
+            let r = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            if r > s.reach { 0.0 } else { s.at(r, &super::super::poisson::real_harmonics(lmax, d.map(|x| x / r))) }
+        }
+    }
+
+    impl ImageEngine for Plain {
+        fn potential(&self, at: &Reached) -> Option<Vec<f64>> {
+            let tables: Vec<Short> = (0..at.atoms.len()).map(|b| Plain::table(at, b)).collect();
+            let mut v = vec![0.0; at.points.len()];
+            Plain::pairs(at, |p, b, d| v[p] += Plain::value(&tables[b], at.lmax, d));
+            Some(v)
+        }
+
+        fn pulled(&self, at: &Reached, weights: &[f64]) -> Option<Pulled> {
+            let tables: Vec<Short> = (0..at.atoms.len()).map(|b| Plain::table(at, b)).collect();
+            let nlm = (at.lmax + 1).pow(2);
+            let mut out = Pulled { potential: self.potential(at)?, gradient: vec![[0.0; 3]; tables.len()], sources: tables.iter().map(|t| vec![0.0; t.u.len()]).collect() };
+            Plain::pairs(at, |p, b, d| {
+                let (s, own) = (&tables[b], at.without[p].0);
+                let r = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                if r > s.reach {
+                    return;
+                }
+                // What a unit in each node and harmonic would give: linear in U.
+                let y = super::super::poisson::real_harmonics(at.lmax, d.map(|x| x / r));
+                let t = ((r - s.scale) / (r + s.scale)).acos() * (s.n + 1) as f64 / std::f64::consts::PI;
+                let j0 = (t.floor() as isize - 1).clamp(0, s.n as isize - 2) as usize;
+                for a in 0..4 {
+                    let w: f64 = (0..4).filter(|&b| b != a).map(|b| (t - (j0 + b) as f64) / (a as f64 - b as f64)).product();
+                    for lm in 0..nlm {
+                        out.sources[b][(j0 + a) * nlm + lm] += weights[p] * w * y[lm];
+                    }
+                }
+                if own != b {
+                    for e in 0..3 {
+                        let (mut up, mut down) = (d, d);
+                        up[e] += 1e-5;
+                        down[e] -= 1e-5;
+                        let slope = (Plain::value(s, at.lmax, up) - Plain::value(s, at.lmax, down)) / 2e-5;
+                        out.gradient[own][e] += weights[p] * slope;
+                        out.gradient[b][e] -= weights[p] * slope;
+                    }
+                }
+            });
+            Some(out)
+        }
+
+        fn name(&self) -> &str {
+            "plain"
+        }
+    }
+
+    /// What an engine is asked for is what the processor does: the potentials, and
+    /// the whole electrostatic gradient, with [`Plain`]'s sums in their place. Three
+    /// atoms in a cell small enough that each has images in reach on every side,
+    /// one of them outside the cell. The gradient is to the differences' accuracy
+    /// (measured 1e-9).
+    #[test]
+    fn an_engine_is_asked_for_what_the_processor_does() {
+        let atoms = [([0.4, 0.5, 0.6], 1.0), ([0.4, 1.9, 1.7], 0.6), ([-0.3, -0.9, 1.7], 0.6)];
+        let mut shells = Vec::new();
+        for (x, _) in &atoms {
+            for a in [0.5, 1.8] {
+                shells.push(super::super::super::basis::Shell::primitive(*x, 0, a));
+            }
+            shells.push(super::super::super::basis::Shell::primitive(*x, 1, 0.8));
+        }
+        let basis = Basis::new(shells);
+        let owner: Vec<usize> = (0..9).map(|i| i / 3).collect();
+        let cell = Cell { lengths: [7.0, 8.0, 7.5] };
+        let grid = periodic::grid(&cell, &atoms, 8, 4, true);
+        let spec = BoxSpec::new(PoissonSpec { radial: 24, theta: 6, lmax: 4, matrix_radial: 8, ..PoissonSpec::default() }, 1.0);
+        let c = BoxCoulomb::new(&basis, cell, &atoms, &[8.0, 1.0, 1.0], grid, spec);
+        let mut d = Matrix::zeros(basis.size);
+        for i in 0..basis.size {
+            for j in 0..basis.size {
+                d.a[i * basis.size + j] = if i == j { 0.6 } else { 0.1 / (1.0 + (i as f64 - j as f64).abs()) };
+            }
+        }
+        let (shorts, _, _) = c.solve(&d);
+        let want = c.short_potential(&shorts);
+        let got = c.by_engine(&Plain, &shorts, None).expect("plain takes anything").potential;
+        let worst = want.iter().zip(&got).fold(0.0f64, |w, (a, b)| w.max((a - b).abs()));
+        let largest = want.iter().fold(0.0f64, |w, a| w.max(a.abs()));
+        println!("  {} points, potentials to {largest:.2}: worst {worst:.1e}", want.len());
+        assert!(worst < 1e-11, "{worst:.1e}");
+        let want = c.gradient_with(&basis, &d, &owner, None);
+        let got = c.gradient_with(&basis, &d, &owner, Some(&Plain));
+        let worst = want.iter().flatten().zip(got.iter().flatten()).fold(0.0f64, |w, (a, b)| w.max((a - b).abs()));
+        println!("  the gradient {:.3?}: worst {worst:.1e}", want[0]);
+        assert!(worst < 1e-7, "{worst:.1e}");
     }
 
     /// Points in blocks: each, and the lane it is in.
