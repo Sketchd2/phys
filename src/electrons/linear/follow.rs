@@ -52,7 +52,7 @@ pub trait MatrixEngine: Send + Sync {
 }
 
 /// One grid's matrices, made by an engine.
-pub trait PointMatrix {
+pub trait PointMatrix: Send {
     /// `V` of the module's comment for the slopes `s`; `gradient` false where
     /// the last three are zero.
     fn matrix(&mut self, s: &Slopes, gradient: bool) -> Matrix;
