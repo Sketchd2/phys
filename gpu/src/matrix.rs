@@ -3,7 +3,8 @@
 //! `phys::electrons::linear::follow`, whose [`MatrixEngine`] this implements.
 //!
 //! The card is sent the grid once: every batch's points and the shells it sees,
-//! positions from the batch's own middle so that single precision holds them. A matrix
+//! positions from the batch's own middle and in two numbers, so that single precision holds
+//! them. A matrix
 //! then costs four numbers a point up and the matrix down.
 //!
 //! **Many batches at a time.** The functions are made and multiplied a *chunk* of the
@@ -381,7 +382,11 @@ impl MatrixEngine for GpuMatrices {
             for b in of {
                 let (pts, _, fs, shells) = &batches.batches[b];
                 let middle: [f64; 3] = std::array::from_fn(|e| pts.iter().map(|p| p[e]).sum::<f64>() / pts.len() as f64);
-                let near = |x: [f64; 3]| [(x[0] - middle[0]) as f32, (x[1] - middle[1]) as f32, (x[2] - middle[2]) as f32, 0.0];
+                let near = |x: [f64; 3]| {
+                    let x: [f64; 3] = std::array::from_fn(|e| x[e] - middle[e]);
+                    let rest = x.map(|x| (x - x as f32 as f64) as f32);
+                    [[x[0] as f32, x[1] as f32, x[2] as f32, 0.0], [rest[0], rest[1], rest[2], 0.0]]
+                };
                 // The images that go into one place among the functions, together.
                 let mut places: std::collections::BTreeMap<u32, Vec<usize>> = std::collections::BTreeMap::new();
                 let mut next = 0;
@@ -398,18 +403,18 @@ impl MatrixEngine for GpuMatrices {
                         return None;
                     }
                     by_l[sh.l].push(Cell {
-                        point0: points.len() as u32,
+                        point0: (points.len() / 2) as u32,
                         at: (padded.len() - point0) as u32,
                         np: pts.len() as u32,
                         func: place[fs[slot]],
-                        image0: images.len() as u32,
+                        image0: (images.len() / 2) as u32,
                         images: of.len() as u32,
                         prim0: prim0[of[0]],
                         prims: sh.exponents.len() as u32,
                     });
-                    images.extend(of.iter().map(|s| near(basis.shells[*s].centre)));
+                    images.extend(of.iter().flat_map(|s| near(basis.shells[*s].centre)));
                 }
-                points.extend(pts.iter().map(|p| near(*p)));
+                points.extend(pts.iter().flat_map(|p| near(*p)));
                 order.extend(batches.points_of(b).iter().map(|i| *i as u32));
                 padded.extend(batches.points_of(b).iter().map(|i| *i as u32));
             }
@@ -429,7 +434,7 @@ impl MatrixEngine for GpuMatrices {
         }
         let limits = dev.limits();
         let fits = |bytes: usize| bytes as u64 <= limits.max_storage_buffer_binding_size as u64 && bytes as u64 <= limits.max_buffer_size;
-        if made.is_empty() || ![2 * n * n * 4, images.len() * 16, padded.len() * 16, cells.len() * 32, tiles.len() * 8].into_iter().all(fits) {
+        if made.is_empty() || ![2 * n * n * 4, images.len() * 16, points.len() * 16, padded.len() * 16, cells.len() * 32, tiles.len() * 8].into_iter().all(fits) {
             return None;
         }
         let storage = |label: &str, bytes: &[u8]| dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytes, usage: wgpu::BufferUsages::STORAGE });
@@ -445,7 +450,7 @@ impl MatrixEngine for GpuMatrices {
             prims: storage("primitives", bytemuck::cast_slice(&prims)),
             named: storage("names", bytemuck::cast_slice(&named)),
             tiles: storage("tiles", bytemuck::cast_slice(&tiles)),
-            slopes: empty("slopes", points.len() * 16, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST),
+            slopes: empty("slopes", order.len() * 16, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST),
             high: empty("high", n * n * 4, total),
             low: empty("low", n * n * 4, total),
             made: empty("densities", padded.len() * 16, total),

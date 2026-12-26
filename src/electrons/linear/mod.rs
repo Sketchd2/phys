@@ -640,6 +640,8 @@ struct CoarseLevel {
     eri: Coulomb,
     points: usize,
     followed: std::cell::RefCell<Option<Spins>>,
+    /// The density on the Poisson grid of a box.
+    density: std::cell::RefCell<Option<follow::Followed>>,
     /// The occupied space, from one settling to the next too.
     occupied: std::cell::RefCell<occupied::Following>,
 }
@@ -648,7 +650,8 @@ struct CoarseLevel {
 type Densities = (Matrix, Matrix, Matrix, Matrix, [purify::Iterated; 2]);
 
 impl CoarseLevel {
-    fn new(problem: &Problem, settings: &Settings, c: CoarseGrid) -> CoarseLevel {
+    /// With `engine` false the processor makes everything, whatever is installed.
+    fn new(problem: &Problem, settings: &Settings, c: CoarseGrid, engine: bool) -> CoarseLevel {
         let basis = &problem.basis;
         let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
         let spec = settings.coulomb_spec().expect("coarse iterations need the grid Coulomb");
@@ -661,16 +664,18 @@ impl CoarseLevel {
                 let batches = periodic::box_batches(&images, &grid);
                 let points = grid.points.len();
                 let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
-                let eri = Coulomb::Box(box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 }));
-                let followed = std::cell::RefCell::new(Spins::new(&images.basis, &batches, basis.size, spins(problem), false));
-                CoarseLevel { batches, images: Some(images.basis), eri, points, followed, occupied: Default::default() }
+                let eri = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 });
+                let density = engine.then(|| eri.followed_density()).flatten();
+                let eri = Coulomb::Box(eri);
+                let followed = std::cell::RefCell::new(engine.then(|| Spins::new(&images.basis, &batches, basis.size, spins(problem), false)).flatten());
+                CoarseLevel { batches, images: Some(images.basis), eri, points, followed, density: std::cell::RefCell::new(density), occupied: Default::default() }
             }
             None => {
                 let grid = molecular_pruned(&atoms, c.radial, c.angular, problem.prune);
                 let batches = Batches::new(basis, &grid);
                 let points = grid.points.len();
-                let followed = std::cell::RefCell::new(Spins::new(basis, &batches, basis.size, spins(problem), false));
-                CoarseLevel { batches, images: None, eri: Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid, spec), basis.clone()), points, followed, occupied: Default::default() }
+                let followed = std::cell::RefCell::new(engine.then(|| Spins::new(basis, &batches, basis.size, spins(problem), false)).flatten());
+                CoarseLevel { batches, images: None, eri: Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid, spec), basis.clone()), points, followed, density: Default::default(), occupied: Default::default() }
             }
         }
     }
@@ -681,7 +686,7 @@ impl CoarseLevel {
         let dt = Matrix { n: da.n, a: da.a.iter().zip(&db.a).map(|(a, b)| a + b).collect() };
         let clock = std::time::Instant::now();
         let (v, constant) = match &self.eri {
-            Coulomb::Box(c) => c.potential_of(&dt),
+            Coulomb::Box(c) => c.potential_followed(&dt, self.density.borrow_mut().as_mut()),
             Coulomb::Grid(g, basis) => (g.potential_of(basis, &dt), 0.0),
             _ => unreachable!("a coarse level's Coulomb is on a grid"),
         };
@@ -778,7 +783,7 @@ impl CoarseLevel {
             // The weights add up to one, so the shift goes in once, after them.
             let molecules = molecules.filter(|_| alike);
             let weights = if errors.len() >= 2 {
-                molecules.and_then(|m| m.weights(&errors, fa.n)).or_else(|| super::scf::diis_weights(&errors.iter().map(|e| &e[..]).collect::<Vec<_>>()))
+                molecules.and_then(|m| m.weights(&errors, fa.n, &self.occupied.borrow())).or_else(|| super::scf::diis_weights(&errors.iter().map(|e| &e[..]).collect::<Vec<_>>()))
             } else {
                 None
             };
@@ -795,12 +800,12 @@ impl CoarseLevel {
                 }
                 None => (fa, fb),
             };
-            let occupied = &mut *self.occupied.borrow_mut();
+            let following = &mut *self.occupied.borrow_mut();
             let (pa, wa, ia) = match (molecules, mean) {
-                (Some(m), Some(mean)) => m.step(&fa, &mean, ortho, layout).map(|(p, w)| (p, w, purify::Iterated { steps: 1, products: 1, residual: 0.0 })),
+                (Some(m), Some(mean)) => m.step(&fa, &mean, &occupied::Metric { overlap: s, factor: &ortho.z, out: ortho.out.as_deref() }, following).map(|(p, w)| (p, w, purify::Iterated { steps: 1, products: 1, residual: 0.0 })),
                 _ => None,
-            }.unwrap_or_else(|| density_of(&fa, s, ortho, layout, problem.alpha, settings, (&mut *occupied, 0)));
-            let (pb, wb, ib) = if alike || (problem.alpha == problem.beta && fa == fb) { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings, (occupied, 1)) };
+            }.unwrap_or_else(|| density_of(&fa, s, ortho, layout, problem.alpha, settings, (&mut *following, 0)));
+            let (pb, wb, ib) = if alike || (problem.alpha == problem.beta && fa == fb) { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings, (following, 1)) };
             timing[4] += clock.elapsed().as_secs_f64();
             if std::env::var_os("PHYS_PROFILE").is_some() {
                 eprintln!("    coarse step {step}: commutator {emax:.1e}, change {change:.2e}; Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", timing[2] - before[2], timing[3] - before[3], timing[4] - before[4]);
@@ -1057,7 +1062,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     timing[4] += clock.elapsed().as_secs_f64();
     let mut coarse = settings.coarse_grid(problem).map(|c| {
         let clock = std::time::Instant::now();
-        let level = CoarseLevel::new(problem, settings, c);
+        let level = CoarseLevel::new(problem, settings, c, true);
         timing[1] += clock.elapsed().as_secs_f64();
         level
     });
@@ -1084,13 +1089,32 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         Coulomb::Box(c) => c.followed().zip(Spins::new(xc_basis, &batches, n, spins(problem), true)).map(|(coulomb, xc)| FullGrids { coulomb, xc }),
         _ => None,
     };
+    let mut followed_nonlocal = box_nonlocal.as_ref().and_then(|(_, _, g)| g.followed(n));
     for it in start..max_iterations {
         iterations = it + 1;
         let mut dt = da.clone();
         for k in 0..n * n {
             dt.a[k] += db.a[k];
         }
-        let (j, ej, exc, mut vxa, mut vxb) = fields(&eri, xc_basis, &batches, grid.points.len(), problem.functional, &da, &db, settings, &mut followed, &mut timing);
+        let clock = std::time::Instant::now();
+        let spent = timing[2] + timing[3];
+        let mut others = || fields(&eri, xc_basis, &batches, grid.points.len(), problem.functional, &da, &db, settings, &mut followed, &mut timing);
+        let mut dispersion = || box_nonlocal.as_ref().map(|(spec, cell, g)| g.energy_and_matrix_followed(cell, spec, &dt, followed_nonlocal.as_mut()));
+        // Where an engine makes dispersion's double sum the processor would wait for it,
+        // and it has the full grids' densities to make meanwhile. Neither needs the other.
+        let ((j, ej, exc, mut vxa, mut vxb), boxed) = if box_nonlocal.is_some() && super::vdw::has_row_engine() {
+            std::thread::scope(|s| {
+                let beside = s.spawn(dispersion);
+                (others(), beside.join().expect("dispersion beside the others"))
+            })
+        } else {
+            (others(), dispersion())
+        };
+        if profile {
+            eprintln!("  the full grids' matrices, with dispersion's: {:.1} s", clock.elapsed().as_secs_f64());
+        }
+        // What the others did not count is dispersion's.
+        timing[3] += clock.elapsed().as_secs_f64() - (timing[2] + timing[3] - spent);
         let clock = std::time::Instant::now();
         let mut enl = 0.0;
         if let Some((spec, g, b)) = &nonlocal {
@@ -1103,8 +1127,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             }
             enl = nl.energy;
         }
-        if let Some((spec, cell, g)) = &box_nonlocal {
-            let (e, v) = g.energy_and_matrix(cell, spec, &dt);
+        if let Some((e, v)) = boxed {
             for k in 0..n * n {
                 vxa.a[k] += v.a[k];
                 vxb.a[k] += v.a[k];
@@ -1113,7 +1136,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         }
         timing[3] += clock.elapsed().as_secs_f64();
         if profile && enl != 0.0 {
-            eprintln!("  non-local correlation: {enl:.10}, {:.1} s", clock.elapsed().as_secs_f64());
+            eprintln!("  non-local correlation: {enl:.10}");
         }
         let clock = std::time::Instant::now();
         let mut fa = h.clone();

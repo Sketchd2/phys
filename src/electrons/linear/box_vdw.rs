@@ -33,6 +33,7 @@ use super::super::vdw::{by_place, q0_and_slopes, row_engine, take_kink_off, whol
 use super::vdw_far::{far_rows, FarSpec};
 use super::super::scf::parallel_interleaved;
 use super::periodic::Cell;
+use super::follow::Followed;
 
 /// What prints the seconds since it was last asked, where `PHYS_PROFILE` is set.
 fn laps() -> impl FnMut(&str) {
@@ -218,12 +219,33 @@ impl BoxNonlocalGrid {
     /// The non-local energy and its Kohn-Sham matrix (both spins) for the
     /// total density `d`.
     pub fn energy_and_matrix(&self, cell: &Cell, spec: &super::super::vdw::NonlocalSpec, d: &super::super::linalg::Matrix) -> (f64, super::super::linalg::Matrix) {
+        self.energy_and_matrix_followed(cell, spec, d, None)
+    }
+
+    /// This grid's density and matrix followed by their changes, if an engine is installed
+    /// that can. The energy is taken of the density, so that is made whole.
+    pub(super) fn followed(&self, n: usize) -> Option<Followed> {
+        Followed::new(&self.images.basis, &self.batches, n, true)
+    }
+
+    /// [`BoxNonlocalGrid::energy_and_matrix`] through `follow`, if there is one.
+    pub(super) fn energy_and_matrix_followed(&self, cell: &Cell, spec: &super::super::vdw::NonlocalSpec, d: &super::super::linalg::Matrix, mut follow: Option<&mut Followed>) -> (f64, super::super::linalg::Matrix) {
         let mut lap = laps();
-        let dens = super::super::vdw::density_and_gradient_on(&self.images.basis, &self.batches, d, self.grid.points.len());
+        let (basis, points) = (&self.images.basis, self.grid.points.len());
+        let dens = match &mut follow {
+            Some(f) => {
+                let [n, x, y, z] = f.density(basis, &self.batches, points, d, super::super::linalg::DENSITY_CUTOFF, true);
+                (0..points).map(|i| (n[i], [x[i], y[i], z[i]])).collect()
+            }
+            None => super::super::vdw::density_and_gradient_on(basis, &self.batches, d, points),
+        };
         lap("the density");
         let f = self.nonlocal(cell, spec, &dens, false);
         lap("the sums");
-        let v = super::super::vdw::nonlocal_matrix_sized(&self.images.basis, &self.batches, &dens, &f.nl, d.n);
+        let v = match follow {
+            Some(follow) => follow.matrix(basis, &self.batches, d.n, super::super::vdw::nonlocal_slopes(&self.batches, &dens, &f.nl), true),
+            None => super::super::vdw::nonlocal_matrix_sized(basis, &self.batches, &dens, &f.nl, d.n),
+        };
         lap("the matrix");
         (f.nl.energy, v)
     }

@@ -1,0 +1,10 @@
+# w37 whole: the Poisson density by changes, the full grids beside dispersion.
+commit 8c6998a24caa1ecf87d037c93f68f0676bfa159e
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w37
