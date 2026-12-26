@@ -413,14 +413,16 @@ impl Spins {
         (0..spins).map(|_| follow::Followed::new(basis, batches, n)).collect::<Option<Vec<_>>>().map(Spins)
     }
 
-    /// [`xc::exchange_correlation_and`], the matrices through the engine.
+    /// [`xc::exchange_correlation_and`], the densities at the points and the matrices
+    /// through the engine.
     #[allow(clippy::too_many_arguments)]
     fn exchange_correlation(&mut self, basis: &super::basis::Basis, batches: &Batches, points: usize, f: super::functional::Functional, da: &Matrix, db: &Matrix, cutoff: f64, also: Option<&[f64]>) -> (f64, Matrix, Matrix) {
         if self.0.len() == 1 && da.a != db.a {
             // Set up for equal spins, and they are not.
             return xc::exchange_correlation_and(basis, batches, f, da, db, cutoff, also);
         }
-        let (exc, slopes) = xc::slopes(basis, batches, points, f, da, db, cutoff, also);
+        let dens: Vec<xc::AtPoints> = self.0.iter_mut().zip([da, db]).map(|(spin, d)| spin.density(basis, batches, points, d, cutoff, f.needs_gradient())).collect();
+        let (exc, slopes) = xc::slopes_of_densities(batches, points, f, &dens, also);
         let mut made: Vec<Matrix> = slopes.into_iter().zip(&mut self.0).map(|(s, spin)| spin.matrix(basis, batches, da.n, s, f.needs_gradient())).collect();
         let vb = if made.len() == 2 { made.pop().expect("two") } else { made[0].clone() };
         (exc, made.pop().expect("one"), vb)

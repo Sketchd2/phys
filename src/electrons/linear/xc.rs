@@ -428,40 +428,30 @@ impl<'a> Here<'a> {
     #[allow(clippy::too_many_arguments)]
     fn of(&self, phi: &[f64], gr: &[Vec<f64>; 3], funcs: &[usize], np: usize, turned: &mut [f64], x: &mut [f64], ws: &[f64], indices: &[usize], spin: usize, exc: &mut f64) -> [Vec<f64>; 4] {
         let dens = self.densities(phi, gr, funcs, np, turned, x);
-        // This spin's slopes at each point, weighted: against the
-        // density (half, the transpose adding the other) and against
-        // its gradient.
-        let mut slopes = [vec![0.0; np], vec![0.0; np], vec![0.0; np], vec![0.0; np]];
-        for (p, &w) in ws.iter().enumerate() {
-            if let Some(v) = self.also {
-                slopes[0][p] = 0.5 * w * v[indices[p]];
-            }
-            let at = |s: usize| (dens[s][0][p], [dens[s][1][p], dens[s][2][p], dens[s][3][p]]);
-            let ((ra, ga), (rb, gb)) = (at(0), at(self.d.len() - 1));
-            if ra + rb < EMPTY {
-                continue;
-            }
-            let dot = |u: [f64; 3], w: [f64; 3]| u[0] * w[0] + u[1] * w[1] + u[2] * w[2];
-            let (e, de) = evaluate(self.f, ra, rb, dot(ga, ga), dot(ga, gb), dot(gb, gb));
-            *exc += w * e;
-            let (vr, own, mine, other) = if spin == 0 { (de[0], de[2], ga, gb) } else { (de[1], de[4], gb, ga) };
-            slopes[0][p] += 0.5 * w * vr;
-            for e in 0..3 {
-                slopes[e + 1][p] = w * (2.0 * own * mine[e] + de[3] * other[e]);
-            }
-        }
-        slopes
+        slopes_here(self.f, self.d.len(), &|s, p| std::array::from_fn(|c| dens[s][c][p]), ws, indices, self.also, exc).swap_remove(spin)
     }
 }
 
 /// The density `d` gives and its gradient at every point of the grid `batches` was
 /// built from, `points` of them.
 pub fn density_and_gradient(basis: &Basis, batches: &Batches, d: &Matrix, points: usize) -> Vec<(f64, [f64; 3])> {
-    let here = Here { f: Functional::Pbe, d: vec![d], factors: vec![DensityFactor::of(d, DENSITY_CUTOFF)], also: None };
+    let [n, x, y, z] = density_at(basis, batches, d, DensityFactor::of(d, DENSITY_CUTOFF), points, true);
+    (0..points).map(|i| (n[i], [x[i], y[i], z[i]])).collect()
+}
+
+/// The density and its gradient at every point of a grid, four numbers a point in the
+/// grid's order.
+pub type AtPoints = [Vec<f64>; 4];
+
+/// [`density_and_gradient`] through a factor already made, if there is one; without
+/// `gradient` the last three are zero.
+pub(super) fn density_at(basis: &Basis, batches: &Batches, d: &Matrix, factor: Option<DensityFactor>, points: usize, gradient: bool) -> AtPoints {
+    let here = Here { f: if gradient { Functional::Pbe } else { Functional::Lda }, d: vec![d], factors: vec![factor], also: None };
     let done = parallel_interleaved(batches.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
         let mut out = Vec::new();
         let (mut phi, mut turned, mut x) = (Vec::new(), Vec::new(), Vec::new());
         let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        // A few points at a time, which is what bounds the memory held.
         for (bi, piece) in it.flat_map(|bi| batches.pieces(bi)) {
             let (pts, _, funcs, shells) = &batches.batches[bi];
             let (k, np) = (funcs.len(), piece.len());
@@ -472,15 +462,18 @@ pub fn density_and_gradient(basis: &Basis, batches: &Batches, d: &Matrix, points
                 v.resize(k * np, 0.0);
             }
             let [gx, gy, gz] = &mut gr;
-            values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), &pts[piece.clone()], &mut phi, Some([gx, gy, gz]));
-            let [n, x, y, z] = here.densities(&phi, &gr, funcs, np, &mut turned, &mut x).remove(0);
-            out.extend(batches.indices[bi][piece].iter().enumerate().map(|(p, &i)| (i, (n[p], [x[p], y[p], z[p]]))));
+            values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), &pts[piece.clone()], &mut phi, gradient.then_some([gx, gy, gz]));
+            out.push((bi, piece, here.densities(&phi, &gr, funcs, np, &mut turned, &mut x).remove(0)));
         }
         out
     });
-    let mut all = vec![(0.0, [0.0; 3]); points];
-    for (i, v) in done.into_iter().flatten() {
-        all[i] = v;
+    let mut all: AtPoints = std::array::from_fn(|_| vec![0.0; points]);
+    for (bi, piece, of) in done.into_iter().flatten() {
+        for (all, of) in all.iter_mut().zip(&of) {
+            for (&i, x) in batches.indices[bi][piece.clone()].iter().zip(of) {
+                all[i] = *x;
+            }
+        }
     }
     all
 }
@@ -489,50 +482,71 @@ pub fn density_and_gradient(basis: &Basis, batches: &Batches, d: &Matrix, points
 /// the grid (`follow::Slopes`), with `also` added, and the energy: the first half of
 /// [`exchange_correlation_and`], whose second is [`matrix_of_slopes`].
 pub fn slopes(basis: &Basis, batches: &Batches, points: usize, f: Functional, da: &Matrix, db: &Matrix, cutoff: f64, also: Option<&[f64]>) -> (f64, Vec<[Vec<f64>; 4]>) {
-    let here = Here::new(f, da, db, cutoff, also);
-    let spins = here.d.len();
+    let of = |d: &Matrix| density_at(basis, batches, d, DensityFactor::of(d, cutoff), points, f.needs_gradient());
+    let mut dens = vec![of(da)];
+    if da.a != db.a {
+        dens.push(of(db));
+    }
+    slopes_of_densities(batches, points, f, &dens, also)
+}
+
+/// [`slopes`] from the densities at the points: one, or two where the spins differ.
+pub(super) fn slopes_of_densities(batches: &Batches, points: usize, f: Functional, dens: &[AtPoints], also: Option<&[f64]>) -> (f64, Vec<[Vec<f64>; 4]>) {
+    let spins = dens.len();
     let done = parallel_interleaved(batches.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
-        let mut out = Vec::new();
-        let (mut phi, mut turned, mut x) = (Vec::new(), Vec::new(), Vec::new());
-        let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
-        for bi in it {
-            let (all, ws, funcs, shells) = &batches.batches[bi];
-            let k = funcs.len();
-            if k == 0 {
-                continue;
-            }
-            // A few points at a time, which is what bounds the memory held.
-            for (part, pts) in all.chunks(HELD).enumerate() {
-                let np = pts.len();
-                let here_of = part * HELD..part * HELD + np;
-                for v in [&mut phi, &mut turned, &mut x].into_iter().chain(&mut gr) {
-                    v.resize(k * np, 0.0);
-                }
-                let [gx, gy, gz] = &mut gr;
-                values::over_points(basis, shells, batches.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, f.needs_gradient().then_some([gx, gy, gz]));
-                let mut exc = [0.0; 2];
-                let indices = &batches.indices[bi][here_of.clone()];
-                let of: Vec<[Vec<f64>; 4]> = (0..spins).map(|spin| here.of(&phi, &gr, funcs, np, &mut turned, &mut x, &ws[here_of.clone()], indices, spin, &mut exc[spin])).collect();
-                out.push(((bi, part), exc[0], of));
-            }
-        }
-        out
+        it.flat_map(|bi| batches.pieces(bi)).map(|(bi, piece)| {
+            let (ws, indices) = (&batches.batches[bi].1[piece.clone()], &batches.indices[bi][piece.clone()]);
+            let mut exc = 0.0;
+            let of = if batches.batches[bi].2.is_empty() { Vec::new() } else { slopes_here(f, spins, &|s, p| std::array::from_fn(|c| dens[s][c][indices[p]]), ws, indices, also, &mut exc) };
+            (bi, piece, exc, of)
+        }).collect::<Vec<_>>()
     });
     let mut done: Vec<_> = done.into_iter().flatten().collect();
-    done.sort_by_key(|x| x.0);
+    // In the batches' order, so that the energy is the same whatever the threads.
+    done.sort_by_key(|x| (x.0, x.1.start));
     let mut out = vec![[vec![0.0; points], vec![0.0; points], vec![0.0; points], vec![0.0; points]]; spins];
     let mut exc = 0.0;
-    for ((bi, part), e, of) in done {
+    for (bi, piece, e, of) in done {
         exc += e;
         for (out, of) in out.iter_mut().zip(&of) {
             for (out, of) in out.iter_mut().zip(of) {
-                for (&i, x) in batches.indices[bi][part * HELD..].iter().zip(of) {
+                for (&i, x) in batches.indices[bi][piece.clone()].iter().zip(of) {
                     out[i] = *x;
                 }
             }
         }
     }
     (exc, out)
+}
+
+/// The slopes of each of `spins` potentials at a few points, weighted, and their
+/// energy added to `exc`: `dens(spin, point)` is a density and its gradient, `ws` the
+/// points' weights and `indices` their places in `also`. Against the density (half,
+/// the transpose adding the other) and against its gradient.
+fn slopes_here(f: Functional, spins: usize, dens: &dyn Fn(usize, usize) -> [f64; 4], ws: &[f64], indices: &[usize], also: Option<&[f64]>, exc: &mut f64) -> Vec<[Vec<f64>; 4]> {
+    let np = ws.len();
+    let mut slopes = vec![[vec![0.0; np], vec![0.0; np], vec![0.0; np], vec![0.0; np]]; spins];
+    for (p, &w) in ws.iter().enumerate() {
+        if let Some(v) = also {
+            slopes.iter_mut().for_each(|s| s[0][p] = 0.5 * w * v[indices[p]]);
+        }
+        let (a, b) = (dens(0, p), dens(spins - 1, p));
+        let ((ra, ga), (rb, gb)) = ((a[0], [a[1], a[2], a[3]]), (b[0], [b[1], b[2], b[3]]));
+        if ra + rb < EMPTY {
+            continue;
+        }
+        let dot = |u: [f64; 3], w: [f64; 3]| u[0] * w[0] + u[1] * w[1] + u[2] * w[2];
+        let (e, de) = evaluate(f, ra, rb, dot(ga, ga), dot(ga, gb), dot(gb, gb));
+        *exc += w * e;
+        for (spin, slopes) in slopes.iter_mut().enumerate() {
+            let (vr, own, mine, other) = if spin == 0 { (de[0], de[2], ga, gb) } else { (de[1], de[4], gb, ga) };
+            slopes[0][p] += 0.5 * w * vr;
+            for e in 0..3 {
+                slopes[e + 1][p] = w * (2.0 * own * mine[e] + de[3] * other[e]);
+            }
+        }
+    }
+    slopes
 }
 
 /// The matrix of a potential given by its slopes (`follow::Slopes`); without
@@ -562,18 +576,19 @@ pub fn matrix_in_strips(basis: &Basis, batches: &Batches, slopes: &[Vec<f64>; 4]
     let workers = std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1);
     #[cfg(target_arch = "wasm32")]
     let workers = 1;
+    let deep = strip(n, workers);
     let all: Vec<usize> = (0..batches.batches.len()).collect();
     for group in all.chunks(2 * workers) {
         let made = parallel_interleaved(group.len(), &|it: &mut dyn Iterator<Item = usize>| it.map(|g| (g, InOrder::new(basis, batches, group[g], slopes, gradient))).collect::<Vec<_>>());
         let mut made: Vec<(usize, InOrder)> = made.into_iter().flatten().collect();
         made.sort_by_key(|x| x.0);
-        let strips = std::sync::Mutex::new(m.a.chunks_mut(STRIP * n).enumerate());
+        let strips = std::sync::Mutex::new(m.a.chunks_mut(deep * n).enumerate());
         let work = |_: &mut dyn Iterator<Item = usize>| {
             let mut block = Vec::new();
             loop {
                 let next = strips.lock().expect("the strips").next();
                 let Some((at, rows)) = next else { break };
-                made.iter().for_each(|(_, b)| b.add(at * STRIP, rows, n, gradient, &mut block));
+                made.iter().for_each(|(_, b)| b.add(at * deep, rows, n, gradient, &mut block));
             }
         };
         parallel_interleaved(workers, &work);
@@ -594,9 +609,13 @@ pub fn matrix_in_strips(basis: &Basis, batches: &Batches, slopes: &[Vec<f64>; 4]
 }
 
 /// Rows of the matrix made at a time: the more, the less often a batch's
-/// functions are laid out again for the product; the fewer, the more evenly the
-/// threads share.
-const STRIP: usize = 192;
+/// functions are fetched again for the product; the fewer, the more evenly the
+/// threads share. Four strips a thread, between a tile's 48 rows and 192: always 192, the
+/// 1,096 rows of 8 waters were six strips, two rounds of four threads where one and a
+/// half would do (4.30 s a matrix, and 3.7 so), and left two threads of eight idle.
+fn strip(n: usize, workers: usize) -> usize {
+    (n / (4 * workers)).next_multiple_of(48).clamp(48, 192)
+}
 
 /// Points whose functions' gradients are held at a time.
 const HELD: usize = 128;
