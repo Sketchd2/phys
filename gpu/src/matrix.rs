@@ -10,12 +10,18 @@
 //! (`matrix_values.wgsl`), multiplied, and added into a total kept in two numbers
 //! an element (`matrix_product.wgsl`).
 //!
+//! The densities at the points go the same way (`follow`'s `density`): the
+//! density matrix's factor up, forty numbers a function, and four a point back. The
+//! functions' values and gradients are made again (`matrix_gradients.wgsl`) and
+//! multiplied by the factor (`matrix_density.wgsl`).
+//!
 //! `install_matrix` puts it in place for a process; without it the processor
 //! makes every matrix, in double.
 
 use phys::electrons::basis::{component_scale, components, Basis};
 use phys::electrons::linalg::Matrix;
 use phys::electrons::linear::follow::{MatrixEngine, PointMatrix, Slopes};
+use phys::electrons::linear::xc::AtPoints;
 use phys::electrons::scf::Batches;
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
@@ -56,9 +62,11 @@ struct Card {
     queue: wgpu::Queue,
     values: wgpu::ComputePipeline,
     product: wgpu::ComputePipeline,
+    gradients: wgpu::ComputePipeline,
+    density: wgpu::ComputePipeline,
 }
 
-/// The card and its two compiled shaders.
+/// The card and its four compiled shaders.
 pub struct GpuMatrices {
     card: Arc<Card>,
     name: String,
@@ -110,7 +118,9 @@ impl GpuMatrices {
         };
         let values = pipeline("matrix values", include_str!("matrix_values.wgsl"), &[false, false, false, false, false, false, true, true]);
         let product = pipeline("matrix product", include_str!("matrix_product.wgsl"), &[false, false, false, true, true]);
-        Ok(GpuMatrices { card: Arc::new(Card { device, queue, values, product }), name: format!("gpu matrices of changes (f32, {} via {:?})", info.name, info.backend) })
+        let gradients = pipeline("matrix gradients", include_str!("matrix_gradients.wgsl"), &[false, false, false, false, false, true]);
+        let density = pipeline("matrix density", include_str!("matrix_density.wgsl"), &[false, false, false, true]);
+        Ok(GpuMatrices { card: Arc::new(Card { device, queue, values, product, gradients, density }), name: format!("gpu matrices of changes (f32, {} via {:?})", info.name, info.backend) })
     }
 
     pub fn name(&self) -> &str {
@@ -192,6 +202,42 @@ struct OnCard {
     back: wgpu::Buffer,
     values: wgpu::BindGroup,
     product: wgpu::BindGroup,
+    gradients: wgpu::BindGroup,
+    /// The functions with their gradients, the functions' places in the matrix, and
+    /// the densities going out and coming back.
+    f: wgpu::Buffer,
+    funcs: wgpu::Buffer,
+    made: wgpu::Buffer,
+    made_back: wgpu::Buffer,
+}
+
+impl OnCard {
+    /// Every batch's parameters, the last of them `last`.
+    fn send_params(&self, last: u32) {
+        let mut params = vec![0u8; self.batches.len() * self.stride as usize];
+        for (p, to) in self.batches.iter().zip(params.chunks_exact_mut(self.stride as usize)) {
+            let p = Params { gradient: last, ..*p };
+            to[..std::mem::size_of::<Params>()].copy_from_slice(bytemuck::bytes_of(&p));
+        }
+        self.card.queue.write_buffer(&self.params, 0, &params);
+    }
+
+    /// The batches in runs of `WORK_PER_SUBMIT` at most.
+    fn runs(&self) -> Vec<std::ops::Range<usize>> {
+        let mut runs = Vec::new();
+        let mut from = 0;
+        while from < self.batches.len() {
+            let (mut to, mut work) = (from, 0.0);
+            while to < self.batches.len() && (to == from || work < WORK_PER_SUBMIT) {
+                let b = &self.batches[to];
+                work += b.np as f64 * (b.k as f64).powi(2);
+                to += 1;
+            }
+            runs.push(from..to);
+            from = to;
+        }
+        runs
+    }
 }
 
 impl MatrixEngine for GpuMatrices {
@@ -253,7 +299,7 @@ impl MatrixEngine for GpuMatrices {
         }
         let limits = dev.limits();
         let fits = |bytes: usize| bytes as u64 <= limits.max_storage_buffer_binding_size as u64 && bytes as u64 <= limits.max_buffer_size;
-        if list.is_empty() || ![n * n * 4, widest * 4, images.len() * 16, points.len() * 16, cells.len() * 32].into_iter().all(fits) {
+        if list.is_empty() || ![n * n * 4, widest * 16, images.len() * 16, points.len() * 16, cells.len() * 32].into_iter().all(fits) {
             return None;
         }
         let storage = |label: &str, bytes: &[u8]| dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytes, usage: wgpu::BufferUsages::STORAGE });
@@ -269,6 +315,9 @@ impl MatrixEngine for GpuMatrices {
         let slopes = empty("slopes", points.len() * 16, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST);
         let phi = empty("phi", widest * 4, wgpu::BufferUsages::STORAGE);
         let a = empty("a", widest * 4, wgpu::BufferUsages::STORAGE);
+        let f = empty("functions with gradients", widest * 16, wgpu::BufferUsages::STORAGE);
+        let made = empty("densities", points.len() * 16, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC);
+        let made_back = empty("densities back", points.len() * 16, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
         let total = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
         let (high, low) = (empty("high", n * n * 4, total), empty("low", n * n * 4, total));
         let back = empty("back", 2 * n * n * 4, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
@@ -281,12 +330,29 @@ impl MatrixEngine for GpuMatrices {
         };
         let values = group(&self.card.values, &[&points_b, &slopes, &cells_b, &images_b, &prims_b, &comps_b, &phi, &a]);
         let product = group(&self.card.product, &[&phi, &a, &funcs_b, &high, &low]);
-        Some(Box::new(OnCard { card: self.card.clone(), n, batches: list, order, slopes, params, stride, high, low, back, values, product }))
+        let gradients = group(&self.card.gradients, &[&points_b, &cells_b, &images_b, &prims_b, &comps_b, &f]);
+        Some(Box::new(OnCard { card: self.card.clone(), n, batches: list, order, slopes, params, stride, high, low, back, values, product, gradients, f, funcs: funcs_b, made, made_back }))
     }
 
     fn name(&self) -> &str {
         &self.name
     }
+}
+
+/// `half` and its transpose together, a block at a time.
+pub(crate) fn with_its_transpose(half: &[f64], n: usize) -> Matrix {
+    let mut m = Matrix::zeros(n);
+    const SIDE: usize = 32;
+    for i in (0..n).step_by(SIDE) {
+        for j in (0..n).step_by(SIDE) {
+            for a in i..(i + SIDE).min(n) {
+                for b in j..(j + SIDE).min(n) {
+                    m.a[a * n + b] = half[a * n + b] + half[b * n + a];
+                }
+            }
+        }
+    }
+    m
 }
 
 impl PointMatrix for OnCard {
@@ -297,23 +363,12 @@ impl PointMatrix for OnCard {
             if gradient { [s[0][i] as f32, s[1][i] as f32, s[2][i] as f32, s[3][i] as f32] } else { [s[0][i] as f32, 0.0, 0.0, 0.0] }
         }).collect();
         queue.write_buffer(&self.slopes, 0, bytemuck::cast_slice(&up));
-        let mut params = vec![0u8; self.batches.len() * self.stride as usize];
-        for (p, to) in self.batches.iter().zip(params.chunks_exact_mut(self.stride as usize)) {
-            let p = Params { gradient: gradient as u32, ..*p };
-            to[..std::mem::size_of::<Params>()].copy_from_slice(bytemuck::bytes_of(&p));
-        }
-        queue.write_buffer(&self.params, 0, &params);
+        self.send_params(gradient as u32);
         let mut encoder = dev.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("matrix") });
         encoder.clear_buffer(&self.high, 0, None);
         encoder.clear_buffer(&self.low, 0, None);
-        let mut from = 0;
-        while from < self.batches.len() {
-            let (mut to, mut work) = (from, 0.0);
-            while to < self.batches.len() && (to == from || work < WORK_PER_SUBMIT) {
-                let b = &self.batches[to];
-                work += b.np as f64 * (b.k as f64).powi(2);
-                to += 1;
-            }
+        for run in self.runs() {
+            let (from, to) = (run.start, run.end);
             {
                 let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("matrix"), timestamp_writes: None });
                 for (i, b) in self.batches.iter().enumerate().take(to).skip(from) {
@@ -334,7 +389,6 @@ impl PointMatrix for OnCard {
             queue.submit(Some(encoder.finish()));
             dev.poll(wgpu::PollType::wait_indefinitely()).expect("the card finished its batches");
             encoder = dev.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("matrix") });
-            from = to;
         }
         let slice = self.back.slice(..);
         slice.map_async(wgpu::MapMode::Read, |r| r.expect("the matrix mapped"));
@@ -349,18 +403,58 @@ impl PointMatrix for OnCard {
             }
         }
         self.back.unmap();
-        // The transpose, a block at a time.
-        let mut m = Matrix::zeros(n);
-        const SIDE: usize = 32;
-        for i in (0..n).step_by(SIDE) {
-            for j in (0..n).step_by(SIDE) {
-                for a in i..(i + SIDE).min(n) {
-                    for b in j..(j + SIDE).min(n) {
-                        m.a[a * n + b] = half[a * n + b] + half[b * n + a];
-                    }
+        with_its_transpose(&half, n)
+    }
+
+    fn density(&mut self, a: &[f64], b: &[f64], r: usize, points: usize) -> Option<AtPoints> {
+        let (dev, queue) = (&self.card.device, &self.card.queue);
+        let mut all: AtPoints = std::array::from_fn(|_| vec![0.0; points]);
+        if r == 0 {
+            return Some(all);
+        }
+        // `matrix_density.wgsl`'s most columns.
+        if r > 256 {
+            return None;
+        }
+        let both: Vec<[f32; 2]> = a.iter().zip(b).map(|(a, b)| [*a as f32, *b as f32]).collect();
+        let factors = dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("factors"), contents: bytemuck::cast_slice(&both), usage: wgpu::BufferUsages::STORAGE });
+        self.send_params(r as u32);
+        let size = std::num::NonZeroU64::new(std::mem::size_of::<Params>() as u64);
+        let mut entries = vec![wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &self.params, offset: 0, size }) }];
+        entries.extend([&self.f, &self.funcs, &factors, &self.made].into_iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32 + 1, resource: b.as_entire_binding() }));
+        let density = dev.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &self.card.density.get_bind_group_layout(0), entries: &entries });
+        for run in self.runs() {
+            let last = run.end == self.batches.len();
+            let mut encoder = dev.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("density") });
+            {
+                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("density"), timestamp_writes: None });
+                for i in run {
+                    let (b, offset) = (&self.batches[i], [i as u32 * self.stride]);
+                    pass.set_pipeline(&self.card.gradients);
+                    pass.set_bind_group(0, &self.gradients, &offset);
+                    pass.dispatch_workgroups(b.np.div_ceil(64), b.cells, 1);
+                    pass.set_pipeline(&self.card.density);
+                    pass.set_bind_group(0, &density, &offset);
+                    pass.dispatch_workgroups(b.np.div_ceil(4), 1, 1);
                 }
             }
+            if last {
+                encoder.copy_buffer_to_buffer(&self.made, 0, &self.made_back, 0, self.order.len() as u64 * 16);
+            }
+            queue.submit(Some(encoder.finish()));
+            dev.poll(wgpu::PollType::wait_indefinitely()).expect("the card finished its batches");
         }
-        m
+        let slice = self.made_back.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |r| r.expect("the densities mapped"));
+        dev.poll(wgpu::PollType::wait_indefinitely()).expect("the card sent the densities");
+        {
+            let data = slice.get_mapped_range().expect("the densities' range");
+            let v: &[[f32; 4]] = bytemuck::cast_slice(&data);
+            for (&i, x) in self.order.iter().zip(v) {
+                (0..4).for_each(|c| all[c][i as usize] = x[c] as f64);
+            }
+        }
+        self.made_back.unmap();
+        Some(all)
     }
 }
