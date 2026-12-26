@@ -12,7 +12,10 @@
 //! screens, and the two functions above are what the tests hold it to and what a
 //! point falls back on whose neighbours reach past its cube's list.
 
+use super::super::gradient::{Moved, SharesMoving};
 use super::super::grid::{STRATMANN_A, STRATMANN_RATIO};
+use super::super::scf::parallel_in_turn;
+use std::sync::{Arc, Mutex};
 use super::periodic::{self, atoms_near, Cell};
 
 /// Images in a cube's list. Those that compete for a point between two waters
@@ -96,6 +99,45 @@ pub struct Working {
     left: Vec<Competitor>,
     values: Vec<f64>,
     factors: Vec<Factors>,
+}
+
+/// A cell's atoms and the images round them, for an engine: every list nearest first.
+pub struct Lists {
+    pub lengths: [f64; 3],
+    pub cubes: [usize; 3],
+    /// Cubes, `at[0] cubes[1] cubes[2] + at[1] cubes[2] + at[2]`: where each one's list
+    /// begins and how long it is. Then the same for each atom.
+    pub ranges: Vec<[u32; 2]>,
+    /// An image's place and its distance from the cube's middle; and which atom's it is.
+    pub near: Vec<[f64; 4]>,
+    pub near_atom: Vec<u32>,
+    /// From an atom to an image, and `1 / (a R)`; and which atom's it is. A list ends in
+    /// images infinitely far away.
+    pub round: Vec<[f64; 4]>,
+    pub round_atom: Vec<u32>,
+    pub atoms: Vec<[f64; 3]>,
+    /// A cube's list is complete to here, and an atom's to there.
+    pub reach: f64,
+    pub wide: f64,
+    /// A cell function this much of the nearest atom's is nothing.
+    pub lost: f64,
+}
+
+/// Adds up the partition's gradient over many points. The core crate carries no GPU code;
+/// `phys-gpu` implements this and a program that wants it installs it.
+pub trait ShareEngine: Send + Sync {
+    /// `sum_p w_p d share(owner_p, p) / dR` for each atom, a point moving with its owner,
+    /// and which of the points it left out (more neighbours than it has room for): the
+    /// processor's. `None` if it cannot do any.
+    fn moved(&self, lists: &Lists, of: &[Moved]) -> Option<(Vec<[f64; 3]>, Vec<u32>)>;
+    fn name(&self) -> &str;
+}
+
+static ENGINE: Mutex<Option<Arc<dyn ShareEngine>>> = Mutex::new(None);
+
+/// Install an engine for this process (`None` removes it).
+pub fn set_share_engine(engine: Option<Arc<dyn ShareEngine>>) {
+    *ENGINE.lock().expect("the share engine") = engine;
 }
 
 /// The atoms of a cell, ready to be asked whose a point is.
@@ -331,6 +373,57 @@ impl Partition {
         })
     }
 
+    fn lists(&self) -> Lists {
+        let (mut ranges, mut near, mut near_atom, mut round, mut round_atom) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for c in &self.nearby {
+            ranges.push([near.len() as u32, c.from.len() as u32]);
+            near.extend((0..c.from.len()).map(|i| [c.x[0][i], c.x[1][i], c.x[2][i], c.from[i]]));
+            near_atom.extend_from_slice(&c.atom);
+        }
+        for a in &self.round {
+            ranges.push([round.len() as u32, a.to.len() as u32]);
+            round.extend_from_slice(&a.to);
+            round_atom.extend_from_slice(&a.atom);
+        }
+        Lists { lengths: self.cell.lengths, cubes: self.cubes, ranges, near, near_atom, round, round_atom, atoms: self.atoms.clone(), reach: self.reach, wide: self.wide, lost: LOST }
+    }
+
+    /// Many points' gradients against their weights, added for each atom: by the engine
+    /// installed, if it can, and the processor.
+    pub fn moved(&self, of: &[Moved]) -> Vec<[f64; 3]> {
+        let engine = ENGINE.lock().expect("the share engine").clone();
+        if let Some((mut g, left)) = engine.and_then(|e| e.moved(&self.lists(), of)) {
+            let left: Vec<Moved> = left.iter().map(|&i| of[i as usize]).collect();
+            for (a, b) in g.iter_mut().zip(self.moved_here(&left)) {
+                (0..3).for_each(|e| a[e] += b[e]);
+            }
+            return g;
+        }
+        self.moved_here(of)
+    }
+
+    fn moved_here(&self, of: &[Moved]) -> Vec<[f64; 3]> {
+        // Neighbours cost alike.
+        const SOME: usize = 256;
+        let mut parts: Vec<(usize, Vec<[f64; 3]>)> = parallel_in_turn(of.len().div_ceil(SOME), &|it: &mut dyn Iterator<Item = usize>| {
+            let mut w = Working::default();
+            it.map(|part| {
+                let mut g = vec![[0.0; 3]; self.atoms.len()];
+                for m in &of[part * SOME..((part + 1) * SOME).min(of.len())] {
+                    self.add_gradient(m.owner, m.at, m.weight, &mut w, &mut g);
+                }
+                (part, g)
+            }).collect::<Vec<_>>()
+        }).into_iter().flatten().collect();
+        // In their order, so that the sum is the same whatever the threads.
+        parts.sort_by_key(|x| x.0);
+        let mut g = vec![[0.0; 3]; self.atoms.len()];
+        for (_, part) in parts {
+            g.iter_mut().zip(&part).for_each(|(a, b)| (0..3).for_each(|e| a[e] += b[e]));
+        }
+        g
+    }
+
     fn weigh(&self, owner: usize, p: [f64; 3], w: &mut Working) -> Found {
         #[cfg(target_arch = "x86_64")]
         if std::is_x86_feature_detected!("avx2") {
@@ -531,6 +624,16 @@ impl Partition {
                 g[c.atom][e] -= k + turns[e];
             }
         }
+    }
+}
+
+impl SharesMoving for Partition {
+    fn gradient(&self, owner: usize, p: [f64; 3]) -> Vec<(usize, [f64; 3])> {
+        Partition::gradient(self, owner, p)
+    }
+
+    fn moved(&self, of: &[Moved]) -> Option<Vec<[f64; 3]>> {
+        Some(Partition::moved(self, of))
     }
 }
 

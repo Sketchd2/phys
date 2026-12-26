@@ -86,8 +86,8 @@ type ByL = [[OnceLock<wgpu::ComputePipeline>; MOST_L + 1]; 2];
 
 /// The shaders, and the room a chunk is made in.
 pub(crate) struct Double {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
     values: (Family, ByL),
     moving: (Family, ByL),
     project: (Family, wgpu::ComputePipeline),

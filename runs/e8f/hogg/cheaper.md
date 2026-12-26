@@ -258,3 +258,37 @@ w01 and w19. The exchange partners' choice (`partners.md`) rested on pairs solve
 `box_on_card` now runs in a second process and begins again from the breakpoint.
 
 **That grid in between**, one box: 350 s for 527, the forces 18 meV/A off. Not judged from one box.
+
+## The night of 2026-12-26: a box in under three minutes, and the energies at one state
+
+**On the PC, seconds, solve and forces** (w37, 0.954 g/cm3; w29, 1.074):
+
+| | w37 | w29 |
+|---|---|---|
+| morning | 525 + 300 = 825 | 597 + 372 = 969 |
+| matrices, one-electron, images on the card | 287 + 221 | 329 + 198 |
+| grid-shares, exchange-correlation | 322 + 97 | 408 + 118 |
+| the card's matrices and densities by large chunks | 192 + 71 | |
+| the lone molecules' start, Poisson densities by changes, visits beside dispersion | 139 + 57 | |
+| **and the owner's two decisions** (`FAR`, ended a visit earlier at 1e-6) | **109 + 58 = 167** | **147 + 71 = 218** |
+
+The answers: 3.3e-8 Ha before the decisions; with them 7e-6 Ha, which is `FAR`'s, nearly the same in every box. **At this 24 boxes are an hour and a quarter.**
+
+**The networks**, taught 88 boxes (without w01 and w19, the old energies corrected by 0.545 meV an atom times the density) and the lone truth of molecules far apart; tested on
+the seven drawn boxes kept back:
+
+| | force, meV/A | energy, scatter, meV an atom |
+|---|---|---|
+| 47 boxes, mean of two | 44 | 4.1 |
+| 88 boxes, reach 5 A | 44 | 3.4 |
+| 88 boxes, reach 6.5 A | 38 | 3.7 |
+| **the mean of those two** | **37** | 3.5 |
+
+A dipole of the whole box does not explain the energies' errors (correlation 0.07), nor does the old dispersion fault. y04, off by 8 to 10 with every network, was solved again here in double: the PC is right.
+
+**At one state it is better.** Twelve boxes at 373 K and 0.92 g/cm3, none of them taught: force off 44 meV/A, energy **+0.6 on the mean and 2.1 meV an atom in scatter**, which is
+1.2 kcal/mol a box or **1.6 kT**. The errors over many states are in part each state's own steady offset (ice: +2.7 to +4.4 for all six, 0.7 in scatter), which the
+correction takes off exactly. By `children/simulation.md`'s table 1.6 kT and 24 solves leave the boiling point uncertain by some 1.5 to 2 K. Each of these is one bead of
+a quantum path; what is to be corrected is the mean over its beads, which scatters less: an upper bound, not measured further.
+
+**So the surface is good enough at 373 K to begin the simulation's trial.** Not yet asked at other states, of ice, or of 27 waters.

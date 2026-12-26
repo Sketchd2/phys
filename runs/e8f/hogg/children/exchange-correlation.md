@@ -117,6 +117,15 @@ Two waters at 1e-9 with dispersion, on the software card, against the processor 
 the matrices on the card, 1.2e-9 Ha and 1.3e-8 with them on the processor. By itself each sum is the processor's to 4e-14
 of the largest.
 
+Eight waters (`train00`, 1e-9): 6.2e-11 Ha from the first round. The forces are 1.6e-6 Ha/bohr from it, and that is the
+start, which is from the lone molecules now, not the sums: from one stored density all the forces are the first code's to
+1.0e-12. A solve to 1e-9 in the energy leaves its commutator at 1e-6 and its forces about as far out, wherever it began, so
+forces from two starts cannot be held to 1e-7 at that tolerance.
+
+`tests/whole.rs` is new: what a solve in a box asks of the engine is counted, and each kind of answer made a thousandth wrong
+must move the energy. As first written it only counted, and passed with an answer asked for and thrown away. The card's test
+of the forces fails with two of the second derivatives exchanged.
+
 The card's single precision in others' sums moved the energy of two waters by 2.0e-8 Ha (dispersion's double sum) and
 2.1e-8 (the images'), as said above; that has been accepted.
 

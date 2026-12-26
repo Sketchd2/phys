@@ -18,6 +18,7 @@
 //! `install_forces` puts it in place for a process.
 
 use crate::double::Double;
+use crate::shares::GpuShares;
 use phys::electrons::basis::Basis;
 use phys::electrons::gradient::{ForceEngine, PointForces};
 use phys::electrons::scf::Batches;
@@ -134,6 +135,11 @@ impl GpuForces {
     pub fn name(&self) -> &str {
         &self.name
     }
+
+    /// The shares of space moving, on the same card.
+    pub fn shares(&self) -> GpuShares {
+        GpuShares::new(&self.card.device, &self.card.queue, &self.name)
+    }
 }
 
 /// Install the card's forces for this process, returning its name; or why not, in
@@ -141,6 +147,10 @@ impl GpuForces {
 pub fn install_forces() -> Result<String, String> {
     let gpu = GpuForces::new()?;
     let name = gpu.name.clone();
+    // `SHARES=0` leaves the shares of space to the processor.
+    if std::env::var("SHARES").map_or(true, |s| s != "0") {
+        phys::electrons::linear::shares::set_share_engine(Some(Arc::new(gpu.shares())));
+    }
     phys::electrons::gradient::set_force_engine(Some(Arc::new(gpu)));
     Ok(name)
 }
