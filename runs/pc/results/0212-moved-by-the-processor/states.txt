@@ -1,0 +1,6 @@
+# kelvin, g/cm3, molecules, ps in all | energy above separate molecules, kcal/mol a molecule, and its error | pressure, bar, and its error | warmth
+373.0 0.9200 27 lost: after 1.19 ps a molecule came apart, where the surface was never taught
+373.0 0.0500 27 lost: after 2.15 ps a molecule came apart, where the surface was never taught
+550.0 0.8000 27 lost: after 0.40 ps a molecule came apart, where the surface was never taught
+1000.0 0.4000 27 lost: after 0.23 ps a molecule came apart, where the surface was never taught
+300.0 1.0000 27 lost: after 0.12 ps a molecule came apart, where the surface was never taught

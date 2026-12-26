@@ -1,0 +1,27 @@
+128 boxes, 108 of them lone molecules; eased in 0 s
+0.1 ps of 2.4, 3 s, 54 to go; 47.5 ms a step of 2 fs
+0.2 ps of 2.4, 5 s, 49 to go; 45.5 ms a step of 2 fs
+0.4 ps of 2.4, 8 s, 45 to go; 44.0 ms a step of 2 fs
+0.5 ps of 2.4, 10 s, 41 to go; 42.9 ms a step of 2 fs
+0.6 ps of 2.4, 13 s, 38 to go; 42.2 ms a step of 2 fs
+0.7 ps of 2.4, 15 s, 35 to go; 41.7 ms a step of 2 fs
+0.8 ps of 2.4, 17 s, 32 to go; 41.3 ms a step of 2 fs
+1.0 ps of 2.4, 20 s, 30 to go; 41.0 ms a step of 2 fs
+1.1 ps of 2.4, 22 s, 27 to go; 40.9 ms a step of 2 fs
+1.2 ps of 2.4, 24 s, 24 to go; 40.7 ms a step of 2 fs
+1.3 ps of 2.4, 27 s, 22 to go; 40.3 ms a step of 2 fs
+1.4 ps of 2.4, 29 s, 19 to go; 39.8 ms a step of 2 fs
+1.6 ps of 2.4, 31 s, 17 to go; 39.3 ms a step of 2 fs
+1.7 ps of 2.4, 33 s, 14 to go; 38.8 ms a step of 2 fs
+1.8 ps of 2.4, 34 s, 11 to go; 38.3 ms a step of 2 fs
+1.9 ps of 2.4, 36 s, 9 to go; 37.8 ms a step of 2 fs
+2.0 ps of 2.4, 38 s, 7 to go; 37.3 ms a step of 2 fs
+2.2 ps of 2.4, 40 s, 4 to go; 36.9 ms a step of 2 fs
+2.3 ps of 2.4, 42 s, 2 to go; 36.5 ms a step of 2 fs
+2.4 ps of 2.4, 43 s, 0 to go; 36.1 ms a step of 2 fs
+a step: rings and their own molecules 9.79 ms, between molecules 26.04, of it the network 12.25
+373.0 0.9200 27 lost: after 1.19 ps a molecule came apart, where the surface was never taught
+373.0 0.0500 27 lost: after 2.15 ps a molecule came apart, where the surface was never taught
+550.0 0.8000 27 lost: after 0.40 ps a molecule came apart, where the surface was never taught
+1000.0 0.4000 27 lost: after 0.23 ps a molecule came apart, where the surface was never taught
+300.0 1.0000 27 lost: after 0.12 ps a molecule came apart, where the surface was never taught
