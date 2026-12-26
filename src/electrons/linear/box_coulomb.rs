@@ -589,6 +589,132 @@ impl<'a> Series<'a> {
     }
 }
 
+/// Coefficients on a set of reciprocal vectors for the potential alone, at many
+/// points: the vectors that differ by signs are taken together, as the eight
+/// products of cosines and sines along the edges they are combinations of
+/// (`sum_G Re[c(G) e^{iG.p}]` is real, so there are eight numbers for the four
+/// complex ones). A quarter of the vectors with twice the arithmetic each, and
+/// eight points at a time.
+struct Octant {
+    /// How many indices along each edge, from zero.
+    n: [usize; 3],
+    /// `(n_x, n_y, first, how many along z)`.
+    runs: Vec<(usize, usize, usize, usize)>,
+    /// `[cosine or sine along z][2 (along x) + (along y)]`.
+    c: Vec<[[f64; 4]; 2]>,
+}
+
+/// The cosines and sines at [`LANES`] points, by edge and index.
+struct Turns {
+    along: [Vec<[Lane; 2]>; 3],
+}
+
+impl Octant {
+    fn new(waves: &[Wave], span: [i64; 3], c: &[[f64; 2]]) -> Octant {
+        let n = span.map(|s| s as usize + 1);
+        let mut longest = vec![0usize; n[0] * n[1]];
+        let place = |w: &Wave| (w.index[0].unsigned_abs() as usize, w.index[1].unsigned_abs() as usize, w.index[2].unsigned_abs() as usize);
+        for w in waves {
+            let (i, j, k) = place(w);
+            longest[i * n[1] + j] = longest[i * n[1] + j].max(k + 1);
+        }
+        let (mut runs, mut from) = (Vec::new(), vec![0; n[0] * n[1]]);
+        let mut total = 0;
+        for i in 0..n[0] {
+            for j in 0..n[1] {
+                let len = longest[i * n[1] + j];
+                if len > 0 {
+                    runs.push((i, j, total, len));
+                    from[i * n[1] + j] = total;
+                    total += len;
+                }
+            }
+        }
+        let mut out = vec![[[0.0; 4]; 2]; total];
+        for (w, [a, b]) in waves.iter().zip(c) {
+            let (i, j, k) = place(w);
+            // The product of (cos + i sign sin) along the edges, its real part
+            // times a less its imaginary part times b.
+            let [x, y, z] = w.index.map(|m| if m < 0 { -1.0 } else { 1.0 });
+            let to = &mut out[from[i * n[1] + j] + k];
+            to[0][0] += a;
+            to[1][1] -= a * y * z;
+            to[0][3] -= a * x * y;
+            to[1][2] -= a * x * z;
+            to[0][2] -= b * x;
+            to[0][1] -= b * y;
+            to[1][0] -= b * z;
+            to[1][3] += b * x * y * z;
+        }
+        Octant { n, runs, c: out }
+    }
+
+    fn turns(&self) -> Turns {
+        Turns { along: self.n.map(|n| vec![[[0.0; LANES]; 2]; n]) }
+    }
+
+    /// The sum at each of `p`.
+    fn at(&self, p: &[[f64; 3]; LANES], lengths: [f64; 3], t: &mut Turns) -> Lane {
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
+            // SAFETY: the processor has the features the function is compiled for.
+            return unsafe { self.at_avx2(p, lengths, t) };
+        }
+        self.at_body(p, lengths, t)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,fma")]
+    unsafe fn at_avx2(&self, p: &[[f64; 3]; LANES], lengths: [f64; 3], t: &mut Turns) -> Lane {
+        self.at_body(p, lengths, t)
+    }
+
+    #[inline(always)]
+    fn at_body(&self, p: &[[f64; 3]; LANES], lengths: [f64; 3], t: &mut Turns) -> Lane {
+        for e in 0..3 {
+            let (mut s, mut c) = ([0.0; LANES], [0.0; LANES]);
+            for q in 0..LANES {
+                (s[q], c[q]) = (2.0 * std::f64::consts::PI * p[q][e] / lengths[e]).sin_cos();
+            }
+            let mut now = [[1.0; LANES], [0.0; LANES]];
+            for to in t.along[e].iter_mut() {
+                *to = now;
+                let [x, y] = *to;
+                for q in 0..LANES {
+                    now[0][q] = x[q] * c[q] - y[q] * s[q];
+                    now[1][q] = x[q] * s[q] + y[q] * c[q];
+                }
+            }
+        }
+        let mut out = [0.0; LANES];
+        let mut plane = [[0.0; LANES]; 2];
+        for (r, &(i, j, from, len)) in self.runs.iter().enumerate() {
+            let mut m = [[0.0; LANES]; 4];
+            for (c, [cz, sz]) in self.c[from..from + len].iter().zip(&t.along[2][..len]) {
+                for (k, m) in m.iter_mut().enumerate() {
+                    for q in 0..LANES {
+                        m[q] = c[1][k].mul_add(sz[q], c[0][k].mul_add(cz[q], m[q]));
+                    }
+                }
+            }
+            let [cy, sy] = &t.along[1][j];
+            for (x, plane) in plane.iter_mut().enumerate() {
+                for q in 0..LANES {
+                    plane[q] += m[2 * x][q] * cy[q] + m[2 * x + 1][q] * sy[q];
+                }
+            }
+            if self.runs.get(r + 1).is_none_or(|n| n.0 != i) {
+                let [cx, sx] = &t.along[0][i];
+                for q in 0..LANES {
+                    out[q] += plane[0][q] * cx[q] + plane[1][q] * sx[q];
+                }
+                plane = [[0.0; LANES]; 2];
+            }
+        }
+        out
+    }
+}
+
 /// The box's electrostatics for one cell, basis and set of nuclei.
 pub struct BoxCoulomb {
     cell: Cell,
@@ -777,21 +903,19 @@ impl BoxCoulomb {
         }).collect();
         let lengths = self.cell.lengths;
         let pts = &self.egrid.points;
-        let series = Series::new(waves, &coef);
-        let parts = parallel_interleaved(pts.len(), &|it: &mut dyn Iterator<Item = usize>| {
-            let mut out = Vec::new();
-            let mut phases = Phases::new(span);
-            for p in it {
-                phases.at(pts[p], lengths);
-                out.push((p, series.sum::<false>(&phases, 0.0, &mut [Vec::new(), Vec::new()]).0));
-            }
-            out
+        let sum = Octant::new(waves, span, &coef);
+        let blocks = pts.len().div_ceil(LANES);
+        let parts = parallel_interleaved(blocks, &|it: &mut dyn Iterator<Item = usize>| {
+            let mut turns = sum.turns();
+            it.map(|b| {
+                let here = &pts[b * LANES..((b + 1) * LANES).min(pts.len())];
+                // The last block's empty lanes repeat a point.
+                (b, sum.at(&std::array::from_fn(|q| here[q.min(here.len() - 1)]), lengths, &mut turns))
+            }).collect::<Vec<_>>()
         });
         let mut v = vec![0.0; pts.len()];
-        for part in parts {
-            for (p, x) in part {
-                v[p] = x;
-            }
+        for (b, x) in parts.into_iter().flatten() {
+            v[b * LANES..].iter_mut().zip(x).for_each(|(v, x)| *v = x);
         }
         v
     }
@@ -2228,6 +2352,8 @@ mod tests {
         let c: Vec<[f64; 2]> = waves.iter().map(|_| [lcg(&mut seed) - 0.5, lcg(&mut seed) - 0.5]).collect();
         let series = Series::new(&waves, &c);
         assert!(series.runs.len() < waves.len() / 3, "the vectors come in runs");
+        let octant = Octant::new(&waves, span, &c);
+        let mut turns = octant.turns();
         let mut at = Phases::new(span.map(|n| n + 2));
         let mut worst = 0.0f64;
         for _ in 0..20 {
@@ -2246,6 +2372,11 @@ mod tests {
                 worst = worst.max((st[0][i] - 0.7 * k).abs()).max((st[1][i] - 0.7 * s).abs());
             }
             worst = worst.max((v - v0).abs());
+            let eight = std::array::from_fn(|q| [p[0] + q as f64, p[1], p[2] - 0.3 * q as f64]);
+            let all = octant.at(&eight, cell.lengths, &mut turns);
+            worst = worst.max((all[0] - v0).abs());
+            at.at(eight[7], cell.lengths);
+            worst = worst.max((all[7] - series.sum::<false>(&at, 0.0, &mut [Vec::new(), Vec::new()]).0).abs());
             for e in 0..3 {
                 worst = worst.max((g[e] - g0[e]).abs());
             }
