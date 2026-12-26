@@ -10,7 +10,10 @@ for f in sys.argv[4:]:
     if os.path.isdir(f):
         for g in sorted(glob.glob(f+"/c*.npz")): z=np.load(g); fr+=[(float(L),np.array(R,float)) for L,R in zip(z["L"],z["R"])]
     else: fr+=list(boxes(f).values())
-fr=[(L,x) for L,x in fr if L>0]; print(len(fr),"arrangements",flush=True)
+def sound(L,x):      # molecules whole, and nobody much inside the walls (`engine.py`): past those the large networks know nothing
+    n=len(x); b=np.linalg.norm(x.reshape(-1,3,3)[:,1:]-x.reshape(-1,3,3)[:,:1],axis=-1).max(); d=x[:,None]-x[None]; d-=L*np.round(d/L); r=np.linalg.norm(d,axis=-1); h=np.arange(n)%3>0; m=np.arange(n)//3
+    return b<1.45 and (r+9*(m[:,None]==m[None])-np.where(h[:,None]&h[None],1.4,np.where(h[:,None]|h[None],1.2,2.15))).min()>0
+all_=len(fr); fr=[(L,x) for L,x in fr if L>0 and sound(L,x)]; print(len(fr),"arrangements of",all_,flush=True)
 FAR={}
 def target(L,x):
     k=(round(L,9),len(x))

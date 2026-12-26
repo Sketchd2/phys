@@ -62,6 +62,8 @@ pub struct Vessel {
     waves: Vec<Vec<f64>>,
     drawn: Vec<(usize, Vec<f64>)>,
     stream: Stream,
+    /// A box whose molecules came apart is left as it is.
+    pub stopped: bool,
     /// What the last evaluation gave, a mean over the ring.
     own: f64,
     own_pull: f64,
@@ -162,6 +164,7 @@ impl Vessel {
             waves: all,
             drawn,
             stream,
+            stopped: false,
             own: 0.0,
             own_pull: 0.0,
             between: 0.0,
@@ -174,10 +177,16 @@ impl Vessel {
         self.place[0].iter().map(|x| x.map(|x| x / (self.beads as f64).sqrt())).collect()
     }
 
+    /// Whether every molecule is still one: no middle of a ring further from its molecule's
+    /// first atom than the longest bond the molecule's own energy is believed at.
+    pub fn holds(&self, s: &Surface) -> bool {
+        self.middles().chunks_exact(s.own.atoms).all(|x| x[1..].iter().all(|y| (0..3).map(|i| (y[i] - x[0][i]).powi(2)).sum::<f64>().sqrt() < s.own.edges[1]))
+    }
+
     /// The beads the surface between molecules is asked for; none of a molecule alone.
     pub fn drawn(&self) -> Vec<Arrangement> {
         let scale = (self.seen as f64 / self.beads as f64).sqrt();
-        (0..if self.edge.is_finite() { self.seen } else { 0 })
+        (0..if self.edge.is_finite() && !self.stopped { self.seen } else { 0 })
             .map(|j| {
                 let mut at = vec![[0.0; 3]; self.masses.len()];
                 mixed(self.drawn.iter().map(|(k, row)| (scale * row[j], &self.place[*k])), &mut at);
@@ -353,6 +362,9 @@ impl<'a> Boxes<'a> {
         let cells: Vec<std::sync::Mutex<&mut Vessel>> = self.boxes.iter_mut().map(std::sync::Mutex::new).collect();
         shared(&cells, |b| {
             let mut b = b.lock().expect("a box");
+            if b.stopped {
+                return;
+            }
             b.push(true, 0.5 * whole);
             for _ in 0..inner {
                 b.push(false, 0.5 * dt);
@@ -364,7 +376,7 @@ impl<'a> Boxes<'a> {
         drop(cells);
         self.spent[0] += clock.elapsed().as_secs_f64();
         self.outside();
-        self.boxes.iter_mut().for_each(|b| b.push(true, 0.5 * whole));
+        self.boxes.iter_mut().filter(|b| !b.stopped).for_each(|b| b.push(true, 0.5 * whole));
     }
 
     /// Fs a whole step covers.

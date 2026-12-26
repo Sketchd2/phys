@@ -14,7 +14,8 @@
 //! molecules at the same temperature (kcal/mol), and the pressure (bar), each with the
 //! standard error of the boxes' own block means. The two are the slopes of the free
 //! energy over the ideal gas's, which is what the stored properties are read from
-//! (`runs/e8f/hogg/children/simulation.md`, 2). `OUT/T-RHO.txt` has arrangements every
+//! (`runs/e8f/hogg/children/simulation.md`, 2). A state where a molecule came apart says
+//! so and gives no numbers. `OUT/T-RHO.txt` has arrangements every
 //! 100 fs, one drawn bead of each box, in the form `examples/surface_box.rs` solves.
 
 use super::ring::{Boxes, Pace, Reading, Vessel};
@@ -94,14 +95,21 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
     let mut kept: Vec<String> = vec![String::new(); states.len()];
     all.spent = [0.0; 3];
     let begun = Instant::now();
+    let mut lost: Vec<Option<usize>> = vec![None; all.boxes.len()];
     for i in 1..=total {
         all.step();
+        for (b, lost) in all.boxes.iter_mut().zip(&mut lost) {
+            if lost.is_none() && !b.holds(&surface) {
+                *lost = Some(i);
+                b.stopped = true;
+            }
+        }
         if i > settling && i % every == 0 {
-            readings.iter_mut().zip(&all.boxes).for_each(|(r, b)| r.push(b.reading()));
+            readings.iter_mut().zip(&all.boxes).zip(&lost).filter(|(_, l)| l.is_none()).for_each(|((r, b), _)| r.push(b.reading()));
         }
         if i > settling && i % keep == 0 {
             for (s, out) in states.iter().zip(&mut kept) {
-                for b in s.boxes.clone() {
+                for b in s.boxes.clone().filter(|b| lost[*b].is_none()) {
                     let mut beads = all.boxes[b].drawn();
                     let a = beads.swap_remove(i / keep % beads.len());
                     writeln!(out, "box t{:.0}d{:.3}b{}s{} {:.10} {}", s.kelvin, s.density, b - s.boxes.start, i / keep, a.edge, a.at.len()).expect("text");
@@ -121,6 +129,13 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
     let mut table = String::from("# kelvin, g/cm3, molecules, ps in all | energy above separate molecules, kcal/mol a molecule, and its error | pressure, bar, and its error | warmth\n");
     for (s, kept) in states.iter().zip(&kept) {
         let of = |r: std::ops::Range<usize>, f: &dyn Fn(&Reading) -> f64| -> (f64, f64) { said(&readings[r].iter().map(|b| b.iter().map(f).collect()).collect::<Vec<_>>()) };
+        std::fs::write(format!("{}/{:.0}-{:.3}.txt", args[1], s.kelvin, s.density), kept).expect("the arrangements");
+        if let Some(i) = s.boxes.clone().chain(s.alone.clone()).filter_map(|b| lost[b]).min() {
+            let line = format!("{:.1} {:.4} {} lost: after {:.2} ps a molecule came apart, where the surface was never taught", s.kelvin, s.density, s.molecules, i as f64 * all.covers() / 1000.0);
+            println!("{line}");
+            writeln!(table, "{line}").expect("text");
+            continue;
+        }
         let n = s.molecules as f64;
         let (e, de) = of(s.boxes.clone(), &|r| r.energy * KCAL / n);
         let (e0, de0) = of(s.alone.clone(), &|r| r.energy * KCAL);
@@ -129,7 +144,6 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
         let line = format!("{:.1} {:.4} {} {:.1} | {:.4} {:.4} | {:.1} {:.1} | {:.4}", s.kelvin, s.density, s.molecules, s.ps * s.boxes.len() as f64, e - e0, de.hypot(de0), p, dp, w);
         println!("{line}");
         writeln!(table, "{line}").expect("text");
-        std::fs::write(format!("{}/{:.0}-{:.3}.txt", args[1], s.kelvin, s.density), kept).expect("the arrangements");
     }
     std::fs::write(format!("{}/states.txt", args[1]), table).expect("the states");
 }
