@@ -1,0 +1,10 @@
+# w37's forces alone, the electrostatic passes a chunk of the grid at a time.
+commit 4abe3ebf3aa6532d61c12f64275c4e245c4b165d
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg w37
+arg w37.state
+arg w37.reference
+arg with/FORCES/1
