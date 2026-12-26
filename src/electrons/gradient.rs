@@ -15,7 +15,55 @@ use super::basis::{Basis, Shell};
 use super::functional::evaluate;
 use super::integrals::{eri_derivative, eri_three_gradient_with, one_electron_gradient, pairs as pairs_of, pairs_ext, Pair, ThreeScratch};
 use super::linalg::{product_nt, transpose, DensityFactor, Matrix};
-use super::scf::{parallel_interleaved, Batches, Problem, Solution};
+use super::linear::xc::AtPoints;
+use super::scf::{parallel_in_turn, parallel_interleaved, Batches, Problem, Solution};
+use std::sync::{Arc, Mutex};
+
+/// Makes the sums over a grid that a force takes, in *double* precision: what a
+/// potential's matrix may not be made of in single (`linear::follow`) a force may not
+/// either, being the small remainder of large terms. The core crate carries no GPU
+/// code; `phys-gpu` implements this and a program that wants it installs it.
+pub trait ForceEngine: Send + Sync {
+    /// Ready for one grid: its batches, the functions they name (`basis`, a box's
+    /// images among them) and how many the matrix has. `None` if it cannot take
+    /// them, and the processor then does.
+    fn prepare(&self, basis: &Basis, batches: &Batches, n: usize) -> Option<Box<dyn PointForces>>;
+    fn name(&self) -> &str;
+}
+
+/// What [`PointForces::moving`] gives: over the points for each function of the matrix,
+/// or for all of a shell's under its first; and over the functions for each point.
+pub type Moving = (Vec<[f64; 3]>, [Vec<f64>; 3]);
+
+/// One grid's sums, made by an engine, for the density matrix `L L^T`, `l` a row of `r`
+/// for each of its functions. Points are in the grid's order, `points` of them.
+/// `None` where the engine cannot (too wide a factor).
+pub trait PointForces {
+    /// The density and its gradient.
+    fn density(&mut self, l: &[f64], r: usize, points: usize) -> Option<AtPoints>;
+
+    /// The functions moving with their atoms against a potential's slopes `s`, by the
+    /// density and by its gradient: `sum_f z_f d_k f + x_f d_k (w . grad f)` with
+    /// `x = D phi` and `z = D (v phi + w . grad phi)`, `s = (v, w)`.
+    fn moving(&mut self, l: &[f64], r: usize, s: &AtPoints) -> Option<Moving>;
+
+    /// The matrix of the slopes `s`, `linear::follow`'s, whose first one, being no
+    /// change of any other, is made here. `None` if the engine makes none.
+    fn matrix(&mut self, _s: &AtPoints, _gradient: bool) -> Option<Matrix> {
+        None
+    }
+}
+
+static ENGINE: Mutex<Option<Arc<dyn ForceEngine>>> = Mutex::new(None);
+
+/// Install an engine for this process (`None` removes it).
+pub fn set_force_engine(engine: Option<Arc<dyn ForceEngine>>) {
+    *ENGINE.lock().expect("the force engine") = engine;
+}
+
+pub(super) fn engine() -> Option<Arc<dyn ForceEngine>> {
+    ENGINE.lock().expect("the force engine").clone()
+}
 
 /// Which nucleus each shell sits on, by position.
 fn owners(shells: &[Shell], nuclei: &[(f64, [f64; 3])]) -> Vec<usize> {
@@ -264,120 +312,249 @@ pub fn xc_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid
     let same = da.a == db.a;
     let spins = if same { 1 } else { 2 };
     let factors: Vec<Option<DensityFactor>> = [da, db].iter().take(spins).map(|d| DensityFactor::of(d, cutoff)).collect();
+    if let Some(g) = factors.iter().map(|f| f.as_ref()).collect::<Option<Vec<_>>>().filter(|_| grad).and_then(|factors| xc_gradient_by_engine(basis, batches, grid, atoms, fowner, f, &factors, share_gradient)) {
+        return g;
+    }
     let job = |batch_ids: &mut dyn Iterator<Item = usize>| {
-        let mut g = vec![[0.0; 3]; atoms];
-        for (b, piece) in batch_ids.flat_map(|b| batches.pieces(b)) {
-            let (pts, ws, funcs, shells) = &work[b];
-            let (pts, ws, idx) = (&pts[piece.clone()], &ws[piece.clone()], &batches.indices[b][piece]);
-            let k = funcs.len();
-            let np = pts.len();
-            if k == 0 {
-                continue;
-            }
-            let slots = batches.folds.as_ref().map(|f| &f[b][..]);
-            // By function, and by point for the products.
-            let mut phi = vec![0.0; np * k];
-            let mut gr = [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]];
-            let [gx, gy, gz] = &mut gr;
-            super::values::over_points(basis, shells, slots, pts, &mut phi, Some([gx, gy, gz]));
-            let by_point = |x: &[f64]| {
-                let mut t = vec![0.0; np * k];
-                transpose(x, k, np, &mut t);
-                t
-            };
-            let pointwise = [by_point(&phi), by_point(&gr[0]), by_point(&gr[1]), by_point(&gr[2])];
-            // Each spin's half of the density matrix over the batch (`k` rows of
-            // `r`), and the values and their gradients against its other half.
-            let halves: Vec<Half> = [da, db].iter().take(spins).zip(&factors).map(|(dm, factor)| Half::of(dm, factor.as_ref(), funcs, np, &pointwise)).collect();
-            let thin: Vec<bool> = halves.iter().map(|h| h.r != k).collect();
-            // X = D phi, by function.
-            let x: Vec<Vec<f64>> = halves.iter().map(|h| h.x(k, np)).collect();
-            // Each spin's density and gradient at every point.
-            let dens: Vec<Vec<[f64; 4]>> = (0..spins).map(|s| {
-                if thin[s] {
-                    let (r, p) = (&halves[s].r, &halves[s].against);
-                    return (0..np).map(|q| {
-                        let row = q * r..(q + 1) * r;
-                        std::array::from_fn(|c| p[0][row.clone()].iter().zip(&p[c][row.clone()]).map(|(a, b)| a * b).sum::<f64>() * if c == 0 { 1.0 } else { 2.0 })
-                    }).collect();
-                }
-                let mut d = vec![[0.0; 4]; np];
-                for i in 0..k {
-                    let row = i * np..(i + 1) * np;
-                    for (c, v) in [&phi, &gr[0], &gr[1], &gr[2]].into_iter().enumerate() {
-                        for ((d, a), b) in d.iter_mut().zip(&v[row.clone()]).zip(&x[s][row.clone()]) {
-                            d[c] += a * b;
-                        }
-                    }
-                }
-                d.iter_mut().for_each(|d| d[1..].iter_mut().for_each(|x| *x *= 2.0));
-                d
-            }).collect();
-            // The functional at each point: minus twice its weighted slopes,
-            // against the density and against the gradient, for each spin.
-            let mut slope = vec![vec![0.0; np]; spins];
-            let mut along = vec![[vec![0.0; np], vec![0.0; np], vec![0.0; np]]; spins];
-            for (q, (pt, &wt)) in pts.iter().zip(ws).enumerate() {
-                let (a, b) = (dens[0][q], dens[spins - 1][q]);
-                if a[0] + b[0] < 1e-14 {
+        let (mut space, mut made) = (Space::default(), Vec::new());
+        for batch in batch_ids {
+            let mut g = vec![[0.0; 3]; atoms];
+            for (b, piece) in batches.pieces(batch) {
+                let (pts, ws, funcs, shells) = &work[b];
+                let (pts, ws, idx) = (&pts[piece.clone()], &ws[piece.clone()], &batches.indices[b][piece]);
+                let k = funcs.len();
+                let np = pts.len();
+                if k == 0 {
                     continue;
                 }
-                let (ga, gb) = ([a[1], a[2], a[3]], [b[1], b[2], b[3]]);
-                let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-                let (e_here, de) = evaluate(f, a[0], b[0], dot(ga, ga), dot(ga, gb), dot(gb, gb));
-                // Equal spins are done once and counted twice.
-                let m = -2.0 * wt * if same { 2.0 } else { 1.0 };
-                for s in 0..spins {
-                    let (v, own, mine, other) = if s == 0 { (de[0], de[2], ga, gb) } else { (de[1], de[4], gb, ga) };
-                    slope[s][q] = m * v;
-                    if grad {
-                        for e in 0..3 {
-                            along[s][e][q] = m * (2.0 * own * mine[e] + de[3] * other[e]);
+                let slots = batches.folds.as_ref().map(|f| &f[b][..]);
+                space.fill(basis, shells, slots, pts, k);
+                let Space { by_function: [phi, gx, gy, gz], by_point, xs, weighed, z } = &mut space;
+                let gr = [&gx[..], &gy[..], &gz[..]];
+                // Each spin's half of the density matrix over the batch (`k` rows of
+                // `r`), and the values and their gradients against its other half.
+                let halves: Vec<Half> = [da, db].iter().take(spins).zip(&factors).map(|(dm, factor)| Half::of(dm, factor.as_ref(), funcs, np, by_point)).collect();
+                let thin: Vec<bool> = halves.iter().map(|h| h.r != k).collect();
+                // X = D phi, by function.
+                halves.iter().zip(xs.iter_mut()).for_each(|(h, x)| h.x(k, np, x));
+                // Each spin's density and gradient at every point.
+                let dens: Vec<Vec<[f64; 4]>> = (0..spins).map(|s| {
+                    if thin[s] {
+                        let (r, p) = (&halves[s].r, &halves[s].against);
+                        return (0..np).map(|q| {
+                            let row = q * r..(q + 1) * r;
+                            std::array::from_fn(|c| p[0][row.clone()].iter().zip(&p[c][row.clone()]).map(|(a, b)| a * b).sum::<f64>() * if c == 0 { 1.0 } else { 2.0 })
+                        }).collect();
+                    }
+                    let mut d = vec![[0.0; 4]; np];
+                    for i in 0..k {
+                        let row = i * np..(i + 1) * np;
+                        for (c, v) in [&phi[..], gr[0], gr[1], gr[2]].into_iter().enumerate() {
+                            for ((d, a), b) in d.iter_mut().zip(&v[row.clone()]).zip(&xs[s][row.clone()]) {
+                                d[c] += a * b;
+                            }
+                        }
+                    }
+                    d.iter_mut().for_each(|d| d[1..].iter_mut().for_each(|x| *x *= 2.0));
+                    d
+                }).collect();
+                // The functional at each point: minus twice its weighted slopes,
+                // against the density and against the gradient, for each spin.
+                let mut slope = vec![vec![0.0; np]; spins];
+                let mut along = vec![[vec![0.0; np], vec![0.0; np], vec![0.0; np]]; spins];
+                for (q, (pt, &wt)) in pts.iter().zip(ws).enumerate() {
+                    let (a, b) = (dens[0][q], dens[spins - 1][q]);
+                    if a[0] + b[0] < 1e-14 {
+                        continue;
+                    }
+                    let (ga, gb) = ([a[1], a[2], a[3]], [b[1], b[2], b[3]]);
+                    let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+                    let (e_here, de) = evaluate(f, a[0], b[0], dot(ga, ga), dot(ga, gb), dot(gb, gb));
+                    // Equal spins are done once and counted twice.
+                    let m = -2.0 * wt * if same { 2.0 } else { 1.0 };
+                    for s in 0..spins {
+                        let (v, own, mine, other) = if s == 0 { (de[0], de[2], ga, gb) } else { (de[1], de[4], gb, ga) };
+                        slope[s][q] = m * v;
+                        if grad {
+                            for e in 0..3 {
+                                along[s][e][q] = m * (2.0 * own * mine[e] + de[3] * other[e]);
+                            }
+                        }
+                    }
+                    // The partition itself moving: the share of this point changes
+                    // as any atom moves.
+                    let gi = idx[q];
+                    for (atom, sg) in share_gradient(batches_owner(grid, gi), *pt).iter() {
+                        for dir in 0..3 {
+                            g[*atom][dir] += grid.raw[gi] * sg[dir] * e_here;
                         }
                     }
                 }
-                // The partition itself moving: the share of this point changes
-                // as any atom moves.
-                let gi = idx[q];
-                for (atom, sg) in share_gradient(batches_owner(grid, gi), *pt).iter() {
-                    for dir in 0..3 {
-                        g[*atom][dir] += grid.raw[gi] * sg[dir] * e_here;
+                // The basis functions moving with their atoms, at fixed points:
+                // each function's sum over the points, each point's over the
+                // functions.
+                let mut sums = vec![[0.0; 3]; k];
+                let mut at = [vec![0.0; np], vec![0.0; np], vec![0.0; np]];
+                for s in 0..spins {
+                    halves[s].moving(basis, shells, slots, pts, &gr, &xs[s], &slope[s], &along[s], grad, weighed, z, &mut sums, &mut at);
+                }
+                for (sum, &fi) in sums.iter().zip(funcs) {
+                    for e in 0..3 {
+                        g[fowner[fi]][e] += sum[e];
+                    }
+                }
+                // A point moving with its own atom: moving the point is moving every
+                // function the other way, so it is minus the sum above.
+                for (q, &gi) in idx.iter().enumerate() {
+                    let own = batches_owner(grid, gi);
+                    for e in 0..3 {
+                        g[own][e] -= at[e][q];
                     }
                 }
             }
-            // The basis functions moving with their atoms, at fixed points:
-            // each function's sum over the points, each point's over the
-            // functions.
-            let mut sums = vec![[0.0; 3]; k];
-            let mut at = [vec![0.0; np], vec![0.0; np], vec![0.0; np]];
-            for s in 0..spins {
-                halves[s].moving(basis, shells, slots, pts, &gr, &x[s], &slope[s], &along[s], grad, &mut sums, &mut at);
-            }
-            for (sum, &fi) in sums.iter().zip(funcs) {
-                for e in 0..3 {
-                    g[fowner[fi]][e] += sum[e];
-                }
-            }
-            // A point moving with its own atom: moving the point is moving every
-            // function the other way, so it is minus the sum above.
-            for (q, &gi) in idx.iter().enumerate() {
-                let own = batches_owner(grid, gi);
-                for e in 0..3 {
-                    g[own][e] -= at[e][q];
-                }
-            }
+            made.push((batch, g));
         }
-        g
+        made
     };
-    let mut g = vec![[0.0; 3]; atoms];
-    for part in parallel_interleaved(work.len(), &job) {
-        for (a, b) in g.iter_mut().zip(&part) {
-            for k in 0..3 {
-                a[k] += b[k];
+    in_order(parallel_in_turn(work.len(), &job), atoms)
+}
+
+/// The partition of space moving, on the processor: `by[i]` times how the raw weight of
+/// point `i` is shared out as each atom moves.
+fn partition_moving(grid: &super::grid::Grid, atoms: usize, by: &[f64], share_gradient: &(dyn Fn(usize, [f64; 3]) -> Vec<(usize, [f64; 3])> + Sync)) -> Vec<[f64; 3]> {
+    // A few hundred points at a time: neighbours cost alike.
+    const SOME: usize = 256;
+    let parts = parallel_in_turn(by.len().div_ceil(SOME), &|it: &mut dyn Iterator<Item = usize>| {
+        it.map(|part| {
+            let mut g = vec![[0.0; 3]; atoms];
+            for i in part * SOME..((part + 1) * SOME).min(by.len()) {
+                if by[i] != 0.0 {
+                    for (atom, sg) in share_gradient(grid.owner[i], grid.points[i]) {
+                        (0..3).for_each(|e| g[atom][e] += grid.raw[i] * sg[e] * by[i]);
+                    }
+                }
             }
-        }
+            (part, g)
+        }).collect::<Vec<_>>()
+    });
+    in_order(parts, atoms)
+}
+
+/// What each part of a sum gives each atom, added in the parts' order, so that the
+/// sum is the same whatever the threads.
+fn in_order(parts: Vec<Vec<(usize, Vec<[f64; 3]>)>>, atoms: usize) -> Vec<[f64; 3]> {
+    let mut parts: Vec<_> = parts.into_iter().flatten().collect();
+    parts.sort_by_key(|x| x.0);
+    parts.into_iter().fold(vec![[0.0; 3]; atoms], |g, (_, part)| added(g, &part))
+}
+
+fn added(mut g: Vec<[f64; 3]>, part: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    for (a, b) in g.iter_mut().zip(part) {
+        (0..3).for_each(|e| a[e] += b[e]);
     }
     g
+}
+
+/// What an engine's [`Moving`] is to each atom: its functions', less its own points',
+/// moving a point being moving every function the other way.
+fn by_atom(moving: &Moving, grid: &super::grid::Grid, atoms: usize, fowner: &[usize]) -> Vec<[f64; 3]> {
+    let mut g = vec![[0.0; 3]; atoms];
+    for (sum, &atom) in moving.0.iter().zip(fowner) {
+        (0..3).for_each(|e| g[atom][e] += sum[e]);
+    }
+    for (i, &atom) in grid.owner.iter().enumerate() {
+        (0..3).for_each(|e| g[atom][e] -= moving.1[e][i]);
+    }
+    g
+}
+
+/// The factor as an engine takes it.
+fn columns(f: &DensityFactor, n: usize) -> Vec<f64> {
+    f.rows(&(0..n).collect::<Vec<_>>())
+}
+
+/// [`xc_gradient_on`] with its sums over the functions made by an engine, if there is
+/// one that can: the density, then on the processor the functional and, while the
+/// engine works on the rest, the partition.
+#[allow(clippy::too_many_arguments)]
+fn xc_gradient_by_engine(basis: &Basis, batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], f: super::functional::Functional, factors: &[&DensityFactor], share_gradient: &(dyn Fn(usize, [f64; 3]) -> Vec<(usize, [f64; 3])> + Sync)) -> Option<Vec<[f64; 3]>> {
+    let engine = engine()?;
+    let (n, points, spins) = (fowner.len(), grid.points.len(), factors.len());
+    let mut on = engine.prepare(basis, batches, n)?;
+    let ls: Vec<Vec<f64>> = factors.iter().map(|f| columns(f, n)).collect();
+    let mut dens = Vec::new();
+    for (l, f) in ls.iter().zip(factors) {
+        dens.push(on.density(l, f.r, points)?);
+    }
+    // Minus twice each spin's weighted slopes, equal spins counted twice, and the
+    // energy density.
+    let mut slopes: Vec<AtPoints> = vec![std::array::from_fn(|_| vec![0.0; points]); spins];
+    let mut energy = vec![0.0; points];
+    for i in 0..points {
+        let at = |s: usize| (dens[s][0][i], [dens[s][1][i], dens[s][2][i], dens[s][3][i]]);
+        let ((ra, ga), (rb, gb)) = (at(0), at(spins - 1));
+        if ra + rb < 1e-14 {
+            continue;
+        }
+        let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+        let (e, de) = evaluate(f, ra, rb, dot(ga, ga), dot(ga, gb), dot(gb, gb));
+        energy[i] = e;
+        let m = -2.0 * grid.weights[i] * if spins == 1 { 2.0 } else { 1.0 };
+        for (s, slopes) in slopes.iter_mut().enumerate() {
+            let (v, own, mine, other) = if s == 0 { (de[0], de[2], ga, gb) } else { (de[1], de[4], gb, ga) };
+            slopes[0][i] = m * v;
+            (0..3).for_each(|e| slopes[e + 1][i] = m * (2.0 * own * mine[e] + de[3] * other[e]));
+        }
+    }
+    let partition = || partition_moving(grid, atoms, &energy, share_gradient);
+    beside(partition, || {
+        let mut g = vec![[0.0; 3]; atoms];
+        for ((l, f), s) in ls.iter().zip(factors).zip(&slopes) {
+            g = added(g, &by_atom(&on.moving(l, f.r, s)?, grid, atoms, fowner));
+        }
+        Some(g)
+    })
+}
+
+/// The processor's part and an engine's, at the same time where there are threads.
+fn beside(processor: impl FnOnce() -> Vec<[f64; 3]> + Send, engine: impl FnOnce() -> Option<Vec<[f64; 3]>>) -> Option<Vec<[f64; 3]>> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return std::thread::scope(|scope| {
+        let other = scope.spawn(processor);
+        let g = engine();
+        let part = other.join().expect("the processor's part");
+        g.map(|g| added(g, &part))
+    });
+    #[cfg(target_arch = "wasm32")]
+    engine().map(|g| added(g, &processor()))
+}
+
+/// What a thread works in from batch to batch: ten arrays as large as a batch's
+/// functions times its points, a megabyte each, whose making and clearing for every
+/// 128 points was a twelfth of the forces.
+#[derive(Default)]
+struct Space {
+    /// The functions' values and three derivatives, by function and by point.
+    by_function: [Vec<f64>; 4],
+    by_point: [Vec<f64>; 4],
+    /// Each spin's `D phi`, by function.
+    xs: [Vec<f64>; 2],
+    /// [`Half::moving`]'s.
+    weighed: Vec<f64>,
+    z: Vec<f64>,
+}
+
+impl Space {
+    /// The functions at some of a batch's points, both ways round.
+    fn fill(&mut self, basis: &Basis, shells: &[usize], slots: Option<&[u32]>, pts: &[[f64; 3]], k: usize) {
+        let np = pts.len();
+        self.by_function.iter_mut().chain(&mut self.by_point).for_each(|v| v.resize(np * k, 0.0));
+        let [phi, gx, gy, gz] = &mut self.by_function;
+        super::values::over_points(basis, shells, slots, pts, phi, Some([gx, gy, gz]));
+        for (from, to) in self.by_function.iter().zip(&mut self.by_point) {
+            transpose(from, k, np, to);
+        }
+    }
 }
 
 /// A density matrix's half over a batch, `k` rows of `r` (a factor's, or the block
@@ -404,21 +581,22 @@ impl Half {
         }
     }
 
-    /// `X = D phi`, by function.
-    fn x(&self, k: usize, np: usize) -> Vec<f64> {
-        let mut x = vec![0.0; np * k];
-        product_nt(&self.rows, &self.against[0], k, np, self.r, &mut x);
-        x
+    /// `X = D phi`, by function, into `x`.
+    fn x(&self, k: usize, np: usize, x: &mut Vec<f64>) {
+        x.resize(np * k, 0.0);
+        product_nt(&self.rows, &self.against[0], k, np, self.r, x);
     }
 
     /// The functions moving with their atoms at fixed points, against the weighted
     /// slopes of a potential by the density (`slope`) and by its gradient (`along`):
-    /// added to each function's `sums` over the points and each point's `at` over the
-    /// functions.
+    /// added to each point's `at` over the functions, and over the points to `sums`,
+    /// each function's or, all of a centre's together, its first function's
+    /// (`values::moving_over_points`). `c` and `z` are working space.
     #[allow(clippy::too_many_arguments)]
-    fn moving(&self, basis: &Basis, shells: &[usize], slots: Option<&[u32]>, pts: &[[f64; 3]], gr: &[Vec<f64>; 3], x: &[f64], slope: &[f64], along: &[Vec<f64>; 3], grad: bool, sums: &mut [[f64; 3]], at: &mut [Vec<f64>; 3]) {
+    fn moving(&self, basis: &Basis, shells: &[usize], slots: Option<&[u32]>, pts: &[[f64; 3]], gr: &[&[f64]; 3], x: &[f64], slope: &[f64], along: &[Vec<f64>; 3], grad: bool, c: &mut Vec<f64>, z: &mut Vec<f64>, sums: &mut [[f64; 3]], at: &mut [Vec<f64>; 3]) {
         let (k, np, r) = (sums.len(), pts.len(), self.r);
-        let mut c = vec![0.0; np * r];
+        c.resize(np * r, 0.0);
+        z.resize(np * k, 0.0);
         for q in 0..np {
             let row = q * r..(q + 1) * r;
             let (v, w) = (slope[q], [along[0][q], along[1][q], along[2][q]]);
@@ -428,8 +606,12 @@ impl Half {
                 out[i] = v * p0[i] + w[0] * p1[i] + w[1] * p2[i] + w[2] * p3[i];
             }
         }
-        let mut z = vec![0.0; np * k];
-        product_nt(&self.rows, &c, k, np, r, &mut z);
+        product_nt(&self.rows, c, k, np, r, z);
+        if grad {
+            let [ax, ay, az] = at;
+            super::values::moving_over_points(basis, shells, slots, pts, [&along[0], &along[1], &along[2]], x, z, sums, [ax, ay, az]);
+            return;
+        }
         for (i, total) in sums.iter_mut().enumerate() {
             let row = i * np..(i + 1) * np;
             for e in 0..3 {
@@ -441,10 +623,6 @@ impl Half {
                 }
                 total[e] += sum;
             }
-        }
-        if grad {
-            let [ax, ay, az] = at;
-            super::values::second_over_points(basis, shells, slots, pts, [&along[0], &along[1], &along[2]], x, sums, [ax, ay, az]);
         }
     }
 }
@@ -496,73 +674,78 @@ fn nonlocal_gradient(problem: &Problem, owner: &[usize], d: &Matrix) -> Vec<[f64
 pub fn nonlocal_gradient_on(basis: &Basis, batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], d: &Matrix, dens: &[(f64, [f64; 3])], forces: &super::vdw::NonlocalForces, share_gradient: &(dyn Fn(usize, [f64; 3]) -> Vec<(usize, [f64; 3])> + Sync)) -> Vec<[f64; 3]> {
     let work = &batches.batches;
     let factor = DensityFactor::of(d, super::linalg::DENSITY_CUTOFF);
+    if let Some(g) = factor.as_ref().and_then(|l| {
+        let mut on = engine()?.prepare(basis, batches, d.n)?;
+        let by = |f: &dyn Fn(usize) -> f64| (0..grid.points.len()).map(f).collect::<Vec<f64>>();
+        let slopes: AtPoints = std::array::from_fn(|c| by(&|i| match c {
+            0 => -2.0 * grid.weights[i] * forces.nl.v_n[i],
+            _ => -4.0 * grid.weights[i] * forces.nl.v_g2[i] * dens[i].1[c - 1],
+        }));
+        let g = beside(|| partition_moving(grid, atoms, &forces.de_dw, share_gradient), || Some(by_atom(&on.moving(&columns(l, d.n), l.r, &slopes)?, grid, atoms, fowner)))?;
+        // The points moving apart.
+        Some(grid.owner.iter().zip(&forces.de_dr).fold(g, |mut g, (&own, r)| {
+            (0..3).for_each(|e| g[own][e] += r[e]);
+            g
+        }))
+    }) {
+        return g;
+    }
     let job = |batch_ids: &mut dyn Iterator<Item = usize>| {
-        let mut g = vec![[0.0; 3]; atoms];
-        for (b, piece) in batch_ids.flat_map(|b| batches.pieces(b)) {
-            let (pts, ws, funcs, shells) = &work[b];
-            let (pts, ws, idx) = (&pts[piece.clone()], &ws[piece.clone()], &batches.indices[b][piece]);
-            let (k, np) = (funcs.len(), pts.len());
-            if k == 0 {
-                continue;
-            }
-            let mut slope = vec![0.0; np];
-            let mut along = [vec![0.0; np], vec![0.0; np], vec![0.0; np]];
-            for (q, (pt, &wt)) in pts.iter().zip(ws).enumerate() {
-                let gi = idx[q];
-                let own = grid.owner[gi];
-                // The points moving apart, and the partition moving.
-                for dir in 0..3 {
-                    g[own][dir] += forces.de_dr[gi][dir];
+        let (mut space, mut made) = (Space::default(), Vec::new());
+        for batch in batch_ids {
+            let mut g = vec![[0.0; 3]; atoms];
+            for (b, piece) in batches.pieces(batch) {
+                let (pts, ws, funcs, shells) = &work[b];
+                let (pts, ws, idx) = (&pts[piece.clone()], &ws[piece.clone()], &batches.indices[b][piece]);
+                let (k, np) = (funcs.len(), pts.len());
+                if k == 0 {
+                    continue;
                 }
-                if forces.de_dw[gi] != 0.0 {
-                    for (atom, sg) in share_gradient(own, *pt).iter() {
-                        for dir in 0..3 {
-                            g[*atom][dir] += grid.raw[gi] * sg[dir] * forces.de_dw[gi];
+                let mut slope = vec![0.0; np];
+                let mut along = [vec![0.0; np], vec![0.0; np], vec![0.0; np]];
+                for (q, (pt, &wt)) in pts.iter().zip(ws).enumerate() {
+                    let gi = idx[q];
+                    let own = grid.owner[gi];
+                    // The points moving apart, and the partition moving.
+                    for dir in 0..3 {
+                        g[own][dir] += forces.de_dr[gi][dir];
+                    }
+                    if forces.de_dw[gi] != 0.0 {
+                        for (atom, sg) in share_gradient(own, *pt).iter() {
+                            for dir in 0..3 {
+                                g[*atom][dir] += grid.raw[gi] * sg[dir] * forces.de_dw[gi];
+                            }
                         }
                     }
+                    slope[q] = -2.0 * wt * forces.nl.v_n[gi];
+                    for e in 0..3 {
+                        along[e][q] = -4.0 * wt * forces.nl.v_g2[gi] * dens[gi].1[e];
+                    }
                 }
-                slope[q] = -2.0 * wt * forces.nl.v_n[gi];
-                for e in 0..3 {
-                    along[e][q] = -4.0 * wt * forces.nl.v_g2[gi] * dens[gi].1[e];
+                // The basis functions moving with their atoms, at fixed points.
+                let slots = batches.folds.as_ref().map(|f| &f[b][..]);
+                space.fill(basis, shells, slots, pts, k);
+                let Space { by_function: [_, gx, gy, gz], by_point, xs: [x, _], weighed, z } = &mut space;
+                let half = Half::of(d, factor.as_ref(), funcs, np, by_point);
+                half.x(k, np, x);
+                let mut sums = vec![[0.0; 3]; k];
+                let mut at = [vec![0.0; np], vec![0.0; np], vec![0.0; np]];
+                half.moving(basis, shells, slots, pts, &[gx, gy, gz], x, &slope, &along, true, weighed, z, &mut sums, &mut at);
+                for (sum, &fi) in sums.iter().zip(funcs) {
+                    for e in 0..3 {
+                        g[fowner[fi]][e] += sum[e];
+                    }
                 }
-            }
-            // The basis functions moving with their atoms, at fixed points.
-            let slots = batches.folds.as_ref().map(|f| &f[b][..]);
-            let mut phi = vec![0.0; np * k];
-            let mut gr = [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]];
-            let [gx, gy, gz] = &mut gr;
-            super::values::over_points(basis, shells, slots, pts, &mut phi, Some([gx, gy, gz]));
-            let by_point = [&phi, &gr[0], &gr[1], &gr[2]].map(|v| {
-                let mut t = vec![0.0; np * k];
-                transpose(v, k, np, &mut t);
-                t
-            });
-            let half = Half::of(d, factor.as_ref(), funcs, np, &by_point);
-            let x = half.x(k, np);
-            let mut sums = vec![[0.0; 3]; k];
-            let mut at = [vec![0.0; np], vec![0.0; np], vec![0.0; np]];
-            half.moving(basis, shells, slots, pts, &gr, &x, &slope, &along, true, &mut sums, &mut at);
-            for (sum, &fi) in sums.iter().zip(funcs) {
-                for e in 0..3 {
-                    g[fowner[fi]][e] += sum[e];
-                }
-            }
-            // The point moving with its own atom, at the density's values.
-            for (q, &gi) in idx.iter().enumerate() {
-                for e in 0..3 {
-                    g[grid.owner[gi]][e] -= at[e][q];
+                // The point moving with its own atom, at the density's values.
+                for (q, &gi) in idx.iter().enumerate() {
+                    for e in 0..3 {
+                        g[grid.owner[gi]][e] -= at[e][q];
+                    }
                 }
             }
+            made.push((batch, g));
         }
-        g
+        made
     };
-    let mut g = vec![[0.0; 3]; atoms];
-    for part in parallel_interleaved(work.len(), &job) {
-        for (a, b) in g.iter_mut().zip(&part) {
-            for k in 0..3 {
-                a[k] += b[k];
-            }
-        }
-    }
-    g
+    in_order(parallel_in_turn(work.len(), &job), atoms)
 }
