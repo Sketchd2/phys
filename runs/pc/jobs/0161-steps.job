@@ -1,0 +1,11 @@
+# w37 and w29 whole: the molecules' step off the card.
+commit ad1a3fb3aaa3dc6477f271ccb3f0609d7206e78a
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w37
+arg w29

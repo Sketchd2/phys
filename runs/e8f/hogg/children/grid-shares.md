@@ -137,8 +137,16 @@ cargo run --release --example share_time -- runs/e8f/hogg/surface/pilot/boxes.tx
 # Second round: the grids' functions on the card
 
 **The two grids' passes over the functions can now be made on the card, and are where one
-is installed for forces.** What that saves on the PC is not measured yet; the logs are awaited. All
-numbers below are from a container with 4 cores and no card.
+is installed for forces.** On the PC, w37 (1096 functions), jobs 0141 to 0144:
+
+| | electrostatics, s | all forces, s | furthest from the processor's, Ha/bohr |
+|---|---|---|---|
+| processor | 61.8 | 92.8 | |
+| double | 37.6 | 63.1 | 9.3e-14 |
+| mixed | 34.0 | 58.6 | 1.8e-7 |
+| single | 31.7 | 57.0 | 6.3e-7 |
+
+The other numbers of this round are from a container with 4 cores and no card.
 
 ## Where the time goes
 
@@ -206,8 +214,74 @@ slope and with the exponential's second constant left out. `linear`, `linear_slo
 `box_coulomb` with its ignored ones, `vdw`, `box_vdw`, `electrons`, `periodic`, the library's
 `electrons` tests, `gpu`'s `forces` and the wasm32 check pass on 32e6664.
 
+Its shares of space were left, and why single was so little faster than double. The third
+round took up both, and removed the mixed and single precisions.
+
+# Third round: a chunk at a time, and the shares
+
+## What held the card
+
+**It stood empty.** Each batch, 128 points, was a dispatch that waited for the last, so
+single precision was hardly faster than double. `gpu/src/first.rs` now gives the card
+a chunk of the grid at a time, some 15,000 points, always in double. On the PC, w37,
+job 0149 against 0142, seconds:
+
+| | a batch at a time | a chunk at a time |
+|---|---|---|
+| density, Poisson grid | 9.08 | 1.68 |
+| density, matrix grid | 5.21 | 0.83 |
+| functions moving, matrix grid | 3.60 | 1.13 |
+| functions moving, Poisson grid | 5.87 | 1.89 |
+| all the electrostatics | 37.6 | 21.0 |
+| all forces | 63.1 | 46.2 |
+
+The forces are 1.0e-13 Ha/bohr from the processor's.
+
+**The steps one after the other** matter less now that the card's take 1 to 2 s each. Both
+grids' lists are made at once, and the second is ready before it is wanted.
+
+## The shares of space
+
+They were what was left: 64 + 57 thread-seconds, some 11 of the 21 s. The card does their
+gradients in double (`gpu/src/shares.rs`, for `ShareEngine` in `linear/shares.rs`), and
+exchange-correlation's and dispersion's go the same way. `SHARES=0` leaves them to the
+processor. **What it saves on the PC is not measured yet.** On the software card it is
+some 17 times slower than the processor. A point is some 560 to 1,000 factors with a root
+and a division in double, about twice the processor's count since the card makes them
+again for the slopes; from that I expect a few seconds on the PC's card for the 11.
+
+A point with more neighbours than the lists or a lane have room for goes back to the
+processor: none of train00's 1.8 million.
+
+## The first use
+
+"The matrix grid sent", 5.9 s the first time and 0.7 after: I did not find the cause. The
+step is gone in that form; the lists are made in the background, and in job 0149 nothing
+waited for them.
+
+## Tests
+
+- `gpu/tests/first.rs`: at three chunk sizes, 1.1e-14 at most of a largest force of 1.4.
+  Fails if either of a chunk's rooms is not cleared.
+- `gpu/tests/shares.rs`, new: four cells, 4e-13 of 82 at most. Fails with the
+  single-precision screen too tight, a sum 1e-7 wrong, a constant 1e-4 wrong, and the
+  wrong points sent back. **One guard in it no test reaches**: a cell function that is
+  something, of an atom so far off that its list may be short. In the four sparse cells I
+  tried, the nearer atoms' images left nothing there.
+- On the merged code: train00's forces 1.04e-12 Ha/bohr from the old code's; `linear` 23,
+  `box_coulomb` 4 and its 10 ignored ones, `vdw` 11, `box_vdw` 7, `electrons` 25, the
+  library's `electrons` tests 36, `gpu`'s `first`, `forces`, `matrix` and `shares`, and the
+  wasm32 check pass. `periodic` 11 passed just before the last merge. `linear_slow` and the
+  rest of `cargo test` were not run this round.
+
+## Files outside my part
+
+`electrons/gradient.rs` (`SharesMoving`, `Moved`, `prepare_alone`), a line each in
+`periodic.rs` and `box_vdw.rs`, and `gpu/src/double_head.wgsl`, whose exponential is now
+in `double_exp.wgsl`, unchanged.
+
 ## Left
 
-- The four runs on the PC, and from them whether double is fast enough there.
-- The shares and reciprocal sums, 17 thread-seconds here, on the processor beside the card.
-- The mixed precision under 1e-7, if double turns out slow: not tried.
+- The PC's time for the shares.
+- After them: getting the Poisson grid's lists ready, 1.95 s before the card can start.
+- The images' sums, 2.6 s, are card-images'.

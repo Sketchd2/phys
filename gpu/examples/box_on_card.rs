@@ -7,7 +7,9 @@
 //! ```
 //! `CARD=0` leaves the card out, for the same program without it; `IMAGES=0` leaves
 //! only the sums over atoms' images to the processor, and `CARD=images` everything else.
-//! `FIRST=none` leaves the electrostatic forces' functions on the grids to the processor.
+//! `FIRST=none` leaves the electrostatic forces' functions on the grids to the processor,
+//! `SHARES=0` the shares of space moving in any force, and `WHOLE=processor` a solve's first
+//! matrices, which `WHOLE=card` makes on the card.
 //!
 //! Windows can take the card away in the middle of a solve ("Parent device is
 //! lost": seen twice on the owner's PC, at different points of one box, the cause
@@ -25,7 +27,7 @@ mod surface_box;
 mod force_time;
 
 /// The ways of making the same answer that an argument may choose between.
-const CHOICES: [&str; 6] = ["FORCES", "FIRST", "DENSITIES", "CHECKED", "IMAGES", "WHOLE"];
+const CHOICES: [&str; 7] = ["FORCES", "FIRST", "SHARES", "DENSITIES", "CHECKED", "IMAGES", "WHOLE"];
 
 /// Takes the choices among the arguments into the environment, before any thread is begun.
 fn choices() {

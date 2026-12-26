@@ -573,7 +573,7 @@ pub fn matrix_in_strips(basis: &Basis, batches: &Batches, slopes: &[Vec<f64>; 4]
         return m;
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let workers = std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1);
+    let workers = super::super::linalg::workers();
     #[cfg(target_arch = "wasm32")]
     let workers = 1;
     let deep = strip(n, workers);
