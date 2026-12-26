@@ -1,0 +1,10 @@
+# w37's forces alone, the shares of space on the card.
+commit 81bdd207ad901ad010e7c8e86652ae8b59e20de9
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg w37
+arg w37.state
+arg w37.reference
+arg with/FORCES/1
