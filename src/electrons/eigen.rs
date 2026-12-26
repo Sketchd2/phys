@@ -77,6 +77,7 @@ impl Team<'_> {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn follow(&self, worker: usize) {
         use std::sync::atomic::Ordering::{Acquire, Release};
         let mut seen = 0;
