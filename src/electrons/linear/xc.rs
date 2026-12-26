@@ -50,7 +50,7 @@ use super::super::basis::Basis;
 use super::super::functional::{evaluate, Functional};
 use super::super::linalg::{product_nt, product_nt_upper, transpose, DensityFactor, Laid, Matrix, DENSITY_CUTOFF};
 use super::super::values;
-use super::super::scf::{parallel_interleaved, Batches};
+use super::super::scf::{parallel_in_turn, parallel_interleaved, Batches};
 use super::poisson::Work;
 
 /// Below this total density a point is left out, as in the dense build.
@@ -447,7 +447,7 @@ pub type AtPoints = [Vec<f64>; 4];
 /// `gradient` the last three are zero.
 pub(super) fn density_at(basis: &Basis, batches: &Batches, d: &Matrix, factor: Option<DensityFactor>, points: usize, gradient: bool) -> AtPoints {
     let here = Here { f: if gradient { Functional::Pbe } else { Functional::Lda }, d: vec![d], factors: vec![factor], also: None };
-    let done = parallel_interleaved(batches.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
+    let done = parallel_in_turn(batches.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
         let mut out = Vec::new();
         let (mut phi, mut turned, mut x) = (Vec::new(), Vec::new(), Vec::new());
         let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
@@ -493,7 +493,7 @@ pub fn slopes(basis: &Basis, batches: &Batches, points: usize, f: Functional, da
 /// [`slopes`] from the densities at the points: one, or two where the spins differ.
 pub(super) fn slopes_of_densities(batches: &Batches, points: usize, f: Functional, dens: &[AtPoints], also: Option<&[f64]>) -> (f64, Vec<[Vec<f64>; 4]>) {
     let spins = dens.len();
-    let done = parallel_interleaved(batches.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
+    let done = parallel_in_turn(batches.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
         it.flat_map(|bi| batches.pieces(bi)).map(|(bi, piece)| {
             let (ws, indices) = (&batches.batches[bi].1[piece.clone()], &batches.indices[bi][piece.clone()]);
             let mut exc = 0.0;
@@ -579,7 +579,7 @@ pub fn matrix_in_strips(basis: &Basis, batches: &Batches, slopes: &[Vec<f64>; 4]
     let deep = strip(n, workers);
     let all: Vec<usize> = (0..batches.batches.len()).collect();
     for group in all.chunks(2 * workers) {
-        let made = parallel_interleaved(group.len(), &|it: &mut dyn Iterator<Item = usize>| it.map(|g| (g, InOrder::new(basis, batches, group[g], slopes, gradient))).collect::<Vec<_>>());
+        let made = parallel_in_turn(group.len(), &|it: &mut dyn Iterator<Item = usize>| it.map(|g| (g, InOrder::new(basis, batches, group[g], slopes, gradient))).collect::<Vec<_>>());
         let mut made: Vec<(usize, InOrder)> = made.into_iter().flatten().collect();
         made.sort_by_key(|x| x.0);
         let strips = std::sync::Mutex::new(m.a.chunks_mut(deep * n).enumerate());
