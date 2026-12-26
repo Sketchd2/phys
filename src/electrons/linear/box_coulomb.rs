@@ -43,6 +43,8 @@ use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values;
 use super::follow::Followed;
 use super::periodic::{self, BoxBasis, Cell};
+use super::primitives;
+use super::shares::Shares;
 use super::poisson::{density_on, interval_integrals, potential_matrix_sized, radial_node, radial_solve, Harmonics, HarmonicsBlock, Lane, PoissonSpec, LANES};
 
 /// The Poisson grid's settings (as the cluster's) and the width of the
@@ -587,6 +589,132 @@ impl<'a> Series<'a> {
     }
 }
 
+/// Coefficients on a set of reciprocal vectors for the potential alone, at many
+/// points: the vectors that differ by signs are taken together, as the eight
+/// products of cosines and sines along the edges they are combinations of
+/// (`sum_G Re[c(G) e^{iG.p}]` is real, so there are eight numbers for the four
+/// complex ones). A quarter of the vectors with twice the arithmetic each, and
+/// eight points at a time.
+struct Octant {
+    /// How many indices along each edge, from zero.
+    n: [usize; 3],
+    /// `(n_x, n_y, first, how many along z)`.
+    runs: Vec<(usize, usize, usize, usize)>,
+    /// `[cosine or sine along z][2 (along x) + (along y)]`.
+    c: Vec<[[f64; 4]; 2]>,
+}
+
+/// The cosines and sines at [`LANES`] points, by edge and index.
+struct Turns {
+    along: [Vec<[Lane; 2]>; 3],
+}
+
+impl Octant {
+    fn new(waves: &[Wave], span: [i64; 3], c: &[[f64; 2]]) -> Octant {
+        let n = span.map(|s| s as usize + 1);
+        let mut longest = vec![0usize; n[0] * n[1]];
+        let place = |w: &Wave| (w.index[0].unsigned_abs() as usize, w.index[1].unsigned_abs() as usize, w.index[2].unsigned_abs() as usize);
+        for w in waves {
+            let (i, j, k) = place(w);
+            longest[i * n[1] + j] = longest[i * n[1] + j].max(k + 1);
+        }
+        let (mut runs, mut from) = (Vec::new(), vec![0; n[0] * n[1]]);
+        let mut total = 0;
+        for i in 0..n[0] {
+            for j in 0..n[1] {
+                let len = longest[i * n[1] + j];
+                if len > 0 {
+                    runs.push((i, j, total, len));
+                    from[i * n[1] + j] = total;
+                    total += len;
+                }
+            }
+        }
+        let mut out = vec![[[0.0; 4]; 2]; total];
+        for (w, [a, b]) in waves.iter().zip(c) {
+            let (i, j, k) = place(w);
+            // The product of (cos + i sign sin) along the edges, its real part
+            // times a less its imaginary part times b.
+            let [x, y, z] = w.index.map(|m| if m < 0 { -1.0 } else { 1.0 });
+            let to = &mut out[from[i * n[1] + j] + k];
+            to[0][0] += a;
+            to[1][1] -= a * y * z;
+            to[0][3] -= a * x * y;
+            to[1][2] -= a * x * z;
+            to[0][2] -= b * x;
+            to[0][1] -= b * y;
+            to[1][0] -= b * z;
+            to[1][3] += b * x * y * z;
+        }
+        Octant { n, runs, c: out }
+    }
+
+    fn turns(&self) -> Turns {
+        Turns { along: self.n.map(|n| vec![[[0.0; LANES]; 2]; n]) }
+    }
+
+    /// The sum at each of `p`.
+    fn at(&self, p: &[[f64; 3]; LANES], lengths: [f64; 3], t: &mut Turns) -> Lane {
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
+            // SAFETY: the processor has the features the function is compiled for.
+            return unsafe { self.at_avx2(p, lengths, t) };
+        }
+        self.at_body(p, lengths, t)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,fma")]
+    unsafe fn at_avx2(&self, p: &[[f64; 3]; LANES], lengths: [f64; 3], t: &mut Turns) -> Lane {
+        self.at_body(p, lengths, t)
+    }
+
+    #[inline(always)]
+    fn at_body(&self, p: &[[f64; 3]; LANES], lengths: [f64; 3], t: &mut Turns) -> Lane {
+        for e in 0..3 {
+            let (mut s, mut c) = ([0.0; LANES], [0.0; LANES]);
+            for q in 0..LANES {
+                (s[q], c[q]) = (2.0 * std::f64::consts::PI * p[q][e] / lengths[e]).sin_cos();
+            }
+            let mut now = [[1.0; LANES], [0.0; LANES]];
+            for to in t.along[e].iter_mut() {
+                *to = now;
+                let [x, y] = *to;
+                for q in 0..LANES {
+                    now[0][q] = x[q] * c[q] - y[q] * s[q];
+                    now[1][q] = x[q] * s[q] + y[q] * c[q];
+                }
+            }
+        }
+        let mut out = [0.0; LANES];
+        let mut plane = [[0.0; LANES]; 2];
+        for (r, &(i, j, from, len)) in self.runs.iter().enumerate() {
+            let mut m = [[0.0; LANES]; 4];
+            for (c, [cz, sz]) in self.c[from..from + len].iter().zip(&t.along[2][..len]) {
+                for (k, m) in m.iter_mut().enumerate() {
+                    for q in 0..LANES {
+                        m[q] = c[1][k].mul_add(sz[q], c[0][k].mul_add(cz[q], m[q]));
+                    }
+                }
+            }
+            let [cy, sy] = &t.along[1][j];
+            for (x, plane) in plane.iter_mut().enumerate() {
+                for q in 0..LANES {
+                    plane[q] += m[2 * x][q] * cy[q] + m[2 * x + 1][q] * sy[q];
+                }
+            }
+            if self.runs.get(r + 1).is_none_or(|n| n.0 != i) {
+                let [cx, sx] = &t.along[0][i];
+                for q in 0..LANES {
+                    out[q] += plane[0][q] * cx[q] + plane[1][q] * sx[q];
+                }
+                plane = [[0.0; LANES]; 2];
+            }
+        }
+        out
+    }
+}
+
 /// The box's electrostatics for one cell, basis and set of nuclei.
 pub struct BoxCoulomb {
     cell: Cell,
@@ -639,6 +767,13 @@ impl BoxCoulomb {
     pub fn new(basis: &Basis, cell: Cell, atoms: &[([f64; 3], f64)], charges: &[f64], egrid: Grid, spec: BoxSpec) -> BoxCoulomb {
         let positions: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
         let ps = spec.poisson;
+        let clock = std::time::Instant::now();
+        let profile = std::env::var_os("PHYS_PROFILE").is_some();
+        let lap = |name: &str| {
+            if profile {
+                eprintln!("    electrostatics' tables: {name} by {:.2} s", clock.elapsed().as_secs_f64());
+            }
+        };
         let (sph, sw) = sphere(ps.theta);
         // The Poisson grid: each atom's shells times its sphere, by share.
         let mut jobs = Vec::new();
@@ -648,14 +783,16 @@ impl BoxCoulomb {
                 jobs.push((ia, i, *r, *wr));
             }
         }
+        let shares = Shares::new(&cell, &positions);
         let parts = parallel_interleaved(jobs.len(), &|idx: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
+            let mut scratch = Default::default();
             for j in idx {
                 let (ia, i, r, wr) = jobs[j];
                 let c = positions[ia];
                 for (id, (d, wa)) in sph.iter().zip(&sw).enumerate() {
                     let p = [c[0] + r * d[0], c[1] + r * d[1], c[2] + r * d[2]];
-                    let share = periodic::share(&cell, &positions, c, p);
+                    let share = shares.of(ia, p, &mut scratch);
                     if share < 1e-14 {
                         continue;
                     }
@@ -680,6 +817,7 @@ impl BoxCoulomb {
         for a in 1..starts.len() {
             starts[a] = starts[a].max(starts[a - 1]);
         }
+        lap("the Poisson grid");
         let harmonics = sph.iter().map(|d| super::poisson::real_harmonics(ps.lmax, *d)).collect();
         let (mut lo, mut hi) = periodic::extent(&pgrid);
         let (elo, ehi) = periodic::extent(&egrid);
@@ -689,8 +827,11 @@ impl BoxCoulomb {
         }
         let images = periodic::box_basis(basis, &cell, lo, hi);
         let pbatches = periodic::box_batches(&images, &pgrid);
+        lap("its batches");
         let ebatches = periodic::box_batches(&images, &egrid);
+        lap("the matrix grid's batches");
         let overlap = periodic::overlap_kinetic(basis, &cell).0;
+        lap("the overlap");
         let sigma = spec.width;
         let (waves, span) = reciprocal_vectors(&cell, sigma, ps.lmax);
         let sigma_n = spec.nuclear_width;
@@ -728,6 +869,7 @@ impl BoxCoulomb {
             c
         }).collect();
         out.nuclear_smooth = out.reciprocal_potential(&out.nuclear_waves, out.nuclear_span, &nuclear);
+        lap("the nuclei's Gaussians");
         if spec.grid_below > 0.0 {
             let dbasis = diffuse_parts(basis, spec.grid_below);
             let (lo, hi) = periodic::extent(&out.egrid);
@@ -761,21 +903,19 @@ impl BoxCoulomb {
         }).collect();
         let lengths = self.cell.lengths;
         let pts = &self.egrid.points;
-        let series = Series::new(waves, &coef);
-        let parts = parallel_interleaved(pts.len(), &|it: &mut dyn Iterator<Item = usize>| {
-            let mut out = Vec::new();
-            let mut phases = Phases::new(span);
-            for p in it {
-                phases.at(pts[p], lengths);
-                out.push((p, series.sum::<false>(&phases, 0.0, &mut [Vec::new(), Vec::new()]).0));
-            }
-            out
+        let sum = Octant::new(waves, span, &coef);
+        let blocks = pts.len().div_ceil(LANES);
+        let parts = parallel_interleaved(blocks, &|it: &mut dyn Iterator<Item = usize>| {
+            let mut turns = sum.turns();
+            it.map(|b| {
+                let here = &pts[b * LANES..((b + 1) * LANES).min(pts.len())];
+                // The last block's empty lanes repeat a point.
+                (b, sum.at(&std::array::from_fn(|q| here[q.min(here.len() - 1)]), lengths, &mut turns))
+            }).collect::<Vec<_>>()
         });
         let mut v = vec![0.0; pts.len()];
-        for part in parts {
-            for (p, x) in part {
-                v[p] = x;
-            }
+        for (b, x) in parts.into_iter().flatten() {
+            v[b * LANES..].iter_mut().zip(x).for_each(|(v, x)| *v = x);
         }
         v
     }
@@ -1082,6 +1222,7 @@ impl BoxCoulomb {
     /// the short part's constant.
     pub fn nuclear(&self, basis: &Basis) -> Matrix {
         let sigma = self.spec.nuclear_width;
+        let clock = std::time::Instant::now();
         let mut v = screened_attraction_in(basis, &self.cell, &self.atoms, &self.charges, 1.0 / (2.0f64.sqrt() * sigma), self.spec.grid_below);
         if let Some((dimages, dbatches, u)) = &self.diffuse {
             let g = potential_matrix_sized(&dimages.basis, dbatches, u, basis.size);
@@ -1089,7 +1230,11 @@ impl BoxCoulomb {
                 *x += y;
             }
         }
+        let analytic = clock.elapsed().as_secs_f64();
         let smooth = potential_matrix_sized(&self.images.basis, &self.ebatches, &self.nuclear_smooth, basis.size);
+        if std::env::var_os("PHYS_PROFILE").is_some() {
+            eprintln!("    nuclear attraction: analytic {analytic:.2} s, on the grid {:.2} s", clock.elapsed().as_secs_f64() - analytic);
+        }
         let total: f64 = self.charges.iter().sum();
         let constant = 2.0 * std::f64::consts::PI * sigma * sigma * total / self.volume();
         for k in 0..v.a.len() {
@@ -1808,6 +1953,17 @@ fn around_images(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64]
     }
 }
 
+/// [`BoxCoulomb::one_electron_gradient`]'s sum ([`primitives::gradient`]).
+#[allow(clippy::too_many_arguments)]
+pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
+    primitives::gradient(basis, cell, atoms, charges, omega, ERFC_REACH / omega, skip_below, owner, d, w)
+}
+
+/// The screened attraction in the box ([`primitives::screened_attraction`]).
+fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64) -> Matrix {
+    primitives::screened_attraction(basis, cell, atoms, charges, omega, ERFC_REACH / omega, skip_below)
+}
+
 /// [`BoxCoulomb::one_electron_gradient`]'s sum: every shell pair `a <= b`,
 /// over the images of `b` that overlap `a`, against the nucleus images the
 /// screened attraction reaches, as [`screened_attraction_in`] builds it.
@@ -1822,7 +1978,7 @@ fn around_images(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64]
 /// replaced a loop over every ordered pair, which built each Hermite table
 /// twice and was most of the box's one-electron gradient.
 #[allow(clippy::too_many_arguments)]
-pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
+pub fn one_electron_gradient_by_shells(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
     let n = basis.size;
     let shells = &basis.shells;
     let groups = pairs_by_centres(basis);
@@ -1930,7 +2086,7 @@ pub fn screened_attraction(basis: &Basis, nuclei: &[(f64, [f64; 3])], omega: f64
 /// The screened attraction in the box: each shell pair over every image of
 /// its second shell that overlaps the first, against every nucleus image whose
 /// screened potential can reach their product.
-fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64) -> Matrix {
+pub fn screened_attraction_by_shells(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64) -> Matrix {
     let n = basis.size;
     let shells = &basis.shells;
     let groups = pairs_by_centres(basis);
@@ -2196,6 +2352,8 @@ mod tests {
         let c: Vec<[f64; 2]> = waves.iter().map(|_| [lcg(&mut seed) - 0.5, lcg(&mut seed) - 0.5]).collect();
         let series = Series::new(&waves, &c);
         assert!(series.runs.len() < waves.len() / 3, "the vectors come in runs");
+        let octant = Octant::new(&waves, span, &c);
+        let mut turns = octant.turns();
         let mut at = Phases::new(span.map(|n| n + 2));
         let mut worst = 0.0f64;
         for _ in 0..20 {
@@ -2214,6 +2372,11 @@ mod tests {
                 worst = worst.max((st[0][i] - 0.7 * k).abs()).max((st[1][i] - 0.7 * s).abs());
             }
             worst = worst.max((v - v0).abs());
+            let eight = std::array::from_fn(|q| [p[0] + q as f64, p[1], p[2] - 0.3 * q as f64]);
+            let all = octant.at(&eight, cell.lengths, &mut turns);
+            worst = worst.max((all[0] - v0).abs());
+            at.at(eight[7], cell.lengths);
+            worst = worst.max((all[7] - series.sum::<false>(&at, 0.0, &mut [Vec::new(), Vec::new()]).0).abs());
             for e in 0..3 {
                 worst = worst.max((g[e] - g0[e]).abs());
             }

@@ -13,7 +13,6 @@
 
 use super::super::basis::Basis;
 use super::super::grid::{pruned_theta, radial, sphere, Grid, STRATMANN_A, STRATMANN_RATIO};
-use super::super::integrals::overlap_kinetic_block;
 use super::super::linalg::Matrix;
 use super::super::scf::{parallel_interleaved, shell_bound, Batches, NEGLIGIBLE};
 
@@ -108,58 +107,12 @@ pub(super) fn reach(a: &super::super::basis::Shell, b: &super::super::basis::She
 /// `S_mn = sum_T <m|n(T)>`, likewise the kinetic energy, over every image `T`
 /// within reach of each shell pair. Symmetric, since `<a|b(T)> = <b|a(-T)>`.
 /// In a cell so large that no image is in reach this is the cluster's
-/// `one_electron` overlap and kinetic, to the last bit (`tests/linear.rs`).
+/// `one_electron` overlap and kinetic, to rounding (`tests/periodic.rs`): it was
+/// to the last bit while both went shell pair by shell pair, but a box makes
+/// these three times over, and between its distinct primitives ([`super::primitives`])
+/// the same terms are added in another order.
 pub fn overlap_kinetic(basis: &Basis, cell: &Cell) -> (Matrix, Matrix) {
-    let n = basis.size;
-    let shells = &basis.shells;
-    let pairs: Vec<(usize, usize)> = (0..shells.len()).flat_map(|a| (0..=a).map(move |b| (a, b))).collect();
-    let job = |idx: &mut dyn Iterator<Item = usize>| {
-        let mut out = Vec::new();
-        for (ia, ib) in idx.map(|i| pairs[i]) {
-            let (a, b) = (&shells[ia], &shells[ib]);
-            let d = [b.centre[0] - a.centre[0], b.centre[1] - a.centre[1], b.centre[2] - a.centre[2]];
-            let mut sum: Option<Vec<[f64; 2]>> = None;
-            for t in cell.images_within(d, reach(a, b)) {
-                let mut moved = b.clone();
-                for e in 0..3 {
-                    moved.centre[e] += t[e];
-                }
-                let block = overlap_kinetic_block(a, &moved);
-                sum = Some(match sum {
-                    None => block,
-                    Some(mut s) => {
-                        for (x, y) in s.iter_mut().zip(&block) {
-                            x[0] += y[0];
-                            x[1] += y[1];
-                        }
-                        s
-                    }
-                });
-            }
-            if let Some(block) = sum {
-                out.push((ia, ib, block));
-            }
-        }
-        out
-    };
-    let mut s = Matrix::zeros(n);
-    let mut t = Matrix::zeros(n);
-    for part in parallel_interleaved(pairs.len(), &job) {
-        for (ia, ib, block) in part {
-            let nb = shells[ib].size();
-            for ka in 0..shells[ia].size() {
-                for kb in 0..nb {
-                    let (row, col) = (basis.offsets[ia] + ka, basis.offsets[ib] + kb);
-                    let [x, y] = block[ka * nb + kb];
-                    s.set(row, col, x);
-                    s.set(col, row, x);
-                    t.set(row, col, y);
-                    t.set(col, row, y);
-                }
-            }
-        }
-    }
-    (s, t)
+    super::primitives::overlap_kinetic(basis, cell)
 }
 
 impl Cell {
@@ -408,7 +361,7 @@ fn nearest(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], r_own: f64) -> f64 {
 /// A cell function this much of the nearest atom's is taken as nothing. Its
 /// share is far below rounding, and its gradient, which falls as the three
 /// quarters power near a cell's edge, below 1e-15.
-const LOST: f64 = 1e-20;
+pub(super) const LOST: f64 = 1e-20;
 
 /// What decides a point's share.
 enum Contest {
@@ -525,15 +478,17 @@ pub fn grid(cell: &Cell, atoms: &[([f64; 3], f64)], n_radial: usize, n_theta: us
             jobs.push((ia, *r, *wr, nt));
         }
     }
+    let shares = super::shares::Shares::new(cell, &positions);
     let parts = parallel_interleaved(jobs.len(), &|idx: &mut dyn Iterator<Item = usize>| {
         let mut out = Vec::new();
+        let mut scratch = Default::default();
         for i in idx {
             let (ia, r, wr, nt) = jobs[i];
             let (sph, sw) = &spheres[&nt];
             let c = positions[ia];
             for (d, wa) in sph.iter().zip(sw.iter()) {
                 let p = [c[0] + r * d[0], c[1] + r * d[1], c[2] + r * d[2]];
-                let w = share(cell, &positions, c, p);
+                let w = shares.of(ia, p, &mut scratch);
                 let weight = wr * wa * w;
                 if weight > 1e-20 {
                     out.push((i, p, weight, ia, wr * wa));
