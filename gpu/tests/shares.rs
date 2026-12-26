@@ -1,6 +1,7 @@
 //! The shares of space moving with the atoms, on the card against the processor's: points
-//! near atoms, between them, far out and in other cells, in a crowded cell, in one so
-//! empty that the lists do not reach, and round a single atom.
+//! near atoms, between them, far out and in other cells, in a crowded cell, in a sparse
+//! one, round a single atom, and round a drop in a cell otherwise empty, out where the
+//! lists do not reach.
 
 use phys::electrons::gradient::Moved;
 use phys::electrons::linear::periodic::Cell;
@@ -35,18 +36,23 @@ fn the_cards_shares_move_as_the_processors() {
         (seed >> 11) as f64 / (1u64 << 53) as f64
     };
     // Points enough for more than one dispatch in the first.
-    for (lengths, na, points, least) in [([9.0, 11.0, 10.0], 18, 150_000, 0.99), ([17.0, 14.0, 21.0], 3, 20_000, 0.99), ([8.0, 8.0, 8.0], 1, 5_000, 0.99)] {
+    for (lengths, na, points, least, within, far) in [
+        ([9.0, 11.0, 10.0], 18, 150_000, 0.99, 1.0, 12.0),
+        ([17.0, 14.0, 21.0], 3, 20_000, 0.99, 1.0, 12.0),
+        ([8.0, 8.0, 8.0], 1, 5_000, 0.99, 1.0, 12.0),
+        ([40.0, 40.0, 40.0], 60, 3_000, 0.5, 0.25, 35.0),
+    ] {
         let cell = Cell { lengths };
         let mut atoms: Vec<[f64; 3]> = Vec::new();
         while atoms.len() < na {
-            let x: [f64; 3] = std::array::from_fn(|e| next() * lengths[e]);
+            let x: [f64; 3] = std::array::from_fn(|e| next() * lengths[e] * within);
             if atoms.iter().all(|y| cell.images_within(std::array::from_fn(|e| y[e] - x[e]), 1.7).is_empty()) {
                 atoms.push(x);
             }
         }
         let of: Vec<Moved> = (0..points).map(|_| {
             let owner = ((next() * na as f64) as usize).min(na - 1);
-            let r = 0.1 + 12.0 * next().powi(4);
+            let r = 0.1 + far * next().powi(4);
             let d: [f64; 3] = std::array::from_fn(|_| next() - 0.5);
             let n = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             Moved { owner, at: std::array::from_fn(|e| atoms[owner][e] + r * d[e] / n), weight: next() - 0.3 }

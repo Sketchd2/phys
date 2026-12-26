@@ -86,6 +86,7 @@ fn is_owner(i: u32, owner: u32, o: vec3<f64>) -> bool {
 
 // Whether somebody beyond an atom's list may enter a cell function that is something. One
 // that is nothing would be so with them too.
+// No test gets here: that far off, the nearer atoms' images leave nothing.
 fn short(f: f64, rk: f64) -> bool {
     return f != 0.0lf && 2.0lf * rk / 0.36lf * WIDER > b.wide;
 }
