@@ -232,3 +232,29 @@ waters are at 0.64 and 0.87 g/cm3 where water has 0.84: too small a box to say m
 **On these the two networks disagree by 9 to 33 meV/A**, a third to a half of what they are off by on the old test boxes. That is not yet an error.
 Seven of the new boxes are drawn at random and kept back to give one; seventeen are where the networks disagree most (`choose.py`). They take the place of the last 25 of the
 hundred on the PC (`014-boxes-drawn` for `013-boxes-last`).
+
+## Eight sessions on the time of a box (2026-12-26, evening)
+
+The owner asked for up to eight child sessions on time. Their reports are in `children/`. Merged so far: matrices, one-electron, card-images,
+dispersion, grid-shares, exchange-correlation, simulation. **On the PC, one box (w37), the same answer to 7e-9 Ha and 8e-8 Ha/bohr between the last two:**
+
+| | this morning | matrices, one-electron, images | and grid-shares, exchange-correlation |
+|---|---|---|---|
+| solve, s | 525 | 287 | 322 |
+| forces, s | 300 | 221 | 97 |
+| **all** | **825** | **508** | **419** |
+
+The last column's solve is slower: the card's double precision is a thirty-second of its single, and the first matrices and densities were put on it. That is being undone, and
+the card's matrix of changes, now at a few per cent of what the card can do, looked at again.
+
+**A fault found: dispersion's sum on the card lost its small terms.** The boxes solved with dispersion before this evening are too high by an amount that goes with the
+density, 0.05 meV an atom at 0.12 g/cm3, 0.12 at 0.25, 0.44 at 0.83, 0.53 at 0.95 and 0.57 at 1.07, and their forces add up to 2e-4 Ha/bohr where they should to nothing. Lone molecules
+are right to 3e-7 Ha. It is under what the networks err by (2 to 4) but it is not noise: it leans on the density, some 80 bar by the dispersion
+session's estimate. The new sum is held to double precision: w37 solved here without a card is -614.9219320 Ha, on the PC now -614.9219391, and the 7e-6 between
+them is the part of the kernel that the split `FAR=1` carries on and the plain sum does not. **They are solved again** (`016`, `017`), without
+w01 and w19. The exchange partners' choice (`partners.md`) rested on pairs solved on the card and in double; not looked at again.
+
+**The card was lost twice in the middle of a job** (`0121`, `0122`), at different points of w37 on the grid (80, 14, 10); jobs before and after ran longer without. The cause is not found.
+`box_on_card` now runs in a second process and begins again from the breakpoint.
+
+**That grid in between**, one box: 350 s for 527, the forces 18 meV/A off. Not judged from one box.
