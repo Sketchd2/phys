@@ -1057,7 +1057,7 @@ impl BoxCoulomb {
     /// The Coulomb matrix on the matrix grid, followed by its changes
     /// ([`super::follow`]), if an engine is installed that can.
     pub(super) fn followed(&self) -> Option<Followed> {
-        Followed::new(&self.images.basis, &self.ebatches, self.overlap.n)
+        Followed::new(&self.images.basis, &self.ebatches, self.overlap.n, false)
     }
 
     /// [`BoxCoulomb::build`], the matrix through `follow`.

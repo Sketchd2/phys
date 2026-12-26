@@ -409,8 +409,9 @@ struct Spins(Vec<follow::Followed>);
 
 impl Spins {
     /// One for each of `spins`, if an engine is installed that can take the grid.
-    fn new(basis: &super::basis::Basis, batches: &Batches, n: usize, spins: usize) -> Option<Spins> {
-        (0..spins).map(|_| follow::Followed::new(basis, batches, n)).collect::<Option<Vec<_>>>().map(Spins)
+    /// The energy that counts is taken of the full grid's densities (`exact`).
+    fn new(basis: &super::basis::Basis, batches: &Batches, n: usize, spins: usize, exact: bool) -> Option<Spins> {
+        (0..spins).map(|_| follow::Followed::new(basis, batches, n, exact)).collect::<Option<Vec<_>>>().map(Spins)
     }
 
     /// [`xc::exchange_correlation_and`], the densities at the points and the matrices
@@ -525,14 +526,14 @@ impl CoarseLevel {
                 let points = grid.points.len();
                 let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
                 let eri = Coulomb::Box(box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 }));
-                let followed = std::cell::RefCell::new(Spins::new(&images.basis, &batches, basis.size, spins(problem)));
+                let followed = std::cell::RefCell::new(Spins::new(&images.basis, &batches, basis.size, spins(problem), false));
                 CoarseLevel { batches, images: Some(images.basis), eri, points, followed }
             }
             None => {
                 let grid = molecular_pruned(&atoms, c.radial, c.angular, problem.prune);
                 let batches = Batches::new(basis, &grid);
                 let points = grid.points.len();
-                let followed = std::cell::RefCell::new(Spins::new(basis, &batches, basis.size, spins(problem)));
+                let followed = std::cell::RefCell::new(Spins::new(basis, &batches, basis.size, spins(problem), false));
                 CoarseLevel { batches, images: None, eri: Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid, spec), basis.clone()), points, followed }
             }
         }
@@ -901,7 +902,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let mut since_save = std::time::Instant::now();
     let mut visited = f64::INFINITY;
     let mut followed = match &eri {
-        Coulomb::Box(c) => c.followed().zip(Spins::new(xc_basis, &batches, n, spins(problem))).map(|(coulomb, xc)| FullGrids { coulomb, xc }),
+        Coulomb::Box(c) => c.followed().zip(Spins::new(xc_basis, &batches, n, spins(problem), true)).map(|(coulomb, xc)| FullGrids { coulomb, xc }),
         _ => None,
     };
     for it in start..max_iterations {
