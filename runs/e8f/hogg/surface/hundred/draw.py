@@ -35,7 +35,9 @@ class Surface:
         return np.array(E),np.array(F)
     def between(s,R,L):
         e,g=s.far(jnp.array(R),L); E,F=s.nets(R,L); return float(e)+E.mean(),F.mean(0)-np.array(g),E,F
-def grid(n,g): return (0.5+np.arange(n)/g)%1
+# ROUND: another round's conditions lie between the last one's, and its chains start elsewhere.
+ROUND=int(os.environ.get("ROUND","0"))
+def grid(n,g): return (0.5+0.381966*ROUND+np.arange(n)/g)%1
 def plan(nl,nt,ni):
     g=(1+5**.5)/2; o=[]
     for a,b in zip(grid(nl,g),grid(nl,2**-.5)): o.append(("liquid",240*(620/240)**a,1000**b))
@@ -72,7 +74,7 @@ if __name__=="__main__":
     for i,m in enumerate(order):
         if i%of!=part or i>=int(os.environ.get("UPTO","999")) or os.path.exists(f"{out}/c{m:02d}.npz"): continue
         k,T,x=pl[m]; t=time.time(); tries=0
-        while tries<6 and (g:=chain(S,k,T,x,np.random.default_rng([97,m,tries]),ps,400)) is None: tries+=1
+        while tries<6 and (g:=chain(S,k,T,x,np.random.default_rng([97,m,tries]+[ROUND]*(ROUND>0)),ps,400)) is None: tries+=1
         if g is None: print(f"c{m:02d} {k} {T:.0f} K {x:.3g}: given up",flush=True); continue
         sn,acc=g; np.savez(f"{out}/c{m:02d}.npz",kind=k,T=T,x=x,L=[s[0] for s in sn],R=[s[1] for s in sn],e=[s[2] for s in sn],f=[s[3] for s in sn],u=[s[4] for s in sn],z=[s[5] for s in sn],again=tries)
         print(f"c{m:02d} {k:6s} {T:4.0f} K {x:7.3g} {'g/cm3' if k=='thin' else 'bar  '} density "+" ".join("%.3f"%(NW*18.01528/0.602214076/s[0]**3) for s in sn)+"; between "+" ".join("%.1f"%s[2] for s in sn)+"; disagree "+" ".join("%.0f"%s[3] for s in sn)+" meV/A, "+" ".join("%.1f"%s[4] for s in sn)+f" meV/atom; z "+" ".join("%+.1f"%s[5] for s in sn)+f"; again {tries}, box moves {acc:.2f}, {time.time()-t:.0f} s",flush=True)
