@@ -867,15 +867,25 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let key = breakpoint_key(problem, settings);
     let saved = settings.breakpoint.as_deref().and_then(|p| checkpoint::load(p, &key));
     let resumed_from = saved.as_ref().map(|st| st.iterations);
-    let (ga, wa0, pa0) = density_of(&h, &s, &ortho, &layout, problem.alpha, settings);
-    let (gb, wb0, pb0) = density_of(&h, &s, &ortho, &layout, problem.beta, settings);
-    let mut purified = [pa0, pb0];
-    let (mut wa, mut wb) = (wa0, wb0);
+    let both = |fa: &Matrix, fb: &Matrix| {
+        let (a, b) = (density_of(fa, &s, &ortho, &layout, problem.alpha, settings), density_of(fb, &s, &ortho, &layout, problem.beta, settings));
+        (a.0, b.0, a.1, b.1, [a.2, b.2])
+    };
+    // The energy-weighted densities, and how the densities were purified: of the
+    // last densities made here. Nothing until some are: a solve that begins at a
+    // guess or a save and is converged there has to make them at its end. (They
+    // were the bare nuclei's until then, which cost two purifications nobody
+    // read and gave a run resumed at its last visit wrong forces.)
+    let mut made_here: Option<(Matrix, Matrix, [purify::Iterated; 2])> = None;
     let (mut da, mut db, mut hist, mut last, start) = match saved {
         Some(st) => (st.da, st.db, st.history, st.last, st.iterations),
         None => match &problem.guess {
             Some((a, b)) => (a.clone(), b.clone(), Vec::new(), f64::INFINITY, 0),
-            None => (ga, gb, Vec::new(), f64::INFINITY, 0),
+            None => {
+                let (a, b, wa, wb, purified) = both(&h, &h);
+                made_here = Some((wa, wb, purified));
+                (a, b, Vec::new(), f64::INFINITY, 0)
+            }
         },
     };
     timing[4] += clock.elapsed().as_secs_f64();
@@ -890,7 +900,8 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     if let (Some(c), None) = (&coarse, resumed_from) {
         // To where the grids' difference is what is left, and no further.
         let (made, _, _) = c.settle(&h, None, problem, da, db, None, &mut past, 1e-3, None, &s, &ss, &ortho, &layout, settings, &mut timing);
-        (da, db, wa, wb, purified) = made.expect("without a tolerance the densities are made");
+        let (a, b, wa, wb, purified) = made.expect("without a tolerance the densities are made");
+        (da, db, made_here) = (a, b, Some((wa, wb, purified)));
     }
     let mut energy = 0.0;
     let mut converged = false;
@@ -951,6 +962,10 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         history.push((energy, emax));
         if ((energy - last).abs() < tolerance && emax < tolerance.sqrt()) || emax < COMMUTATOR_CONVERGED {
             converged = true;
+            if made_here.is_none() {
+                let (_, _, wa, wb, purified) = both(&fa, &fb);
+                made_here = Some((wa, wb, purified));
+            }
             timing[4] += clock.elapsed().as_secs_f64();
             break;
         }
@@ -981,10 +996,15 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             // three pairs (`runs/e8f/hogg/faster.md`).
             if emax < tolerance.sqrt() && change.abs() < tolerance {
                 converged = true;
+                if made_here.is_none() {
+                    let (_, _, wa, wb, purified) = both(&fa, &fb);
+                    made_here = Some((wa, wb, purified));
+                }
                 break;
             }
             if change.is_finite() {
-                (da, db, wa, wb, purified) = made.expect("a change above the tolerance comes with densities");
+                let (a, b, wa, wb, purified) = made.expect("a change above the tolerance comes with densities");
+                (da, db, made_here) = (a, b, Some((wa, wb, purified)));
             } else {
                 coarse = None;
             }
@@ -1005,9 +1025,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         let (pb, wb_new, ib) = if problem.alpha == problem.beta && fa_x == fb_x { (pa.clone(), wa_new.clone(), ia) } else { density_of(&fb_x, &s, &ortho, &layout, problem.beta, settings) };
         da = pa;
         db = pb;
-        wa = wa_new;
-        wb = wb_new;
-        purified = [ia, ib];
+        made_here = Some((wa_new, wb_new, [ia, ib]));
         timing[4] += clock.elapsed().as_secs_f64();
         if std::env::var_os("PHYS_PROFILE").is_some() {
             eprintln!(
@@ -1026,6 +1044,11 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             }
         }
     }
+    // Allowed no visit at all, a solve has nothing better than the bare nuclei's.
+    let (wa, wb, purified) = made_here.unwrap_or_else(|| {
+        let (_, _, wa, wb, purified) = both(&h, &h);
+        (wa, wb, purified)
+    });
     let fitted = match &eri {
         Coulomb::Fitted(f) => {
             let mut dt = da.clone();

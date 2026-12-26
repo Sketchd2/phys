@@ -160,6 +160,13 @@ fn a_resumed_solve_is_the_uninterrupted_solve() {
     assert_eq!(resumed.energy.to_bits(), whole.energy.to_bits());
     assert_eq!(resumed.iterations, whole.iterations);
     assert_eq!(resumed.density_alpha, whole.density_alpha);
+    // What the last save resumes to is converged at its first visit, and has
+    // made no density of its own: its energy-weighted one, which the forces
+    // read, must be the answer's and not the bare nuclei's.
+    let (again, rep) = linear_solve(&p, 100, 1e-10, &saving);
+    assert_eq!(Some(again.iterations - 1), rep.resumed_from, "converged at its first visit");
+    println!("  resumed at the end: energy-weighted density {:.1e} from the uninterrupted one", worst(&again.weighted_alpha, &whole.weighted_alpha));
+    assert!(worst(&again.weighted_alpha, &whole.weighted_alpha) < 1e-5);
 
     // Without its history the same save resumes to a different path.
     let _ = std::fs::remove_file(&path);
