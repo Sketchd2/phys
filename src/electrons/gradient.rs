@@ -52,7 +52,7 @@ pub type Moving = (Vec<[f64; 3]>, [Vec<f64>; 3]);
 /// One grid's sums, made by an engine, for the density matrix `L L^T`, `l` a row of `r`
 /// for each of its functions. Points are in the grid's order, `points` of them.
 /// `None` where the engine cannot (too wide a factor).
-pub trait PointForces {
+pub trait PointForces: Send {
     /// The density and its gradient.
     fn density(&mut self, l: &[f64], r: usize, points: usize) -> Option<AtPoints>;
 

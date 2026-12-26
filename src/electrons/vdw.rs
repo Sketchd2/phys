@@ -598,6 +598,11 @@ pub fn nonlocal_matrix(basis: &super::basis::Basis, batches: &super::scf::Batche
 /// [`nonlocal_matrix`] onto an `n x n` matrix, for batches that name cell
 /// functions (`linear::periodic::box_batches`).
 pub fn nonlocal_matrix_sized(basis: &super::basis::Basis, batches: &super::scf::Batches, density: &[(f64, [f64; 3])], nl: &Nonlocal, n: usize) -> super::linalg::Matrix {
+    super::linear::xc::matrix_of_slopes(basis, batches, &nonlocal_slopes(batches, density, nl), n, true)
+}
+
+/// The slopes [`nonlocal_matrix`] is made of (`linear::follow::Slopes`).
+pub(crate) fn nonlocal_slopes(batches: &super::scf::Batches, density: &[(f64, [f64; 3])], nl: &Nonlocal) -> [Vec<f64>; 4] {
     // V = M + M^T, M_ml = sum_p phi_m w (v_n phi_l / 2 + 2 v_g2 grad n . grad phi_l).
     let mut slopes: [Vec<f64>; 4] = std::array::from_fn(|_| vec![0.0; density.len()]);
     for ((_, ws, _, _), at) in batches.batches.iter().zip(&batches.indices) {
@@ -608,7 +613,7 @@ pub fn nonlocal_matrix_sized(basis: &super::basis::Basis, batches: &super::scf::
             }
         }
     }
-    super::linear::xc::matrix_of_slopes(basis, batches, &slopes, n, true)
+    slopes
 }
 
 /// What a self-consistent field needs to include non-local correlation: its
@@ -947,6 +952,11 @@ pub fn set_fine_row_engine(engine: Option<std::sync::Arc<dyn RowEngine>>) {
 /// installed, otherwise [`row_engine`].
 pub fn fine_row_engine() -> std::sync::Arc<dyn RowEngine> {
     FINE_ROW_ENGINE.lock().expect("the fine row engine").clone().unwrap_or_else(row_engine)
+}
+
+/// Whether the rows are made by an engine installed for them and not the processor.
+pub(crate) fn has_row_engine() -> bool {
+    ROW_ENGINE.lock().expect("the row engine").is_some()
 }
 
 /// What computes the rows now: the installed engine, or the CPU's.
