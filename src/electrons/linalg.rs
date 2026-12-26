@@ -867,11 +867,29 @@ unsafe fn tile_avx512(a: [&[f64]; 8], b: &[[f64; 16]], from: [[f64; 16]; 8]) -> 
     out
 }
 
-/// `m x n` row-major into `n x m` row-major.
+/// `m x n` row-major into `n x m` row-major, eight by eight: a column at a time
+/// writes a cache line for every number, and those of a batch's functions at its 128
+/// points, 1 kB apart, fall on the same few places in the cache.
 pub fn transpose(a: &[f64], m: usize, n: usize, out: &mut [f64]) {
-    for i in 0..m {
-        for j in 0..n {
-            out[j * m + i] = a[i * n + j];
+    const SIDE: usize = 8;
+    let (a, out) = (&a[..m * n], &mut out[..m * n]);
+    for i0 in (0..m).step_by(SIDE) {
+        for j0 in (0..n).step_by(SIDE) {
+            if i0 + SIDE <= m && j0 + SIDE <= n {
+                let rows: [&[f64; SIDE]; SIDE] = std::array::from_fn(|i| a[(i0 + i) * n + j0..][..SIDE].try_into().expect("eight"));
+                for j in 0..SIDE {
+                    let to: &mut [f64; SIDE] = (&mut out[(j0 + j) * m + i0..][..SIDE]).try_into().expect("eight");
+                    for i in 0..SIDE {
+                        to[i] = rows[i][j];
+                    }
+                }
+            } else {
+                for i in i0..(i0 + SIDE).min(m) {
+                    for j in j0..(j0 + SIDE).min(n) {
+                        out[j * m + i] = a[i * n + j];
+                    }
+                }
+            }
         }
     }
 }
@@ -993,6 +1011,16 @@ mod tests {
     /// The factor reproduces an exactly low-rank positive semidefinite matrix
     /// to its cutoff's guarantee, with the rank it has, and stands aside for
     /// a cutoff of zero and for a matrix that is not low rank.
+    #[test]
+    fn a_transpose_is_one_whatever_its_shape() {
+        for (m, n) in [(1, 1), (8, 8), (7, 19), (16, 9), (40, 128), (3, 0)] {
+            let a: Vec<f64> = (0..m * n).map(|k| k as f64).collect();
+            let mut t = vec![-1.0; m * n];
+            transpose(&a, m, n, &mut t);
+            assert!((0..m * n).all(|k| t[k % n * m + k / n] == a[k]), "{m} by {n}");
+        }
+    }
+
     #[test]
     fn the_density_factor_reproduces_a_low_rank_matrix() {
         let mut seed = 21u64;
