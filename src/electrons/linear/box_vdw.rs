@@ -26,8 +26,21 @@
 
 use super::super::grid::Grid;
 use super::super::vdw::{by_place, q0_and_slopes, row_engine, take_kink_off, whole_blocks, wrapped, Columns, KernelTable, RowPoint, Nonlocal, NonlocalForces, ASYMPTOTE_C};
+use super::vdw_far::{far_rows, FarSpec};
 use super::super::scf::parallel_interleaved;
 use super::periodic::Cell;
+
+/// What prints the seconds since it was last asked, where `PHYS_PROFILE` is set.
+fn laps() -> impl FnMut(&str) {
+    let on = std::env::var_os("PHYS_PROFILE").is_some();
+    let mut clock = std::time::Instant::now();
+    move |name| {
+        if on {
+            eprintln!("  non-local, {name}: {:.2} s", clock.elapsed().as_secs_f64());
+        }
+        clock = std::time::Instant::now();
+    }
+}
 
 /// One kept point: its index on the grid, position, weight times density,
 /// density, and `q0` with its slopes.
@@ -93,10 +106,12 @@ impl Tail {
 /// [`super::super::vdw::nonlocal_for_forces`] in the box: the energy, its
 /// derivatives with respect to each point's density and gradient, and what
 /// the forces read (`dE/dw` and `dE/dr` at fixed density, each point's images
-/// moving with it). `grid` is the box's (`periodic::grid`), `density` the
+/// moving with it). With `far` only the near part is summed pair by pair and the rest
+/// through the waves (`linear::vdw_far`), to `far`'s own cutoff. `grid` is the box's (`periodic::grid`), `density` the
 /// density and gradient at its points.
 #[allow(clippy::too_many_arguments)]
-pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_ab: f64, floor: f64, table: &KernelTable, cutoff: f64, with_c: bool) -> NonlocalForces {
+pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_ab: f64, floor: f64, table: &KernelTable, cutoff: f64, far: Option<&FarSpec>, with_c: bool) -> NonlocalForces {
+    let mut lap = laps();
     let points: Vec<Point> = grid
         .points
         .iter()
@@ -116,17 +131,35 @@ pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_
     // can be within the cutoff of one of them.
     let order = by_place(&points.iter().map(|p| p.r).collect::<Vec<_>>());
     let points: Vec<Point> = order.iter().map(|&i| points[i]).collect();
+    let far = far.filter(|f| f.to < cutoff && !points.is_empty());
+    let fade = far.map(|f| f.fade());
+    let cutoff = far.map_or(cutoff, |f| f.cutoff);
     let mut among = Columns::default();
-    whole_blocks(&points.iter().map(|p| p.r).collect::<Vec<_>>(), cell.lengths, cutoff, |r, i| match i {
+    whole_blocks(&points.iter().map(|p| p.r).collect::<Vec<_>>(), cell.lengths, fade.as_ref().map_or(cutoff, |f| f.to), |r, i| match i {
         Some(i) => among.push(r, points[i].wn, points[i].q),
         None => among.push(r, 0.0, 1.0),
     });
     let volume: f64 = cell.lengths.iter().product();
     let spread = 4.0 * std::f64::consts::PI / (3.0 * volume * cutoff.powi(3));
     let rows_of: Vec<RowPoint> = points.iter().map(|p| RowPoint { r: p.r, wn: p.wn, q: p.q }).collect();
-    let near = row_engine().rows_among(&rows_of, &among, cutoff, table, with_c);
+    lap(&format!("  {} rows and {} columns listed, q from {:.3}", points.len(), among.wn.len(), points.iter().map(|p| p.q).fold(f64::INFINITY, f64::min)));
+    let near = match (far, &fade) {
+        (Some(spec), Some(fade)) => {
+            let mut near = row_engine().near_rows(&rows_of, &among, fade, table, with_c);
+            lap("  the double sum, near");
+            for (row, more) in near.iter_mut().zip(far_rows(&rows_of, cell.lengths, fade, table, spec, with_c)) {
+                row.a += more.a;
+                row.b += more.b;
+                row.c.iter_mut().zip(more.c).for_each(|(x, y)| *x += y);
+            }
+            near
+        }
+        _ => row_engine().rows_among(&rows_of, &among, cutoff, table, with_c),
+    };
+    lap(if far.is_some() { "  the double sum, far" } else { "  the double sum" });
     // Beyond the cutoff: the asymptote over a uniform spread of images.
     let tail = Tail::new(&points);
+    lap("  the tail");
     let m = grid.points.len();
     let (mut energy, mut v_n, mut v_g2, mut de_dw, mut de_dr) = (0.0, vec![0.0; m], vec![0.0; m], vec![0.0; m], vec![[0.0; 3]; m]);
     let rows: Vec<(f64, f64, [f64; 3])> = points.iter().zip(&near).map(|(p, row)| {
@@ -169,9 +202,11 @@ impl BoxNonlocalGrid {
 
     /// The term as `spec` has it, of a density on this grid.
     pub fn nonlocal(&self, cell: &Cell, spec: &super::super::vdw::NonlocalSpec, dens: &[(f64, [f64; 3])], with_c: bool) -> NonlocalForces {
-        let mut f = nonlocal_in_box(cell, &self.grid, dens, spec.z_ab, spec.floor, super::super::vdw::kernel_table(), CUTOFF, with_c);
+        let mut f = nonlocal_in_box(cell, &self.grid, dens, spec.z_ab, spec.floor, super::super::vdw::kernel_table(), CUTOFF, spec.far.as_ref(), with_c);
         if spec.smooth {
-            take_kink_off(&mut f, &self.grid, dens, spec.z_ab, spec.floor, Some((cell.lengths, CUTOFF)), with_c);
+            let mut lap = laps();
+            take_kink_off(&mut f, &self.grid, dens, spec.z_ab, spec.floor, Some((cell.lengths, CUTOFF)), Some(&FarSpec::default()), with_c);
+            lap("  taking the kink off");
         }
         f
     }
@@ -179,9 +214,13 @@ impl BoxNonlocalGrid {
     /// The non-local energy and its Kohn-Sham matrix (both spins) for the
     /// total density `d`.
     pub fn energy_and_matrix(&self, cell: &Cell, spec: &super::super::vdw::NonlocalSpec, d: &super::super::linalg::Matrix) -> (f64, super::super::linalg::Matrix) {
+        let mut lap = laps();
         let dens = super::super::vdw::density_and_gradient_on(&self.images.basis, &self.batches, d, self.grid.points.len());
+        lap("the density");
         let f = self.nonlocal(cell, spec, &dens, false);
+        lap("the sums");
         let v = super::super::vdw::nonlocal_matrix_sized(&self.images.basis, &self.batches, &dens, &f.nl, d.n);
+        lap("the matrix");
         (f.nl.energy, v)
     }
 
@@ -190,8 +229,19 @@ impl BoxNonlocalGrid {
     /// grid with Stratmann's partition over images. `owner[shell]` is the atom
     /// each shell sits on; `positions` the atoms (any image).
     pub fn gradient(&self, basis: &super::super::basis::Basis, cell: &Cell, positions: &[[f64; 3]], owner: &[usize], spec: &super::super::vdw::NonlocalSpec, d: &super::super::linalg::Matrix) -> Vec<[f64; 3]> {
+        let mut lap = laps();
         let dens = super::super::vdw::density_and_gradient_on(&self.images.basis, &self.batches, d, self.grid.points.len());
+        lap("the density");
         let f = self.nonlocal(cell, spec, &dens, true);
+        lap("the sums");
+        let g = self.gradient_of(basis, cell, positions, owner, d, &dens, &f);
+        lap("the rest of the forces");
+        g
+    }
+
+    /// [`BoxNonlocalGrid::gradient`] of sums already made.
+    #[allow(clippy::too_many_arguments)]
+    pub fn gradient_of(&self, basis: &super::super::basis::Basis, cell: &Cell, positions: &[[f64; 3]], owner: &[usize], d: &super::super::linalg::Matrix, dens: &[(f64, [f64; 3])], f: &NonlocalForces) -> Vec<[f64; 3]> {
         let mut fowner = vec![0usize; basis.size];
         for (is, sh) in basis.shells.iter().enumerate() {
             for k in 0..sh.size() {
@@ -200,6 +250,6 @@ impl BoxNonlocalGrid {
         }
         let wrapped: Vec<[f64; 3]> = positions.iter().map(|p| cell.wrap(*p)).collect();
         let sg = |own: usize, pt: [f64; 3]| super::periodic::share_gradient(cell, &wrapped, own, pt);
-        super::super::gradient::nonlocal_gradient_on(&self.images.basis, &self.batches, &self.grid, positions.len(), &fowner, d, &dens, &f, &sg)
+        super::super::gradient::nonlocal_gradient_on(&self.images.basis, &self.batches, &self.grid, positions.len(), &fowner, d, dens, f, &sg)
     }
 }

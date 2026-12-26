@@ -17,6 +17,7 @@
 use phys::electrons::functional::Functional;
 use phys::electrons::linear::periodic::Cell;
 use phys::electrons::linear::poisson::PoissonSpec;
+use phys::electrons::linear::vdw_far::FarSpec;
 use phys::electrons::linear::{solve, solve_with_gradient, Coarse, Inverse, Periodic, Settings};
 use phys::electrons::molecule::Molecule;
 use phys::electrons::vdw::NonlocalSpec;
@@ -61,7 +62,9 @@ pub fn main() {
                 _ => panic!("no partner {name}"),
             };
             p.functional = functional;
-            p.nonlocal = Some(NonlocalSpec::smooth(z_ab));
+            // FAR=1 for its far part through the reciprocal lattice (`children/dispersion.md`).
+            let far = std::env::var("FAR").is_ok_and(|f| f != "0").then(FarSpec::default);
+            p.nonlocal = Some(NonlocalSpec { far, ..NonlocalSpec::smooth(z_ab) });
         }
         // GRID=radial,angular,lmax[,the exchange-correlation grid's radial] for other grids.
         let mut spec = PoissonSpec::default();

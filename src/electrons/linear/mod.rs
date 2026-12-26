@@ -32,6 +32,7 @@ pub mod inverse;
 pub mod purify;
 pub mod box_coulomb;
 pub mod box_vdw;
+pub mod vdw_far;
 pub mod periodic;
 pub mod sparse;
 pub mod xc;
