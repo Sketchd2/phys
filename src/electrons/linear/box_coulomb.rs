@@ -1278,9 +1278,18 @@ impl BoxCoulomb {
     /// The potential of the total density `d` at the matrix grid's points, less
     /// a constant, and that constant (which a matrix takes times the overlap).
     pub fn potential_of(&self, d: &Matrix) -> (Vec<f64>, f64) {
+        let profile = std::env::var_os("PHYS_PROFILE").is_some();
+        let clock = std::time::Instant::now();
         let (shorts, kappa, second) = self.solve(d);
+        let solved = clock.elapsed().as_secs_f64();
         let mut v = self.short_potential(&shorts);
-        let smooth = self.reciprocal_potential(&self.waves, self.span, &self.compensation_transform(&kappa));
+        let short = clock.elapsed().as_secs_f64();
+        let transform = self.compensation_transform(&kappa);
+        let transformed = clock.elapsed().as_secs_f64();
+        let smooth = self.reciprocal_potential(&self.waves, self.span, &transform);
+        if profile {
+            eprintln!("    Coulomb on {} points: density and radial solves {solved:.2} s, images {:.2} s, transform {:.2} s, smooth part {:.2} s", v.len(), short - solved, transformed - short, clock.elapsed().as_secs_f64() - transformed);
+        }
         for (x, y) in v.iter_mut().zip(&smooth) {
             *x += y;
         }
@@ -1298,7 +1307,11 @@ impl BoxCoulomb {
     pub(super) fn build_followed(&self, d: &Matrix, follow: &mut Followed) -> (Matrix, f64) {
         let (v, constant) = self.potential_of(d);
         let half: Vec<f64> = v.iter().zip(&self.egrid.weights).map(|(v, w)| 0.5 * w * v).collect();
+        let clock = std::time::Instant::now();
         let mut j = follow.matrix(&self.images.basis, &self.ebatches, d.n, [half, Vec::new(), Vec::new(), Vec::new()], false);
+        if std::env::var_os("PHYS_PROFILE").is_some() {
+            eprintln!("    Coulomb's matrix {:.2} s", clock.elapsed().as_secs_f64());
+        }
         for (x, s) in j.a.iter_mut().zip(&self.overlap.a) {
             *x += constant * s;
         }
