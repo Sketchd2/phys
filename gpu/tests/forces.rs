@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 #[test]
 fn the_cards_forces_are_the_processors() {
-    let card = Arc::new(GpuForces::new().unwrap_or_else(|e| panic!("this test needs a GPU with double precision: {e}")));
+    // A chunk of a megabyte, for there to be many, one of the usual size holding all this grid.
+    let card = Arc::new(GpuForces::with(true, Some(1 << 20)).unwrap_or_else(|e| panic!("this test needs a GPU with double precision: {e}")));
     println!("  {}", card.name());
     let mut p = Molecule {
         z: vec![8, 1, 1],
@@ -78,6 +79,7 @@ fn the_cards_forces_are_the_processors() {
     // A solve's first density and first matrices.
     let l = DensityFactor::of(&d, 1e-10).expect("five columns");
     let mut on = card.prepare(&images.basis, &batches, n).expect("the card takes it");
+    let mut alone = card.prepare_alone(&images.basis, &batches, n).expect("the card takes it");
     let at = on.density(&l.rows(&(0..n).collect::<Vec<_>>()), l.r, g.points.len()).expect("few columns");
     let want = density_and_gradient(&images.basis, &batches, &d, g.points.len());
     let off = |a: &mut dyn Iterator<Item = (f64, f64)>| a.fold((0.0f64, 0.0f64), |m, (x, y)| (m.0.max((x - y).abs()), m.1.max(x.abs())));
@@ -88,7 +90,9 @@ fn the_cards_forces_are_the_processors() {
     let s = [made(&|x| (0.7 * x[0] + 0.2 * x[1]).sin()), made(&|x| 0.3 * (0.5 * x[2]).cos()), made(&|x| 0.2 * (0.4 * x[0]).sin()), made(&|x| 0.1 * (0.9 * x[1]).cos())];
     for gradient in [true, false] {
         let want = matrix_of_slopes(&images.basis, &batches, &s, n, gradient);
-        let got = on.matrix(&s, gradient).expect("the card makes it");
+        // A grid made ready without slopes makes the matrix that wants none.
+        assert!(on.matrix(&s, false).is_none());
+        let got = if gradient { on.matrix(&s, true) } else { alone.matrix(&s, false) }.expect("the card makes it");
         let (worst, largest) = off(&mut want.a.iter().copied().zip(got.a.iter().copied()));
         println!("  the matrix, gradient {gradient}: off by {worst:.1e} of {largest:.1e}");
         assert!(worst > 0.0 && worst < 1e-12 * largest, "{worst:.1e} of {largest:.1e}");

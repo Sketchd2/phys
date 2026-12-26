@@ -33,7 +33,7 @@ use phys::electrons::linalg::Matrix;
 use phys::electrons::linear::follow::{MatrixEngine, PointMatrix, Slopes};
 use phys::electrons::linear::xc::AtPoints;
 use phys::electrons::scf::Batches;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
 /// Multiply-adds of a chunk's matrix, at most. Each chunk is given to the card by
