@@ -125,10 +125,12 @@ fn water_atoms(shift: [f64; 3]) -> Vec<([f64; 3], f64)> {
 /// distance), the box's grid is the cluster's grid with Stratmann's partition,
 /// point for point to the last bit and weight for weight to rounding: a share is
 /// the same product of the same factors, multiplied in the order of the box's
-/// lists (`linear::shares`) and not of the atoms. Rounding here is that of a place
-/// 1e5 bohr from the origin, 1e-11 bohr, where a point outside the cell is
-/// brought into it (7.5e-13 of a share, measured; in a cell of ten bohr the
-/// lists' shares are within 2e-15, which `linear::shares` tests).
+/// lists (`linear::shares`) and not of the atoms. Two roundings, measured apart:
+/// 4.8e-14 of a share at the points inside the cell (the worst 1200 bohr out,
+/// where a share turns on small differences of large distances), and 7.5e-13 at
+/// those outside it, which the lists bring into the cell by adding 1e5 bohr,
+/// rounding a place to 1e-11. With the molecule in the cell's middle no point is
+/// outside, and the shares are within 5e-16.
 #[test]
 fn a_box_too_large_for_any_image_has_the_clusters_grid() {
     use phys::electrons::grid::{molecular_pruned_with, stratmann_share};
@@ -138,9 +140,15 @@ fn a_box_too_large_for_any_image_has_the_clusters_grid() {
     let g = grid(&Cell::cubic(1e5), &atoms, 70, 16, true);
     assert_eq!(g.points.len(), g0.points.len(), "points");
     assert_eq!(g.points, g0.points);
-    let worst = g.weights.iter().zip(&g0.weights).zip(&g.raw).fold(0.0f64, |m, ((a, b), raw)| m.max((a - b).abs() / raw));
-    println!("  shares within {worst:.1e}");
-    assert!(worst < 1e-11, "a share is off by {worst:.1e}");
+    let (mut inside, mut outside) = (0.0f64, 0.0f64);
+    for i in 0..g.points.len() {
+        let off = (g.weights[i] - g0.weights[i]).abs() / g.raw[i];
+        let worst = if g.points[i].iter().all(|x| (0.0..1e5).contains(x)) { &mut inside } else { &mut outside };
+        *worst = worst.max(off);
+    }
+    println!("  shares within {inside:.1e} inside the cell, {outside:.1e} outside");
+    assert!(inside < 2e-13, "a share in the cell is off by {inside:.1e}");
+    assert!(outside < 3e-12, "a share outside the cell is off by {outside:.1e}");
     assert_eq!(g.owner, g0.owner);
     assert_eq!(g.raw, g0.raw);
 }
