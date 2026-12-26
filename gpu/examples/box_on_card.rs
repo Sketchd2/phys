@@ -16,6 +16,8 @@ fn main() {
         }
         // Dispersion's double sum, where there is one.
         phys_gpu::install().unwrap_or_else(|why| panic!("no card: {why}"));
+        // The forces' sums, in double; a card without it leaves them to the processor.
+        println!("{}", phys_gpu::install_forces().unwrap_or_else(|why| format!("forces on the processor: {why}")));
     }
     surface_box::main();
 }
