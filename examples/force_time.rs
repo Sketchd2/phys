@@ -13,7 +13,7 @@ use phys::electrons::linear::{gradient, solve, CoulombGradient, Inverse, Periodi
 use phys::electrons::molecule::Molecule;
 use phys::electrons::scf::Solution;
 
-fn main() {
+pub fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let text = std::fs::read_to_string(&a[0]).expect("the arrangements");
     let mut lines = text.lines().skip_while(|l| l.split_whitespace().nth(1) != Some(a[1].as_str()));
