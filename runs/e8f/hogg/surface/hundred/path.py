@@ -1,13 +1,13 @@
 """Is the electrons' energy the integral of their own forces, and where along a path does a network's miss come from?
     path.py make OUT.txt ID..             each box to where every molecule has its rest shape, its middle and turn kept, in eight even steps: IDp0 .. IDp8
     path.py read OUT.txt RESULTS NET,NET.. LONE_RESULTS"""
-import sys,os,re; H=os.path.dirname(os.path.abspath(__file__)); sys.path[:0]=[H,H+"/..",H+"/../../simulation"]; from engine import *; from lone import boxes,result
+import sys,os,re; Z=os.path.dirname(os.path.abspath(__file__)); sys.path[:0]=[Z,Z+"/..",Z+"/../../simulation"]; from engine import *; from lone import boxes,result
 def at(ids):
     o={}
-    for f in("first","rest","fourth","fifth","sixth","seventh","state373"): o|={k:v for k,v in boxes(f"{H}/{f}.txt").items() if k in ids}
+    for f in("first","rest","fourth","fifth","sixth","seventh","state373"): o|={k:v for k,v in boxes(f"{Z}/{f}.txt").items() if k in ids}
     return o
 if sys.argv[1]=="make":
-    s=np.array([[0,0,0],[.9697,0,0],[-.24277,.93872,0]]); s[1]*=1; m=np.array([15.999,1.008,1.008])[:,None]; s=s-(m*s).sum(0)/m.sum()
+    s=np.array([[0,0,0],[.9697,0,0],[-.24277,.93872,0]]); m=np.array([15.999,1.008,1.008])[:,None]; s=s-(m*s).sum(0)/m.sum()
     with open(sys.argv[2],"w") as h:
         for k,(L,X) in at(sys.argv[3:]).items():
             Y=[]
