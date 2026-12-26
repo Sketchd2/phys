@@ -1,0 +1,12 @@
+# Three of the worst boxes, each to its molecules at rest in shape in eight steps.
+commit 66017aa5652b17aaa8155c81084bc6bba8595bb5
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/path.txt
+arg OUT
+arg partner/df2
+arg x17
+arg z05
+arg x37
