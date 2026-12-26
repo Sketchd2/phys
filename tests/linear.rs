@@ -359,6 +359,49 @@ fn iterating_on_coarse_grids_gives_the_full_grids_answer() {
     });
 }
 
+/// Starting from the molecules and letting each one's field follow its own
+/// electrons (`Settings::start`) is the same answer in fewer steps; ending where
+/// the coarse steps settle (`Settings::finish`) is it to the tolerance.
+#[test]
+fn starting_from_the_molecules_is_the_same_answer_sooner() {
+    use phys::electrons::linear::periodic::Cell;
+    use phys::electrons::linear::poisson::PoissonSpec;
+    use phys::electrons::linear::{Coarse, CoarseGrid, Finish, Periodic, Start};
+    let mut p = water();
+    let by = [5.2, 0.6, 0.4];
+    let moved = |x: [f64; 3]| [x[0] + by[0], x[1] + by[1], x[2] + by[2]];
+    let mut shells = p.basis.shells.clone();
+    shells.extend(p.basis.shells.iter().map(|s| Shell { centre: moved(s.centre), ..s.clone() }));
+    p.basis = Basis::new(shells);
+    p.nuclei.extend(p.nuclei.clone().into_iter().map(|(z, x)| (z, moved(x))));
+    p.sizes.extend(p.sizes.clone());
+    (p.alpha, p.beta, p.radial, p.theta) = (10.0, 10.0, 80, 14);
+    let settings = Settings {
+        coarse: Coarse::At(CoarseGrid { radial: 40, angular: 8, lmax: 6 }),
+        grid_coulomb: Some(PoissonSpec { radial: 80, theta: 14, lmax: 10, matrix_radial: 80, ..PoissonSpec::default() }),
+        periodic: Some(Periodic::new(Cell::cubic(11.0), 1.5)),
+        ..Settings::default()
+    };
+    let solved = |start, finish, tolerance| linear_solve(&p, 60, tolerance, &Settings { start, finish, ..settings.clone() });
+    let (given, molecules, settled) = std::thread::scope(|scope| {
+        let a = scope.spawn(|| solved(Start::Given, Finish::Visited, 1e-9));
+        let b = scope.spawn(|| solved(Start::Molecules, Finish::Visited, 1e-9));
+        let c = scope.spawn(|| solved(Start::Molecules, Finish::Settled, 1e-4));
+        (a.join().expect("solved"), b.join().expect("solved"), c.join().expect("solved"))
+    });
+    for (name, (s, r)) in [("given", &given), ("molecules", &molecules), ("settled", &settled)] {
+        println!("  {name}: {:.10} in {} visits and {} coarse steps, density {:.1e} off", s.energy, s.iterations, r.coarse_steps, worst(&s.density_alpha, &given.0.density_alpha));
+        assert!(s.converged);
+    }
+    assert!((given.0.energy - molecules.0.energy).abs() < 1e-8);
+    // To 1e-4 the first visit is the last, with 1.6e-5 left: what the coarse
+    // steps say of it has to be in the energy, and is right to a tenth.
+    let (first, _) = settled.0.history[0];
+    assert!(settled.0.iterations == 1 && first - given.0.energy > 1e-5, "{:.1e}", first - given.0.energy);
+    assert!((given.0.energy - settled.0.energy).abs() < 0.1 * (first - given.0.energy));
+    assert!(4 * molecules.1.coarse_steps <= 3 * given.1.coarse_steps);
+}
+
 /// A solve resumed at its last visit has no step left to make, and its
 /// energy-weighted density, which the forces need, is still its own. It was the
 /// one of the electrons alone with the nuclei, 6 off in its largest element.

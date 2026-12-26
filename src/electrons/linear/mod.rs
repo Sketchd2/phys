@@ -26,6 +26,7 @@
 
 pub mod checkpoint;
 pub mod follow;
+pub mod fragments;
 pub mod images;
 pub mod coulomb;
 pub mod poisson;
@@ -115,6 +116,45 @@ pub struct Settings {
     /// the Gamma point (`periodic`, `box_coulomb`). Needs `grid_coulomb`, whose
     /// Poisson settings the box's electrostatics use.
     pub periodic: Option<Periodic>,
+    /// Where the solve starts.
+    pub start: Start,
+    /// Where the solve ends.
+    pub finish: Finish,
+}
+
+/// Where a solve on coarse grids ends (`Settings::finish`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Finish {
+    /// At a visit to the full grids: the energy and the density are the visit's,
+    /// and what the coarse iterations say is left to change is below the
+    /// tolerance.
+    Visited,
+    /// At the coarse iterations' own answer after a visit: the energy is the
+    /// visit's and what they say is left to change, the density theirs, which
+    /// is the one the next visit would be to. The energy then lacks what the
+    /// grids' difference changes by on the way there: with `c_1` and `c_2` what the
+    /// last two visits left to change, each visit shortens the way by about
+    /// `(c_2 / c_1)^(1/2)`, and that share of `c_2` is what is lacking. It has to
+    /// be below the tolerance. One visit fewer than `Visited` takes to the same
+    /// density, whose forces are then the same.
+    ///
+    /// That share is an estimate and not a bound. Asked for 1e-6
+    /// (`runs/e8f/hogg/children/fewer-steps.md`) it said 4.5e-7 hartree where
+    /// 7.0e-7 was lacking, for eight waters, and 6.7e-8 where 2.2e-7 was, for
+    /// four carbon dioxides. Nor is it worth asking for 1e-7: at the third visit
+    /// what was said to be left was 3e-8 to 7e-8 from what the fourth then found.
+    /// Off by default: an accuracy trade, for the owner.
+    Settled,
+}
+
+/// Where a solve starts (`Settings::start`). The answer does not depend on it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Start {
+    /// From `Problem::guess`, or the bare nuclei's density without one.
+    Given,
+    /// From the molecules the arrangement is made of, each solved by itself
+    /// first (`fragments`); from what is given where it is not made of any.
+    Molecules,
 }
 
 /// A periodic box: the cell and the width of the Gaussians that split its
@@ -245,7 +285,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, start: Start::Given, finish: Finish::Visited }
     }
 }
 
@@ -268,6 +308,9 @@ pub struct Report {
     /// Seconds the forces took, where the solve took them
     /// ([`solve_with_gradient`]).
     pub gradient_seconds: f64,
+    /// Coarse matrices made (`CoarseGrid`), the ones at the visits' own
+    /// densities included.
+    pub coarse_steps: usize,
 }
 
 enum Coulomb {
@@ -416,6 +459,12 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     // it existed holds densities from the direct product.
     if settings.clean_density {
         xc += " clean_density";
+    }
+    if settings.finish == Finish::Settled {
+        xc += " settled";
+    }
+    if settings.start == Start::Molecules {
+        xc += " from molecules";
     }
     if let Some(c) = settings.coarse_grid(problem) {
         xc += &format!(" coarse {} {} {}", c.radial, c.angular, c.lmax);
@@ -673,7 +722,7 @@ impl CoarseLevel {
     /// the coarse Coulomb energy, and that error is of the first order in the
     /// change.
     #[allow(clippy::too_many_arguments)]
-    fn settle(&self, h: &Matrix, shift: Option<&(Matrix, Matrix)>, problem: &Problem, mut da: Matrix, mut db: Matrix, first: Option<(Matrix, Matrix)>, past: &mut Vec<Visited>, enough: f64, tolerance: Option<f64>, s: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, settings: &Settings, timing: &mut [f64; 5]) -> (Option<Densities>, usize, f64) {
+    fn settle(&self, h: &Matrix, shift: Option<&(Matrix, Matrix)>, problem: &Problem, mut da: Matrix, mut db: Matrix, first: Option<(Matrix, Matrix)>, past: &mut Vec<Visited>, enough: f64, tolerance: Option<f64>, molecules: Option<&fragments::Molecules>, s: &Matrix, ss: &Sparse, ortho: &Orthonormal, layout: &Layout, settings: &Settings, timing: &mut [f64; 5]) -> (Option<Densities>, usize, f64) {
         // The trace of both ends' matrices with the change of the density.
         let along = |(f0, d0): &(Matrix, Matrix), f: &Matrix, d: &Matrix| -> f64 { (0..f.a.len()).map(|k| (f0.a[k] + f.a[k]) * (d.a[k] - d0.a[k])).sum() };
         let shifted = |mut f: Matrix, spin: usize| {
@@ -721,13 +770,23 @@ impl CoarseLevel {
             change = if alike { along(&began[0], &fa, &da) } else { 0.5 * (along(&began[0], &fa, &da) + along(&began[1], &fb, &db)) };
             let steady = step > 1 && tolerance.is_some_and(|t| (change - was).abs() < 0.1 * t);
             let settled = emax < enough || steady;
-            if steady && change.abs() < tolerance.unwrap_or(0.0) {
+            if settings.finish == Finish::Visited && steady && change.abs() < tolerance.unwrap_or(0.0) {
                 timing[4] += clock.elapsed().as_secs_f64();
                 return (None, step, change);
             }
             let done = settled || step >= COARSE_STEPS;
             // The weights add up to one, so the shift goes in once, after them.
-            let weights = if errors.len() >= 2 { super::scf::diis_weights(&errors.iter().map(|e| &e[..]).collect::<Vec<_>>()) } else { None };
+            let molecules = molecules.filter(|_| alike);
+            let weights = if errors.len() >= 2 {
+                molecules.and_then(|m| m.weights(&errors, fa.n)).or_else(|| super::scf::diis_weights(&errors.iter().map(|e| &e[..]).collect::<Vec<_>>()))
+            } else {
+                None
+            };
+            // Where the molecules answer for themselves, what they answer from.
+            let mean = molecules.map(|_| match &weights {
+                Some(c) => Half::mixed(c, &past.iter().map(|p| &p.one.1).collect::<Vec<_>>()),
+                None => da.clone(),
+            });
             let (fa, fb) = match weights {
                 Some(c) => {
                     let spin = |i: usize| shifted(Half::mixed(&c, &past.iter().map(|p| if i == 0 { &p.one.0 } else { &p.other.as_ref().unwrap_or(&p.one).0 }).collect::<Vec<_>>()), i);
@@ -737,7 +796,10 @@ impl CoarseLevel {
                 None => (fa, fb),
             };
             let occupied = &mut *self.occupied.borrow_mut();
-            let (pa, wa, ia) = density_of(&fa, s, ortho, layout, problem.alpha, settings, (&mut *occupied, 0));
+            let (pa, wa, ia) = match (molecules, mean) {
+                (Some(m), Some(mean)) => m.step(&fa, &mean, ortho, layout).map(|(p, w)| (p, w, purify::Iterated { steps: 1, products: 1, residual: 0.0 })),
+                _ => None,
+            }.unwrap_or_else(|| density_of(&fa, s, ortho, layout, problem.alpha, settings, (&mut *occupied, 0)));
             let (pb, wb, ib) = if alike || (problem.alpha == problem.beta && fa == fb) { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings, (occupied, 1)) };
             timing[4] += clock.elapsed().as_secs_f64();
             if std::env::var_os("PHYS_PROFILE").is_some() {
@@ -804,10 +866,15 @@ struct Visited {
 /// carried from one settling to the next.
 const REMEMBERED: usize = 6;
 
-/// How far below the full grid's commutator a settling goes. The next visit's
-/// commutator follows it down: on two waters 4e-6 asked gave 2e-7 there, 3e-5
-/// gave 5e-5.
-const SETTLED: f64 = 0.03;
+/// The commutator the coarse iterations are carried to before the first visit to
+/// the full grids. What the grids differ by, dispersion included, is 4e-3 to
+/// 5e-3 there on eight waters whatever this is, so 1e-3 was a step for nothing.
+const BEGUN: f64 = 4e-3;
+
+/// How far below the full grid's commutator a settling goes. The next visit's is
+/// about a twenty-fifth of this one's however far it goes (eight waters: 4.3e-3
+/// then 1.7e-4 from here, 4.8e-3 then 1.9e-4 from 0.03).
+const SETTLED: f64 = 0.1;
 
 /// Coarse steps between two visits to the full grid, at most: a coarse
 /// problem that will not settle is not waited for, and the solve goes on without
@@ -956,9 +1023,17 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let key = breakpoint_key(problem, settings);
     let saved = settings.breakpoint.as_deref().and_then(|p| checkpoint::load(p, &key));
     let resumed_from = saved.as_ref().map(|st| st.iterations);
+    let molecules = match settings.start {
+        Start::Molecules => fragments::Molecules::new(problem, &s, settings),
+        Start::Given => None,
+    };
+    if let Some(m) = &molecules {
+        lap(&format!("{} molecules by themselves", m.count()));
+    }
+    let given = molecules.as_ref().and_then(|m| m.density()).map(|d| (d.clone(), d)).or_else(|| problem.guess.clone());
     // The electrons alone with the nuclei, where nothing better is given to start
     // from. The energy-weighted densities are `None` until a step makes them.
-    let bare = saved.is_none() && problem.guess.is_none();
+    let bare = saved.is_none() && given.is_none();
     let first = bare.then(|| {
         let of = |count: f64| density_of(&h, &s, &ortho, &layout, count, settings, (&mut Default::default(), 0));
         let a = of(problem.alpha);
@@ -975,8 +1050,8 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             (ga, gb, Vec::new(), f64::INFINITY, 0)
         }
         (None, None) => {
-            let (a, b) = problem.guess.as_ref().expect("not bare");
-            (a.clone(), b.clone(), Vec::new(), f64::INFINITY, 0)
+            let (a, b) = given.expect("not bare");
+            (a, b, Vec::new(), f64::INFINITY, 0)
         }
     };
     timing[4] += clock.elapsed().as_secs_f64();
@@ -988,11 +1063,13 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     });
     lap("first density and coarse grids");
     let mut past = Vec::new();
+    let mut coarse_steps = 0;
     if let (Some(c), None) = (&coarse, resumed_from) {
         // To where the grids' difference is what is left, and no further.
-        let (made, _, _) = c.settle(&h, None, problem, da, db, None, &mut past, 1e-3, None, &s, &ss, &ortho, &layout, settings, &mut timing);
+        let (made, steps, _) = c.settle(&h, None, problem, da, db, None, &mut past, BEGUN, None, molecules.as_ref(), &s, &ss, &ortho, &layout, settings, &mut timing);
         let (a, b, wa, wb, how) = made.expect("without a tolerance the densities are made");
         (da, db, weighted, purified) = (a, b, Some((wa, wb)), how);
+        coarse_steps += steps;
     }
     let mut energy = 0.0;
     let mut converged = false;
@@ -1002,6 +1079,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let mut history = Vec::new();
     let mut since_save = std::time::Instant::now();
     let mut visited = f64::INFINITY;
+    let mut changed: f64 = 0.0;
     let mut followed = match &eri {
         Coulomb::Box(c) => c.followed().zip(Spins::new(xc_basis, &batches, n, spins(problem), true)).map(|(coulomb, xc)| FullGrids { coulomb, xc }),
         _ => None,
@@ -1085,15 +1163,26 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             let shift = (less(&fa, &ca), less(&fb, &cb));
             let enough = (SETTLED * emax).max(COMMUTATOR_CONVERGED);
             let near = (emax < tolerance.sqrt()).then_some(tolerance);
-            let (made, steps, change) = c.settle(&h, Some(&shift), problem, da.clone(), db.clone(), Some((ca, cb)), &mut past, enough, near, &s, &ss, &ortho, &layout, settings, &mut timing);
+            let (made, steps, change) = c.settle(&h, Some(&shift), problem, da.clone(), db.clone(), Some((ca, cb)), &mut past, enough, near, molecules.as_ref(), &s, &ss, &ortho, &layout, settings, &mut timing);
+            coarse_steps += steps;
             if std::env::var_os("PHYS_PROFILE").is_some() {
-                eprintln!("  full step {}: energy {energy:.10}, commutator {emax:.1e}, then {steps} coarse steps to {change:.1e} from here; so far Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", it + 1, timing[2], timing[3], timing[4]);
+                eprintln!("  full step {}: energy {energy:.12}, commutator {emax:.1e}, then {steps} coarse steps to {change:.4e} from here; so far Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", it + 1, timing[2], timing[3], timing[4]);
             }
             // The same test as two visits agreeing, without the second: what is
             // left to change is measured on the coarse grids: right to a tenth of
             // itself at the first visit and to 1e-8 hartree at the last, over
             // three pairs (`runs/e8f/hogg/faster.md`).
-            if emax < tolerance.sqrt() && change.abs() < tolerance {
+            let left = match settings.finish {
+                Finish::Visited => change,
+                Finish::Settled => change * (change / changed).abs().sqrt().min(1.0),
+            };
+            changed = change;
+            if emax < tolerance.sqrt() && left.abs() < tolerance {
+                if let (Finish::Settled, Some(made)) = (settings.finish, made) {
+                    let (a, b, wa, wb, how) = made;
+                    (da, db, weighted, purified) = (a, b, Some((wa, wb)), how);
+                    energy += change;
+                }
                 converged = true;
                 break;
             }
@@ -1177,7 +1266,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         (Coulomb::Box(coulomb), Some(images)) => Some(Kept { grid, batches, images, coulomb }),
         _ => None,
     };
-    (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening, gradient_seconds: 0.0 }, kept)
+    (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening, gradient_seconds: 0.0, coarse_steps }, kept)
 }
 
 /// How the grid Coulomb's term of the gradient is taken.
