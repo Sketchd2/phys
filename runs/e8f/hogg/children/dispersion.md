@@ -4,7 +4,39 @@
 1 to 2 s where they are most of 22: an estimate from the count, not a timing. Two parts of this are on; the larger one is
 **off until the owner says so** (`FAR=1`), because it moves the energy of eight waters by 7e-6 Ha.
 
-On the way: **the card's sum was wrong by more than any of this**, 1.6e-4 Ha in eight waters on a small grid. That is mended.
+**First, though: every box the PC has solved with dispersion is wrong by the card's summing**, w37 by 4.6e-4 Ha and up to 3e-5
+Ha/bohr. The error grows with density, so it acts as a pressure, about 80 bar in liquid water by an estimate. It is mended here, on by default;
+the stored boxes are not, and any job still running from commit e02da56 (`012` and `013` name it) makes more. See the next section.
+
+## The boxes already solved
+
+w37 solved from the start here, on the processor in double precision, against the PC's stored result:
+
+| w37 | PC | here, `FAR=1` |
+|---|---|---|
+| energy, Ha | -614.921471 | -614.921932 (4.6e-4 lower) |
+| sum of the forces, Ha/bohr (should be 0) | 2.2e-4, 1.4e-4, 1.0e-4 | 1e-10 |
+| largest force difference, Ha/bohr | | 3.1e-5 (1.6 meV/A) |
+
+`FAR=1` accounts for +7e-6 of that. The rest is the old shader's running sum in single precision, whose compensation the shader's
+compiler removes. The old sum's terms were added up here three ways on the PC's own grid (every 16th row, double sum only):
+
+| (20, 10) | energy, plain single precision less double | sum of the forces, the same | sum of the forces on the PC |
+|---|---|---|---|
+| w11, 0.17 g/cm3 | +0.8e-4 Ha | 3.4e-5, 3.9e-5, 2.9e-5 | 2.5e-5, 2.8e-5, 2.7e-5 |
+| w37, 0.95 | +4.9e-4 | 2.5e-4, 1.6e-4, 1.3e-4 | 2.2e-4, 1.4e-4, 1.0e-4 |
+| w27, 1.13 | +5.8e-4 | 2.9e-4, 1.9e-4, 1.4e-4 | 2.7e-4, 1.8e-4, 1.3e-4 |
+
+With the compensation kept it is under 1e-9 in each. On (16, 8) this predicts +3.1e-4 for the old shader, and running it gave +3.0e-4. All 50
+boxes in `hundred/results/boxes` have the net force (median 2.2e-4, always the same way: the images are summed in one
+order); the sets without the box's sum on the card have none above 2e-9.
+
+What it comes to: 0.03 kJ/mol a water at 0.17 g/cm3, 0.15 at 0.95, 0.19 at 1.13, always too high. An error that goes as the density
+`n` times a constant is a pressure of `n` times itself: 6e-5 Ha a water in 212 bohr^3 is about **80 bar too much**. Estimated, not
+simulated. A network learns this, since it is the same in every box of a density.
+
+**For the owner:** solve the dispersion boxes again with the new shader, or correct them. Only w37's energy was solved again here;
+the others' correction would need a visit each with their density, which was not stored. Boxes from both shaders must not be mixed.
 
 ## Before and after
 
@@ -23,7 +55,8 @@ card's work is counted in pairs.
 | *card on the PC, estimated* | *15 to 18 s* | *12 to 15* | *about 1* |
 
 "Scaled" is from (12, 6) and (16, 8), where both were counted, by the square of the points.
-With `CpuRows` and no card, on the (12, 6) grid: a visit 44.6 s before, 5.9 with `FAR=1`.
+With `CpuRows` and no card, on the (12, 6) grid: a visit 44.6 s before, 5.9 with `FAR=1`. On the software renderer, (16, 8): 381 s before, 134 as
+it comes. w37 from the start with `FAR=1` and no card: 1,088 s with its forces, on four threads that were not always alone.
 
 So the answer to "how do the 22 s divide": **not transfers, not the processor's preparation; pairs.** One queue in flight
 or a single readback would have saved nothing worth having. `PHYS_PROFILE=1` prints each part, on the card too, so the
@@ -48,9 +81,12 @@ next box on the PC says it in seconds.
 | the same, largest matrix element, Ha | 3.6e-5 | 2.1e-8 | 3.8e-9 |
 | the same, largest force off, Ha/bohr | 2.0e-5 | 1.3e-7 | 1.4e-7 |
 
-The 4.4e-5 is what was measured on the RTX 2060 too, so the PC has the same fault. **Boxes solved so far with dispersion on
-the card carry it**: some 1e-4 Ha a box if the PC behaves as here (0.1 to 0.2 meV an atom; the networks are at 3). Each `CpuRows`
-column here is the same sum in double precision.
+The 4.4e-5 is what was measured on the RTX 2060 too. The fault grows with the grid: +1.6e-4 Ha on (12, 6), +3.0e-4 on (16, 8), +4.9e-4 on the
+solver's (20, 10). The new shader's does not: on (16, 8), as it comes, 1.7e-7 Ha; on (20, 10) with `FAR=1`, 2.4e-8 Ha, matrix 1.7e-9 Ha, forces
+4.3e-8 Ha/bohr. The columns "now" are against the same sum in double precision, all on the software renderer. As it comes on (20, 10) it was
+not run: the columns do not fit there.
+
+So on the card the default does change an answer by more than the brief's 1e-8 Ha: by the old error, towards the processor's.
 
 ## How `FAR=1` compares
 
@@ -92,7 +128,7 @@ With `FAR=1` the cutoff costs nothing, so there is no need to shorten it: it is 
 
 If the owner would rather keep the old sum, 20 bohr costs it at most 1.3e-6 Ha and 4e-7 Ha/bohr for some 3 times less.
 
-## For the owner
+## For the owner: `FAR=1`
 
 **Turn `FAR=1` on?** I would. It is worth about 15 s of each visit and of the forces, a minute of a box's 825 s, and more at
 27 waters (the pairs grow with the square of the points as before, but from 27 times fewer). It moves energies by up to 7e-6 Ha a box, more
@@ -115,3 +151,8 @@ thought: 7e-6 Ha is 0.008 meV an atom, far under what the networks see.
 `src/bin/jobs.rs` (`FAR` among a job's settings), `examples/surface_box.rs` (reads it), `examples/pair_partners.rs`,
 `examples/box_vdw.rs` and `tests/vdw.rs` (a new argument). New: `examples/dispersion_time.rs` and `gpu/examples/dispersion_on_card.rs`, which time a visit or
 the forces from a stored density.
+
+## To time it on the PC
+
+The program that runs jobs there must be built again first, or it refuses the setting `FAR`. Then a job as `011-boxes-second.job`, with this branch's
+commit, `env PHYS_PROFILE 1`, `env FAR 1` and `arg w37`. It should also give -614.921932 Ha.
