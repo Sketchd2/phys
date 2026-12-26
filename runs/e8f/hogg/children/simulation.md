@@ -1,8 +1,8 @@
 # What the simulation on the learned surface costs (2026-12-26)
 
-**In short.** The simulation is not what fills the 8 hours. Some 600 ps in all, over 21 temperatures and densities of 27 waters, would give
+**In short.** The simulation is the smaller part of the 8 hours. Some 600 ps in all, over 21 temperatures and densities of 27 waters, would give
 the boiling point to about 1 K as far as sampling goes. On a small network taught by the large one that is an
-**estimated 2 to 3 hours of the PC's processor as the test scripts stand, or minutes on the card**. What limits the answer is how
+**estimated 3 hours of the PC's processor as the test scripts stand (fluid 2.4, ice 0.6), or minutes on the card**. What limits the answer is how
 well the surface matches the electrons: at the error it has now, 24 solves leave the boiling point uncertain by some 5 to 9 K, and
 freezing by tens.
 
@@ -97,7 +97,20 @@ and **fails at its corner**: 1000 K and 1.05 g/cm3 is missed by 4,000 bar of 27,
   tried: it needs hundreds of molecules, and only gives one temperature at a time.
 
 ### Freezing
-@@ICE@@ (runs still going)
+Proposed: no interface. The crystal's free energy follows exactly from its own vibrations in the harmonic limit; the step to the real crystal is one
+integral; runs at a few temperatures carry it up to melting; and freezing is where it meets the liquid's, which section 2's function already gives.
+
+*Measured* (`ice.py`): cubic ice, 8 waters, 0.93 g/cm3, one order of the hydrogens, on the large network, classical nuclei, 5 ps each. The crystal holds:
+its softest vibration is 63 /cm, none is unstable, and the oxygens stay within about 0.25 A of their places up to 270 K for those 5 ps.
+
+| at 150 K, share of the real crystal | 0 | 0.25 | 0.5 | 0.75 | 1 (two runs) |
+|---|---|---|---|---|---|
+| real less harmonic, kcal/mol a water | +0.142 +- 0.015 | +0.038 +- 0.007 | -0.028 +- 0.007 | -0.106 +- 0.015 | -0.292 +- 0.046, -0.245 +- 0.024 |
+
+**The step comes to -0.037 +- 0.006 kcal/mol**, smooth and small. The energy over the still crystal at 200 K is 1.79 +- 0.03 and at 270 K 2.62 +- 0.05, against 1.71 and 2.31 harmonic: the last
+stretch to melting has to be run, not assumed. Carried to 273 K these errors make about 0.02 kcal/mol, or 4 K. Nine runs of 5 ps with 64 waters (eight times the
+atoms) should leave about 0.007, or 1.3 K; shared among a few orders of the hydrogens. **No freezing point was computed**: the liquid's function was
+not run on this network. The liquid's own share (4 K at 600 ps) and the electrons' correction are the larger errors.
 
 ## 3. What the electrons' own energies must still correct
 
@@ -146,9 +159,10 @@ The PC is taken as 2.5 times slower than this container (the brief says 2 to 3).
 |---|---|---|---|
 | 24 electron solves of 8 waters | 825 s each at today's cost | | **5.5 h** |
 | teach the large network | about 14 min on two cores, measured | 7 min on 4 | 20 min |
-| its liquid, and the small network | 700 labels 1 min, teaching 1 min; three rounds | 10 min | 25 min |
+| its liquid, and the small network | 700 labels 1 min, teaching 1 to 2 min; three rounds | 10 min | 25 min |
 | fluid, 21 states, 630 ps | 315,000 steps x 81 atoms x 1.86 beads = 47 million atom-beads; 530 us an atom and step, of which network 130, charges' long range 190, own energy on every bead 120, moving the beads some 90 | 3.8 core-hours, 1 h | **2.4 h**, or minutes on the card (estimate) |
-| ice | @@ICETIME@@ | | |
+| ice, 64 waters, 45 ps in nine runs | 22,500 steps x 192 atoms, three beads for the network: 830 us an atom and step | 1.0 core-hour, 15 min | 0.6 h |
+| **all of it** | | | **about 9.2 h with everything on the processor** |
 | gas, fit, reading off | second virial from pairs on the surface | minutes | minutes |
 
 **So on the processor it does not fit** beside 24 solves at today's cost, and with the fluid on the card, or the solves twice as fast, it does.
@@ -190,7 +204,7 @@ I recommend A, with C for the teaching until D is wanted. In every case what the
 - The stand-in's ice does not hold (oxygens 0.45 A away after 1.5 ps at 100 K), so freezing could not be carried through on it as boiling was.
 - Direct coexistence and interface pinning: reasoned about, not tried. The gas's third virial coefficient: not needed below about 10 bar, not measured.
 - Above 1000 K: outside this task.
-- Ice was run with classical nuclei. The quantum crystal's free energy comes from the same vibrations by another formula; not tested.
+- Ice was run with classical nuclei, 8 waters, and for 5 ps. The quantum crystal's free energy comes from the same vibrations by another formula; not tested.
 - A corner of the range (1000 K, over 1 g/cm3) is far above 1,000 bar and could be left out; the states were not chosen again for that.
 - The errors in "boiling, 600 ps" take the smoothness of the test object as known.
 
