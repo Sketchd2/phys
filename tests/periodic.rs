@@ -34,14 +34,17 @@ fn worst(a: &Matrix, b: &Matrix) -> f64 {
 }
 
 /// In a cell so large that no image is in reach, the Gamma-point overlap and
-/// kinetic matrices are the cluster's, to the last bit.
+/// kinetic matrices are the cluster's, to rounding (the box adds the same terms
+/// in another order, `linear::primitives`).
 #[test]
 fn a_box_too_large_for_any_image_is_the_cluster() {
     let b = water_basis([0.0; 3]);
     let (s0, t0, _) = one_electron(&b, &[]);
     let (s, t) = overlap_kinetic(&b, &Cell::cubic(1000.0));
-    assert_eq!(s.a, s0.a, "overlap");
-    assert_eq!(t.a, t0.a, "kinetic");
+    // The largest elements are 1 and some 30.
+    println!("  overlap off by {:.1e}, kinetic by {:.1e}", worst(&s, &s0), worst(&t, &t0));
+    assert!(worst(&s, &s0) < 2e-15, "overlap");
+    assert!(worst(&t, &t0) < 3e-14, "kinetic");
 }
 
 /// Moving every function of one atom by a whole cell edge changes nothing:

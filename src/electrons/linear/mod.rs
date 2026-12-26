@@ -34,6 +34,7 @@ pub mod box_coulomb;
 pub mod box_vdw;
 pub mod periodic;
 mod primitives;
+mod shares;
 pub mod sparse;
 pub mod xc;
 

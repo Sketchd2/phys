@@ -44,6 +44,7 @@ use super::super::values;
 use super::follow::Followed;
 use super::periodic::{self, BoxBasis, Cell};
 use super::primitives;
+use super::shares::Shares;
 use super::poisson::{density_on, interval_integrals, potential_matrix_sized, radial_node, radial_solve, Harmonics, HarmonicsBlock, Lane, PoissonSpec, LANES};
 
 /// The Poisson grid's settings (as the cluster's) and the width of the
@@ -656,14 +657,16 @@ impl BoxCoulomb {
                 jobs.push((ia, i, *r, *wr));
             }
         }
+        let shares = Shares::new(&cell, &positions);
         let parts = parallel_interleaved(jobs.len(), &|idx: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
+            let mut scratch = Default::default();
             for j in idx {
                 let (ia, i, r, wr) = jobs[j];
                 let c = positions[ia];
                 for (id, (d, wa)) in sph.iter().zip(&sw).enumerate() {
                     let p = [c[0] + r * d[0], c[1] + r * d[1], c[2] + r * d[2]];
-                    let share = periodic::share(&cell, &positions, c, p);
+                    let share = shares.of(ia, p, &mut scratch);
                     if share < 1e-14 {
                         continue;
                     }
