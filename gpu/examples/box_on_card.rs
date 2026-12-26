@@ -14,6 +14,10 @@ fn main() {
             Ok(name) => println!("{name}"),
             Err(why) => panic!("no card: {why}"),
         }
+        // The short potentials of atoms' images (`IMAGES=0` leaves them to the processor).
+        if std::env::var("IMAGES").map_or(true, |i| i != "0") {
+            println!("{}", phys_gpu::install_images().unwrap_or_else(|why| panic!("no card: {why}")));
+        }
         // Dispersion's double sum, where there is one.
         phys_gpu::install().unwrap_or_else(|why| panic!("no card: {why}"));
     }

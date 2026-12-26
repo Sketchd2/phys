@@ -26,6 +26,7 @@
 
 pub mod checkpoint;
 pub mod follow;
+pub mod images;
 pub mod coulomb;
 pub mod poisson;
 pub mod inverse;
