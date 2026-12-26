@@ -4,8 +4,10 @@
 //! cargo run --release --bin phys-learned -- water.surface OUT 373:0.92:27:4:20 1000:0.2:27:2:20
 //! ```
 //!
+//! `phys-gpu`'s example `learned` is the same with the network on the card.
+//!
 //! A state is kelvin, g/cm3, molecules a box, boxes, and picoseconds each box runs after
-//! it has settled for a fifth as long (`SETTLE` ps instead, if set). Everything runs at once, a step
+//! it has settled for a fifth as long (`SETTLE` ps instead, if set; `SEED` for other draws, `LONE` for how many lone molecules). Everything runs at once, a step
 //! of every box together, so that a graphics card is asked once a step.
 //!
 //! `OUT/states.txt` has a line a state: the energy a molecule holds above separate
@@ -60,7 +62,7 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
     let mut states: Vec<State> = Vec::new();
     let mut boxes = Vec::new();
     for a in &args[2..] {
-        let v: Vec<f64> = a.split(':').map(|x| x.parse().expect("a state's numbers")).collect();
+        let v: Vec<f64> = a.split([':', '/']).map(|x| x.parse().expect("a state's numbers")).collect();
         let [kelvin, density, molecules, copies, ps] = v[..] else { panic!("a state is five numbers: {a}") };
         let edge = (molecules * grams / density).cbrt() / CM;
         let mut put = |n: usize, edge: f64, copies: usize| {
@@ -70,14 +72,14 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
         };
         let alone = match states.iter().find(|s| s.kelvin == kelvin) {
             Some(s) => s.alone.clone(),
-            None => put(1, f64::INFINITY, 8 * molecules as usize),
+            None => put(1, f64::INFINITY, set("LONE", 2.0 * molecules) as usize),
         };
         let boxes = put(molecules as usize, edge, copies as usize);
         states.push(State { kelvin, density, molecules: molecules as usize, ps, boxes, alone });
     }
     let made = card.map(|c| c(&surface));
     let engine: &dyn Between = made.as_deref().unwrap_or(&surface.network);
-    let mut all = Boxes { surface: &surface, engine, boxes, pace: Pace::default() };
+    let mut all = Boxes { surface: &surface, engine, boxes, pace: Pace::default(), spent: [0.0; 3] };
     let clock = Instant::now();
     // Until no push is over some 60 kcal/mol/A.
     all.begin(0.05, 2000);
@@ -90,6 +92,7 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
     let keep = steps(0.1).max(1);
     let mut readings: Vec<Vec<Reading>> = vec![Vec::new(); all.boxes.len()];
     let mut kept: Vec<String> = vec![String::new(); states.len()];
+    all.spent = [0.0; 3];
     let begun = Instant::now();
     for i in 1..=total {
         all.step();
@@ -113,6 +116,8 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
             println!("{:.1} ps of {:.1}, {:.0} s, {:.0} to go; {:.1} ms a step of {} fs", i as f64 * all.covers() / 1000.0, settle + longest, done, done * left, 1000.0 * done / i as f64, all.covers());
         }
     }
+    let ms = all.spent.map(|s| 1000.0 * s / total as f64);
+    println!("a step: rings and their own molecules {:.2} ms, between molecules {:.2}, of it the network {:.2}", ms[0], ms[1], ms[2]);
     let mut table = String::from("# kelvin, g/cm3, molecules, ps in all | energy above separate molecules, kcal/mol a molecule, and its error | pressure, bar, and its error | warmth\n");
     for (s, kept) in states.iter().zip(&kept) {
         let of = |r: std::ops::Range<usize>, f: &dyn Fn(&Reading) -> f64| -> (f64, f64) { said(&readings[r].iter().map(|b| b.iter().map(f).collect()).collect::<Vec<_>>()) };

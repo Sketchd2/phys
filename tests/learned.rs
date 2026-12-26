@@ -54,7 +54,7 @@ fn forces_and_stretch_are_the_energys_slopes() {
     let mut pressed = small();
     pressed.far.charges = vec![0.0; 3];
     pressed.walls.nearest = vec![7.0, 5.0, 5.0, 6.0];
-    for (name, f) in [("network", &(|a: &Arrangement| s.network.answer(a)) as &dyn Fn(&Arrangement) -> Answer), ("far", &|a| s.far.answer(a)), ("walls", &|a| pressed.between(&Nothing, std::slice::from_ref(a)).remove(0)), ("own", &|a| own(&s, a))] {
+    for (name, f) in [("network", &(|a: &Arrangement| s.network.answer(a)) as &dyn Fn(&Arrangement) -> Answer), ("far", &|a| s.far.answer(a)), ("walls", &|a| pressed.between(&Nothing, std::slice::from_ref(a), &mut 0.0).remove(0)), ("own", &|a| own(&s, a))] {
         let said = f(&a);
         for i in 0..9 {
             for x in 0..3 {
@@ -129,7 +129,7 @@ fn a_ring_has_the_quantum_energy_of_springs() {
     // A spring's energy with p beads: kT times the sum over the ring's waves of w^2 / (w^2 + w_k^2).
     let exact: f64 = w.iter().map(|w| (0..p).map(|k| kt * w * w / (w * w + (2.0 * kt * p as f64 * (std::f64::consts::PI * k as f64 / p as f64).sin()).powi(2))).sum::<f64>()).sum::<f64>() + 3.0 * kt;
     let boxes = (0..64).map(|i| Vessel::new(&s, 1, 40.0, kelvin, 7, i)).collect();
-    let mut b = Boxes { surface: &s, engine: &Nothing, boxes, pace: Pace { bath: 0.05, ..Pace::default() } };
+    let mut b = Boxes { surface: &s, engine: &Nothing, boxes, pace: Pace { bath: 0.05, ..Pace::default() }, spent: [0.0; 3] };
     b.begin(1e-3, 1);
     let (mut sum, mut warm, mut n) = (0.0, 0.0, 0.0);
     for i in 0..1000 {
@@ -161,7 +161,7 @@ fn boxes_press_as_whole_molecules_and_keep_their_energy() {
     let mut v = Vessel::placed(&s, a.at.clone(), a.edge, kelvin, Stream::at(3, 1, 0, Purpose::Velocities));
     assert_eq!((v.beads, v.seen), (1, 1));
     assert_eq!(v.drawn()[0].at.len(), 9);
-    let between = |a: &Arrangement| s.between(&s.network, std::slice::from_ref(a))[0].energy;
+    let between = |a: &Arrangement| s.between(&s.network, std::slice::from_ref(a), &mut 0.0)[0].energy;
     let m = &s.masses;
     let apart = |d: f64| {
         let at = a.at.chunks(3).flat_map(|x| {
@@ -172,7 +172,7 @@ fn boxes_press_as_whole_molecules_and_keep_their_energy() {
     };
     let h = 1e-4;
     let slope = (apart(h) - apart(-h)) / (2.0 * h);
-    let mut b = Boxes { surface: &s, engine: &s.network, boxes: vec![], pace: Pace { step: 0.05, inner: 2, bath: 0.0 } };
+    let mut b = Boxes { surface: &s, engine: &s.network, boxes: vec![], pace: Pace { step: 0.05, inner: 2, bath: 0.0 }, spent: [0.0; 3] };
     // `begin` with nothing to ease still takes in the forces.
     b.boxes.push(std::mem::replace(&mut v, Vessel::new(&s, 1, 20.0, kelvin, 1, 0)));
     b.begin(0.0, 0);

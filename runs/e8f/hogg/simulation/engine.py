@@ -21,7 +21,7 @@ def write(out,p,rc,width,l,e0,shape,edges=(0.72,1.45,400.0),walls=(2.3,1.35,1.35
        ("last",np.array(p["c"],float)*10/HA),("rest",np.array(p["e0"],float)/HA),("shape",np.array(shape)/B),("own-morse",[A*B,R0/B,np.cos(T0)]),("own-words",l.W),("own-numbers",c/HA),("own-edges",[edges[0]/B,edges[1]/B,edges[2]*B*B/HA]),("charges",[-2*Q0,Q0,Q0]),("width",[width/B]),("walls",np.array(walls)/B),("wall-spring",[stiff*B*B/HA])]
     with open(out,"w") as f:
         f.write("surface 1\n")
-        for k,x in v: x=np.asarray(x,float).reshape(-1); f.write(f"{k} {len(x)}\n"+" ".join(repr(float(y)) for y in x)+"\n")
+        for k,x in v: x=np.asarray(x).reshape(-1); f.write(f"{k} {len(x)}\n"+" ".join("%.9g"%y if x.dtype==np.float32 else repr(float(y)) for y in x)+"\n")
 def rest(l):
     x=jnp.array([[0.,0,0],[.97,0,0],[-.2424,.9392,0]]); g=jax.jit(jax.grad(lambda x:basis(x,l.W)@jnp.array(l.c)))
     for _ in range(4000): x=x-2e-4*g(x)

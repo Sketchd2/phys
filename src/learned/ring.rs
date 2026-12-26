@@ -300,6 +300,9 @@ pub struct Boxes<'a> {
     pub engine: &'a dyn Between,
     pub boxes: Vec<Vessel>,
     pub pace: Pace,
+    /// Seconds spent moving rings and asking about their own molecules, on what is between
+    /// molecules, and of that on the network.
+    pub spent: [f64; 3],
 }
 
 impl<'a> Boxes<'a> {
@@ -331,12 +334,14 @@ impl<'a> Boxes<'a> {
     fn outside(&mut self) {
         let asked: Vec<Vec<Arrangement>> = self.boxes.iter().map(|b| b.drawn()).collect();
         let flat: Vec<Arrangement> = asked.iter().flatten().cloned().collect();
-        let said = self.surface.between(self.engine, &flat);
+        let clock = std::time::Instant::now();
+        let said = self.surface.between(self.engine, &flat, &mut self.spent[2]);
         let mut from = 0;
         for (b, a) in self.boxes.iter_mut().zip(&asked) {
             b.feel_outside(a, &said[from..][..a.len()], self.surface.own.atoms);
             from += a.len();
         }
+        self.spent[1] += clock.elapsed().as_secs_f64();
     }
 
     /// One step of everything between molecules, and the smaller ones inside it.
@@ -344,6 +349,7 @@ impl<'a> Boxes<'a> {
         let (dt, inner, bath) = (self.pace.step * FS, self.pace.inner, self.pace.bath / FS);
         let s = self.surface;
         let whole = dt * inner as f64;
+        let clock = std::time::Instant::now();
         let cells: Vec<std::sync::Mutex<&mut Vessel>> = self.boxes.iter_mut().map(std::sync::Mutex::new).collect();
         shared(&cells, |b| {
             let mut b = b.lock().expect("a box");
@@ -356,6 +362,7 @@ impl<'a> Boxes<'a> {
             }
         });
         drop(cells);
+        self.spent[0] += clock.elapsed().as_secs_f64();
         self.outside();
         self.boxes.iter_mut().for_each(|b| b.push(true, 0.5 * whole));
     }

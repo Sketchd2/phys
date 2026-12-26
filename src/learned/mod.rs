@@ -151,8 +151,11 @@ impl Surface {
     }
 
     /// Everything between molecules: the network's part, by `between`, the far part and the walls.
-    pub fn between(&self, between: &dyn Between, a: &[Arrangement]) -> Vec<Answer> {
+    /// The seconds the network took are added to `network`.
+    pub fn between(&self, between: &dyn Between, a: &[Arrangement], network: &mut f64) -> Vec<Answer> {
+        let clock = std::time::Instant::now();
         let mut out = between.answers(a);
+        *network += clock.elapsed().as_secs_f64();
         for (o, (f, w)) in out.iter_mut().zip(shared(a, |a| (self.far.answer(a), self.walls.answer(a, self.own.atoms)))) {
             o.add(&f);
             o.add(&w);

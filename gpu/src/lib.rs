@@ -33,6 +33,7 @@ pub mod images;
 mod double;
 pub mod forces;
 pub mod induction;
+pub mod learned;
 pub mod matrix;
 mod shares;
 pub mod sitepair;
@@ -45,6 +46,7 @@ pub use forces::{install_forces, GpuForces};
 pub use shares::GpuShares;
 pub use induction::{install_induction, GpuInduction};
 pub use sitepair::{install_pairs, GpuPairs};
+pub use learned::GpuNetwork;
 pub use matrix::{install_matrix, GpuMatrices};
 pub use product::install_product;
 
