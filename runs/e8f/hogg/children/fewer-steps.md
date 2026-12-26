@@ -3,7 +3,8 @@
 Branch `claude/e8f-orchestrator-fewer-steps`. Boxes of `surface/hundred/`: w37 (liquid), w29 (squeezed), w22 (thin), w33 (ice), and one that is
 not water, four CO2 in 12.6 bohr (`c4`, in `fewer-steps-boxes.txt`). `partner/df2`, `TOL=1e-7`, four cores, no card.
 
-**In short: @HEAD@**
+**In short: a box of eight waters takes 10 to 13 coarse steps where it took 22 or 23, and four CO2 take 10 where they took 27, to the same energies. Three full visits as
+before (one box in five made a fourth). One visit fewer is possible and is a proposal, off: it moves energies by up to 7e-7 Ha and leaves the forces as they were.**
 
 ## Before and after
 
@@ -88,7 +89,7 @@ After a visit the coarse steps say what is left. This takes their density and en
 | w22 | 2 | 8 | 142 | 3.6e-8 | 6.1e-8 | 4.6e-6 |
 | c4 | 2 | 8 | 82 | -2.2e-7 | 6.7e-8 | 1.5e-5 |
 
-- **The forces are no worse than today's.** The energy is worse, by up to 7e-7 Ha: 2e-5 eV for the box, 8e-7 eV an atom, against the 3.2 meV an atom the energies are settled to.
+- **The forces are no worse than the old code's, and but for w37 (whose default makes a fourth visit) the same as the default's.** The energy is worse, by up to 7e-7 Ha: 2e-5 eV for the box, 8e-7 eV an atom, against the 3.2 meV an atom the energies are settled to.
 - **It saves one visit**, 45 to 50 s of the PC's 419 on w37 by the orchestrator's figures, and two on a box like w37 that would make a fourth.
 - **Its estimate is not a bound:** low by 1.6 times on w37 and 3.3 on c4.
 - At `TOL=1e-7` w29 and w33 make the third visit anyway and end 3e-8 to 5e-8 off, worse than the visit's own energy. There is no reason to use it so.
@@ -118,7 +119,13 @@ falls in proportion to the step and not to its square, which is what a grid's en
 
 ## Tests
 
-@TESTS@
+On the merged code, in release, all passing: `linear` 23, `box_coulomb` 4 (10 slow ones not run), `vdw` 11, `box_vdw` 7, `electrons` 25, the library's
+electrons 34, `linear_slow` 1; the wasm check. **The card's tests did not run:** there is no adapter here, so `gpu`'s suite stopped at its first test that wants one. Its examples compile. The
+molecules' start has not been run on a card. The whole repository's suite was not run.
+
+**Planted defects, each caught:** odd pieces not joined and molecules not put back together across a face (`the_molecules_are_read_off_the_arrangement`); the molecules' answer with its sign
+turned (75 coarse steps for 6) and what is left missing from a `Settled` energy (`starting_from_the_molecules_is_the_same_answer_sooner`). The last got past the test as first
+written, which had 3e-10 Ha left to miss; it now has 1.6e-5.
 
 ## Files touched outside my own
 
