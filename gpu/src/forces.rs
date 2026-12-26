@@ -85,6 +85,57 @@ struct Card {
 pub struct GpuForces {
     card: Arc<Card>,
     name: String,
+    /// Double precision's rate as a part of single's.
+    double: f64,
+}
+
+/// The part of its single rate that a card's double must reach to be given a solve's
+/// matrices. Cards come in two kinds, a half or a third on one side and a 16th to a
+/// 64th on the other, and this lies between. The owner's RTX 2060 is a 32nd, and with a
+/// solve's first matrices and whole densities on it the first coarse step of eight waters
+/// took 11.7 s for the processor's 5.8, and a visit to the full grid 9 s more.
+const LARGE_PART: f64 = 0.2;
+
+/// Multiply-adds alone, in one precision: what `double_part` times.
+const RATE: &str = "
+@group(0) @binding(0) var<storage, read_write> v: array<REAL>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    var x = vec4<REAL>(v[id.x], v[id.x] + ONE, v[id.x] - ONE, v[id.x] * v[id.x]);
+    let y = vec4<REAL>(v[id.x + 1u]);
+    for (var i = 0u; i < 1024u; i = i + 1u) {
+        x = x * y + y;
+        x = x * y - y;
+        x = x * y + y;
+        x = x * y - y;
+    }
+    v[id.x] = x.x + x.y + x.z + x.w;
+}";
+
+/// How fast the card multiplies and adds in double, as a part of how fast in single:
+/// the best of a few goes of each.
+fn double_part(device: &wgpu::Device, queue: &wgpu::Queue) -> f64 {
+    const THREADS: u32 = 1 << 16;
+    let best = |real: &str, one: &str, size: u64| {
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("rate"), source: wgpu::ShaderSource::Wgsl(RATE.replace("REAL", real).replace("ONE", one).into()) });
+        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("rate"), layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
+        let v = device.create_buffer(&wgpu::BufferDescriptor { label: Some("rate"), size: (THREADS as u64 + 1) * size, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pipeline.get_bind_group_layout(0), entries: &[wgpu::BindGroupEntry { binding: 0, resource: v.as_entire_binding() }] });
+        (0..4).map(|_| {
+            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("rate") });
+            {
+                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("rate"), timestamp_writes: None });
+                pass.set_pipeline(&pipeline);
+                pass.set_bind_group(0, &group, &[]);
+                pass.dispatch_workgroups(THREADS / 64, 1, 1);
+            }
+            let clock = std::time::Instant::now();
+            queue.submit(Some(encoder.finish()));
+            let _ = device.poll(wgpu::PollType::wait_indefinitely());
+            clock.elapsed().as_secs_f64()
+        }).fold(f64::INFINITY, f64::min)
+    };
+    best("f32", "1.0", 4) / best("f64", "1.0lf", 8)
 }
 
 impl GpuForces {
@@ -132,7 +183,9 @@ impl GpuForces {
         let moving = pipeline("force moving", include_str!("double_moving.wgsl"), 10, 1);
         let sums = pipeline("force sums", include_str!("double_sums.wgsl"), 3, 2);
         let product = pipeline("double product", include_str!("double_product.wgsl"), 3, 1);
-        Ok(GpuForces { card: Arc::new(Card { device, queue, values, project, moving, sums, product }), name: format!("gpu forces (f64, {} via {:?})", info.name, info.backend) })
+        let double = double_part(&device, &queue);
+        let what = if double < LARGE_PART { "forces only" } else { "forces and whole matrices" };
+        Ok(GpuForces { double, card: Arc::new(Card { device, queue, values, project, moving, sums, product }), name: format!("gpu forces (f64, {} via {:?}; double {double:.3} of single: {what})", info.name, info.backend) })
     }
 
     pub fn name(&self) -> &str {
@@ -277,6 +330,10 @@ impl ForceEngine for GpuForces {
 
     fn name(&self) -> &str {
         &self.name
+    }
+
+    fn serves_solves(&self) -> bool {
+        self.double >= LARGE_PART
     }
 }
 
