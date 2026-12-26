@@ -1486,6 +1486,15 @@ pub fn parallel_interleaved<T: Send>(len: usize, job: &(dyn Fn(&mut dyn Iterator
     }
 }
 
+/// [`parallel_interleaved`], each worker taking the next item when it is free for one:
+/// a worker whose processor is slow, or busy with something else, holds up nobody. Which
+/// worker has which item is then chance, so this is only for a `job` that gives
+/// something for each item, to be put together in the items' order.
+pub fn parallel_in_turn<T: Send>(len: usize, job: &(dyn Fn(&mut dyn Iterator<Item = usize>) -> T + Sync)) -> Vec<T> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    parallel_interleaved(len, &|_: &mut dyn Iterator<Item = usize>| job(&mut std::iter::from_fn(|| Some(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).filter(|i| *i < len))))
+}
+
 /// Solve.
 pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64) -> Solution {
     let basis = &problem.basis;

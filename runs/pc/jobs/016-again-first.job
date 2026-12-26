@@ -1,0 +1,31 @@
+# The first 24 boxes again but for w01 and w19, which cannot exist: dispersion's sum was wrong by an amount that grows with density.
+commit 3c57db0b2fc53bf300c4e7678f20a83bd201f74b
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/hundred/first.txt
+arg OUT
+arg partner/df2
+arg w00
+arg w02
+arg w03
+arg w04
+arg w05
+arg w06
+arg w07
+arg w08
+arg w09
+arg w10
+arg w11
+arg w12
+arg w13
+arg w14
+arg w15
+arg w16
+arg w17
+arg w18
+arg w20
+arg w21
+arg w22
+arg w23

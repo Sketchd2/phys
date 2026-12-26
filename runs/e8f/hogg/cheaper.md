@@ -212,3 +212,49 @@ It goes with the density: 250 to 500 s thin, 620 to 850 s for liquid under 1 g/c
 **A grid in between.** (80, 14, 10), and 60 radial points for exchange-correlation: off the pilot's full answers by 13 and 15 meV/A and 0.02 kcal/mol
 a water in scatter (two boxes), where the network is off by 60. In quadrature that is 62 for 60. What it saves is being measured on the
 PC (`0121-grid`, `0122-grid-loose`).
+
+## Arrangements that cannot exist (the owner's question, 2026-12-26)
+
+**Some of the hundred cannot.** The pilot's network drew them, and it knew little about close contacts. By the electrons' own energies
+(`plausible.py`): w19, ice at 85 K, holds its molecules together by 5.1 kcal/mol where the other ice boxes have 8 to 14; w01, at 272 K, by 4.7 where its
+neighbours have 8 to 10. And the squeezest ones are outside the goal: 1.145 g/cm3 at 300 K is 4,800 bar of real water. They are also
+the dearest, 17 to 21 minutes each.
+
+w19 has been in every test above. With 47 boxes and two settled networks: 59 meV/A and 3.0 meV an atom with it, **55 and 2.2 without**; 2.2 is
+what the correction at the end asks for at 300 K.
+
+**So the next are drawn from the surface as it stands** (`draw.py`), at 240 to 1,000 K and 1 to 1,000 bar, the box finding its own density, quantum
+nuclei, the lone molecule's own fitted bonds. There is no list of least distances to choose by hand: an arrangement is there because the surface
+goes there at that temperature. A snapshot whose energy its own chain does not give is passed over, and a chain in which a molecule is pulled apart is begun
+again. In 80 chains of 2 ps none was, and one snapshot of 160 was passed over. Ice comes out at 11 to 14 kcal/mol, liquid at 6 to 12. At 499 K and 138 bar two snapshots of 8
+waters are at 0.64 and 0.87 g/cm3 where water has 0.84: too small a box to say more.
+
+**On these the two networks disagree by 9 to 33 meV/A**, a third to a half of what they are off by on the old test boxes. That is not yet an error.
+Seven of the new boxes are drawn at random and kept back to give one; seventeen are where the networks disagree most (`choose.py`). They take the place of the last 25 of the
+hundred on the PC (`014-boxes-drawn` for `013-boxes-last`).
+
+## Eight sessions on the time of a box (2026-12-26, evening)
+
+The owner asked for up to eight child sessions on time. Their reports are in `children/`. Merged so far: matrices, one-electron, card-images,
+dispersion, grid-shares, exchange-correlation, simulation. **On the PC, one box (w37), the same answer to 7e-9 Ha and 8e-8 Ha/bohr between the last two:**
+
+| | this morning | matrices, one-electron, images | and grid-shares, exchange-correlation |
+|---|---|---|---|
+| solve, s | 525 | 287 | 322 |
+| forces, s | 300 | 221 | 97 |
+| **all** | **825** | **508** | **419** |
+
+The last column's solve is slower: the card's double precision is a thirty-second of its single, and the first matrices and densities were put on it. That is being undone, and
+the card's matrix of changes, now at a few per cent of what the card can do, looked at again.
+
+**A fault found: dispersion's sum on the card lost its small terms.** The boxes solved with dispersion before this evening are too high by an amount that goes with the
+density, 0.05 meV an atom at 0.12 g/cm3, 0.12 at 0.25, 0.44 at 0.83, 0.53 at 0.95 and 0.57 at 1.07, and their forces add up to 2e-4 Ha/bohr where they should to nothing. Lone molecules
+are right to 3e-7 Ha. It is under what the networks err by (2 to 4) but it is not noise: it leans on the density, some 80 bar by the dispersion
+session's estimate. The new sum is held to double precision: w37 solved here without a card is -614.9219320 Ha, on the PC now -614.9219391, and the 7e-6 between
+them is the part of the kernel that the split `FAR=1` carries on and the plain sum does not. **They are solved again** (`016`, `017`), without
+w01 and w19. The exchange partners' choice (`partners.md`) rested on pairs solved on the card and in double; not looked at again.
+
+**The card was lost twice in the middle of a job** (`0121`, `0122`), at different points of w37 on the grid (80, 14, 10); jobs before and after ran longer without. The cause is not found.
+`box_on_card` now runs in a second process and begins again from the breakpoint.
+
+**That grid in between**, one box: 350 s for 527, the forces 18 meV/A off. Not judged from one box.

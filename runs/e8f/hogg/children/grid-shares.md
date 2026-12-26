@@ -1,0 +1,135 @@
+# grid-shares: the electrostatic forces' processor work
+
+Forces of eight waters (train00, 1096 functions) in 109 s, from 164: a third
+less, and the same forces to 1.0e-12 Ha/bohr. The electrostatics' part is 55 s
+from 91, and 27 of those 55 are the image sums, which are card-images'. What
+the grids share made a solve's Coulomb and exchange-correlation builds faster
+too. Nothing trades accuracy, and nothing is off by default.
+
+## Before and after
+
+One machine (a container with 4 cores, not the PC), one box, one after the
+other with nothing else running. Before is commit 89519ef. Wall seconds.
+
+| forces, from one stored density (`examples/force_time`) | before | after |
+|---|---|---|
+| set-up | 25.5 | 11.6 |
+| grid electrostatics | 90.7 | 55.2 |
+| one-electron | 24.0 | 24.5 |
+| exchange-correlation | 23.6 | 17.7 |
+| **all** | **163.9** | **109.1** |
+
+| a solve from nothing, 2 visits | before | after |
+|---|---|---|
+| set-up | 61.5 | 45.3 |
+| Coulomb | 166.2 | 129.2 |
+| exchange-correlation | 124.9 | 109.7 |
+| its forces after it | 159.6 | 108.4 |
+
+This machine varies by some 5% between such runs when alone, and by 15% when
+not.
+
+Inside the electrostatics, thread-seconds with a temporary clock. "After" was
+taken just before the last work on the shares, so its loops are a little high;
+the clock itself is not in the code.
+
+| part | matrix grid | Poisson grid |
+|---|---|---|
+| functions, density | 33.4 -> 13.9 | 57.0 -> 30.0 |
+| `pull` (now makes the gradients, which the row above did) | 3.0 -> 10.8 | 5.4 -> 23.4 |
+| loop over points: shares' gradients, and here the reciprocal sums | 48.6 -> 16.5 | 36.7 -> 15.2 |
+| of which reciprocal sums | 12.9 -> 5.0 | |
+| images (not mine) | 106.7 -> 106.1 | |
+
+## How the answers compare
+
+- Forces from one density: 1.04e-12 Ha/bohr at most from the old code's; net
+  force 6e-13 (was 1.1e-12).
+- Solved separately by each: both -611.1388900374 Ha, forces within 1.9e-10.
+- A share: within 2e-14 of `periodic::share`; its gradient within 1e-11.
+
+## What was wrong
+
+1. **Exponentials and powers made once a shell** where a centre's shells share
+   them. `values.rs` makes them once a centre (`Centre`), and fuses multiply
+   and add. The Poisson grid's values on one thread: 26.5 s to 11.4.
+2. **Gradients stored to be contracted at once.** `values::slopes_against`
+   contracts them as it makes them, by centre and angular momentum.
+3. **Loops written as closures inside functions compiled for AVX2 were compiled
+   without it.** They are plain loops now. This is worth knowing elsewhere.
+4. **Every share searched the images afresh, and its gradient was a list
+   allocated per point.** `linear::shares::Partition` looks them up in lists
+   made once a cell and adds the gradient straight to the atoms. Share
+   gradients, one thread: 40.6 and 44.2 s on the two grids to 13.3 and 16.6.
+5. **The electrons' and the nuclei's reciprocal sums were two**, over nested
+   sets of waves. They are one.
+6. **The overlap term of the electrostatics was a pass of its own** over the
+   pairs of shells, 4.6 s. It goes into the energy-weighted density's.
+
+## Tried, and no help
+
+- **Passing over Poisson points that do not matter**: 1 to 4% of them
+  contribute below 1e-12 and about 9% below 1e-10. Nothing to win.
+- 64 points a run instead of 128: slightly slower.
+- Fewer divisions in a share, a single-precision filter ahead of the products,
+  dropping a competitor at 1e-15 of the nearest rather than 1e-20: each about
+  nothing. They are in the code, being no loss.
+
+## Tests
+
+- `linear` 21, `linear_slow` 1, `box_coulomb` 4 and its 10 ignored ones, `vdw`
+  11, `box_vdw` 5, `electrons` 25, `periodic` 11, the library's `electrons`
+  tests: all pass, as does the wasm32 check. The rest of `cargo test` was not run.
+- **I loosened two existing tests in `tests/periodic.rs`.** They held the box's
+  grid, and its exchange-correlation, to the cluster's bits in a 1e5-bohr cell;
+  a share's factors are now multiplied in another order. Shares are held to
+  2e-13 inside the cell (4.8e-14 measured) and 3e-12 at the points outside it
+  (7.5e-13), exchange-correlation to 1e-12. The larger one is the rounding of
+  adding 1e5 bohr to a place: with the molecule in the cell's middle it is
+  4e-16. The first commit had 1e-11 there, on a cause I had not yet measured;
+  the second corrects it.
+- **Three new tests**, each seen to fail on planted defects: a competitor
+  dropped at 1e-10, a product's search cut short, a sign in the share's
+  gradient, a place wrapped 1e-14 wrong, a wrong power and a 1e-9 error in a
+  slope, and the exponential's cut-off at 20 instead of 40. That last passed
+  every test there was, so the third test was written for it.
+
+The cut-off itself I moved from 60 to 40. It leaves out at most 4.5e-14 of a
+function's norm and 3.7e-13 of its slope's, at l = 5.
+
+## Files outside my part
+
+- `linear/mod.rs` (fewer-steps): `box_gradient` takes the electrostatics first
+  and folds in the overlap term; one more profile line; `pub mod shares`.
+- `linear/box_vdw.rs` (dispersion): one line, its share gradients.
+- `box_coulomb.rs`, `new` and the reciprocal potential (one-electron): shares
+  from the lists, and the fused series, which both use.
+- `electrons/exponential.rs`: `exp_neg_fused` beside `exp_neg`.
+- `gradient` in `box_coulomb.rs` was reordered round the image block, whose
+  arithmetic is untouched: a merge with card-images will meet there.
+
+## Left, with its worth
+
+- **The image sums**: 27 s of the 55. card-images'.
+- **Laying values out by point and the density factor's products**: about 12
+  thread-seconds, so 3 s at the very most, by packing straight into the
+  product in `linalg.rs`, which is matrices'.
+- **Keeping the exponentials from the values for the slopes**: about 0.5 s,
+  estimated and not tried.
+- **AVX-512**: this container has it; the PC in `docs/PERFORMANCE.md` has not.
+- **Without a fused instruction** (wasm, a processor before 2013) the grid
+  work is slower than it was, since each is then a library call. The answers
+  are the same. Not measured; as far as I know nothing runs these solves there.
+- **Not measured on the PC.** The 196 s of the brief are its; the part that is
+  not images should fall as here, but its processor has neither this one's
+  cache nor its count of cores.
+
+No question came up that the plan does not answer.
+
+## To repeat
+
+```sh
+PHYS_PROFILE=1 cargo run --release --example force_time -- runs/e8f/hogg/surface/pilot/boxes.txt train00 STATE REFERENCE
+cargo run --release --example electrostatic_force_time -- runs/e8f/hogg/surface/pilot/boxes.txt train00 STATE REFERENCE
+cargo run --release --example share_time -- runs/e8f/hogg/surface/pilot/boxes.txt train00 80
+```
