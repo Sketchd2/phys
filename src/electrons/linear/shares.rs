@@ -162,7 +162,6 @@ fn any<const ONE: bool>(x: [&[f64]; 3], r: &[f64], xk: [f64; 3], rk: f64) -> boo
 /// zero as soon as it is below `least`.
 #[inline(always)]
 fn product(list: &Round, n: usize, v: [f64; 3], rk: f64, least: f64, f: &mut Factors) -> f64 {
-    const A: f64 = STRATMANN_A;
     if f.r.len() < n + ASKED {
         f.which.resize(n + ASKED, 0);
         for v in [&mut f.over, &mut f.r, &mut f.u, &mut f.s] {
