@@ -1,0 +1,1357 @@
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan; double 0.039 of single: forces, whole densities and matrices)
+  set-up: overlap and kinetic energy by 0.2 s
+  set-up: exchange-correlation grid by 1.8 s
+    electrostatics' tables: the Poisson grid by 2.73 s
+    electrostatics' tables: its batches by 4.36 s
+    electrostatics' tables: the matrix grid's batches by 5.58 s
+    electrostatics' tables: the overlap by 5.81 s
+    electrostatics' tables: the nuclei's Gaussians by 5.85 s
+  set-up: electrostatics by 10.4 s
+  card in double, functions on a grid: 37 chunks of 525472 points; given by 0.014 s, waited 4.998, read by 5.017; by its own clock functions 0.538, products 4.350
+    nuclear attraction: analytic 1.61 s, on the grid 5.80 s
+  set-up: nuclear attraction by 17.8 s
+  overlap: 22 of 1096 directions left out below 1e-8; eigenvalues 2.21e-10 to 4.80e1, 12 within a factor of 2 of the threshold
+  set-up: the overlap's inverse factor by 19.1 s
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.98e-8 to 1.91e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.87e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.88e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 6.00e-8 to 1.82e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.95e-8 to 1.88e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.90e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.94e-8 to 1.88e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.94e-8 to 1.92e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 5.5e-13, the whole matrix's levels once, gap 0.324; 0.01 s
+    coarse step 1: commutator 7.1e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.8e-13, the whole matrix's levels once, gap 0.349; 0.01 s
+    coarse step 1: commutator 8.7e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.6e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 5.2e-13, the whole matrix's levels once, gap 0.334; 0.01 s
+    coarse step 1: commutator 7.9e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 1.9e-13, the whole matrix's levels once, gap 0.341; 0.01 s
+    coarse step 1: commutator 8.2e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.3e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 3.3e-13, the whole matrix's levels once, gap 0.322; 0.01 s
+    coarse step 1: commutator 7.3e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 1.0e-13, the whole matrix's levels once, gap 0.330; 0.01 s
+  occupied space: 1 steps of 5 orbitals to 5.2e-13, the whole matrix's levels once, gap 0.356; 0.01 s
+    coarse step 1: commutator 9.3e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+    coarse step 1: commutator 7.6e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 6.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.5e-13, the whole matrix's levels once, gap 0.346; 0.01 s
+    coarse step 1: commutator 9.2e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  occupied space: 25 steps of 5 orbitals to 9.1e-13; 0.00 s
+    coarse step 2: commutator 1.5e-1, change 4.14e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.7e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 7.8e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 1.02e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  occupied space: 24 steps of 5 orbitals to 5.9e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 6.32e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  occupied space: 25 steps of 5 orbitals to 8.6e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 8.22e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.3e-16 of the largest diagonal, used
+  occupied space: 28 steps of 5 orbitals to 6.0e-13; 0.00 s
+    coarse step 2: commutator 1.5e-1, change 1.30e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+  occupied space: 23 steps of 5 orbitals to 5.0e-13; 0.00 s
+  occupied space: 23 steps of 5 orbitals to 8.1e-13; 0.00 s
+    coarse step 2: commutator 1.5e-1, change 1.32e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.0e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.4e-1, change 2.55e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.1e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 4.6e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 4.24e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 4.3e-13; 0.00 s
+    coarse step 3: commutator 3.0e-1, change 3.14e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.8e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.6e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+    coarse step 3: commutator 2.8e-1, change 3.65e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 2.5e-13; 0.00 s
+  occupied space: 13 steps of 5 orbitals to 1.6e-13; 0.00 s
+    coarse step 3: commutator 2.9e-1, change 3.38e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.4e-16 of the largest diagonal, used
+    coarse step 3: commutator 3.2e-1, change 4.36e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.9e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.4e-13; 0.00 s
+  occupied space: 13 steps of 5 orbitals to 2.4e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+    coarse step 3: commutator 2.9e-1, change 3.98e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+    coarse step 3: commutator 2.9e-1, change 3.57e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.3e-13; 0.00 s
+    coarse step 3: commutator 3.1e-1, change 3.28e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  occupied space: 13 steps of 5 orbitals to 3.7e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+    coarse step 3: commutator 3.0e-1, change 3.31e-1; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 8.1e-13; 0.00 s
+    coarse step 4: commutator 1.2e-2, change -5.58e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 5.8e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+    coarse step 4: commutator 1.3e-2, change 3.22e-3; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 5.5e-13; 0.00 s
+    coarse step 4: commutator 1.6e-2, change 1.87e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  occupied space: 12 steps of 5 orbitals to 3.4e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+    coarse step 4: commutator 1.3e-2, change -3.52e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 4.4e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -1.78e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 2.5e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+    coarse step 4: commutator 1.4e-2, change 2.90e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 3.1e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -5.18e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 5.3e-13; 0.00 s
+    coarse step 4: commutator 1.2e-2, change -6.97e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.5e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 2.8e-13; 0.00 s
+    coarse step 5: commutator 1.2e-3, change -5.67e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 5.5e-13; 0.00 s
+    coarse step 5: commutator 8.8e-4, change 1.74e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 7.1e-13; 0.00 s
+    coarse step 5: commutator 8.3e-4, change 2.24e-3; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 5.3e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+    coarse step 5: commutator 1.0e-3, change -3.61e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  occupied space: 10 steps of 5 orbitals to 7.0e-13; 0.00 s
+    coarse step 5: commutator 1.3e-3, change -5.27e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  occupied space: 10 steps of 5 orbitals to 9.8e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+    coarse step 5: commutator 9.8e-4, change -1.88e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  occupied space: 10 steps of 5 orbitals to 5.7e-13; 0.00 s
+    coarse step 5: commutator 6.7e-4, change 2.79e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 8.5e-13; 0.00 s
+    coarse step 5: commutator 1.2e-3, change -7.05e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 5.2e-13; 0.00 s
+    coarse step 6: commutator 1.7e-4, change -5.67e-2; Coulomb 0.1 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 5.1e-13; 0.00 s
+    coarse step 6: commutator 2.1e-4, change -7.05e-2; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  occupied space: 8 steps of 5 orbitals to 3.8e-13; 0.00 s
+    coarse step 6: commutator 2.0e-4, change -5.27e-2; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  set-up: 8 molecules by themselves by 20.3 s
+    electrostatics' tables: the Poisson grid by 0.69 s
+    electrostatics' tables: its batches by 1.05 s
+    electrostatics' tables: the matrix grid's batches by 1.29 s
+    electrostatics' tables: the overlap by 1.49 s
+    electrostatics' tables: the nuclei's Gaussians by 1.50 s
+  set-up: first density and coarse grids by 23.2 s
+  density factor: rank 40 of 1096, remainder 5.3e-16 of the largest diagonal, used
+  card in double, functions on a grid: 13 chunks of 180736 points; given by 0.001 s, waited 0.606, read by 0.609; by its own clock functions 0.354, against the factor 0.208
+  images: 106092 points, 87441536 pairs looked at, 0.09 s, 0.07 of them waiting for the card 11 times, 0.007 at most
+    Coulomb on 106092 points: density 0.90 s, radial solves 0.01 s, images 0.10 s, transform 0.00 s, smooth part 0.01 s
+  density factor: rank 40 of 1096, remainder 5.3e-16 of the largest diagonal, used
+  card in double, functions on a grid: 31 chunks of 106976 points, with slopes; given by 0.008 s, waited 0.519, read by 0.528; by its own clock functions 0.197, against the factor 0.304
+  card in double, functions on a grid: 31 chunks of 106976 points, with slopes; given by 0.003 s, waited 1.618, read by 1.626; by its own clock functions 0.197, products 1.405
+  density factor: rank 40 of 1096, remainder 5.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.5e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  molecules' step: orbitals followed in 2 steps, whole matrices 1, 0.48 s; 5 rounds of the molecules' fields, 2.82 s
+    coarse step 1: commutator 3.3e-2, change 0.00e0; Coulomb 1.0 s, exchange-correlation 2.3 s, purification 3.4 s
+  density factor: rank 40 of 1096, remainder 6.6e-16 of the largest diagonal, used
+  card, densities: 13 chunks, 2.40e11 multiply-adds a whole matrix; given by 0.003 s, waited 0.360, read by 0.365; by its own clock functions 0.077 s, products 0.146, from first to last 0.261
+  images: 106092 points, 87441536 pairs looked at, 0.10 s, 0.08 of them waiting for the card 11 times, 0.010 at most
+    Coulomb on 106092 points: density 0.38 s, radial solves 0.01 s, images 0.12 s, transform 0.00 s, smooth part 0.01 s
+  density factor: rank 40 of 1096, remainder 5.6e-16 of the largest diagonal, used
+  card, densities: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.002 s, waited 0.051, read by 0.053; by its own clock functions 0.013 s, products 0.031, from first to last 0.050
+  card, a matrix: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.002 s, waited 0.236, read by 0.239; by its own clock functions 0.012 s, products 0.220, from first to last 0.234
+  density factor: rank 40 of 1096, remainder 5.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 10 steps, whole matrices 0, 0.22 s; 4 rounds of the molecules' fields, 2.36 s
+    coarse step 2: commutator 1.0e-2, change -1.32e-1; Coulomb 0.5 s, exchange-correlation 0.3 s, purification 2.7 s
+  density factor: rank 40 of 1096, remainder 5.9e-16 of the largest diagonal, used
+  card, densities: 13 chunks, 2.40e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.257, read by 0.261; by its own clock functions 0.051 s, products 0.190, from first to last 0.256
+  images: 106092 points, 87441536 pairs looked at, 0.14 s, 0.12 of them waiting for the card 11 times, 0.017 at most
+    Coulomb on 106092 points: density 0.27 s, radial solves 0.01 s, images 0.16 s, transform 0.00 s, smooth part 0.01 s
+  density factor: rank 40 of 1096, remainder 6.2e-16 of the largest diagonal, used
+  card, densities: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.062, read by 0.063; by its own clock functions 0.015 s, products 0.040, from first to last 0.061
+  card, a matrix: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.002 s, waited 0.246, read by 0.249; by its own clock functions 0.012 s, products 0.230, from first to last 0.245
+  density factor: rank 40 of 1096, remainder 6.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 9 steps, whole matrices 0, 0.22 s; 5 rounds of the molecules' fields, 2.84 s
+    coarse step 3: commutator 2.4e-3, change -1.37e-1; Coulomb 0.4 s, exchange-correlation 0.3 s, purification 3.1 s
+  density factor: rank 40 of 1096, remainder 4.9e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 4.9e-16 of the largest diagonal, used
+  card in double, functions on a grid: 21 chunks of 73408 points, with slopes; given by 0.003 s, waited 0.561, read by 0.565; by its own clock functions 0.239, against the factor 0.298
+  non-local, the density: 0.81 s
+  card in double, functions on a grid: 63 chunks of 922848 points; given by 0.024 s, waited 1.547, read by 1.578; by its own clock functions 0.853, against the factor 0.620
+  images: 525194 points, 140979904 pairs looked at, 0.47 s, 0.29 of them waiting for the card 18 times, 0.017 at most
+    Coulomb on 525194 points: density 2.84 s, radial solves 0.19 s, images 0.63 s, transform 0.06 s, smooth part 0.14 s
+  non-local,   68042 rows and 948224 columns listed, q from 0.279: 0.05 s
+  card, the double sum, listed and sent: 0.039 s
+  card, the double sum, 1.70e10 pairs of blocks in reach, counted: 0.002 s
+  card, the double sum, summed: 0.798 s
+  card, the double sum, read back: 0.001 s
+  non-local,   the double sum, near: 0.84 s
+  non-local,   the double sum, far: 0.73 s
+  non-local,   the tail: 0.03 s
+  card, the kink's sums, listed and sent: 0.057 s
+  card, the kink's sums, 1.52e10 pairs of blocks in reach, counted: 0.003 s
+  card, the kink's sums, summed: 0.998 s
+  card, the kink's sums, read back: 0.001 s
+  non-local,   taking the kink off: 1.37 s
+  non-local, the sums: 7.05 s
+  card in double, functions on a grid: 37 chunks of 525472 points; given by 0.006 s, waited 5.899, read by 5.909; by its own clock functions 1.117, products 4.250
+    Coulomb's matrix 7.06 s
+  density factor: rank 40 of 1096, remainder 4.9e-16 of the largest diagonal, used
+  card in double, functions on a grid: 21 chunks of 73408 points, with slopes; given by 0.003 s, waited 1.115, read by 1.124; by its own clock functions 0.141, products 0.963
+  non-local, the matrix: 4.19 s
+  card in double, functions on a grid: 102 chunks of 373792 points, with slopes; given by 0.017 s, waited 1.586, read by 1.608; by its own clock functions 0.537, against the factor 0.989
+  card in double, functions on a grid: 102 chunks of 373792 points, with slopes; given by 0.009 s, waited 5.097, read by 5.111; by its own clock functions 0.538, products 4.510
+  the full grids' matrices, with dispersion's: 18.8 s
+  non-local correlation: 0.6385501741
+  density factor: rank 40 of 1096, remainder 4.9e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 4.9e-16 of the largest diagonal, used
+  card, densities: 13 chunks, 2.40e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.220, read by 0.224; by its own clock functions 0.022 s, products 0.053, from first to last 0.086
+  images: 106092 points, 87441536 pairs looked at, 0.09 s, 0.07 of them waiting for the card 11 times, 0.007 at most
+    Coulomb on 106092 points: density 0.24 s, radial solves 0.01 s, images 0.11 s, transform 0.00 s, smooth part 0.01 s
+  density factor: rank 40 of 1096, remainder 4.9e-16 of the largest diagonal, used
+  card, densities: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.051, read by 0.053; by its own clock functions 0.013 s, products 0.032, from first to last 0.050
+  card, a matrix: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.002 s, waited 0.239, read by 0.242; by its own clock functions 0.012 s, products 0.223, from first to last 0.237
+  density factor: rank 40 of 1096, remainder 5.3e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 5.6e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 6.2e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 4.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.5e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  molecules' step: orbitals followed in 15 steps, whole matrices 0, 0.29 s; 5 rounds of the molecules' fields, 2.85 s
+    coarse step 1: commutator 3.0e-3, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 3.3 s
+  density factor: rank 40 of 1096, remainder 5.2e-16 of the largest diagonal, used
+  card, densities: 13 chunks, 2.40e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.246, read by 0.249; by its own clock functions 0.064 s, products 0.137, from first to last 0.237
+  images: 106092 points, 87441536 pairs looked at, 0.11 s, 0.09 of them waiting for the card 11 times, 0.010 at most
+    Coulomb on 106092 points: density 0.26 s, radial solves 0.01 s, images 0.13 s, transform 0.00 s, smooth part 0.01 s
+  density factor: rank 40 of 1096, remainder 5.2e-16 of the largest diagonal, used
+  card, densities: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.051, read by 0.053; by its own clock functions 0.013 s, products 0.032, from first to last 0.051
+  card, a matrix: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.002 s, waited 0.239, read by 0.242; by its own clock functions 0.012 s, products 0.222, from first to last 0.237
+  density factor: rank 40 of 1096, remainder 5.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.5e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  molecules' step: orbitals followed in 15 steps, whole matrices 0, 0.30 s; 5 rounds of the molecules' fields, 2.82 s
+    coarse step 2: commutator 2.4e-3, change -1.97e-3; Coulomb 0.4 s, exchange-correlation 0.3 s, purification 3.2 s
+  density factor: rank 40 of 1096, remainder 5.1e-16 of the largest diagonal, used
+  card, densities: 13 chunks, 2.40e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.256, read by 0.259; by its own clock functions 0.050 s, products 0.190, from first to last 0.254
+  images: 106092 points, 87441536 pairs looked at, 0.12 s, 0.10 of them waiting for the card 11 times, 0.009 at most
+    Coulomb on 106092 points: density 0.27 s, radial solves 0.01 s, images 0.13 s, transform 0.00 s, smooth part 0.01 s
+  density factor: rank 40 of 1096, remainder 5.9e-16 of the largest diagonal, used
+  card, densities: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.051, read by 0.053; by its own clock functions 0.013 s, products 0.032, from first to last 0.050
+  card, a matrix: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.002 s, waited 0.237, read by 0.240; by its own clock functions 0.012 s, products 0.221, from first to last 0.235
+  density factor: rank 40 of 1096, remainder 5.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-17 of the largest diagonal, used
+  molecules' step: orbitals followed in 14 steps, whole matrices 0, 0.28 s; 4 rounds of the molecules' fields, 2.33 s
+    coarse step 3: commutator 4.6e-4, change -2.31e-3; Coulomb 0.4 s, exchange-correlation 0.3 s, purification 2.7 s
+  density factor: rank 40 of 1096, remainder 7.1e-16 of the largest diagonal, used
+  card, densities: 13 chunks, 2.40e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.257, read by 0.261; by its own clock functions 0.051 s, products 0.189, from first to last 0.256
+  images: 106092 points, 87441536 pairs looked at, 0.14 s, 0.12 of them waiting for the card 11 times, 0.017 at most
+    Coulomb on 106092 points: density 0.27 s, radial solves 0.01 s, images 0.15 s, transform 0.00 s, smooth part 0.01 s
+  density factor: rank 40 of 1096, remainder 1.1e-15 of the largest diagonal, used
+  card, densities: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.062, read by 0.064; by its own clock functions 0.015 s, products 0.041, from first to last 0.061
+  card, a matrix: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.002 s, waited 0.246, read by 0.249; by its own clock functions 0.012 s, products 0.229, from first to last 0.244
+  density factor: rank 40 of 1096, remainder 1.1e-15 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 13 steps, whole matrices 0, 0.27 s; 4 rounds of the molecules' fields, 2.34 s
+    coarse step 4: commutator 4.5e-5, change -2.32e-3; Coulomb 0.4 s, exchange-correlation 0.3 s, purification 2.7 s
+  full step 1: energy -614.919666219298, commutator 3.0e-3, then 4 coarse steps to -2.3228e-3 from here; so far Coulomb 14.5 s, exchange-correlation 12.3 s, purification 22.8 s
+  density factor: rank 40 of 1096, remainder 5.0e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 5.0e-16 of the largest diagonal, used
+  card in double, functions on a grid: 21 chunks of 73408 points, with slopes; given by 0.004 s, waited 0.609, read by 0.613; by its own clock functions 0.238, against the factor 0.328
+  non-local, the density: 0.63 s
+  non-local,   68041 rows and 949248 columns listed, q from 0.302: 0.04 s
+  card, the double sum, listed and sent: 0.033 s
+  card, the double sum, 1.70e10 pairs of blocks in reach, counted: 0.001 s
+  card, the double sum, summed: 0.862 s
+  card, the double sum, read back: 0.001 s
+  non-local,   the double sum, near: 0.90 s
+  non-local,   the double sum, far: 0.62 s
+  non-local,   the tail: 0.03 s
+  card, the kink's sums, listed and sent: 0.042 s
+  card, the kink's sums, 1.52e10 pairs of blocks in reach, counted: 0.002 s
+  card, the kink's sums, summed: 0.588 s
+  card, the kink's sums, read back: 0.001 s
+  non-local,   taking the kink off: 0.92 s
+  non-local, the sums: 2.52 s
+  card, a matrix: 6 chunks, 9.70e10 multiply-adds a whole matrix; given by 0.001 s, waited 0.197, read by 0.200; by its own clock functions 0.032 s, products 0.155, from first to last 0.192
+  non-local, the matrix: 0.21 s
+  card in double, functions on a grid: 63 chunks of 922848 points; given by 0.007 s, waited 3.012, read by 3.023; by its own clock functions 2.198, against the factor 0.729
+  images: 525194 points, 140979904 pairs looked at, 0.24 s, 0.18 of them waiting for the card 18 times, 0.011 at most
+    Coulomb on 525194 points: density 3.66 s, radial solves 0.04 s, images 0.29 s, transform 0.00 s, smooth part 0.04 s
+  card, a matrix: 37 chunks, 6.95e11 multiply-adds a whole matrix; given by 0.010 s, waited 0.641, read by 0.653; by its own clock functions 0.049 s, products 0.580, from first to last 0.645
+    Coulomb's matrix 0.66 s
+  density factor: rank 40 of 1096, remainder 5.9e-16 of the largest diagonal, used
+  card in double, functions on a grid: 102 chunks of 373792 points, with slopes; given by 0.009 s, waited 1.590, read by 1.605; by its own clock functions 0.541, against the factor 0.997
+  card, a matrix: 26 chunks, 4.91e11 multiply-adds a whole matrix; given by 0.006 s, waited 0.827, read by 0.835; by its own clock functions 0.040 s, products 0.775, from first to last 0.827
+  the full grids' matrices, with dispersion's: 7.2 s
+  non-local correlation: 0.6369206730
+  density factor: rank 40 of 1096, remainder 5.9e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 5.0e-16 of the largest diagonal, used
+  card, densities: 13 chunks, 2.40e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.087, read by 0.091; by its own clock functions 0.022 s, products 0.053, from first to last 0.086
+  images: 106092 points, 87441536 pairs looked at, 0.09 s, 0.07 of them waiting for the card 11 times, 0.007 at most
+    Coulomb on 106092 points: density 0.10 s, radial solves 0.01 s, images 0.11 s, transform 0.00 s, smooth part 0.01 s
+  density factor: rank 40 of 1096, remainder 5.9e-16 of the largest diagonal, used
+  card, densities: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.051, read by 0.053; by its own clock functions 0.013 s, products 0.032, from first to last 0.050
+  card, a matrix: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.002 s, waited 0.237, read by 0.240; by its own clock functions 0.012 s, products 0.221, from first to last 0.235
+  density factor: rank 40 of 1096, remainder 5.6e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 6.2e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 4.9e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 5.2e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 5.9e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 1.1e-15 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 5.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.5e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 13 steps, whole matrices 0, 0.27 s; 4 rounds of the molecules' fields, 2.40 s
+    coarse step 1: commutator 1.5e-4, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 2.8 s
+  density factor: rank 40 of 1096, remainder 5.9e-16 of the largest diagonal, used
+  card, densities: 13 chunks, 2.40e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.276, read by 0.279; by its own clock functions 0.053 s, products 0.206, from first to last 0.274
+  images: 106092 points, 87441536 pairs looked at, 0.13 s, 0.10 of them waiting for the card 11 times, 0.016 at most
+    Coulomb on 106092 points: density 0.29 s, radial solves 0.01 s, images 0.14 s, transform 0.00 s, smooth part 0.01 s
+  density factor: rank 40 of 1096, remainder 4.6e-16 of the largest diagonal, used
+  card, densities: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.065, read by 0.067; by its own clock functions 0.015 s, products 0.043, from first to last 0.064
+  card, a matrix: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.002 s, waited 0.241, read by 0.244; by its own clock functions 0.012 s, products 0.225, from first to last 0.239
+  density factor: rank 40 of 1096, remainder 4.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.5e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.5e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  molecules' step: orbitals followed in 10 steps, whole matrices 0, 0.21 s; 5 rounds of the molecules' fields, 3.05 s
+    coarse step 2: commutator 2.1e-5, change -5.09e-6; Coulomb 0.4 s, exchange-correlation 0.3 s, purification 3.4 s
+  density factor: rank 40 of 1096, remainder 5.1e-16 of the largest diagonal, used
+  card, densities: 13 chunks, 2.40e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.370, read by 0.374; by its own clock functions 0.094 s, products 0.216, from first to last 0.369
+  images: 106092 points, 87441536 pairs looked at, 0.10 s, 0.08 of them waiting for the card 11 times, 0.008 at most
+    Coulomb on 106092 points: density 0.39 s, radial solves 0.01 s, images 0.11 s, transform 0.00 s, smooth part 0.01 s
+  density factor: rank 40 of 1096, remainder 4.4e-16 of the largest diagonal, used
+  card, densities: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.001 s, waited 0.053, read by 0.055; by its own clock functions 0.013 s, products 0.034, from first to last 0.052
+  card, a matrix: 8 chunks, 1.41e11 multiply-adds a whole matrix; given by 0.002 s, waited 0.239, read by 0.242; by its own clock functions 0.012 s, products 0.223, from first to last 0.238
+  density factor: rank 40 of 1096, remainder 4.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.0e-17 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 9 steps, whole matrices 0, 0.20 s; 4 rounds of the molecules' fields, 2.36 s
+    coarse step 3: commutator 6.0e-6, change -5.17e-6; Coulomb 0.5 s, exchange-correlation 0.3 s, purification 2.7 s
+  full step 2: energy -614.921927093850, commutator 1.5e-4, then 3 coarse steps to -5.1721e-6 from here; so far Coulomb 20.4 s, exchange-correlation 15.8 s, purification 31.9 s
+  forces, set-up: 0.0 s
+  density factor: rank 40 of 1096, remainder 7.6e-16 of the largest diagonal, used
+  density factor: rank 40 of 1096, remainder 7.6e-16 of the largest diagonal, used
+  card in double, functions on a grid: 21 chunks of 73408 points, with slopes; given by 0.003 s, waited 0.575, read by 0.580; by its own clock functions 0.241, against the factor 0.295
+  non-local, the density: 1.03 s
+  non-local,   68041 rows and 949248 columns listed, q from 0.301: 0.05 s
+  card, the double sum, listed and sent: 0.037 s
+  card, the double sum, 1.70e10 pairs of blocks in reach, counted: 0.001 s
+    electrostatic forces, engine: the Poisson grid sent: 3.13 s
+  card, the double sum, summed: 0.630 s
+  card, the double sum, read back: 0.001 s
+  non-local,   the double sum, near: 0.67 s
+  non-local,   the double sum, far: 1.08 s
+  non-local,   the tail: 0.04 s
+  card, the kink's sums, listed and sent: 0.046 s
+  card, the kink's sums, 1.79e10 pairs of blocks in reach, counted: 0.003 s
+  card, the kink's sums, summed: 0.694 s
+  card, the kink's sums, read back: 0.001 s
+  card in double, functions on a grid: 63 chunks of 922848 points; given by 0.007 s, waited 2.221, read by 2.235; by its own clock functions 1.434, against the factor 0.673
+    electrostatic forces, engine: its density: 2.24 s
+    electrostatic forces, engine: the matrix grid sent, waited for: 0.00 s
+    electrostatic forces, the density on the Poisson grid by an engine: 5.37 s
+    electrostatic forces, the potential: 0.06 s
+  non-local,   taking the kink off: 1.53 s
+  non-local, the sums: 3.38 s
+  density factor: rank 40 of 1096, remainder 7.6e-16 of the largest diagonal, used
+  card in double, functions on a grid: 37 chunks of 525472 points; given by 0.013 s, waited 0.855, read by 0.872; by its own clock functions 0.471, against the factor 0.362
+    electrostatic forces, engine: its density: 0.88 s
+    electrostatic forces, the density on the matrix grid by an engine: 0.82 s
+  card in double, functions on a grid: 21 chunks of 73408 points, with slopes; given by 0.035 s, waited 1.033, read by 1.068; by its own clock functions 0.218, against the factor 0.299, moving 0.473, sums 0.004
+  non-local, the rest of the forces: 1.50 s
+  forces, non-local correlation: 7.4 s
+  images with gradients: 525194 points, 140979904 pairs looked at, 125629629 put back, 2.74 s, 1.07 of them waiting for the card 54 times, 0.033 at most
+    electrostatic forces, the images' sums by an engine: 3.07 s
+    electrostatic forces, the matrix grid's points: 0.50 s
+    electrostatic forces, its merging: 0.06 s
+    electrostatic forces, engine: waiting: 3.63 s
+  card in double, functions on a grid: 37 chunks of 525472 points; given by 0.024 s, waited 0.923, read by 0.955; by its own clock moving 0.881, sums 0.025
+    electrostatic forces, engine: the matrix grid's functions moving: 0.97 s
+    electrostatic forces, its points' shares moving: 6.34 s
+    electrostatic forces, the sums over reciprocal vectors: 0.01 s
+    electrostatic forces, the chain back to the Poisson grid: 0.43 s
+    electrostatic forces, the Poisson grid's points: 0.06 s
+    electrostatic forces, engine: waiting: 5.88 s
+  card in double, functions on a grid: 63 chunks of 922848 points; given by 0.010 s, waited 1.795, read by 1.818; by its own clock moving 1.710, sums 0.043
+    electrostatic forces, engine: the Poisson grid's functions moving: 1.83 s
+    electrostatic forces, its points' shares moving: 6.40 s
+    electrostatic forces, the matrix grid's functions moving, waited for: 0.00 s
+    electrostatic forces, the Poisson grid's functions moving, waited for: 0.01 s
+    the matrix grid, thread-seconds: functions and density 0.0, images 0.0, reciprocal sums 5.2, functions moving 0.0
+    the Poisson grid, thread-seconds: functions and density 0.0, images 0.0, reciprocal sums 0.0, functions moving 0.4
+  forces, grid electrostatics: 23.2 s
+  forces, one-electron: 2.3 s
+  density factor: rank 40 of 1096, remainder 5.9e-16 of the largest diagonal, used
+  card in double, functions on a grid: 102 chunks of 373792 points, with slopes; given by 0.011 s, waited 1.914, read by 1.931; by its own clock functions 0.608, against the factor 1.122
+  card in double, functions on a grid: 102 chunks of 373792 points, with slopes; given by 0.016 s, waited 1.066, read by 1.088; by its own clock moving 1.037, sums 0.020
+  forces, exchange-correlation: 7.5 s
+w37: -614.9219322659 in 2 steps, 132 s
