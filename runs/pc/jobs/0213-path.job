@@ -1,5 +1,5 @@
 # Three of the worst boxes, each to its molecules at rest in shape in eight steps.
-commit 66017aa5652b17aaa8155c81084bc6bba8595bb5
+commit e6d76567e1e17cdaa19ed091a6da65148be29b62
 crate gpu
 program box_on_card
 env PHYS_PROFILE 1
