@@ -29,6 +29,13 @@ pub trait ForceEngine: Send + Sync {
     /// them, and the processor then does.
     fn prepare(&self, basis: &Basis, batches: &Batches, n: usize) -> Option<Box<dyn PointForces>>;
     fn name(&self) -> &str;
+
+    /// Whether a solve's whole densities and matrices are worth making here too. They are
+    /// products, which a processor does at its best, where the forces are mostly
+    /// exponentials.
+    fn serves_solves(&self) -> bool {
+        false
+    }
 }
 
 /// What [`PointForces::moving`] gives: over the points for each function of the matrix,
