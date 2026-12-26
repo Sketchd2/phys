@@ -139,7 +139,7 @@ fn main() {
     }
 }";
 
-fn keeps_what_it_rounds_away(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<(), String> {
+pub(crate) fn keeps_what_it_rounds_away(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<(), String> {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("sum"), source: wgpu::ShaderSource::Wgsl(SUM.into()) });
     let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: Some("sum"), layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
     let v = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("sum"), contents: bytemuck::cast_slice(&[1.0f32, 0.0, 1e-9, 0.0]), usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC });
