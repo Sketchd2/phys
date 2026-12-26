@@ -171,7 +171,7 @@ fn pairs_within(rows: &[[f32; 4]], columns: &[[f32; 4]], reach: impl Fn(usize, u
     }
     let gap = |a: &[f32; 4], b: &[f32; 4]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>().sqrt() - a[3] - b[3];
     let met: usize = rows.iter().enumerate().map(|(i, a)| columns.iter().enumerate().filter(|(j, b)| gap(a, b) <= reach(i, *j)).count()).sum();
-    format!("summed, {:.2e} pairs of blocks in reach", met as f64 * 65536.0)
+    format!("{:.2e} pairs of blocks in reach", met as f64 * 65536.0)
 }
 
 /// A step's cubics as the shaders read them; one of nothing where there is none.
@@ -244,7 +244,7 @@ impl GpuRows {
         });
         lap("listed and sent");
         let pairs = pairs_within(&round[..n.div_ceil(256)], &round[n.div_ceil(256)..], |_, _| reach as f32);
-        lap("(the pairs counted, for this line)");
+        lap(&format!("{pairs}, counted"));
         let u_max = table.d_max / (1.0 + table.d_max);
         let columns = ((PAIRS_PER_DISPATCH / n as u64).max(256) as usize).next_multiple_of(256);
         let groups = n.div_ceil(256) as u32;
@@ -283,7 +283,7 @@ impl GpuRows {
             dev.poll(wgpu::PollType::wait_indefinitely()).expect("the GPU finished its slice");
             j0 = j1;
         }
-        lap(&pairs);
+        lap("summed");
         let mut encoder = dev.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("readback") });
         encoder.copy_buffer_to_buffer(&acc, 0, &readback, 0, acc_size);
         self.queue.submit(Some(encoder.finish()));
@@ -338,7 +338,7 @@ impl GpuRows {
         let (balls, far): (Vec<[f32; 4]>, Vec<f32>) = (round.iter().step_by(2).copied().collect(), round.iter().skip(1).step_by(2).map(|x| x[0]).collect());
         let ours = n.div_ceil(256);
         let pairs = pairs_within(&balls[..ours], &balls[ours..], |i, j| if with_c { far[i].max(far[ours + j]) } else { far[i] });
-        lap("(the pairs counted, for this line)");
+        lap(&format!("{pairs}, counted"));
         let step = fade.map_or([0.0, f32::MAX, 0.0], |f| [f.from as f32, f.to as f32, (f.cells.len() as f64 / (f.to - f.from)) as f32]);
         for j0 in (0..all).step_by(columns) {
             let words = [n as u32, j0 as u32, (j0 + columns).min(all) as u32, with_c as u32, (OWN_STEPS as f32).to_bits(), (OWN_REACH as f32).to_bits(), cells.len() as u32, col_blocks, step[0].to_bits(), step[1].to_bits(), step[2].to_bits(), fade.map_or(0, |f| f.cells.len() as u32)];
@@ -354,7 +354,7 @@ impl GpuRows {
             // One slice at a time, as in `rows_among`.
             dev.poll(wgpu::PollType::wait_indefinitely()).expect("the GPU finished its slice");
         }
-        lap(&pairs);
+        lap("summed");
         let readback = dev.create_buffer(&wgpu::BufferDescriptor { label: Some("readback"), size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let mut encoder = dev.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("readback") });
         encoder.copy_buffer_to_buffer(&buffers[5], 0, &readback, 0, size);

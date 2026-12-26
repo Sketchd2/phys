@@ -53,7 +53,7 @@ pub struct FarSpec {
 
 impl Default for FarSpec {
     fn default() -> FarSpec {
-        FarSpec { from: 1.0, to: 8.0, nodes: 40, own_nodes: 40, k_max: 6.0, window: 10, finer: 2.0, cutoff: 60.0 }
+        FarSpec { from: 1.0, to: 8.0, nodes: 60, own_nodes: 40, k_max: 6.0, window: 10, finer: 1.5, cutoff: 60.0 }
     }
 }
 
