@@ -38,7 +38,7 @@
 use super::super::basis::Basis;
 #[cfg(not(target_arch = "wasm32"))]
 use super::super::gradient::columns;
-use super::super::gradient::{engine as force_engine, ForceEngine};
+use super::super::gradient::{engine as force_engine, ForceEngine, Moved};
 use super::super::grid::{radial, sphere, Grid};
 use super::super::integrals::{nuclear_screened_block, one_electron_pair_gradient, screened_reach};
 use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
@@ -719,6 +719,10 @@ impl Octant {
         }
         out
     }
+}
+
+fn added(g: &mut [[f64; 3]], part: &[[f64; 3]]) {
+    g.iter_mut().zip(part).for_each(|(a, b)| (0..3).for_each(|e| a[e] += b[e]));
 }
 
 /// Where each of `these` is among `all`: both every vector of the half space up
@@ -1767,11 +1771,12 @@ impl BoxCoulomb {
             let mut structure = [vec![0.0; new], vec![0.0; new]];
             let mut sum = Sum::new(lmax);
             let mut phases = Phases::new(span);
-            let mut working = Working::default();
             let mut hb = Harmonics::new(lmax);
             let mut yb = vec![0.0; nlm];
             // The functions' weights, for an engine to move them by.
             let mut ts: Vec<(usize, f64)> = Vec::new();
+            // The points whose shares move, all done together after.
+            let mut moving: Vec<Moved> = Vec::new();
             let mut spent = Spent::new();
             for (bi, piece) in idx.flat_map(|bi| eb.pieces(bi)) {
                 let (pts, _, funcs, _) = &eb.batches[bi];
@@ -1834,8 +1839,7 @@ impl BoxCoulomb {
                     // nuclei's.
                     let u = 0.5 * (v[p] + both);
                     t[p] = egrid.weights[gi] * u;
-                    shares.add_gradient(own, *y, egrid.raw[gi] * u * rho[p], &mut working, &mut g);
-                    spent.on(Part::Shares);
+                    moving.push(Moved { owner: own, at: *y, weight: egrid.raw[gi] * u * rho[p] });
                 }
                 if erho.is_some() {
                     ts.extend(of.iter().copied().zip(t));
@@ -1845,7 +1849,7 @@ impl BoxCoulomb {
                 spent.on(Part::Pull);
             }
             let together = |s: [Vec<f64>; 2]| -> Vec<[f64; 2]> { s[0].iter().zip(&s[1]).map(|(a, b)| [*a, *b]).collect() };
-            (g, src, together(structure), ts, spent)
+            (g, src, together(structure), ts, moving, spent)
         };
         let mut g = vec![[0.0; 3]; na];
         let mut src = vec![vec![vec![0.0; nr + 2]; nlm]; na];
@@ -1854,7 +1858,9 @@ impl BoxCoulomb {
         let mut spent = Spent::new();
         let parts = parallel_interleaved(eb.batches.len(), &job);
         laps.lap("the matrix grid's points", true);
-        for (pg, psrc, pst, ts, s) in parts {
+        let mut moving = Vec::new();
+        for (pg, psrc, pst, ts, some, s) in parts {
+            moving.extend(some);
             spent.add(&s);
             // Twice, as `pull` has it: a density is two functions.
             ts.into_iter().for_each(|(i, t)| weights[i] = 2.0 * t);
@@ -1889,6 +1895,8 @@ impl BoxCoulomb {
             b.send(MATRIX, &weights);
         }
         laps.lap("its merging", true);
+        added(&mut g, &shares.moved(&moving));
+        laps.lap("its points' shares moving", true);
         // The nuclei's Gaussians' centres moving: their transform is
         // -2 Z_b exp(-G^2 s_n^2 / 2) e^{-iGR_b} against the weights' S(G).
         for (w, &i) in self.nuclear_waves.iter().zip(&at_nuclear) {
@@ -1997,8 +2005,9 @@ impl BoxCoulomb {
         let pb = &self.pbatches;
         let pjob = |idx: &mut dyn Iterator<Item = usize>| {
             let mut g = vec![[0.0; 3]; na];
-            let mut working = Working::default();
             let mut ts: Vec<(usize, f64)> = Vec::new();
+            // The points whose shares move, all done together after.
+            let mut moving: Vec<Moved> = Vec::new();
             let mut spent = Spent::new();
             for (bi, piece) in idx.flat_map(|bi| pb.pieces(bi)) {
                 let (pts, _, funcs, _) = &pb.batches[bi];
@@ -2020,9 +2029,8 @@ impl BoxCoulomb {
                         continue;
                     }
                     t[p] = c * share;
-                    shares.add_gradient(atom, *y, c * rho[p], &mut working, &mut g);
+                    moving.push(Moved { owner: atom, at: *y, weight: c * rho[p] });
                 }
-                spent.on(Part::Shares);
                 if prho.is_some() {
                     ts.extend(of.iter().copied().zip(t));
                 } else {
@@ -2030,11 +2038,13 @@ impl BoxCoulomb {
                 }
                 spent.on(Part::Pull);
             }
-            (g, ts, spent)
+            (g, ts, moving, spent)
         };
         let mut pweights = vec![0.0; if prho.is_some() { self.pgrid.points.len() } else { 0 }];
         let mut pspent = Spent::new();
-        for (part, ts, s) in parallel_interleaved(pb.batches.len(), &pjob) {
+        let mut moving = Vec::new();
+        for (part, ts, some, s) in parallel_interleaved(pb.batches.len(), &pjob) {
+            moving.extend(some);
             pspent.add(&s);
             ts.into_iter().for_each(|(i, t)| pweights[i] = 2.0 * t);
             for (a, b) in g.iter_mut().zip(&part) {
@@ -2047,6 +2057,8 @@ impl BoxCoulomb {
         if let Some(b) = beside.filter(|_| prho.is_some()) {
             b.send(POISSON, &pweights);
         }
+        added(&mut g, &shares.moved(&moving));
+        laps.lap("its points' shares moving", true);
         if erho.is_some() {
             moved(&mut g, MATRIX, eb, &weights, &|i| egrid.owner[i]);
         }
