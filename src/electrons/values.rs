@@ -4,14 +4,16 @@
 use super::basis::{component_scale, components, Basis, Shell};
 use super::exponential::exp_neg_fused;
 
-/// A primitive whose `a r^2` exceeds this is left out where it is evaluated:
-/// `exp(-40)` is 4e-18, and the largest normalisation a primitive carries (1e4, an
-/// `s` of exponent 4e5) brings that to 5e-14, a twentieth of the 1e-12 below which
-/// the batches leave out a whole function (`scf::NEGLIGIBLE`); it was 60, a fifth
-/// more exponentials for nothing that could be seen. Near a heavy nucleus every
-/// primitive counts; a bohr away, the tight ones that make up a core
-/// function's cusp are zero, and evaluating their exponentials was most of
-/// what building the basis values cost.
+/// A primitive whose `a r^2` exceeds this is left out where it is evaluated.
+/// What that takes from an integral is the norm of the part left out, over the
+/// function's own, which is the same for every exponent: at most 4.5e-14 for a
+/// function and 3.7e-13 for its slope, both at l = 5 and less below it
+/// (`what_is_left_out_of_a_function_is_nothing`). The value at a point is no
+/// measure of it: a tight primitive of high l can lose 2.5e-11 there, over a
+/// volume the tighter the smaller. It was 60, a fifth more exponentials. Near a
+/// heavy nucleus every primitive counts; a bohr away, the tight ones that make
+/// up a core function's cusp are zero, and evaluating their exponentials was
+/// most of what building the basis values cost.
 const NEGLIGIBLE_EXPONENT: f64 = 40.0;
 
 /// A shell's Cartesian components and their normalisation factors, built once
@@ -820,6 +822,46 @@ mod tests {
             }
             assert!(a.iter().flatten().zip(c.iter().flatten()).all(|(x, y)| x.to_bits() == y.to_bits()), "the vector build differs");
         }
+    }
+
+    /// What leaving a primitive out (`NEGLIGIBLE_EXPONENT`) takes from a function
+    /// and from its slope, against the closed form: the norm of what is left out
+    /// over the norm of the whole, which is what an integral can lose, for
+    /// primitives of every width a basis has. The other tests here compare the
+    /// code with itself, and pass with the limit at 20.
+    #[test]
+    fn what_is_left_out_of_a_function_is_nothing() {
+        let (mut out, mut kept) = ([0.0f64; 2], [0.0f64; 2]);
+        for l in 0..6 {
+            for k in 0..24 {
+                let a = 0.05 * 2f64.powi(k);
+                let b = Basis::new(vec![Shell::primitive([0.0; 3], l, a)]);
+                let c = b.shells[0].coefficients[0];
+                // Evenly spaced from the centre, to `a r^2 = 70`.
+                let pts: Vec<[f64; 3]> = (0..512).map(|i| [(i as f64 + 0.5) / 512.0 * (70.0 / a).sqrt(), 0.0, 0.0]).collect();
+                let (phi, g) = by_point(&b, &[0], None, b.size, &pts, true);
+                // Squares over the volume: left out, rounded, and the whole.
+                let mut sums = [[0.0f64; 3]; 2];
+                for (i, p) in pts.iter().enumerate() {
+                    let (x, e) = (p[0], c * (-a * p[0] * p[0]).exp());
+                    // The first component is `x^l`, whose scale is one.
+                    let up = x.powi(l as i32);
+                    let down = if l == 0 { 0.0 } else { l as f64 * x.powi(l as i32 - 1) };
+                    let pairs = [(phi[i * b.size], up * e), (g[0][i * b.size], (down - 2.0 * a * x * up) * e)];
+                    for (s, (got, exact)) in sums.iter_mut().zip(pairs) {
+                        s[(got != 0.0) as usize] += (x * (got - exact)).powi(2);
+                        s[2] += (x * exact).powi(2);
+                    }
+                }
+                for q in 0..2 {
+                    out[q] = out[q].max((sums[q][0] / sums[q][2]).sqrt());
+                    kept[q] = kept[q].max((sums[q][1] / sums[q][2]).sqrt());
+                }
+            }
+        }
+        println!("  left out {:.1e} of a function, {:.1e} of its slope; rounding {:.1e}, {:.1e}", out[0], out[1], kept[0], kept[1]);
+        assert!(out[0] > 0.0 && out[0] < 1e-13 && out[1] < 1e-12, "{out:?}");
+        assert!(kept[0] < 1e-15 && kept[1] < 1e-15, "{kept:?}");
     }
 
     /// The gradients against a number for each function and point
