@@ -1,0 +1,11 @@
+# w37's forces alone, the electrostatic passes mixed.
+commit 3a3117d4d62f40acf993265425a152aee2776dea
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg w37
+arg w37.state
+arg w37.reference
+arg with/FORCES/1
+arg with/FIRST/mixed

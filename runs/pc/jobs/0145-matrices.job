@@ -1,0 +1,10 @@
+# w37 whole: the card's matrices by the chunk.
+commit 3a3117d4d62f40acf993265425a152aee2776dea
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w37
