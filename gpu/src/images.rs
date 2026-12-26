@@ -25,13 +25,13 @@ use std::time::Instant;
 use wgpu::util::DeviceExt;
 
 /// Pairs of a point and an image between two waits, at most (or one workgroup's).
-/// A pair with its gradient is some 4,000 operations: a tenth of a second at a
-/// fifth of an RTX 2060's peak.
-const PAIRS: usize = 20_000_000;
+/// A pair with its gradient is some 4,000 operations: 3e10, a fiftieth of a second
+/// at a quarter of an RTX 2060's peak. Unmeasured there, so with room to be wrong
+/// by a factor of twenty before Windows' two seconds.
+const PAIRS: usize = 8_000_000;
 
-/// The same for the transpose, whose pairs also go over the bus, four bytes each:
-/// half of the 128 MiB a binding may be by wgpu's defaults.
-const PAIRS_SPREAD: usize = 16_000_000;
+/// The same for the transpose, which takes about twice as long a pair.
+const PAIRS_SPREAD: usize = 4_000_000;
 
 /// Pairs one workgroup of the transpose takes, at most.
 const PAIRS_A_JOB: usize = 8192;

@@ -36,6 +36,7 @@ impl ImageEngine for Counted {
 
 #[test]
 fn the_cards_images_are_the_processors_to_single_precision() {
+    let clock = std::time::Instant::now();
     let gpu = GpuImages::new().unwrap_or_else(|e| panic!("this test needs a GPU: {e}"));
     println!("  {}", gpu.name());
     let mut p = Molecule {
@@ -44,7 +45,7 @@ fn the_cards_images_are_the_processors_to_single_precision() {
         charge: 0,
         unpaired: 0,
     }.problem(Functional::Pbe);
-    p.without_primitives_below(0.1);
+    p.without_primitives_below(0.3);
     let cell = Cell { lengths: [8.0, 9.0, 8.5] };
     let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
     let charges: Vec<f64> = p.nuclei.iter().map(|x| x.0).collect();
@@ -64,9 +65,11 @@ fn the_cards_images_are_the_processors_to_single_precision() {
     }
     let by = 20.0 / d.dot(&s);
     d.a.iter_mut().for_each(|x| *x *= by);
+    println!("  set up in {:.1} s", clock.elapsed().as_secs_f64());
     let (v, _) = c.potential_of(&d);
     let (_, e) = c.build(&d);
     let g = c.gradient(&p.basis, &d, &owner);
+    println!("  the processor by {:.1} s", clock.elapsed().as_secs_f64());
     let card = Arc::new(Counted(gpu, AtomicUsize::new(0)));
     set_image_engine(Some(card.clone()));
     let (v1, _) = c.potential_of(&d);

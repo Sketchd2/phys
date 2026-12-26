@@ -4,16 +4,35 @@
 //! ```sh
 //! cd gpu && cargo run --release --example images_against -- BOXES.txt ID STATE [RADIAL,THETA,LMAX]
 //! ```
-//! `STATE` is the density `examples/force_time.rs` stored for that box. `FORCES=0`
+//! The first line of times is with sums that cost nothing (and mean nothing): what
+//! the rest takes. `STATE` is the density `examples/force_time.rs` stored for that box. `FORCES=0`
 //! leaves the forces out.
 use phys::electrons::functional::Functional;
 use phys::electrons::linalg::Matrix;
 use phys::electrons::linear::box_coulomb::{BoxCoulomb, BoxSpec};
-use phys::electrons::linear::images::set_image_engine;
+use phys::electrons::linear::images::{set_image_engine, ImageEngine, Pulled, Reached};
 use phys::electrons::linear::periodic::{grid, Cell};
 use phys::electrons::linear::poisson::PoissonSpec;
 use phys::electrons::molecule::Molecule;
+use std::sync::Arc;
 use std::time::Instant;
+
+/// Answers nothing, at once: what is left is what no card could take away.
+struct Nothing;
+
+impl ImageEngine for Nothing {
+    fn potential(&self, at: &Reached) -> Option<Vec<f64>> {
+        Some(vec![0.0; at.points.len()])
+    }
+
+    fn pulled(&self, at: &Reached, _: &[f64]) -> Option<Pulled> {
+        Some(Pulled { potential: vec![0.0; at.points.len()], gradient: vec![[0.0; 3]; at.atoms.len()], sources: at.atoms.iter().map(|a| vec![0.0; a.u.len()]).collect() })
+    }
+
+    fn name(&self) -> &str {
+        "nothing"
+    }
+}
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -53,6 +72,9 @@ fn main() {
         println!("{what}: potential {t:.1} s, forces {:.1} s, energy {e:.10}", clock.elapsed().as_secs_f64());
         (v, j, e, g)
     };
+    set_image_engine(Some(Arc::new(Nothing)));
+    run("no images");
+    set_image_engine(None);
     let want = run("processor");
     println!("{}", phys_gpu::install_images().unwrap_or_else(|why| panic!("no card: {why}")));
     let got = run("card");
