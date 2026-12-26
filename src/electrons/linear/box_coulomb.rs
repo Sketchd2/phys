@@ -43,6 +43,7 @@ use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values;
 use super::follow::Followed;
 use super::periodic::{self, BoxBasis, Cell};
+use super::shares::{Partition, Working};
 use super::poisson::{density_on, interval_integrals, potential_matrix_sized, radial_node, radial_solve, Harmonics, HarmonicsBlock, Lane, PoissonSpec, LANES};
 
 /// The Poisson grid's settings (as the cluster's) and the width of the
@@ -520,15 +521,15 @@ impl<'a> Series<'a> {
     /// `structure` (real parts, imaginary parts).
     fn sum<const GRADIENT: bool>(&self, at: &Phases, weight: f64, structure: &mut [Vec<f64>; 2]) -> (f64, [f64; 3]) {
         #[cfg(target_arch = "x86_64")]
-        if std::arch::is_x86_feature_detected!("avx2") {
-            // SAFETY: the processor has the feature the function is compiled for.
+        if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma") {
+            // SAFETY: the processor has the features the function is compiled for.
             return unsafe { self.sum_avx2::<GRADIENT>(at, weight, structure) };
         }
         self.sum_body::<GRADIENT>(at, weight, structure)
     }
 
     #[cfg(target_arch = "x86_64")]
-    #[target_feature(enable = "avx2")]
+    #[target_feature(enable = "avx2,fma")]
     unsafe fn sum_avx2<const GRADIENT: bool>(&self, at: &Phases, weight: f64, structure: &mut [Vec<f64>; 2]) -> (f64, [f64; 3]) {
         self.sum_body::<GRADIENT>(at, weight, structure)
     }
@@ -545,28 +546,29 @@ impl<'a> Series<'a> {
             let m = to - from;
             let (zr, zi) = (&at.re[2][iz..iz + m], &at.im[2][iz..iz + m]);
             let (cr, ci, gz) = (&self.re[from..to], &self.im[from..to], &self.gz[from..to]);
-            // The run's sum of c e^{i G_z z}, and of G_z times it.
-            let mut four = [[0.0; N]; 4];
+            // The run's sum of c e^{i G_z z}, and of G_z times it, fused
+            // (`exponential` says why that is the same everywhere).
+            let mut four = [[0.0f64; N]; 4];
             let whole = m / N * N;
             for k in (0..whole).step_by(N) {
                 let (zr, zi, cr, ci, gz) = (&zr[k..k + N], &zi[k..k + N], &cr[k..k + N], &ci[k..k + N], &gz[k..k + N]);
                 for l in 0..N {
-                    let (re, im) = (cr[l] * zr[l] - ci[l] * zi[l], cr[l] * zi[l] + ci[l] * zr[l]);
+                    let (re, im) = (cr[l].mul_add(zr[l], -(ci[l] * zi[l])), cr[l].mul_add(zi[l], ci[l] * zr[l]));
                     four[0][l] += re;
                     four[1][l] += im;
                     if GRADIENT {
-                        four[2][l] += gz[l] * re;
-                        four[3][l] += gz[l] * im;
+                        four[2][l] = gz[l].mul_add(re, four[2][l]);
+                        four[3][l] = gz[l].mul_add(im, four[3][l]);
                     }
                 }
             }
             let mut s = four.map(|f| f.iter().sum::<f64>());
             for k in whole..m {
-                let (re, im) = (cr[k] * zr[k] - ci[k] * zi[k], cr[k] * zi[k] + ci[k] * zr[k]);
+                let (re, im) = (cr[k].mul_add(zr[k], -(ci[k] * zi[k])), cr[k].mul_add(zi[k], ci[k] * zr[k]));
                 s[0] += re;
                 s[1] += im;
-                s[2] += gz[k] * re;
-                s[3] += gz[k] * im;
+                s[2] = gz[k].mul_add(re, s[2]);
+                s[3] = gz[k].mul_add(im, s[3]);
             }
             value += pr * s[0] - pi * s[1];
             if GRADIENT {
@@ -578,13 +580,28 @@ impl<'a> Series<'a> {
                 let (qr, qi) = (weight * pr, weight * pi);
                 let [sr, si] = structure;
                 for (((sr, si), zr), zi) in sr[from..to].iter_mut().zip(&mut si[from..to]).zip(zr).zip(zi) {
-                    *sr += qr * zr - qi * zi;
-                    *si += qr * zi + qi * zr;
+                    *sr = qr.mul_add(*zr, qi.mul_add(-*zi, *sr));
+                    *si = qr.mul_add(*zi, qi.mul_add(*zr, *si));
                 }
             }
         }
         (value, grad)
     }
+}
+
+/// Where each of `these` is among `all`: both every vector of the half space up
+/// to some length, in one order ([`reciprocal_vectors`]), `all`'s no shorter.
+fn places(these: &[Wave], all: &[Wave]) -> Vec<usize> {
+    let mut i = 0;
+    these
+        .iter()
+        .map(|w| {
+            while all[i].index != w.index {
+                i += 1;
+            }
+            i
+        })
+        .collect()
 }
 
 /// The box's electrostatics for one cell, basis and set of nuclei.
@@ -648,14 +665,16 @@ impl BoxCoulomb {
                 jobs.push((ia, i, *r, *wr));
             }
         }
+        let shares = Partition::new(&cell, &positions);
         let parts = parallel_interleaved(jobs.len(), &|idx: &mut dyn Iterator<Item = usize>| {
             let mut out = Vec::new();
+            let mut working = Working::default();
             for j in idx {
                 let (ia, i, r, wr) = jobs[j];
                 let c = positions[ia];
                 for (id, (d, wa)) in sph.iter().zip(&sw).enumerate() {
                     let p = [c[0] + r * d[0], c[1] + r * d[1], c[2] + r * d[2]];
-                    let share = periodic::share(&cell, &positions, c, p);
+                    let share = shares.share(ia, p, &mut working);
                     if share < 1e-14 {
                         continue;
                     }
@@ -1156,8 +1175,10 @@ impl BoxCoulomb {
         let egrid = &self.egrid;
         let reach = ERFC_REACH / omega;
         let sqpi = std::f64::consts::PI.sqrt();
+        let shares = Partition::new(&cell, &self.atoms);
         let job = |idx: &mut dyn Iterator<Item = usize>| {
             let mut g = vec![[0.0; 3]; na];
+            let mut working = Working::default();
             for bi in idx {
                 let (pts, _, funcs, _) = &dbatches.batches[bi];
                 let k = funcs.len();
@@ -1191,11 +1212,7 @@ impl BoxCoulomb {
                     for e in 0..3 {
                         g[own][e] += w * uu * grho[e];
                     }
-                    for (c, sg) in periodic::share_gradient(&cell, &self.atoms, own, *y) {
-                        for e in 0..3 {
-                            g[c][e] += raw * sg[e] * uu * rho;
-                        }
-                    }
+                    shares.add_gradient(own, *y, raw * uu * rho, &mut working, &mut g);
                     if rho == 0.0 {
                         continue;
                     }
@@ -1254,6 +1271,26 @@ impl BoxCoulomb {
     /// Poisson point. The constant's overlap, `K / 2 tr(D S)`, moves with the
     /// overlap's own derivative.
     pub fn gradient(&self, basis: &Basis, d: &Matrix, owner: &[usize]) -> Vec<[f64; 3]> {
+        let (mut g, k_constant) = self.gradient_but_overlap(basis, d, owner);
+        // The constant's overlap moving: + K/2 tr(D dS).
+        let mut w = d.clone();
+        for x in w.a.iter_mut() {
+            *x *= -0.5 * k_constant;
+        }
+        let gs = one_electron_gradient_in(basis, &self.cell, &[], &[], 1.0, 0.0, owner, &Matrix::zeros(d.n), &w);
+        for (a, b) in g.iter_mut().zip(&gs) {
+            for e in 0..3 {
+                a[e] += b[e];
+            }
+        }
+        g
+    }
+
+    /// [`BoxCoulomb::gradient`] but for its last term, `K / 2 tr(D dS)`, and that
+    /// `K`: who has an overlap derivative to take anyway, against the
+    /// energy-weighted density `W`, takes both at once with `W - K / 2 D` (two
+    /// passes over every pair of shells and its images were one too many).
+    pub fn gradient_but_overlap(&self, basis: &Basis, d: &Matrix, owner: &[usize]) -> (Vec<[f64; 3]>, f64) {
         let n = d.n;
         let na = self.atoms.len();
         let ps = self.spec.poisson;
@@ -1304,44 +1341,44 @@ impl BoxCoulomb {
                 [c[0] * f, c[1] * f]
             })
             .collect();
-        let nuclear_coef: Vec<[f64; 2]> = self
-            .nuclear_waves
-            .iter()
-            .zip(&nuclear)
-            .map(|(w, nu)| {
-                let f = scale / (w.norm * w.norm);
-                [-2.0 * nu[0] * f, -2.0 * nu[1] * f]
-            })
-            .collect();
-        let span = self.span;
-        let nspan = self.nuclear_span;
+        // Both sets are every vector up to a length, so one holds the other, and
+        // one sum over it serves both: the gradient wants the two potentials
+        // together, and the nuclei's own value at each point is kept
+        // (`nuclear_smooth`, less its factor of two). The weights' structure
+        // factor is one thing, on whichever vectors it is asked for.
+        let (every, span) = if self.nuclear_waves.len() > self.waves.len() { (&self.nuclear_waves, self.nuclear_span) } else { (&self.waves, self.span) };
+        let (at_waves, at_nuclear) = (places(&self.waves, every), places(&self.nuclear_waves, every));
+        let mut coef = vec![[0.0; 2]; every.len()];
+        for (c, &i) in total_coef.iter().zip(&at_waves) {
+            coef[i][0] += c[0];
+            coef[i][1] += c[1];
+        }
+        for ((w, nu), &i) in self.nuclear_waves.iter().zip(&nuclear).zip(&at_nuclear) {
+            let f = scale / (w.norm * w.norm);
+            coef[i][0] -= 2.0 * nu[0] * f;
+            coef[i][1] -= 2.0 * nu[1] * f;
+        }
         let nw = self.waves.len();
-        let nnw = self.nuclear_waves.len();
-        let positions = self.atoms.clone();
+        let new = every.len();
+        let shares = Partition::new(&cell, &self.atoms);
         // D's factor (`linalg::DensityFactor`), once for both grids' passes.
         let factor = DensityFactor::of(d, self.spec.poisson.density_cutoff);
-        let total = Series::new(&self.waves, &total_coef);
-        let of_nuclei = Series::new(&self.nuclear_waves, &nuclear_coef);
-        // One table of phases serves both sets.
-        let wide: [i64; 3] = std::array::from_fn(|e| span[e].max(nspan[e]));
-        // Each function's gradient and `X = D phi`, by function, and the density
-        // at each point.
-        let batch_fields = |batches: &Batches, bi: usize, pts: &[[f64; 3]]| -> ([Vec<f64>; 3], Vec<f64>, Vec<f64>) {
+        let smooth_series = Series::new(every, &coef);
+        // `X = D phi`, by function, and the density at each point.
+        let batch_fields = |batches: &Batches, bi: usize, pts: &[[f64; 3]]| -> (Vec<f64>, Vec<f64>) {
             let (_, _, funcs, shells) = &batches.batches[bi];
             let k = funcs.len();
             let np = pts.len();
             let mut phi = vec![0.0; np * k];
-            let mut gr = [vec![0.0; np * k], vec![0.0; np * k], vec![0.0; np * k]];
-            let [gx, gy, gz] = &mut gr;
-            values::over_points(ib, shells, batches.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, Some([gx, gy, gz]));
+            values::over_points(ib, shells, batches.slots_of(bi), pts, &mut phi, None);
             let mut by_point = vec![0.0; np * k];
             transpose(&phi, k, np, &mut by_point);
-            let mut x = vec![0.0; np * k];
             if let Some(f) = factor.as_ref().filter(|f| f.fits(k)) {
                 let ls = f.rows(funcs);
                 let p = f.project(&by_point, np, &ls);
-                product_nt(&ls, &p, k, np, f.r, &mut x);
-                return (gr, x, f.rho(&p, np));
+                // `X` in the room `phi` is done with.
+                product_nt(&ls, &p, k, np, f.r, &mut phi);
+                return (phi, f.rho(&p, np));
             }
             let mut sub = vec![0.0; k * k];
             for (i, &fi) in funcs.iter().enumerate() {
@@ -1349,6 +1386,7 @@ impl BoxCoulomb {
                     sub[i * k + j] = d.a[fi * n + fj];
                 }
             }
+            let mut x = vec![0.0; np * k];
             product_nt(&sub, &by_point, k, np, k, &mut x);
             let mut rho = vec![0.0; np];
             for i in 0..k {
@@ -1356,27 +1394,35 @@ impl BoxCoulomb {
                     *r += a * b;
                 }
             }
-            (gr, x, rho)
+            (x, rho)
         };
         // The density's gradient against a weight `t` at each point: each
         // function moving with its atom, and each point with its own, `at`
-        // giving the atom.
-        let pull = |g: &mut [[f64; 3]], funcs: &[usize], gr: &[Vec<f64>; 3], x: &[f64], t: &[f64], at: &dyn Fn(usize) -> usize| {
+        // giving the atom. `x` is `batch_fields`', and is used up. The functions'
+        // gradients are contracted as they are made
+        // ([`values::slopes_against`]): kept, for a thousand functions at each
+        // point, they were most of what making and reading them cost.
+        let pull = |g: &mut [[f64; 3]], batches: &Batches, bi: usize, pts: &[[f64; 3]], mut x: Vec<f64>, t: &[f64], at: &dyn Fn(usize) -> usize| {
             let np = t.len();
-            for (e, gr) in gr.iter().enumerate() {
-                let mut points = vec![0.0; np];
-                for (i, &f) in funcs.iter().enumerate() {
-                    let row = i * np..(i + 1) * np;
-                    let mut sum = 0.0;
-                    for (((p, t), a), b) in points.iter_mut().zip(t).zip(&gr[row.clone()]).zip(&x[row]) {
-                        let v = 2.0 * t * a * b;
-                        *p += v;
-                        sum += v;
-                    }
-                    g[fowner[f]][e] -= sum;
+            let shells = &batches.batches[bi].3;
+            for row in x.chunks_exact_mut(np) {
+                for (x, t) in row.iter_mut().zip(t) {
+                    *x *= 2.0 * t;
                 }
-                for (p, v) in points.iter().enumerate() {
-                    g[at(p)][e] += v;
+            }
+            let mut points = [vec![0.0; np], vec![0.0; np], vec![0.0; np]];
+            let [px, py, pz] = &mut points;
+            let mut moved = |i: usize, v: [f64; 3]| {
+                let to = &mut g[fowner[self.images.cell_function[ib.offsets[shells[i]]]]];
+                for e in 0..3 {
+                    to[e] -= v[e];
+                }
+            };
+            values::slopes_against(ib, shells, batches.slots_of(bi), pts, &x, &mut moved, [px, py, pz]);
+            for p in 0..np {
+                let to = &mut g[at(p)];
+                for e in 0..3 {
+                    to[e] += points[e][p];
                 }
             }
         };
@@ -1391,10 +1437,10 @@ impl BoxCoulomb {
             // contiguous (lm-major, as the merge below keeps it, they were
             // 4 nlm scattered lines per point).
             let mut src = vec![vec![0.0; (nr + 2) * nlm]; na];
-            let mut structure = [vec![0.0; nw], vec![0.0; nw]];
-            let mut nstructure = [vec![0.0; nnw], vec![0.0; nnw]];
+            let mut structure = [vec![0.0; new], vec![0.0; new]];
             let mut sum = Sum::new(lmax);
-            let mut phases = Phases::new(wide);
+            let mut phases = Phases::new(span);
+            let mut working = Working::default();
             let mut hb = Harmonics::new(lmax);
             let mut yb = vec![0.0; nlm];
             for (bi, piece) in idx.flat_map(|bi| eb.pieces(bi)) {
@@ -1404,7 +1450,7 @@ impl BoxCoulomb {
                 }
                 let (pts, of) = (&pts[piece.clone()], &eb.indices[bi][piece]);
                 let np = pts.len();
-                let (gr, x, rho) = batch_fields(eb, bi, pts);
+                let (x, rho) = batch_fields(eb, bi, pts);
                 let a: Vec<f64> = (0..np).map(|p| 0.5 * egrid.weights[of[p]] * rho[p]).collect();
                 let mut v = vec![0.0; np];
                 // The short potentials, every image in reach.
@@ -1443,29 +1489,25 @@ impl BoxCoulomb {
                     // The smooth potential: the point moving, and the weights'
                     // structure factor for the centres and the adjoint.
                     phases.at(*y, cell.lengths);
-                    let (smooth, ga) = total.sum::<true>(&phases, a[p], &mut structure);
-                    let (_, gb) = of_nuclei.sum::<true>(&phases, a[p], &mut nstructure);
+                    let (both, slope) = smooth_series.sum::<true>(&phases, a[p], &mut structure);
                     for e in 0..3 {
-                        g[own][e] += a[p] * (ga[e] + gb[e]);
+                        g[own][e] += a[p] * slope[e];
                     }
-                    let u = 0.5 * (v[p] + smooth) - self.nuclear_smooth[gi];
+                    // `both` is the electrons' smooth potential less twice the
+                    // nuclei's.
+                    let u = 0.5 * (v[p] + both);
                     t[p] = egrid.weights[gi] * u;
-                    for (c, sg) in periodic::share_gradient(&cell, &positions, own, *y) {
-                        for e in 0..3 {
-                            g[c][e] += egrid.raw[gi] * sg[e] * u * rho[p];
-                        }
-                    }
+                    shares.add_gradient(own, *y, egrid.raw[gi] * u * rho[p], &mut working, &mut g);
                 }
-                pull(&mut g, funcs, &gr, &x, &t, &|p| egrid.owner[of[p]]);
+                pull(&mut g, eb, bi, pts, x, &t, &|p| egrid.owner[of[p]]);
             }
             let together = |s: [Vec<f64>; 2]| -> Vec<[f64; 2]> { s[0].iter().zip(&s[1]).map(|(a, b)| [*a, *b]).collect() };
-            (g, src, together(structure), together(nstructure))
+            (g, src, together(structure))
         };
         let mut g = vec![[0.0; 3]; na];
         let mut src = vec![vec![vec![0.0; nr + 2]; nlm]; na];
-        let mut structure = vec![[0.0; 2]; nw];
-        let mut nstructure = vec![[0.0; 2]; nnw];
-        for (pg, psrc, pst, pnst) in parallel_interleaved(eb.batches.len(), &job) {
+        let mut structure = vec![[0.0; 2]; new];
+        for (pg, psrc, pst) in parallel_interleaved(eb.batches.len(), &job) {
             for b in 0..na {
                 for e in 0..3 {
                     g[b][e] += pg[b][e];
@@ -1480,14 +1522,11 @@ impl BoxCoulomb {
                 x[0] += y[0];
                 x[1] += y[1];
             }
-            for (x, y) in nstructure.iter_mut().zip(&pnst) {
-                x[0] += y[0];
-                x[1] += y[1];
-            }
         }
         // The nuclei's Gaussians' centres moving: their transform is
         // -2 Z_b exp(-G^2 s_n^2 / 2) e^{-iGR_b} against the weights' S(G).
-        for (w, st) in self.nuclear_waves.iter().zip(&nstructure) {
+        for (w, &i) in self.nuclear_waves.iter().zip(&at_nuclear) {
+            let st = structure[i];
             let damp = (-0.5 * w.norm * w.norm * sigma_n * sigma_n).exp();
             let f = scale / (w.norm * w.norm);
             for b in 0..na {
@@ -1513,7 +1552,7 @@ impl BoxCoulomb {
                 h.at([w.g[0] / w.norm, w.g[1] / w.norm, w.g[2] / w.norm], &mut y);
                 let radial = self.transform_radial(w.norm);
                 let f = scale / (w.norm * w.norm);
-                let st = structure[wi];
+                let st = structure[at_waves[wi]];
                 for b in 0..na {
                     let r = self.atoms[b];
                     let phase = -(w.g[0] * r[0] + w.g[1] * r[1] + w.g[2] * r[2]);
@@ -1590,13 +1629,14 @@ impl BoxCoulomb {
         let pb = &self.pbatches;
         let pjob = |idx: &mut dyn Iterator<Item = usize>| {
             let mut g = vec![[0.0; 3]; na];
+            let mut working = Working::default();
             for (bi, piece) in idx.flat_map(|bi| pb.pieces(bi)) {
                 let (pts, _, funcs, _) = &pb.batches[bi];
                 if funcs.is_empty() {
                     continue;
                 }
                 let (pts, of) = (&pts[piece.clone()], &pb.indices[bi][piece]);
-                let (gr, x, rho) = batch_fields(pb, bi, pts);
+                let (x, rho) = batch_fields(pb, bi, pts);
                 let mut t = vec![0.0; pts.len()];
                 for (p, y) in pts.iter().enumerate() {
                     let (atom, shell, wa, dir, share) = self.layout[of[p]];
@@ -1605,13 +1645,9 @@ impl BoxCoulomb {
                         continue;
                     }
                     t[p] = c * share;
-                    for (cc, sg) in periodic::share_gradient(&cell, &positions, atom, *y) {
-                        for e in 0..3 {
-                            g[cc][e] += c * rho[p] * sg[e];
-                        }
-                    }
+                    shares.add_gradient(atom, *y, c * rho[p], &mut working, &mut g);
                 }
-                pull(&mut g, funcs, &gr, &x, &t, &|p| self.layout[of[p]].0);
+                pull(&mut g, pb, bi, pts, x, &t, &|p| self.layout[of[p]].0);
             }
             g
         };
@@ -1622,19 +1658,7 @@ impl BoxCoulomb {
                 }
             }
         }
-        // The constant's overlap moving: + K/2 tr(D dS).
-        let zero = Matrix::zeros(n);
-        let mut w = d.clone();
-        for x in w.a.iter_mut() {
-            *x *= -0.5 * k_constant;
-        }
-        let gs = one_electron_gradient_in(basis, &cell, &[], &[], 1.0, 0.0, owner, &zero, &w);
-        for (a, b) in g.iter_mut().zip(&gs) {
-            for e in 0..3 {
-                a[e] += b[e];
-            }
-        }
-        g
+        (g, k_constant)
     }
 }
 

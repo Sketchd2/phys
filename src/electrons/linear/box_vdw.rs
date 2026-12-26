@@ -199,7 +199,8 @@ impl BoxNonlocalGrid {
             }
         }
         let wrapped: Vec<[f64; 3]> = positions.iter().map(|p| cell.wrap(*p)).collect();
-        let sg = |own: usize, pt: [f64; 3]| super::periodic::share_gradient(cell, &wrapped, own, pt);
+        let shares = super::shares::Partition::new(cell, &wrapped);
+        let sg = |own: usize, pt: [f64; 3]| shares.gradient(own, pt);
         super::super::gradient::nonlocal_gradient_on(&self.images.basis, &self.batches, &self.grid, positions.len(), &fowner, d, &dens, &f, &sg)
     }
 }
