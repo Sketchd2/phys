@@ -130,7 +130,14 @@ pub enum Finish {
     /// last two visits left to change, each visit shortens the way by about
     /// `(c_2 / c_1)^(1/2)`, and that share of `c_2` is what is lacking. It has to
     /// be below the tolerance. One visit fewer than `Visited` takes to the same
-    /// density. Off by default: an accuracy trade, for the owner.
+    /// density, whose forces are then the same.
+    ///
+    /// That share is an estimate and not a bound. Asked for 1e-6
+    /// (`runs/e8f/hogg/children/fewer-steps.md`) it said 4.5e-7 hartree where
+    /// 7.0e-7 was lacking, for eight waters, and 6.7e-8 where 2.2e-7 was, for
+    /// four carbon dioxides. Nor is it worth asking for 1e-7: at the third visit
+    /// what was said to be left was 3e-8 to 7e-8 from what the fourth then found.
+    /// Off by default: an accuracy trade, for the owner.
     Settled,
 }
 
