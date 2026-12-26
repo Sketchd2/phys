@@ -764,18 +764,19 @@ struct Visited {
     other: Option<(Half, Half)>,
 }
 
-fn knob(name: &str, d: f64) -> f64 {
-    std::env::var(name).ok().map_or(d, |x| x.parse().unwrap())
-}
-
 /// How many of the coarse iterations' matrices are extrapolated from, and
 /// carried from one settling to the next.
 const REMEMBERED: usize = 6;
 
-/// How far below the full grid's commutator a settling goes. The next visit's
-/// commutator follows it down: on two waters 4e-6 asked gave 2e-7 there, 3e-5
-/// gave 5e-5.
-const SETTLED: f64 = 0.03;
+/// The commutator the coarse iterations are carried to before the first visit to
+/// the full grids. What the grids differ by, dispersion included, is 4e-3 to
+/// 5e-3 there on eight waters whatever this is, so 1e-3 was a step for nothing.
+const BEGUN: f64 = 4e-3;
+
+/// How far below the full grid's commutator a settling goes. The next visit's is
+/// about a twenty-fifth of this one's however far it goes (eight waters: 4.3e-3
+/// then 1.7e-4 from here, 4.8e-3 then 1.9e-4 from 0.03).
+const SETTLED: f64 = 0.1;
 
 /// Coarse steps between two visits to the full grid, at most: a coarse
 /// problem that will not settle is not waited for, and the solve goes on without
@@ -955,7 +956,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let mut coarse_steps = 0;
     if let (Some(c), None) = (&coarse, resumed_from) {
         // To where the grids' difference is what is left, and no further.
-        let (made, steps, _) = c.settle(&h, None, problem, da, db, None, &mut past, knob("XFIRST", 1e-3), None, molecules.as_ref(), &s, &ss, &ortho, &layout, settings, &mut timing);
+        let (made, steps, _) = c.settle(&h, None, problem, da, db, None, &mut past, BEGUN, None, molecules.as_ref(), &s, &ss, &ortho, &layout, settings, &mut timing);
         (da, db, wa, wb, purified) = made.expect("without a tolerance the densities are made");
         coarse_steps += steps;
     }
@@ -1037,7 +1038,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             let (ca, cb) = c.fock(&h, problem, &da, &db, settings, &mut timing);
             let less = |f: &Matrix, c: &Matrix| Matrix { n, a: f.a.iter().zip(&c.a).map(|(x, y)| x - y).collect() };
             let shift = (less(&fa, &ca), less(&fb, &cb));
-            let enough = (knob("XSETTLED", SETTLED) * emax).max(COMMUTATOR_CONVERGED);
+            let enough = (SETTLED * emax).max(COMMUTATOR_CONVERGED);
             let near = (emax < tolerance.sqrt()).then_some(tolerance);
             let (made, steps, change) = c.settle(&h, Some(&shift), problem, da.clone(), db.clone(), Some((ca, cb)), &mut past, enough, near, molecules.as_ref(), &s, &ss, &ortho, &layout, settings, &mut timing);
             coarse_steps += steps;
