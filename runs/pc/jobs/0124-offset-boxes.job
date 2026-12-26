@@ -1,0 +1,13 @@
+# Three thin boxes and one of ice again, for the same.
+commit b90b784d13ae2b9414ab9bc7ac457a1475b75767
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-7
+arg runs/e8f/hogg/surface/hundred/first.txt
+arg OUT
+arg partner/df2
+arg w11
+arg w18
+arg w05
+arg w08
