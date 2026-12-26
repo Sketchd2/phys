@@ -1,5 +1,5 @@
 # w37 and w29 whole: the molecules' step off the card.
-commit cd8adbd4a3676b892594501cf11b15ebf09b3878
+commit ad1a3fb3aaa3dc6477f271ccb3f0609d7206e78a
 crate gpu
 program box_on_card
 env PHYS_PROFILE 1
