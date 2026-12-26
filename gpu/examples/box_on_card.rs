@@ -9,7 +9,7 @@
 //! only the sums over atoms' images to the processor, and `CARD=images` everything else.
 //! `FIRST=none` leaves the electrostatic forces' functions on the grids to the processor,
 //! `SHARES=1` puts the shares of space moving in any force on the card as well, and
-//! `WHOLE=processor` or `WHOLE=card` says where a solve's first matrices are made.
+//! `WHOLE=processor` leaves a solve's first matrices to the processor.
 //!
 //! Windows can take the card away in the middle of a solve ("Parent device is
 //! lost": seen twice on the owner's PC, at different points of one box, the cause
