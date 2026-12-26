@@ -43,6 +43,7 @@ use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values;
 use super::follow::Followed;
 use super::periodic::{self, BoxBasis, Cell};
+use super::primitives;
 use super::poisson::{density_on, interval_integrals, potential_matrix_sized, radial_node, radial_solve, Harmonics, HarmonicsBlock, Lane, PoissonSpec, LANES};
 
 /// The Poisson grid's settings (as the cluster's) and the width of the
@@ -639,6 +640,13 @@ impl BoxCoulomb {
     pub fn new(basis: &Basis, cell: Cell, atoms: &[([f64; 3], f64)], charges: &[f64], egrid: Grid, spec: BoxSpec) -> BoxCoulomb {
         let positions: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
         let ps = spec.poisson;
+        let clock = std::time::Instant::now();
+        let profile = std::env::var_os("PHYS_PROFILE").is_some();
+        let lap = |name: &str| {
+            if profile {
+                eprintln!("    electrostatics' tables: {name} by {:.2} s", clock.elapsed().as_secs_f64());
+            }
+        };
         let (sph, sw) = sphere(ps.theta);
         // The Poisson grid: each atom's shells times its sphere, by share.
         let mut jobs = Vec::new();
@@ -680,6 +688,7 @@ impl BoxCoulomb {
         for a in 1..starts.len() {
             starts[a] = starts[a].max(starts[a - 1]);
         }
+        lap("the Poisson grid");
         let harmonics = sph.iter().map(|d| super::poisson::real_harmonics(ps.lmax, *d)).collect();
         let (mut lo, mut hi) = periodic::extent(&pgrid);
         let (elo, ehi) = periodic::extent(&egrid);
@@ -689,8 +698,11 @@ impl BoxCoulomb {
         }
         let images = periodic::box_basis(basis, &cell, lo, hi);
         let pbatches = periodic::box_batches(&images, &pgrid);
+        lap("its batches");
         let ebatches = periodic::box_batches(&images, &egrid);
+        lap("the matrix grid's batches");
         let overlap = periodic::overlap_kinetic(basis, &cell).0;
+        lap("the overlap");
         let sigma = spec.width;
         let (waves, span) = reciprocal_vectors(&cell, sigma, ps.lmax);
         let sigma_n = spec.nuclear_width;
@@ -728,6 +740,7 @@ impl BoxCoulomb {
             c
         }).collect();
         out.nuclear_smooth = out.reciprocal_potential(&out.nuclear_waves, out.nuclear_span, &nuclear);
+        lap("the nuclei's Gaussians");
         if spec.grid_below > 0.0 {
             let dbasis = diffuse_parts(basis, spec.grid_below);
             let (lo, hi) = periodic::extent(&out.egrid);
@@ -1082,6 +1095,7 @@ impl BoxCoulomb {
     /// the short part's constant.
     pub fn nuclear(&self, basis: &Basis) -> Matrix {
         let sigma = self.spec.nuclear_width;
+        let clock = std::time::Instant::now();
         let mut v = screened_attraction_in(basis, &self.cell, &self.atoms, &self.charges, 1.0 / (2.0f64.sqrt() * sigma), self.spec.grid_below);
         if let Some((dimages, dbatches, u)) = &self.diffuse {
             let g = potential_matrix_sized(&dimages.basis, dbatches, u, basis.size);
@@ -1089,7 +1103,11 @@ impl BoxCoulomb {
                 *x += y;
             }
         }
+        let analytic = clock.elapsed().as_secs_f64();
         let smooth = potential_matrix_sized(&self.images.basis, &self.ebatches, &self.nuclear_smooth, basis.size);
+        if std::env::var_os("PHYS_PROFILE").is_some() {
+            eprintln!("    nuclear attraction: analytic {analytic:.2} s, on the grid {:.2} s", clock.elapsed().as_secs_f64() - analytic);
+        }
         let total: f64 = self.charges.iter().sum();
         let constant = 2.0 * std::f64::consts::PI * sigma * sigma * total / self.volume();
         for k in 0..v.a.len() {
@@ -1808,6 +1826,17 @@ fn around_images(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64]
     }
 }
 
+/// [`BoxCoulomb::one_electron_gradient`]'s sum ([`primitives::gradient`]).
+#[allow(clippy::too_many_arguments)]
+pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
+    primitives::gradient(basis, cell, atoms, charges, omega, ERFC_REACH / omega, skip_below, owner, d, w)
+}
+
+/// The screened attraction in the box ([`primitives::screened_attraction`]).
+fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64) -> Matrix {
+    primitives::screened_attraction(basis, cell, atoms, charges, omega, ERFC_REACH / omega, skip_below)
+}
+
 /// [`BoxCoulomb::one_electron_gradient`]'s sum: every shell pair `a <= b`,
 /// over the images of `b` that overlap `a`, against the nucleus images the
 /// screened attraction reaches, as [`screened_attraction_in`] builds it.
@@ -1822,7 +1851,7 @@ fn around_images(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64]
 /// replaced a loop over every ordered pair, which built each Hermite table
 /// twice and was most of the box's one-electron gradient.
 #[allow(clippy::too_many_arguments)]
-pub fn one_electron_gradient_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
+pub fn one_electron_gradient_by_shells(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
     let n = basis.size;
     let shells = &basis.shells;
     let groups = pairs_by_centres(basis);
@@ -1930,7 +1959,7 @@ pub fn screened_attraction(basis: &Basis, nuclei: &[(f64, [f64; 3])], omega: f64
 /// The screened attraction in the box: each shell pair over every image of
 /// its second shell that overlaps the first, against every nucleus image whose
 /// screened potential can reach their product.
-fn screened_attraction_in(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64) -> Matrix {
+pub fn screened_attraction_by_shells(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, skip_below: f64) -> Matrix {
     let n = basis.size;
     let shells = &basis.shells;
     let groups = pairs_by_centres(basis);

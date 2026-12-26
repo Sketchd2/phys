@@ -249,7 +249,7 @@ fn hermite_screened_body(lmax: usize, p: f64, ps: f64, f: f64, b: &Charges, scra
 /// (a bohr) a unit charge ([`one_electron_pair_gradient`],
 /// [`nuclear_screened_block`]): a box of eight waters has some
 /// half a million primitive pairs, so all of it together is far below 1e-10.
-const PULL_TAIL: f64 = 1e-17;
+pub(crate) const PULL_TAIL: f64 = 1e-17;
 
 /// From a block's table: each entry's sum over the charges, added to `sum`, and
 /// for each charge the three contractions `sum_i x_i table[at_i[k]]` of
@@ -478,7 +478,7 @@ pub(crate) fn screened_reach(p: f64, omega: f64, n: usize, reach: f64) -> f64 {
 }
 
 /// [`screened_reach`] to where the attraction has fallen by `exp(-tail)`.
-fn screened_reach_to(p: f64, omega: f64, n: usize, reach: f64, tail: f64) -> f64 {
+pub(crate) fn screened_reach_to(p: f64, omega: f64, n: usize, reach: f64, tail: f64) -> f64 {
     let sum = reach + (36.0 / p).sqrt();
     if !reach.is_finite() {
         return sum;
