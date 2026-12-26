@@ -17,7 +17,7 @@
 use phys::electrons::functional::Functional;
 use phys::electrons::linear::periodic::Cell;
 use phys::electrons::linear::poisson::PoissonSpec;
-use phys::electrons::linear::{solve, solve_with_gradient, Coarse, Inverse, Periodic, Settings};
+use phys::electrons::linear::{solve, solve_with_gradient, Coarse, Inverse, Periodic, Settings, Finish, Start};
 use phys::electrons::molecule::Molecule;
 use phys::electrons::vdw::NonlocalSpec;
 use std::fmt::Write;
@@ -62,6 +62,11 @@ pub fn main() {
             };
             p.functional = functional;
             p.nonlocal = Some(NonlocalSpec::smooth(z_ab));
+            // NL=radial,angular for the dispersion's grid.
+            if let (Ok(g), Some(nl)) = (std::env::var("NL"), &mut p.nonlocal) {
+                let g: Vec<usize> = g.split(',').map(|x| x.parse().expect("a count")).collect();
+                (nl.radial, nl.theta) = (g[0], g[1]);
+            }
         }
         // GRID=radial,angular,lmax[,the exchange-correlation grid's radial] for other grids.
         let mut spec = PoissonSpec::default();
@@ -79,6 +84,10 @@ pub fn main() {
             coarse,
             periodic: (edge > 0.0).then(|| Periodic::new(Cell::cubic(edge), 1.5)),
             breakpoint: Some(saved.clone()),
+            // ATOMS=1 starts from the free atoms' densities instead of the lone molecules'.
+            start: if std::env::var_os("ATOMS").is_some() { Start::Given } else { Start::Molecules },
+            // SETTLED=1 ends a visit to the full grids earlier (`Finish::Settled`).
+            finish: if std::env::var_os("SETTLED").is_some() { Finish::Settled } else { Finish::Visited },
             ..Settings::default()
         };
         // ENERGY=1 leaves the forces out.
@@ -90,8 +99,8 @@ pub fn main() {
         };
         let solved = clock.elapsed().as_secs_f64() - rep.gradient_seconds;
         let mut out = format!(
-            "box {id} edge {edge} atoms {n}\nenergy {:.12}\nconverged {} steps {} kept {} of {} gate {:.1e} resumed {:?}\nseconds solve {solved:.0} forces {:.0}\n",
-            s.energy, s.converged, s.iterations, s.kept, p.basis.size, rep.whitening, rep.resumed_from, rep.gradient_seconds
+            "box {id} edge {edge} atoms {n}\nenergy {:.12}\nconverged {} steps {} coarse {} kept {} of {} gate {:.1e} resumed {:?}\nseconds solve {solved:.0} forces {:.0}\n",
+            s.energy, s.converged, s.iterations, rep.coarse_steps, s.kept, p.basis.size, rep.whitening, rep.resumed_from, rep.gradient_seconds
         );
         for x in &g {
             writeln!(out, "gradient {:.12} {:.12} {:.12}", x[0], x[1], x[2]).expect("a string");
