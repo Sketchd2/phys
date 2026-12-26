@@ -1,8 +1,9 @@
 // The functions of a chunk's shells of one angular momentum at their batches' points, in
-// double: their values, or their slopes against a weight. A workgroup is one shell of
+// double: their values, with their slopes or without, or how they move with their atom
+// against a weight. A workgroup is one shell of
 // one batch and 64 of its points; the shell's images are added up, so nothing is
 // written twice. What each component does is written out for the angular momentum by
-// `first.rs` (between the marks): a loop over components indexes arrays a card
+// `double.rs` (between the marks): a loop over components indexes arrays a card
 // keeps in memory.
 
 struct Cell {
@@ -40,12 +41,12 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
         let r2 = d.x * d.x + d.y * d.y + d.z * d.z;
         // The radial part, and its slope over r.
         var rad = 0.0lf;
-        var drad = 0.0lf;
+        var drad = 0.0lf;       // and the slope of that over r
         var any = false;
         for (var i = 0u; i < c.prims; i = i + 1u) {
             let e = prims[c.prim0 + i];
             let x = e.x * r2;
-            if (x <= 40.0lf) {
+            if (x <= //MOST) {
                 let v = e.y * exp_neg(x);
                 rad = rad + v;
                 //SLOPE

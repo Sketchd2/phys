@@ -45,7 +45,7 @@ use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
 use super::super::scf::{parallel_interleaved, Batches};
 use super::super::values;
 use super::beside::{Beside, Laps, Part, Spent, MATRIX, POISSON};
-use super::follow::Followed;
+use super::follow::{Followed, Whole};
 use super::images::{self, AtomTable, ImageEngine, Pulled, Reached};
 use super::periodic::{self, BoxBasis, Cell};
 use super::primitives;
@@ -1301,7 +1301,6 @@ impl BoxCoulomb {
     /// [`BoxCoulomb::potential_of`], the density at the Poisson grid's points through
     /// `follow` if there is one ([`BoxCoulomb::followed_density`]).
     pub(super) fn potential_followed(&self, d: &Matrix, follow: Option<&mut Followed>) -> (Vec<f64>, f64) {
-        let profile = std::env::var_os("PHYS_PROFILE").is_some();
         let clock = std::time::Instant::now();
         let rho = match follow {
             Some(f) => {
@@ -1310,8 +1309,15 @@ impl BoxCoulomb {
             }
             None => self.density_of(d),
         };
-        let density = clock.elapsed().as_secs_f64();
-        let (shorts, kappa, second) = self.solve_of(&rho);
+        self.potential_from(&rho, clock.elapsed().as_secs_f64())
+    }
+
+    /// [`BoxCoulomb::potential_followed`] of the density at the Poisson grid's points, which
+    /// took so many seconds.
+    fn potential_from(&self, rho: &[f64], density: f64) -> (Vec<f64>, f64) {
+        let profile = std::env::var_os("PHYS_PROFILE").is_some();
+        let clock = std::time::Instant::now();
+        let (shorts, kappa, second) = self.solve_of(rho);
         let solved = clock.elapsed().as_secs_f64();
         let mut v = self.short_potential(&shorts);
         let short = clock.elapsed().as_secs_f64();
@@ -1319,7 +1325,7 @@ impl BoxCoulomb {
         let transformed = clock.elapsed().as_secs_f64();
         let smooth = self.reciprocal_potential(&self.waves, self.span, &transform);
         if profile {
-            eprintln!("    Coulomb on {} points: density {density:.2} s, radial solves {:.2} s, images {:.2} s, transform {:.2} s, smooth part {:.2} s", v.len(), solved - density, short - solved, transformed - short, clock.elapsed().as_secs_f64() - transformed);
+            eprintln!("    Coulomb on {} points: density {density:.2} s, radial solves {:.2} s, images {:.2} s, transform {:.2} s, smooth part {:.2} s", v.len(), solved, short - solved, transformed - short, clock.elapsed().as_secs_f64() - transformed);
         }
         for (x, y) in v.iter_mut().zip(&smooth) {
             *x += y;
@@ -1346,9 +1352,12 @@ impl BoxCoulomb {
     }
 
     /// [`BoxCoulomb::build`], the matrix through `follow`. The density is made whole, for
-    /// the energy is taken of it ([`Followed::density`]).
-    pub(super) fn build_followed(&self, d: &Matrix, follow: &mut Followed) -> (Matrix, f64) {
-        let (v, constant) = self.potential_of(d);
+    /// the energy is taken of it ([`Followed::density`]), by `whole` where that can.
+    pub(super) fn build_followed(&self, d: &Matrix, follow: &mut Followed, whole: &mut Whole) -> (Matrix, f64) {
+        let clock = std::time::Instant::now();
+        let made = whole.density(&self.images.basis, &self.pbatches, self.pgrid.points.len(), d, self.spec.poisson.density_cutoff, false);
+        let rho = made.map_or_else(|| self.density_of(d), |[rho, ..]| rho);
+        let (v, constant) = self.potential_from(&rho, clock.elapsed().as_secs_f64());
         let half: Vec<f64> = v.iter().zip(&self.egrid.weights).map(|(v, w)| 0.5 * w * v).collect();
         let clock = std::time::Instant::now();
         let mut j = follow.matrix(&self.images.basis, &self.ebatches, d.n, [half, Vec::new(), Vec::new(), Vec::new()], false);
@@ -1381,7 +1390,8 @@ impl BoxCoulomb {
             }
         }
         let analytic = clock.elapsed().as_secs_f64();
-        let smooth = potential_matrix_sized(&self.images.basis, &self.ebatches, &self.nuclear_smooth, basis.size);
+        let slopes = || [self.nuclear_smooth.iter().zip(&self.egrid.weights).map(|(v, w)| 0.5 * w * v).collect(), Vec::new(), Vec::new(), Vec::new()];
+        let smooth = Whole::default().matrix(&self.images.basis, &self.ebatches, basis.size, &slopes(), false).unwrap_or_else(|| potential_matrix_sized(&self.images.basis, &self.ebatches, &self.nuclear_smooth, basis.size));
         if std::env::var_os("PHYS_PROFILE").is_some() {
             eprintln!("    nuclear attraction: analytic {analytic:.2} s, on the grid {:.2} s", clock.elapsed().as_secs_f64() - analytic);
         }
