@@ -640,6 +640,7 @@ unsafe fn onto_waves_avx2<const N: usize>(l: &Lattice, at: &Waving, cut: f64, h:
 
 /// Whether the processor has what the vector versions are compiled for. The
 /// arithmetic is the same without: a fused operation is exactly specified.
+#[cfg(target_arch = "x86_64")]
 fn vectors() -> bool {
     #[cfg(target_arch = "x86_64")]
     return std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
