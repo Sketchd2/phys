@@ -986,7 +986,12 @@ impl BoxCoulomb {
     /// coefficients `kappa[atom][lm]`, and the short charges' second moment
     /// summed over the atoms.
     fn solve(&self, d: &Matrix) -> (Vec<Short>, Vec<Vec<f64>>, f64) {
-        self.solve_of(&density_on(&self.images.basis, &self.pbatches, d, self.pgrid.points.len(), 0.0, self.spec.poisson.density_cutoff).0)
+        self.solve_of(&self.density_of(d))
+    }
+
+    /// The density at the Poisson grid's points.
+    fn density_of(&self, d: &Matrix) -> Vec<f64> {
+        density_on(&self.images.basis, &self.pbatches, d, self.pgrid.points.len(), 0.0, self.spec.poisson.density_cutoff).0
     }
 
     /// [`BoxCoulomb::solve`] from the density at the Poisson grid's points.
@@ -1286,9 +1291,23 @@ impl BoxCoulomb {
     /// The potential of the total density `d` at the matrix grid's points, less
     /// a constant, and that constant (which a matrix takes times the overlap).
     pub fn potential_of(&self, d: &Matrix) -> (Vec<f64>, f64) {
+        self.potential_followed(d, None)
+    }
+
+    /// [`BoxCoulomb::potential_of`], the density at the Poisson grid's points through
+    /// `follow` if there is one ([`BoxCoulomb::followed_density`]).
+    pub(super) fn potential_followed(&self, d: &Matrix, follow: Option<&mut Followed>) -> (Vec<f64>, f64) {
         let profile = std::env::var_os("PHYS_PROFILE").is_some();
         let clock = std::time::Instant::now();
-        let (shorts, kappa, second) = self.solve(d);
+        let rho = match follow {
+            Some(f) => {
+                let [rho, ..] = f.density(&self.images.basis, &self.pbatches, self.pgrid.points.len(), d, self.spec.poisson.density_cutoff, false);
+                rho
+            }
+            None => self.density_of(d),
+        };
+        let density = clock.elapsed().as_secs_f64();
+        let (shorts, kappa, second) = self.solve_of(&rho);
         let solved = clock.elapsed().as_secs_f64();
         let mut v = self.short_potential(&shorts);
         let short = clock.elapsed().as_secs_f64();
@@ -1296,7 +1315,7 @@ impl BoxCoulomb {
         let transformed = clock.elapsed().as_secs_f64();
         let smooth = self.reciprocal_potential(&self.waves, self.span, &transform);
         if profile {
-            eprintln!("    Coulomb on {} points: density and radial solves {solved:.2} s, images {:.2} s, transform {:.2} s, smooth part {:.2} s", v.len(), short - solved, transformed - short, clock.elapsed().as_secs_f64() - transformed);
+            eprintln!("    Coulomb on {} points: density {density:.2} s, radial solves {:.2} s, images {:.2} s, transform {:.2} s, smooth part {:.2} s", v.len(), solved - density, short - solved, transformed - short, clock.elapsed().as_secs_f64() - transformed);
         }
         for (x, y) in v.iter_mut().zip(&smooth) {
             *x += y;
@@ -1311,7 +1330,19 @@ impl BoxCoulomb {
         Followed::new(&self.images.basis, &self.ebatches, self.overlap.n, false)
     }
 
-    /// [`BoxCoulomb::build`], the matrix through `follow`.
+    /// The density at the Poisson grid's points, followed by its changes, if an engine
+    /// is installed that makes them: for a grid whose energy does not count.
+    pub(super) fn followed_density(&self) -> Option<Followed> {
+        self.followed_density_by(&*super::follow::engine()?)
+    }
+
+    /// [`BoxCoulomb::followed_density`] by the engine given.
+    pub(super) fn followed_density_by(&self, engine: &dyn super::follow::MatrixEngine) -> Option<Followed> {
+        engine.makes_densities().then(|| Followed::by(engine, &self.images.basis, &self.pbatches, self.overlap.n, false))?
+    }
+
+    /// [`BoxCoulomb::build`], the matrix through `follow`. The density is made whole, for
+    /// the energy is taken of it ([`Followed::density`]).
     pub(super) fn build_followed(&self, d: &Matrix, follow: &mut Followed) -> (Matrix, f64) {
         let (v, constant) = self.potential_of(d);
         let half: Vec<f64> = v.iter().zip(&self.egrid.weights).map(|(v, w)| 0.5 * w * v).collect();

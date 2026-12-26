@@ -52,7 +52,7 @@ pub trait MatrixEngine: Send + Sync {
 }
 
 /// One grid's matrices, made by an engine.
-pub trait PointMatrix {
+pub trait PointMatrix: Send {
     /// `V` of the module's comment for the slopes `s`; `gradient` false where
     /// the last three are zero.
     fn matrix(&mut self, s: &Slopes, gradient: bool) -> Matrix;
@@ -195,7 +195,11 @@ fn nearest_rotation(m: &[f64], r: usize) -> Vec<f64> {
 impl Followed {
     /// `exact` where an energy is taken of the densities: see [`Followed::density`].
     pub(super) fn new(basis: &Basis, batches: &Batches, n: usize, exact: bool) -> Option<Followed> {
-        let engine = engine()?;
+        Followed::by(&*engine()?, basis, batches, n, exact)
+    }
+
+    /// [`Followed::new`] by the engine given.
+    pub(super) fn by(engine: &dyn MatrixEngine, basis: &Basis, batches: &Batches, n: usize, exact: bool) -> Option<Followed> {
         // Followed by nobody, a density is made whole every time.
         let exact = exact || !engine.makes_densities();
         Some(Followed { engine: engine.prepare(basis, batches, n)?, last: None, density: None, exact, double: None })
@@ -216,7 +220,7 @@ impl Followed {
     /// Whole every time for `exact`. A matrix's rounding moves the density a solve
     /// ends at, and the energy by the square of that; a density's rounding is in the
     /// energy itself. Followed on the full grid it put two waters 9.0e-9 hartree out,
-    /// all of it in one change; on a coarse grid, whose energy is never reported and
+    /// all of it in one change, and with the Poisson grid's followed too 4.1e-8; on a coarse grid, whose energy is never reported and
     /// whose error the next full visit takes off, it costs nothing.
     pub(super) fn density(&mut self, basis: &Basis, batches: &Batches, points: usize, d: &Matrix, cutoff: f64, gradient: bool) -> AtPoints {
         let factor = DensityFactor::of(d, cutoff);
@@ -521,6 +525,60 @@ mod tests {
             let got = f.density(&p.basis, &batches, points, &d, 1e-10, true);
             let want = xc::density_and_gradient(&p.basis, &batches, &d, points);
             assert!(want.iter().enumerate().all(|(i, (n, g))| [*n, g[0], g[1], g[2]] == std::array::from_fn(|c| got[c][i])), "step {step}");
+        }
+    }
+
+    /// A box's Coulomb potential and dispersion's matrix through their own grids' densities
+    /// and matrices followed: what they are without, to single precision of the change.
+    #[test]
+    fn a_boxs_potential_and_dispersion_are_followed() {
+        use super::super::box_coulomb::{BoxCoulomb, BoxSpec};
+        use super::super::box_vdw::BoxNonlocalGrid;
+        use super::super::periodic::{grid, Cell};
+        use super::super::poisson::PoissonSpec;
+        use super::super::super::vdw::NonlocalSpec;
+        let mut p = Molecule { z: vec![8, 1, 1], positions: vec![[4.0; 3], [5.43, 5.11, 4.0], [2.57, 5.11, 4.0]], charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+        p.without_primitives_below(0.3);
+        let cell = Cell::cubic(9.0);
+        let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
+        let charges: Vec<f64> = p.nuclei.iter().map(|x| x.0).collect();
+        let spec = PoissonSpec { radial: 20, theta: 6, lmax: 6, matrix_radial: 16, ..PoissonSpec::default() };
+        let coulomb = BoxCoulomb::new(&p.basis, cell, &atoms, &charges, grid(&cell, &atoms, 16, 6, true), BoxSpec::new(spec, 1.5));
+        let n = p.basis.size;
+        // Four orbitals, and what each step moves them by.
+        let density = |by: f64| -> Matrix {
+            let l: Vec<f64> = (0..4 * n).map(|k| 0.1 * (k as f64 * 1.7).sin() + by * (k as f64 * 0.9).cos()).collect();
+            Matrix { n, a: (0..n * n).map(|k| (0..4).map(|e| l[k / n * 4 + e] * l[k % n * 4 + e]).sum()).collect() }
+        };
+        let steps = [0.0, 1e-3, 1.5e-3];
+        let apart = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt();
+        // How far off, of how much it has changed since the first.
+        let judge = |what: &str, got: &[f64], want: &[f64], first: &[f64]| {
+            let (off, moved) = (apart(got, want), apart(want, first));
+            println!("  {what}: off by {off:.1e}, moved by {moved:.1e}, size {:.1e}", apart(want, &vec![0.0; want.len()]));
+            assert!(moved > 0.0 && off < 2e-6 * moved, "{what}: {off:.1e} of {moved:.1e}");
+        };
+        let mut f = coulomb.followed_density_by(&SinglePrecision).expect("an engine");
+        let first = coulomb.potential_of(&density(0.0)).0;
+        // The first is made whole too, by another road.
+        let made = coulomb.potential_followed(&density(0.0), Some(&mut f)).0;
+        println!("  the first potential: off by {:.1e}", apart(&made, &first));
+        assert!(apart(&made, &first) < 1e-12 * apart(&first, &vec![0.0; first.len()]));
+        for by in &steps[1..] {
+            let d = density(*by);
+            judge("potential", &coulomb.potential_followed(&d, Some(&mut f)).0, &coulomb.potential_of(&d).0, &first);
+        }
+        let spec = NonlocalSpec { radial: 12, theta: 4, ..NonlocalSpec::smooth(-0.8491) };
+        let g = BoxNonlocalGrid::new(&p.basis, &cell, &atoms, &spec);
+        let mut f = Followed::by(&SinglePrecision, &g.images.basis, &g.batches, n, true).expect("an engine");
+        let first = g.energy_and_matrix(&cell, &spec, &density(0.0)).1;
+        for by in steps {
+            let d = density(by);
+            let ((e, v), (e0, v0)) = (g.energy_and_matrix_followed(&cell, &spec, &d, Some(&mut f)), g.energy_and_matrix(&cell, &spec, &d));
+            assert!((e - e0).abs() < 1e-13 * e0.abs(), "{e} for {e0}");
+            if by > 0.0 {
+                judge("dispersion", &v.a, &v0.a, &first.a);
+            }
         }
     }
 }
