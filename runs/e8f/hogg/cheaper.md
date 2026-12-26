@@ -173,3 +173,26 @@ The same six boxes kept back. 39 full boxes: the first 18, and 21 of the next.
 - **Where they disagree is where they are wrong** (atom by atom, 0.70; the tenth they disagree on most is off by 123, the rest by
   50), and that needs no solve to see. So the next boxes need not be drawn blind (`committee.py`). To be tested when the hundred are in: learn
   from those the networks disagree on most, against as many at random.
+
+## Boxes chosen by where the networks disagree (2026-12-26, 12:30)
+
+From the first 50 boxes, 12 kept back: w03, 07, 11, 15, 19, 23, 25, 29, 33, 37, 41, 45. Two networks (two seeds) on the first 12 of the others;
+then 12 more of the remaining 26, either those the two disagree on most about the forces or 12 at random (6 are in both). Every
+figure is the mean of two networks (`pick.py`).
+
+| learned from | force off, meV/A | energy, scatter, meV an atom |
+|---|---|---|
+| 12 boxes | 101 | 6.6 |
+| 24, the second twelve at random | 74 | 3.9 |
+| **24, the second twelve chosen** | **62** | 6.8 |
+| the same, and molecules far apart | 62 | 4.8 |
+
+- **Chosen boxes teach forces better: 62 for 74**, about what 39 unchosen ones gave (61, on the first six kept back, two networks).
+- **They teach energies worse**, and mostly for one reason: the thin hot box (w11) is off by 14 and 21. The networks agree
+  about thin water, so none was chosen.
+- **That has a remedy which costs no solve.** Molecules far apart have no energy between them, exactly. Three such
+  arrangements put among the boxes (`far.py`) take w11 to 7 and leave the forces alone. The next choice should also ask where
+  the networks disagree about the *energy*.
+- What the correction at the end needs is an energy scatter within twice kT for the box: 2.2 meV an atom for 8 waters at 300 K. **Not
+  there yet**: 3.9 at best from 24 boxes.
+- One choice of twelve and one random draw.
