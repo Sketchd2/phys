@@ -61,6 +61,10 @@ exponentials, won. So:
 Two waters at 1e-9 on a software card, with and without `DENSITIES`: within 2e-10 Ha and 3.6e-9 Ha/bohr of single precision
 on the processor.
 
+Eight waters (`train00`, 1e-9), the branch merged with the other sessions' work and `DENSITIES=1`, against this branch's
+first round: 1.1e-9 Ha and 4.6e-9 Ha/bohr. Inside the limits of 1e-8 and 1e-7, but ten times the first round's 1.2e-10 Ha; how
+much of it is the others' changes and how much the card's densities was not separated.
+
 **The density test's 2.5e-6 for 1.5e-6 is the grid's points.** All of the error is within 0.01 bohr of a nucleus, and the
 processor in double makes the same 2.5e-6 of the single-precision positions the card is given. The card's arithmetic is
 2e-7. The test now holds the two apart, to 1e-6 and 1e-5.
