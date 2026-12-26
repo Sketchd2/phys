@@ -1,0 +1,11 @@
+# Thirty boxes chosen where the networks taught 88 disagree most.
+commit 929344b3b6bab77bce5487e210a682fa18e1f7ad
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/fifth.txt
+arg OUT
+arg partner/df2
+arg z
+arg with/WHOLE/card
