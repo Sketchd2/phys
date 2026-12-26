@@ -713,7 +713,7 @@ impl Fitted {
         let n = self.n;
         let na = self.metric.n;
         let nk = self.kept.len();
-        let threads = std::thread::available_parallelism().map(|t| t.get()).unwrap_or(1).min(count.max(1));
+        let threads = super::linalg::workers().min(count.max(1));
         // X[i][m][P], gathered a batch of table entries at a time, each thread
         // owning a block of orbitals so that nothing is written twice.
         let clock = std::time::Instant::now();
@@ -768,7 +768,7 @@ impl Fitted {
         // Whiten: forward-substitute every row against L over the kept directions.
         let mut y = vec![0.0f64; count * n * nk];
         let rows = count * n;
-        let per_row_thread = rows.div_ceil(std::thread::available_parallelism().map(|t| t.get()).unwrap_or(1));
+        let per_row_thread = rows.div_ceil(super::linalg::workers());
         let (x_ref, kept, factor) = (&x, &self.kept, &self.factor);
         std::thread::scope(|sc| {
             for (t, block) in y.chunks_mut(per_row_thread * nk).enumerate() {
@@ -817,7 +817,7 @@ impl Fitted {
         let na = self.metric.n;
         let nk = self.kept.len();
         let batch_len = ((1usize << 26) / (nk * 8)).clamp(16, 4096);
-        let threads = std::thread::available_parallelism().map(|t| t.get()).unwrap_or(1);
+        let threads = super::linalg::workers();
         let mut pending: Vec<(usize, usize, Vec<f64>)> = Vec::with_capacity(batch_len);
         let (kept, factor) = (&self.kept, &self.factor);
         let flush = |pending: &mut Vec<(usize, usize, Vec<f64>)>, f: &mut dyn FnMut(usize, usize, &[f64])| {
@@ -880,7 +880,7 @@ const SLICE_BYTES: usize = 1 << 28;
 /// order a table is laid out in depends on.
 fn worker_count(len: usize) -> usize {
     #[cfg(not(target_arch = "wasm32"))]
-    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(len.max(1));
+    let workers = super::linalg::workers().min(len.max(1));
     #[cfg(target_arch = "wasm32")]
     let workers = {
         let _ = len;
@@ -1467,7 +1467,7 @@ pub fn exchange_correlation_reference(basis: &Basis, batches: &Batches, f: Funct
 /// the same however the threads are scheduled.
 pub fn parallel_interleaved<T: Send>(len: usize, job: &(dyn Fn(&mut dyn Iterator<Item = usize>) -> T + Sync)) -> Vec<T> {
     #[cfg(not(target_arch = "wasm32"))]
-    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(len.max(1));
+    let workers = super::linalg::workers().min(len.max(1));
     #[cfg(target_arch = "wasm32")]
     let workers = 1;
     if workers <= 1 {

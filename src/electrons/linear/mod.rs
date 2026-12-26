@@ -648,7 +648,8 @@ struct CoarseLevel {
 type Densities = (Matrix, Matrix, Matrix, Matrix, [purify::Iterated; 2]);
 
 impl CoarseLevel {
-    fn new(problem: &Problem, settings: &Settings, c: CoarseGrid) -> CoarseLevel {
+    /// With `engine` false the processor makes everything, whatever is installed.
+    fn new(problem: &Problem, settings: &Settings, c: CoarseGrid, engine: bool) -> CoarseLevel {
         let basis = &problem.basis;
         let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, p), r)| (*p, *r)).collect();
         let spec = settings.coulomb_spec().expect("coarse iterations need the grid Coulomb");
@@ -662,14 +663,14 @@ impl CoarseLevel {
                 let points = grid.points.len();
                 let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
                 let eri = Coulomb::Box(box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 }));
-                let followed = std::cell::RefCell::new(Spins::new(&images.basis, &batches, basis.size, spins(problem), false));
+                let followed = std::cell::RefCell::new(engine.then(|| Spins::new(&images.basis, &batches, basis.size, spins(problem), false)).flatten());
                 CoarseLevel { batches, images: Some(images.basis), eri, points, followed, occupied: Default::default() }
             }
             None => {
                 let grid = molecular_pruned(&atoms, c.radial, c.angular, problem.prune);
                 let batches = Batches::new(basis, &grid);
                 let points = grid.points.len();
-                let followed = std::cell::RefCell::new(Spins::new(basis, &batches, basis.size, spins(problem), false));
+                let followed = std::cell::RefCell::new(engine.then(|| Spins::new(basis, &batches, basis.size, spins(problem), false)).flatten());
                 CoarseLevel { batches, images: None, eri: Coulomb::Grid(poisson::GridCoulomb::new(basis, &atoms, grid, spec), basis.clone()), points, followed, occupied: Default::default() }
             }
         }
@@ -778,7 +779,7 @@ impl CoarseLevel {
             // The weights add up to one, so the shift goes in once, after them.
             let molecules = molecules.filter(|_| alike);
             let weights = if errors.len() >= 2 {
-                molecules.and_then(|m| m.weights(&errors, fa.n)).or_else(|| super::scf::diis_weights(&errors.iter().map(|e| &e[..]).collect::<Vec<_>>()))
+                molecules.and_then(|m| m.weights(&errors, fa.n, &self.occupied.borrow())).or_else(|| super::scf::diis_weights(&errors.iter().map(|e| &e[..]).collect::<Vec<_>>()))
             } else {
                 None
             };
@@ -795,12 +796,12 @@ impl CoarseLevel {
                 }
                 None => (fa, fb),
             };
-            let occupied = &mut *self.occupied.borrow_mut();
+            let following = &mut *self.occupied.borrow_mut();
             let (pa, wa, ia) = match (molecules, mean) {
-                (Some(m), Some(mean)) => m.step(&fa, &mean, ortho, layout).map(|(p, w)| (p, w, purify::Iterated { steps: 1, products: 1, residual: 0.0 })),
+                (Some(m), Some(mean)) => m.step(&fa, &mean, &occupied::Metric { overlap: s, factor: &ortho.z, out: ortho.out.as_deref() }, following).map(|(p, w)| (p, w, purify::Iterated { steps: 1, products: 1, residual: 0.0 })),
                 _ => None,
-            }.unwrap_or_else(|| density_of(&fa, s, ortho, layout, problem.alpha, settings, (&mut *occupied, 0)));
-            let (pb, wb, ib) = if alike || (problem.alpha == problem.beta && fa == fb) { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings, (occupied, 1)) };
+            }.unwrap_or_else(|| density_of(&fa, s, ortho, layout, problem.alpha, settings, (&mut *following, 0)));
+            let (pb, wb, ib) = if alike || (problem.alpha == problem.beta && fa == fb) { (pa.clone(), wa.clone(), ia) } else { density_of(&fb, s, ortho, layout, problem.beta, settings, (following, 1)) };
             timing[4] += clock.elapsed().as_secs_f64();
             if std::env::var_os("PHYS_PROFILE").is_some() {
                 eprintln!("    coarse step {step}: commutator {emax:.1e}, change {change:.2e}; Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", timing[2] - before[2], timing[3] - before[3], timing[4] - before[4]);
@@ -1057,7 +1058,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     timing[4] += clock.elapsed().as_secs_f64();
     let mut coarse = settings.coarse_grid(problem).map(|c| {
         let clock = std::time::Instant::now();
-        let level = CoarseLevel::new(problem, settings, c);
+        let level = CoarseLevel::new(problem, settings, c, true);
         timing[1] += clock.elapsed().as_secs_f64();
         level
     });

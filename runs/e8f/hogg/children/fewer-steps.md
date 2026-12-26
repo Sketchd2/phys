@@ -34,6 +34,26 @@ speed wandering. Trust the counts.)
 left where 1e-7 was asked for, in no order with how far the coarse steps went. The old code fell on the near side and stopped, 4.9e-8 Ha from the 1e-9 answer; the new
 one makes a fourth visit and is 7.7e-9 from it. On the PC, where a visit is worth nine coarse steps, such a box gains nothing or loses a little.
 
+## The second round: the step's own cost
+
+On the PC (0148) the counts carried over and the seconds did not: the new step's `purification` was 2 to 5 s where the plain step's is 0.3. **It was not the whole diagonalisation**, or
+only its smaller part: all of one, with its orbitals, is 0.5 s on the PC (0145), and was 0.2 of the step's 0.95 s here. Each lone molecule had been given **the card**
+for its own matrices, so each step made some 40 round trips there, one molecule after another, for fields that are ten milliseconds' work. This container has no card, so it never
+showed here. That the card is where the PC's seconds went is what is left after the diagonalisation, not something I could time.
+
+- **The molecules' fields stay on the processor**, a molecule to a thread and not every thread to each molecule in turn (`linalg::alone`).
+- **The occupied orbitals are followed**, as in the plain step. The mixing of empty orbitals is by the levels of the last whole diagonalisation: one a solve.
+- The lone molecules' first solves are 0.4 s here where they were 3 (4 to 5 s on the PC).
+
+| here | step's matrices before, s | after | of that, orbitals | molecules' fields | coarse steps | visits |
+|---|---|---|---|---|---|---|
+| w37 | 0.9 to 1.0 | 0.5 to 1.0 | | | 13, as before | 3 (4 before) |
+| w29 | not timed | 0.6 to 0.9 | 0.12 (0.37 the first) | 0.35 to 0.65 | 11, as before | 3 |
+| c4 | 0.5 to 0.8 | 0.4 to 0.6 | | | 10, as before | 3 |
+
+(The machine ran a fifth to a third slower in the later runs, by the Coulomb lines, which nothing here touched.) Energies: c4 3e-11 Ha from before, w29 7e-9, w37 2.6e-8, which stopped a visit sooner. c4's forces are 4.3e-6 from before, within
+what `TOL=1e-7` leaves. `PHYS_PROFILE` now says each step's two parts, so the PC's next log answers the question above. **The gain on the PC is not measured.**
+
 ## What was wrong
 
 - **The first steps built the molecules.** From the free atoms' densities the first commutator is 0.9 and takes eight steps to reach 1e-3. The
@@ -111,9 +131,7 @@ falls in proportion to the step and not to its square, which is what a grid's en
 ## What is left, and what it would be worth
 
 - **The PC.** Not measured. From 5.5 s a coarse step, seven or so fewer is about 40 s of 419, and `Settled` another 45 to 50.
-- **The new step diagonalises the whole matrix:** 0.9 to 1.0 s here against 0.2 s for the followed orbitals of the matrices session. Following them in it as well would be worth about 0.7 s a step, 8 s a solve at 1,096
-  functions and more at 27 waters, where the cost grows with the cube.
-- **The starting solves run on the processor**, 3 s. Little to gain.
+- **The inner rounds** are now most of the step, 4 to 6 of about 0.1 s here. Stopping them at a third of the first change and not a tenth might save two; whether it costs coarse steps I have not measured.
 - **A resumed `Settled` solve** may make one visit more: the last visit's figure is not in the breakpoint. The energy's parts in a `Settled` solution are the visit's, and only the total has the correction.
 - **Open shells and charged boxes** take the old path.
 
@@ -123,10 +141,12 @@ On the merged code, in release, all passing: `linear` 23, `box_coulomb` 4 (10 sl
 electrons 34, `linear_slow` 1; the wasm check. **The card's tests did not run:** there is no adapter here, so `gpu`'s suite stopped at its first test that wants one. Its examples compile. The
 molecules' start has not been run on a card. The whole repository's suite was not run.
 
-**Planted defects, each caught:** odd pieces not joined and molecules not put back together across a face (`the_molecules_are_read_off_the_arrangement`); the molecules' answer with its sign
+After the second round: the same suites again and `molecule_engine` (new, 1), all passing, and the library's electrons 35. `gpu` compiles with its tests; they were not run.
+
+**Planted defects, each caught:** a lone molecule given the engine (`the_lone_molecules_keep_off_the_engine`); odd pieces not joined and molecules not put back together across a face (`the_molecules_are_read_off_the_arrangement`); the molecules' answer with its sign
 turned (75 coarse steps for 6) and what is left missing from a `Settled` energy (`starting_from_the_molecules_is_the_same_answer_sooner`). The last got past the test as first
 written, which had 3e-10 Ha left to miss; it now has 1.6e-5.
 
 ## Files touched outside my own
 
-`examples/surface_box.rs` (`ATOMS`, `SETTLED`, `NL`, and the count of coarse steps in its file). A breakpoint's key names the start and the finish, so a box half done by the old code begins again.
+`linalg.rs` (`workers`, `alone`), and its count of threads used in `scf.rs`, `xc.rs` and `eigen.rs`; `occupied.rs` (`mixing`, `in_functions`); `PointMatrix` and `PointForces` are now `Send`. `examples/surface_box.rs` (`ATOMS`, `SETTLED`, `NL`, and the count of coarse steps in its file). A breakpoint's key names the start and the finish, so a box half done by the old code begins again.

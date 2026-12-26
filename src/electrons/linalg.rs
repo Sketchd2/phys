@@ -262,7 +262,7 @@ fn triangle_pieces(i: usize) -> Vec<std::ops::Range<usize>> {
 fn for_rows(t: &mut [f64], n: usize, pieces: &[std::ops::Range<usize>], with: &(dyn Fn(usize, &mut [f64]) + Sync)) {
     #[cfg(not(target_arch = "wasm32"))]
     if pieces.len() > 1 {
-        let workers = std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1);
+        let workers = workers();
         // Each piece's rows, taken in turn by the threads.
         let mut shares: Vec<Vec<(usize, &mut [f64])>> = (0..workers).map(|_| Vec::new()).collect();
         let mut rest = t;
@@ -812,10 +812,42 @@ fn shares(rows: usize, of: usize, upper: bool) -> Vec<std::ops::Range<usize>> {
     (0..of).map(|t| edge(t)..edge(t + 1)).collect()
 }
 
+thread_local! {
+    static ALONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// How many threads a piece of work may be shared among: the machine's, or one
+/// inside [`alone`].
+pub fn workers() -> usize {
+    if ALONE.get() {
+        return 1;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    return std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1);
+    #[cfg(target_arch = "wasm32")]
+    1
+}
+
+/// `work` on this thread and no other, whatever in it would have been shared.
+///
+/// Many small pieces of work are each too small to share: eight lone waters'
+/// fields one after another, each by every thread, start threads some two hundred
+/// times for a few milliseconds' work each. Shared out whole they start them once.
+pub fn alone<T>(work: impl FnOnce() -> T) -> T {
+    struct Was(bool);
+    impl Drop for Was {
+        fn drop(&mut self) {
+            ALONE.set(self.0);
+        }
+    }
+    let _was = Was(ALONE.replace(true));
+    work()
+}
+
 fn threads(work: usize) -> usize {
     #[cfg(not(target_arch = "wasm32"))]
     if work >= 1_000_000 {
-        return std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1);
+        return workers();
     }
     let _ = work;
     1
@@ -1098,7 +1130,7 @@ pub fn pivoted_cholesky(v: &Matrix, cutoff: f64) -> (Vec<usize>, Vec<f64>) {
             }
         };
         #[cfg(not(target_arch = "wasm32"))]
-        let workers = if (n - k) * k >= PARALLEL_CHOLESKY_WORK { std::thread::available_parallelism().map(|w| w.get()).unwrap_or(1) } else { 1 };
+        let workers = if (n - k) * k >= PARALLEL_CHOLESKY_WORK { workers() } else { 1 };
         #[cfg(target_arch = "wasm32")]
         let workers = 1;
         if workers <= 1 {
@@ -1143,6 +1175,16 @@ pub fn cholesky_solve(l: &[f64], k: usize, b: &[f64]) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What is not to be shared is not, on that thread only and until it is done.
+    #[test]
+    fn work_done_alone_is_one_threads() {
+        let of_all = workers();
+        let inside = alone(|| (workers(), threads(usize::MAX), alone(workers), workers(), std::thread::spawn(workers).join().expect("counted")));
+        assert_eq!(inside, (1, 1, 1, 1, of_all));
+        assert_eq!(workers(), of_all);
+        assert!(std::panic::catch_unwind(|| alone(|| panic!("inside"))).is_err() && workers() == of_all);
+    }
 
     /// The factor reproduces an exactly low-rank positive semidefinite matrix
     /// to its cutoff's guarantee, with the rank it has, and stands aside for

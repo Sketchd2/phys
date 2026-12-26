@@ -28,10 +28,11 @@
 
 use super::super::basis::{Basis, Shell};
 use super::super::integrals::one_electron;
-use super::super::linalg::{eigh, pivoted_factor, product_nt_shared, transpose, Matrix};
-use super::super::scf::{diis_weights, Problem};
+use super::super::linalg::{alone, eigh, pivoted_factor, product_nt_shared, transpose, Matrix};
+use super::super::scf::{diis_weights, parallel_in_turn, Problem};
+use super::occupied::{applied, between, combined, less, Following, Found, Metric};
 use super::sparse::{Layout, Sparse};
-use super::{Coarse, CoarseGrid, CoarseLevel, Orthonormal, Periodic, Settings, Start};
+use super::{Coarse, CoarseGrid, CoarseLevel, Periodic, Settings, Start};
 
 /// Pauling's `D(n) = D(1) - 0.71 log10 n` (angstrom), in bohr.
 const PAULING: f64 = 0.71 * 1.889726;
@@ -108,7 +109,8 @@ pub fn molecules(problem: &Problem, periodic: Option<Periodic>) -> Vec<Vec<(usiz
 struct Part {
     functions: Vec<usize>,
     problem: Problem,
-    level: CoarseLevel,
+    /// For the thread that is making its field.
+    level: std::sync::Mutex<CoarseLevel>,
     /// Its own orbitals, solved by itself, in its own functions.
     orbitals: Vec<f64>,
     /// What a combination of the whole problem's functions is in this molecule's
@@ -141,13 +143,12 @@ pub(super) struct Molecules {
     /// `S C` of every molecule's own orbitals, one molecule's after another's.
     known: Vec<f64>,
     /// The levels of the last step, which the next one's errors are measured by.
-    levels: std::cell::RefCell<Option<Levels>>,
+    levels: std::sync::Mutex<Option<Levels>>,
 }
 
-/// Occupied and empty orbitals, `n` rows each, and all their energies.
+/// The occupied orbitals, a row of `n` each, and their energies.
 struct Levels {
     occupied: Vec<f64>,
-    empty: Vec<f64>,
     energies: Vec<f64>,
 }
 
@@ -188,7 +189,7 @@ fn inverse_root(m: &[f64], r: usize) -> Option<Vec<f64>> {
 }
 
 /// The orbitals of `p` solved by itself on the grids of `level`.
-fn alone(p: &Problem, level: &CoarseLevel, settings: &Settings) -> Option<Vec<f64>> {
+fn by_itself(p: &Problem, level: &CoarseLevel, settings: &Settings) -> Option<Vec<f64>> {
     let layout = Layout::of_basis(&p.basis);
     let (s, t, v) = one_electron(&p.basis, &p.nuclei);
     let h = Matrix { n: s.n, a: t.a.iter().zip(&v.a).map(|(t, v)| t + v).collect() };
@@ -237,7 +238,7 @@ impl Molecules {
         }
         let n = problem.basis.size;
         let settings = Settings { periodic: None, coarse: Coarse::Never, breakpoint: None, start: Start::Given, ..settings.clone() };
-        let parts = pieces.iter().map(|piece| {
+        let part = |piece: &Vec<(usize, [f64; 3])>| {
             let mine: Vec<usize> = (0..owner.len()).filter(|s| piece.iter().any(|(a, _)| *a == owner[*s])).collect();
             let place = |a: usize| piece.iter().find(|(b, _)| *b == a).expect("the piece's atom").1;
             let shells: Vec<Shell> = mine.iter().map(|&s| Shell { centre: place(owner[s]), ..problem.basis.shells[s].clone() }).collect();
@@ -250,14 +251,19 @@ impl Molecules {
             });
             // What disperses hardly moves the electrons.
             let one = Problem { basis: Basis::new(shells), sizes: piece.iter().map(|(a, _)| problem.sizes[*a]).collect(), nuclei, alpha: pairs, beta: pairs, guess, nonlocal: None, ..problem.clone() };
-            let level = CoarseLevel::new(&one, &settings, grid);
-            let orbitals = alone(&one, &level, &settings)?;
+            // Not on an engine: a molecule's field is some milliseconds' work, and a
+            // step wants every molecule's five times over. With a card's queue and
+            // the way there and back in each, on the owner's PC a step took 2 to 5 s.
+            let level = CoarseLevel::new(&one, &settings, grid, false);
+            let orbitals = by_itself(&one, &level, &settings)?;
             let m = functions.len();
             let (root, ..) = super::without_redundant(&block(&overlap.a, n, &functions), INDEPENDENT);
             let rows: Vec<f64> = functions.iter().flat_map(|&i| overlap.a[i * n..(i + 1) * n].iter().copied()).collect();
-            Some(Part { onto: times(&times(&root.a, &root.a, m, m, m), &rows, m, m, n), functions, problem: one, level, orbitals })
-        });
-        let mut made = Molecules { parts: parts.collect::<Option<_>>()?, settings, known: Vec::new(), levels: std::cell::RefCell::new(None) };
+            Some(Part { onto: times(&times(&root.a, &root.a, m, m, m), &rows, m, m, n), functions, problem: one, level: std::sync::Mutex::new(level), orbitals })
+        };
+        let mut parts: Vec<(usize, Option<Part>)> = parallel_in_turn(pieces.len(), &|it: &mut dyn Iterator<Item = usize>| alone(|| it.map(|i| (i, part(&pieces[i]))).collect::<Vec<_>>())).into_iter().flatten().collect();
+        parts.sort_by_key(|x| x.0);
+        let mut made = Molecules { parts: parts.into_iter().map(|x| x.1).collect::<Option<_>>()?, settings, known: Vec::new(), levels: std::sync::Mutex::new(None) };
         made.known = times(&overlap.a, &made.orbitals(n), n, n, problem.alpha.round() as usize);
         Some(made)
     }
@@ -310,22 +316,30 @@ impl Molecules {
         }).collect())
     }
 
-    /// Each molecule's own field at its share of a density (as `shares`).
+    /// Each molecule's own field at its share of a density (as `shares`), the
+    /// molecules shared among the threads and not their parts (`linalg::alone`).
     fn fields(&self, l: &[f64], n: usize) -> Option<Vec<Matrix>> {
-        Some(self.parts.iter().zip(self.shares(l, n)?).map(|(p, d)| p.level.fock(&Matrix::zeros(d.n), &p.problem, &d, &d, &self.settings, &mut [0.0; 5]).0).collect())
+        let shares = self.shares(l, n)?;
+        let mut made: Vec<(usize, Matrix)> = parallel_in_turn(self.parts.len(), &|it: &mut dyn Iterator<Item = usize>| {
+            alone(|| it.map(|i| {
+                let (p, d) = (&self.parts[i], &shares[i]);
+                let level = p.level.lock().expect("a molecule's grids");
+                (i, level.fock(&Matrix::zeros(d.n), &p.problem, d, d, &self.settings, &mut [0.0; 5]).0)
+            }).collect::<Vec<_>>())
+        }).into_iter().flatten().collect();
+        made.sort_by_key(|x| x.0);
+        Some(made.into_iter().map(|x| x.1).collect())
     }
 
     /// The weights that make the changes of density `errors` stand for smallest,
     /// each a commutator's lower half (`below`): what each says of an occupied and
     /// an empty orbital over their difference in energy, by the last step's
-    /// levels. The commutator's own size is mostly orbitals at hundreds of
-    /// hartree, which hardly mix. `None` before there are levels.
-    pub(super) fn weights(&self, errors: &[Vec<f64>], n: usize) -> Option<Vec<f64>> {
-        let levels = self.levels.borrow();
-        let Levels { occupied, empty, energies } = levels.as_ref()?;
-        let r = occupied.len() / n;
-        let v = n - r;
-        let et = turned(empty, n, v);
+    /// orbitals and the levels `following` keeps. The commutator's own size is
+    /// mostly orbitals at hundreds of hartree, which hardly mix. `None` before
+    /// there are levels.
+    pub(super) fn weights(&self, errors: &[Vec<f64>], n: usize, following: &Following) -> Option<Vec<f64>> {
+        let levels = self.levels.lock().expect("the levels");
+        let Levels { occupied, energies } = levels.as_ref()?;
         let changes: Vec<Vec<f64>> = errors.iter().map(|e| {
             let mut whole = vec![0.0; n * n];
             let mut k = 0;
@@ -335,10 +349,8 @@ impl Molecules {
                     k += 1;
                 }
             }
-            let mut x = times(&et, &times(&whole, occupied, n, n, r), v, n, r);
-            x.iter_mut().enumerate().for_each(|(k, x)| *x /= energies[r + k / r] - energies[k % r]);
-            x
-        }).collect();
+            following.mixing(&applied(&whole, n, n, occupied), n, energies)
+        }).collect::<Option<_>>()?;
         diis_weights(&changes.iter().map(|e| &e[..]).collect::<Vec<_>>())
     }
 
@@ -349,45 +361,55 @@ impl Molecules {
     /// the first order in the sum. Where nothing is left to change the sum is
     /// zero, so the fixed point is the plain step's.
     ///
+    /// `P[f]` is exact and followed from the last step's (`occupied`). The mixing is
+    /// by the levels of the last whole matrix that `following` diagonalised, a
+    /// step or more old: how good a step is and nothing about the answer.
+    ///
     /// `None` where there is no telling the molecules' orbitals apart, or their
     /// answers do not settle: the caller takes the plain step.
-    pub(super) fn step(&self, f: &Matrix, d: &Matrix, ortho: &Orthonormal, layout: &Layout) -> Option<(Matrix, Matrix)> {
+    pub(super) fn step(&self, f: &Matrix, d: &Matrix, metric: &Metric, following: &mut Following) -> Option<(Matrix, Matrix)> {
         let n = f.n;
         let r = self.known.len() / n;
-        let v = n - r;
-        let mut fo = ortho.zt.mul(&Sparse::from_dense(f, layout, 0.0), 0.0).mul(&ortho.z, 0.0);
-        if let Some((_, out)) = &ortho.spaces {
-            let top = fo.gershgorin().1;
-            fo = fo.combine(1.0, out, top, 0.0);
+        if r + metric.out.map_or(0, |o| o.len() / n) >= n {
+            return None;
         }
-        let (e, u) = eigh(&fo.to_dense());
-        let c = times(&ortho.z.to_dense().a, &u.a, n, n, n);
-        let pick = |from: usize, to: usize| -> Vec<f64> { c.chunks_exact(n).flat_map(|c| c[from..to].iter().copied()).collect() };
-        let (co, cv) = (pick(0, r), pick(r, n));
+        let clock = std::time::Instant::now();
+        let Found { orbitals: c, levels: e, steps, whole, .. } = following.lowest(f, metric, r, 0);
+        let followed = clock.elapsed().as_secs_f64();
+        *self.levels.lock().expect("the levels") = Some(Levels { occupied: c.clone(), energies: e.clone() });
+        let sc = applied(&metric.overlap.a, n, n, &c);
         let before = self.fields(&times(&d.a, &self.known, n, n, r), n)?;
-        let own: Vec<(Vec<f64>, Vec<f64>)> = self.parts.iter().map(|p| (times(&p.onto, &co, p.size(), n, r), turned(&times(&p.onto, &cv, p.size(), n, v), p.size(), v))).collect();
-        // The occupied orbitals with `x` of the empty ones mixed in, orthonormal.
+        // Each molecule's functions' part of the orbitals, a column each.
+        let own: Vec<Vec<f64>> = self.parts.iter().map(|p| between(&p.onto, &c, n)).collect();
+        // The occupied orbitals with the mixing `x`, a row of the levels each, orthonormal.
         let mixed = |x: &[f64]| -> Option<Vec<f64>> {
-            let mut l = times(&cv, x, n, v, r);
-            l.iter_mut().zip(&co).for_each(|(l, c)| *l += c);
-            let mut m = times(&turned(x, v, r), x, r, v, r);
+            let mut l = following.in_functions(x, n)?;
+            let mut sl = applied(&metric.overlap.a, n, n, &l);
+            let within = between(&l, &sc, n);
+            less(&mut l, &combined(&within, &c, n));
+            less(&mut sl, &combined(&within, &sc, n));
+            let mut m = between(&l, &sl, n);
             (0..r).for_each(|i| m[i * r + i] += 1.0);
-            Some(times(&l, &inverse_root(&m, r)?, n, r, r))
+            l.iter_mut().zip(&c).for_each(|(l, c)| *l += c);
+            Some(combined(&inverse_root(&m, r)?, &l, n))
         };
-        let mut x = vec![0.0; v * r];
+        let mut x: Vec<f64> = Vec::new();
         let (mut xs, mut errors): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (Vec::new(), Vec::new());
         let (mut first, mut least) = (0.0, (f64::INFINITY, Vec::new()));
         for round in 0..ROUNDS {
-            let l = mixed(&x)?;
+            let l = turned(&if round == 0 { c.clone() } else { mixed(&x)? }, r, n);
             // `L L^T S C`, whose turn nearest the molecules' own is what `shares` finds.
             let after = self.fields(&times(&l, &times(&turned(&l, n, r), &self.known, r, n, r), n, r, r), n)?;
-            let mut next = vec![0.0; v * r];
-            for (p, ((a, b), (co, cvt))) in self.parts.iter().zip(after.iter().zip(&before).zip(&own)) {
+            let mut change = vec![0.0; n * r];
+            for (p, ((a, b), own)) in self.parts.iter().zip(after.iter().zip(&before).zip(&own)) {
                 let m = p.size();
-                let change: Vec<f64> = a.a.iter().zip(&b.a).map(|(a, b)| a - b).collect();
-                next.iter_mut().zip(times(cvt, &times(&change, co, m, m, r), v, m, r)).for_each(|(x, y)| *x -= y);
+                let by: Vec<f64> = a.a.iter().zip(&b.a).map(|(a, b)| a - b).collect();
+                change.iter_mut().zip(times(&turned(&p.onto, m, n), &times(&by, own, m, m, r), n, m, r)).for_each(|(x, y)| *x += y);
             }
-            next.iter_mut().enumerate().for_each(|(k, x)| *x /= e[r + k / r] - e[k % r]);
+            let next = following.mixing(&turned(&change, n, r), n, &e)?;
+            if round == 0 {
+                x = vec![0.0; next.len()];
+            }
             let error: Vec<f64> = next.iter().zip(&x).map(|(a, b)| a - b).collect();
             let size = error.iter().map(|e| e * e).sum::<f64>().sqrt();
             if round == 0 {
@@ -402,15 +424,18 @@ impl Molecules {
             xs.push(next);
             errors.push(error);
             let c = if round > 0 { diis_weights(&errors.iter().map(|e| &e[..]).collect::<Vec<_>>())? } else { vec![1.0] };
-            x = (0..v * r).map(|k| c.iter().zip(&xs).map(|(c, x)| c * x[k]).sum()).collect();
+            x = (0..x.len()).map(|k| c.iter().zip(&xs).map(|(c, x)| c * x[k]).sum()).collect();
+        }
+        if std::env::var_os("PHYS_PROFILE").is_some() {
+            eprintln!("  molecules' step: orbitals followed in {steps} steps, whole matrices {whole}, {followed:.2} s; {} rounds of the molecules' fields, {:.2} s", xs.len() + 1, clock.elapsed().as_secs_f64() - followed);
         }
         // The rounds' nearest to an answer, if they came nearer one at all.
-        let l = (least.0 < first || first == 0.0).then(|| mixed(&least.1)).flatten();
-        *self.levels.borrow_mut() = Some(Levels { occupied: co, empty: cv, energies: e });
-        let l = l?;
-        let le = times(&l, &times(&turned(&l, n, r), &times(&f.a, &l, n, n, r), r, n, r), n, r, r);
+        let l = (least.0 < first || first == 0.0).then(|| mixed(&least.1)).flatten()?;
+        // L^T (L F L^T) L.
+        let at_levels = combined(&between(&l, &applied(&f.a, n, n, &l), n), &l, n);
+        let (l, at_levels) = (turned(&l, r, n), turned(&at_levels, r, n));
         let mut w = Matrix::zeros(n);
-        product_nt_shared(&le, &l, n, n, r, &mut w.a);
+        product_nt_shared(&at_levels, &l, n, n, r, &mut w.a);
         Some((density(&l, n, r), w))
     }
 }

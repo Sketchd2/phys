@@ -133,7 +133,7 @@ struct Step {
 fn reduce(a: &mut [f64], n: usize, d: &mut [f64], e: &mut [f64], tau: &mut [f64]) {
     use std::sync::{Mutex, RwLock};
     #[cfg(not(target_arch = "wasm32"))]
-    let others = std::thread::available_parallelism().map_or(1, |w| w.get()).min(PIECES) - 1;
+    let others = super::linalg::workers().min(PIECES) - 1;
     #[cfg(target_arch = "wasm32")]
     let others = 0;
     // The matrix is the team's to read during a product and this thread's to
