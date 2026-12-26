@@ -42,7 +42,7 @@ pub fn main() {
             continue;
         }
         let clock = std::time::Instant::now();
-        // TOL=1e-7 for a looser one; 1e-7 is safe for the forces (`restart.md`).
+        // TOL=1e-6 is what the surface's boxes are solved to; this is for a check of them.
         let tolerance: f64 = std::env::var("TOL").map_or(1e-9, |t| t.parse().expect("a tolerance"));
         let z = atoms.iter().map(|x| x[0] as u32).collect();
         let molecule = Molecule { z, positions: atoms.iter().map(|x| [x[1], x[2], x[3]]).collect(), charge: 0, unpaired: 0 };
@@ -62,8 +62,9 @@ pub fn main() {
                 _ => panic!("no partner {name}"),
             };
             p.functional = functional;
-            // FAR=1 for its far part through the reciprocal lattice (`children/dispersion.md`).
-            let far = std::env::var("FAR").is_ok_and(|f| f != "0").then(FarSpec::default);
+            // Its far part through the reciprocal lattice (`children/dispersion.md`), the
+            // owner's decision of 2026-12-26; FAR=0 for every pair one by one.
+            let far = std::env::var("FAR").map_or(true, |f| f != "0").then(FarSpec::default);
             p.nonlocal = Some(NonlocalSpec { far, ..NonlocalSpec::smooth(z_ab) });
             // NL=radial,angular for the dispersion's grid.
             if let (Ok(g), Some(nl)) = (std::env::var("NL"), &mut p.nonlocal) {
@@ -89,8 +90,11 @@ pub fn main() {
             breakpoint: Some(saved.clone()),
             // ATOMS=1 starts from the free atoms' densities instead of the lone molecules'.
             start: if std::env::var_os("ATOMS").is_some() { Start::Given } else { Start::Molecules },
-            // SETTLED=1 ends a visit to the full grids earlier (`Finish::Settled`).
-            finish: if std::env::var_os("SETTLED").is_some() { Finish::Settled } else { Finish::Visited },
+            // At 1e-6 and looser the coarse steps' own answer is taken without the visit that
+            // would confirm it (`Finish::Settled`), the owner's decision of 2026-12-26 for the
+            // surface's boxes; tighter it gains nothing (`children/fewer-steps.md`).
+            // SETTLED=1 or 0 says otherwise.
+            finish: if std::env::var("SETTLED").map_or(tolerance >= 1e-6, |s| s != "0") { Finish::Settled } else { Finish::Visited },
             ..Settings::default()
         };
         // ENERGY=1 leaves the forces out.
