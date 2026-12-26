@@ -242,16 +242,38 @@ grids' lists are made at once, and the second is ready before it is wanted.
 
 ## The shares of space
 
-They were what was left: 64 + 57 thread-seconds, some 11 of the 21 s. The card does their
-gradients in double (`gpu/src/shares.rs`, for `ShareEngine` in `linear/shares.rs`), and
-exchange-correlation's and dispersion's go the same way. `SHARES=0` leaves them to the
-processor. **What it saves on the PC is not measured yet.** On the software card it is
-some 17 times slower than the processor. A point is some 560 to 1,000 factors with a root
-and a division in double, about twice the processor's count since the card makes them
-again for the slopes; from that I expect a few seconds on the PC's card for the 11.
+**Slower on the card, so off: `SHARES=1` asks for it.** They were what was left, 64 + 57
+thread-seconds. The card can make their gradients in double (`gpu/src/shares.rs`, for
+`ShareEngine` in `linear/shares.rs`), exchange-correlation's and dispersion's too. On the
+PC, w37, jobs 0162 and 0163, seconds:
+
+| | card | eight threads |
+|---|---|---|
+| shares, matrix grid | 6.3 | 5.9 |
+| shares, Poisson grid | 9.7 | 5.7 |
+| all the electrostatics | 24.2 | 19.8 |
+| exchange-correlation | 17.8 | 12.6 |
+| all forces | 54.2 | 45.2 |
+
+Both are 1.1e-13 Ha/bohr from the reference, and Windows made no trouble.
+
+**I had expected a few seconds, wrongly.** A point of the matrix grid is some 1,000 factors
+in double and 4,700 images asked in single (counted on train00). 6.0 s is then about 9e7
+factors a second, some ten times fewer than I would expect of that card, so the amount of
+arithmetic does not explain it.
+
+**A likely reason, not measured:** a card runs its lanes in step, 32 at a time. One image in
+four or five passes the single-precision question, at different places in each lane's list,
+so all wait through the double arithmetic whenever any one needs it. The cure would be to
+gather the images that pass first and do the double arithmetic on full lanes; keeping the
+factors for the slopes would halve it again.
+
+**What a second try is worth, a guess:** if that is the reason, the card's 16 s might become
+4 to 6 against the processor's 11.6, so some 6 s of the 45, and a few more in
+exchange-correlation. I would not spend a session on it alone.
 
 A point with more neighbours than the lists or a lane have room for goes back to the
-processor: none of train00's 1.8 million.
+processor: 598 of 525,194 and 492 of 922,041 on w37.
 
 ## The first use
 
@@ -282,6 +304,6 @@ in `double_exp.wgsl`, unchanged.
 
 ## Left
 
-- The PC's time for the shares.
-- After them: getting the Poisson grid's lists ready, 1.95 s before the card can start.
+- The shares, 11.6 s on the processor, with the second try above.
+- Getting the Poisson grid's lists ready, 1.95 s before the card can start.
 - The images' sums, 2.6 s, are card-images'.
