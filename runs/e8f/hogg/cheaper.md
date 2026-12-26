@@ -309,3 +309,29 @@ At this 24 boxes are 43 minutes.
 At 373 K that is 40 meV a box or **1.25 kT** (1.6 before).
 
 **The third choice** (`seventh.txt`, v00-v58) is what was left of the second drawing, asked again of the newer networks (`again.py`) and put in order by them; three were passed over.
+
+## 27 December: more boxes no longer help, and the simulation is in the engine
+
+**150 boxes teach no more than 120.** Mean of the two reaches: force 32, 39 and 34 meV/A on y, s and x (32, 41, 36 before), energy's scatter 2.5, 2.0 and 3.7 meV an atom (2.6, 1.7, 3.3).
+The networks miss the energies of boxes they **were** taught as badly: 2.5 rms, median 1.35, and both reaches miss the same boxes by the same amount (correlation 0.83 to 0.94).
+Looked for a cause and measured each:
+
+| suspect | found |
+|---|---|
+| a wrong energy from the PC | z05 (off by 8) solved again here, on the processor, from the free atoms: the same to 1.8e-7 Ha, and the forces |
+| the lone molecules' fit | 40 molecules of five boxes solved alone: 0.05 meV an atom at most |
+| how many functions a solve kept | no correlation at given density |
+| the charges' far part, or the box's whole dipole | none (0.03, 0.08); the far part itself varies by 0.3 to 1.3 meV an atom |
+| odd shapes | none stands out |
+
+What is left is the fitting: the forces of taught boxes are missed by 20 meV/A, which is enough to give energies off by this much. Under test on the same 150 boxes: teaching four times
+as long, and twice the channels.
+
+**A box is 91 s** on the mean of the last 59 (65 the solve, 26 the forces).
+
+**The simulation is in the engine** (`src/learned/`, `phys-learned`; the owner's decision): the small network, the far part of the charges, the molecule's own energy and the ring of beads,
+in Rust, from one file that `simulation/teach.py` writes. It agrees with the scripts that teach to 1e-8 and a ring gives springs their quantum energy to 0.2%.
+The small network is now taught the near part of the charges' pull too, so the far part needs few waves: it was more than the network and is a sixth of it.
+One core here, beside other work: 38 us an atom for the network. The 21 states of `children/simulation.md` would be about an hour of it.
+On the card (`gpu/src/learned.rs`) it gives the processor's answers to single precision; not yet timed on the RTX 2060.
+**The small network itself is not good yet**: 94 meV/A off the large ones on 452 arrangements of every kind. It needs arrangements from its own runs.
