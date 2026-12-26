@@ -1,0 +1,227 @@
+//! A liquid moved on a stored energy surface: what `docs/PLAY.md` E8 needs its
+//! electrons for, asked of them once and kept (`runs/e8f/hogg/cheaper.md`).
+//!
+//! The energy of an arrangement of molecules is three things added up:
+//!
+//! - each molecule's own ([`own`]), as if it were alone: a function fitted to solves of
+//!   the lone molecule;
+//! - the smooth far part of its charges' pull on all the others ([`far`]), which is
+//!   the only thing that reaches past a network's sight;
+//! - everything else between molecules, by a small network ([`network`]).
+//!
+//! All three come out of one file, [`Surface::read`], and nothing in it says what the
+//! substance is beyond which element each atom is. The nuclei are quantum: a ring of
+//! beads for each ([`ring`]).
+//!
+//! The network is most of the work, and it is asked about many boxes at once, so it is
+//! behind a seam ([`Between`]) that the graphics card's crate can take over.
+//!
+//! Atomic units throughout: bohr, hartree, electron masses.
+
+pub mod far;
+pub mod network;
+pub mod own;
+pub mod ring;
+pub mod run;
+
+use far::Far;
+use network::Network;
+use own::Own;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Atoms in a box that repeats, or in a box so wide that it does not.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Arrangement {
+    pub edge: f64,
+    /// Each atom's kind, as the surface's file numbers them.
+    pub kinds: Arc<[usize]>,
+    pub at: Vec<[f64; 3]>,
+}
+
+/// What a part of the surface says of an arrangement.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Answer {
+    pub energy: f64,
+    pub forces: Vec<[f64; 3]>,
+    /// The energy's slope against the logarithm of the box's edge, every atom's place
+    /// growing with it.
+    pub stretch: f64,
+}
+
+impl Answer {
+    fn add(&mut self, other: &Answer) {
+        self.energy += other.energy;
+        self.stretch += other.stretch;
+        self.forces.iter_mut().zip(&other.forces).for_each(|(a, b)| (0..3).for_each(|x| a[x] += b[x]));
+    }
+}
+
+/// Whatever can say the network's part for many arrangements at once.
+pub trait Between: Send + Sync {
+    fn answers(&self, a: &[Arrangement]) -> Vec<Answer>;
+}
+
+/// The network on the processor, the arrangements shared among its threads.
+impl Between for Network {
+    fn answers(&self, a: &[Arrangement]) -> Vec<Answer> {
+        shared(a, |a| self.answer(a))
+    }
+}
+
+/// `work` on each of `a`, by as many threads as there are, in order.
+pub(crate) fn shared<A: Sync, T: Send>(a: &[A], work: impl Fn(&A) -> T + Sync) -> Vec<T> {
+    let threads = crate::electrons::linalg::workers().min(a.len());
+    if threads <= 1 {
+        return a.iter().map(work).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut out: Vec<(usize, T)> = std::thread::scope(|s| {
+        let hands: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= a.len() {
+                            return mine;
+                        }
+                        mine.push((i, work(&a[i])));
+                    }
+                })
+            })
+            .collect();
+        hands.into_iter().flat_map(|h| h.join().expect("a thread of the surface's")).collect()
+    });
+    out.sort_by_key(|x| x.0);
+    out.into_iter().map(|x| x.1).collect()
+}
+
+/// Springs that keep atoms of different molecules from coming nearer than any
+/// arrangement the network was taught: nearer than that its answer means nothing.
+/// A run that leans on one says so by its energy, for they are no part of the substance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Walls {
+    /// `[kind][kind]`, bohr.
+    pub nearest: Vec<f64>,
+    /// Hartree a square bohr.
+    pub spring: f64,
+}
+
+impl Walls {
+    fn answer(&self, a: &Arrangement, atoms: usize) -> Answer {
+        let kinds = self.nearest.len().isqrt();
+        let mut out = Answer { energy: 0.0, forces: vec![[0.0; 3]; a.at.len()], stretch: 0.0 };
+        for p in network::pairs(a, self.nearest.iter().fold(0.0, |a, x| x.max(a))) {
+            let r = p.d.iter().map(|x| x * x).sum::<f64>().sqrt();
+            let past = self.nearest[a.kinds[p.i] * kinds + a.kinds[p.j]] - r;
+            if past <= 0.0 || p.i / atoms == p.j / atoms {
+                continue;
+            }
+            out.energy += self.spring * past * past;
+            out.stretch -= 2.0 * self.spring * past * r;
+            for x in 0..3 {
+                let f = 2.0 * self.spring * past * p.d[x] / r;
+                out.forces[p.i][x] -= f;
+                out.forces[p.j][x] += f;
+            }
+        }
+        out
+    }
+}
+
+/// The whole surface of one substance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Surface {
+    /// The kinds' atomic numbers.
+    pub elements: Vec<u32>,
+    /// The kinds of one molecule's atoms, in order, and their masses in electrons'.
+    pub molecule: Vec<usize>,
+    pub masses: Vec<f64>,
+    pub own: Own,
+    pub far: Far,
+    pub walls: Walls,
+    pub network: Network,
+}
+
+impl Surface {
+    /// The kinds of `n` molecules' atoms.
+    pub fn kinds(&self, n: usize) -> Arc<[usize]> {
+        self.molecule.iter().copied().cycle().take(n * self.molecule.len()).collect()
+    }
+
+    /// Everything between molecules: the network's part, by `between`, the far part and the walls.
+    pub fn between(&self, between: &dyn Between, a: &[Arrangement]) -> Vec<Answer> {
+        let mut out = between.answers(a);
+        for (o, (f, w)) in out.iter_mut().zip(shared(a, |a| (self.far.answer(a), self.walls.answer(a, self.own.atoms)))) {
+            o.add(&f);
+            o.add(&w);
+        }
+        out
+    }
+
+    /// The file `runs/e8f/hogg/simulation/engine.py` writes: names, each with how many
+    /// numbers follow and then the numbers.
+    pub fn read(text: &str) -> Result<Surface, String> {
+        let mut words = text.split_whitespace();
+        let mut held: HashMap<&str, Vec<f64>> = HashMap::new();
+        if (words.next(), words.next()) != (Some("surface"), Some("1")) {
+            return Err("not a surface's file".into());
+        }
+        while let Some(name) = words.next() {
+            let n: usize = words.next().and_then(|w| w.parse().ok()).ok_or(format!("{name}: no count"))?;
+            let v: Vec<f64> = words.by_ref().take(n).map(|w| w.parse()).collect::<Result<_, _>>().map_err(|e| format!("{name}: {e}"))?;
+            if v.len() != n {
+                return Err(format!("{name}: {} numbers of {n}", v.len()));
+            }
+            held.insert(name, v);
+        }
+        let mut take = |name: &str, n: Option<usize>| -> Result<Vec<f64>, String> {
+            let v = held.remove(name).ok_or(format!("no {name}"))?;
+            match n {
+                Some(n) if n != v.len() => Err(format!("{name}: {} numbers, not {n}", v.len())),
+                _ => Ok(v),
+            }
+        };
+        let elements: Vec<u32> = take("elements", None)?.iter().map(|&x| x as u32).collect();
+        let molecule: Vec<usize> = take("molecule", None)?.iter().map(|&x| x as usize).collect();
+        let (kinds, atoms) = (elements.len(), molecule.len());
+        if molecule.iter().any(|&k| k >= kinds) {
+            return Err("a molecule's atom of no kind".into());
+        }
+        let size = take("sizes", Some(3))?;
+        let (radials, mixes, hidden) = (size[0] as usize, size[1] as usize, size[2] as usize);
+        let f = 4 * mixes * (mixes + 1) / 2;
+        let network = Network {
+            reach: take("reach", Some(1))?[0],
+            kinds,
+            radials,
+            mixes,
+            hidden,
+            mix: take("mix", Some(kinds * 4 * kinds * radials * mixes))?,
+            mean: take("mean", Some(kinds * f))?,
+            spread: take("spread", Some(kinds * f))?,
+            first: take("first", Some(kinds * f * hidden))?,
+            first_shift: take("first-shift", Some(kinds * hidden))?,
+            second: take("second", Some(kinds * hidden * hidden))?,
+            second_shift: take("second-shift", Some(kinds * hidden))?,
+            last: take("last", Some(kinds * hidden))?,
+            rest: take("rest", Some(kinds))?,
+        };
+        let shape = take("shape", Some(3 * atoms))?;
+        let own = Own {
+            atoms,
+            shape: shape.chunks(3).map(|c| [c[0], c[1], c[2]]).collect(),
+            morse: take("own-morse", Some(3))?.try_into().expect("three"),
+            words: take("own-words", None)?.chunks(3).map(|c| [c[0] as usize, c[1] as usize, c[2] as usize]).collect(),
+            numbers: take("own-numbers", None)?,
+            edges: take("own-edges", Some(3))?.try_into().expect("three"),
+        };
+        if atoms != 3 || own.words.len() != own.numbers.len() {
+            return Err("a molecule's own energy is known for two like atoms on a third".into());
+        }
+        let far = Far { charges: take("charges", Some(atoms))?, width: take("width", Some(1))?[0] };
+        let walls = Walls { nearest: take("walls", Some(kinds * kinds))?, spring: take("wall-spring", Some(1))?[0] };
+        Ok(Surface { elements, masses: take("masses", Some(atoms))?, molecule, own, far, walls, network })
+    }
+}

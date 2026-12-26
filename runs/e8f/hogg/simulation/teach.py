@@ -1,0 +1,63 @@
+"""Teaches the engine's small network from the large ones, on any arrangements (`student.py` for how it is made).
+What it is taught: the large networks' mean, and the charges' whole pull less its smooth far part (`engine.py`), which the engine adds back.
+    teach.py NET,NET.. LONE_RESULTS OUT FRAMES..          FRAMES: files of `box ID EDGE ATOMS` (a tenth kept back), or draw.py's directories
+env: WIDTH (A), PASSES, START=OUT.npz to go on from, BATCH, and student.py's HID NMAX MIX RC. Writes OUT.npz and OUT.surface."""
+import sys,os,time,glob; from engine import *; import student as ST; from ring import Net,EV
+import torch; torch.set_num_threads(int(os.environ.get("THREADS","2"))); jax.config.update("jax_enable_x64",True)
+W=float(os.environ.get("WIDTH","1.6")); PASSES=int(os.environ.get("PASSES","30")); BATCH=int(os.environ.get("BATCH","8")); n0=8
+nets=[Net(p) for p in sys.argv[1].split(",")]; fr=[]
+for f in sys.argv[4:]:
+    if os.path.isdir(f):
+        for g in sorted(glob.glob(f+"/c*.npz")): z=np.load(g); fr+=[(float(L),np.array(R,float)) for L,R in zip(z["L"],z["R"])]
+    else: fr+=list(boxes(f).values())
+fr=[(L,x) for L,x in fr if L>0]; print(len(fr),"arrangements",flush=True)
+FAR={}
+def target(L,x):
+    k=(round(L,9),len(x))
+    if k not in FAR:
+        if len(FAR)>400: FAR.clear()
+        nw=len(x)//3; a,b=truth.make(nw,L,charges=True),smooth([-2*Q0,Q0,Q0],L,W); FAR[k]=jax.value_and_grad(lambda R:a(R)-b(R))
+    e,g=FAR[k](jnp.array(x)); f=-np.array(g); e=float(e)
+    for t in nets: u,v=t(x[None],L); e+=u[0]/len(nets); f=f+v[0]/len(nets)
+    return e,f
+key=lambda L,x:f"{L:.8f} {x[0,0]:.8f} {x[-1,-1]:.8f} {len(x)} {sys.argv[1]} {W}"      # what was asked of the same networks before is not asked again
+t0=time.time(); cache=sys.argv[3]+".targets.npz"; old=dict(np.load(cache)) if os.path.exists(cache) else {}; T={}
+for L,x in fr:
+    h=key(L,x)
+    if h not in T: T[h]=old[h] if h in old else (lambda q:np.concatenate([[q[0]],q[1].reshape(-1)]))(target(L,x))
+np.savez(cache,**T); print("asked in",round(time.time()-t0),"s",flush=True)
+D=[(L,x,T[key(L,x)]) for L,x in fr]; rng=np.random.default_rng(1); rng.shuffle(D); hold=D[::10]; D=[d for i,d in enumerate(D) if i%10]
+jax.config.update("jax_enable_x64",False); kind=lambda n:jnp.array((np.arange(n)%3>0).astype(int))
+def pack(D,cap=None):
+    E=[ST.edges(x,L) for L,x,_ in D]; cap=cap or max(len(e[0]) for e in E); P=[ST.pad(e,cap) for e in E]
+    return [np.array([x for _,x,_ in D],np.float32),*(np.array([p[k] for p in P]) for k in range(3)),np.array([L for L,_,_ in D],np.float32),np.array([t[0] for *_,t in D],np.float32),np.array([t[1:].reshape(-1,3) for *_,t in D],np.float32)]
+sizes=sorted({len(d[1]) for d in D}); groups=[]
+for n in sizes:      # alike in neighbours together, so that little of a batch is empty
+    I=sorted([d for d in D if len(d[1])==n],key=lambda d:d[0]); 
+    for a in range(0,len(I)-BATCH+1,BATCH*8): c=I[a:a+BATCH*8]; groups.append(pack(c))
+p=ST.init(jax.random.PRNGKey(0)); st=os.environ.get("START")
+if st: p={k:jnp.array(v,jnp.float32) for k,v in np.load(st).items() if k not in("rc","width")}
+else:
+    X=[]; KK=[]
+    for g in groups[::max(1,len(groups)//12)]:
+        n=g[0].shape[1]; q=np.array(jax.vmap(lambda r,i,j,S,L:ST.features(p,r,i,j,S,L,kind(n),n))(*[jnp.array(d[:24]) for d in g[:5]])); X.append(q.reshape(-1,q.shape[-1])); KK.append(np.tile(np.array(kind(n)),len(q)))
+    X,KK=np.concatenate(X),np.concatenate(KK); p["mu"]=jnp.array([X[KK==k].mean(0) for k in(0,1)]); p["sd"]=jnp.array([X[KK==k].std(0)+1e-3 for k in(0,1)]); p["e0"]=jnp.full(2,float(np.mean([g[5].mean()/g[0].shape[1] for g in groups])))
+def predict(p,D): n=D[0].shape[1]; f=jax.vmap(lambda r,i,j,S,L:jax.value_and_grad(ST.energy,1)(p,r,i,j,S,L,kind(n),n))(*D[:5]); return f[0],-f[1]
+def loss(p,D): e,f=predict(p,D); return ((f-D[6])**2).mean()+300*(((e-D[5])/D[0].shape[1])**2).mean()
+@jax.jit
+def step(p,m,v,a,t,D,lr):
+    l,g=jax.value_and_grad(loss)(p,D); m=jax.tree.map(lambda a,b:.9*a+.1*b,m,g); v=jax.tree.map(lambda a,b:.99*a+.01*b*b,v,g); q=jax.tree.map(lambda x,a,b:x-lr*(a/(1-.9**t))/(jnp.sqrt(b/(1-.99**t))+1e-6),p,m,v); q={k:p[k] if k in("mu","sd") else q[k] for k in p}; return q,m,v,jax.tree.map(lambda a,b:.998*a+.002*b,a,q),l
+m=jax.tree.map(jnp.zeros_like,p); v=m; a=p; t0=time.time(); per=sum(len(g[0])//BATCH for g in groups); tot=PASSES*per; s=0; lr0=float(os.environ.get("LR","3e-3"))
+def check(p,D):
+    o=[]
+    for d in D: e,f=(np.array(y) for y in go(p,[jnp.array(q) for q in pack([d],2400*len(d[1])//24)])); o.append(((e[0]-d[2][0])/len(d[1])/EV*1000,np.sqrt(((f[0].reshape(-1)-d[2][1:])**2).mean())/EV*1000,3*18.01528/.602214076*len(d[1])/9/d[0]**3))
+    return np.array(o)
+go=jax.jit(predict)
+for q in range(PASSES):
+    ll=0
+    for gi in rng.permutation(len(groups)):
+        g=groups[gi]; o=rng.permutation(len(g[0]))
+        for b in range(0,len(o)-BATCH+1,BATCH): s+=1; p,m,v,a,l=step(p,m,v,a,float(s),[jnp.array(d[o[b:b+BATCH]]) for d in g],lr0*.5*(1+np.cos(np.pi*s/tot))+1e-6); ll+=float(l)
+    if q%max(1,PASSES//10)==0 or q==PASSES-1: c=check(a,hold[:60]); print(f"pass {q+1}: loss {ll/per:.2f}; kept back: force off {np.sqrt((c[:,1]**2).mean()):.0f} meV/A, energy {c[:,0].mean():+.2f} scatter {c[:,0].std():.2f} meV an atom; {time.time()-t0:.0f} s",flush=True)
+c=check(a,hold); [print(f"  {lo}-{hi} g/cm3: {k.sum()} kept back, force {np.sqrt((c[k,1]**2).mean()):.0f}, energy {c[k,0].mean():+.2f} scatter {c[k,0].std():.2f}") for lo,hi in((0,.3),(.3,.7),(.7,.95),(.95,2)) for k in [(c[:,2]>=lo)&(c[:,2]<hi)] if k.sum()>1]
+a={k:np.array(x) for k,x in a.items()}; np.savez(sys.argv[3]+".npz",**a,rc=ST.RC,width=W); jax.config.update("jax_enable_x64",True); l,e0=lone(sys.argv[2]); write(sys.argv[3]+".surface",a,ST.RC,W,l,e0,rest(l)); print("written",sys.argv[3])

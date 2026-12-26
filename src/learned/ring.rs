@@ -1,0 +1,367 @@
+//! Quantum nuclei on the stored surface, many boxes at once.
+//!
+//! Each nucleus is a ring of `beads` places tied to the next by springs
+//! (`9600 K / T` of them: `runs/e8f/hogg/beads.md`), and the average over the ring
+//! is the quantum one. What differs between beads is almost all the molecule's own
+//! stretching, which is cheap; so every bead feels its molecule's own energy every
+//! half femtosecond, and what is between molecules is asked for a ring drawn with
+//! `seen` beads only, every two.
+//!
+//! The places are kept as the ring's own waves, in which the springs are solved
+//! exactly and each wave has a bath of its own strength (PILE-L). The steps are BAOAB's.
+//!
+//! **Pressure** is taken by moving molecules apart whole: the slope of the energy
+//! between them against the box's edge as every molecule's own middle moves with it and
+//! nothing inside a molecule does. The springs and the molecules' own energies then have no part in it.
+
+use super::{shared, Arrangement, Between, Surface};
+use crate::liquid::K_B;
+use crate::rng::{Purpose, Stream};
+use std::sync::Arc;
+
+/// A femtosecond in atomic units.
+pub const FS: f64 = 41.341373335;
+
+/// How the nuclei are stepped.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pace {
+    /// The molecules' own step, fs, and how many of them to one of everything between.
+    pub step: f64,
+    pub inner: usize,
+    /// How fast the ring's middle forgets, 1/fs.
+    pub bath: f64,
+}
+
+impl Default for Pace {
+    fn default() -> Pace {
+        Pace { step: 0.5, inner: 4, bath: 0.01 }
+    }
+}
+
+/// Beads a temperature needs, and how many of them what is between molecules is asked for.
+pub fn beads(kelvin: f64) -> (usize, usize) {
+    ((9600.0 / kelvin).ceil().max(1.0) as usize, if kelvin < 450.0 { 3 } else { 1 })
+}
+
+/// One box: its state, its temperature, and its ring.
+pub struct Vessel {
+    pub kelvin: f64,
+    pub edge: f64,
+    pub molecules: usize,
+    pub beads: usize,
+    pub seen: usize,
+    kinds: Arc<[usize]>,
+    masses: Vec<f64>,
+    /// `[wave][atom]`.
+    place: Vec<Vec<[f64; 3]>>,
+    speed: Vec<Vec<[f64; 3]>>,
+    /// The forces as waves: of the molecules' own energies, and between them.
+    inside: Vec<Vec<[f64; 3]>>,
+    outside: Vec<Vec<[f64; 3]>>,
+    /// `[wave][bead]` of the whole ring; and of the drawn one with the waves it keeps.
+    waves: Vec<Vec<f64>>,
+    drawn: Vec<(usize, Vec<f64>)>,
+    stream: Stream,
+    /// What the last evaluation gave, a mean over the ring.
+    own: f64,
+    own_pull: f64,
+    between: f64,
+    molecular_stretch: f64,
+}
+
+/// What a box says of itself at one instant.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Reading {
+    /// Energy between molecules, hartree.
+    pub between: f64,
+    /// Everything: kinetic (by the ring's own forces about its middle), own and between.
+    pub energy: f64,
+    /// Hartree per cubic bohr.
+    pub pressure: f64,
+    /// The bath's own check: twice the ring's kinetic energy over what it should be.
+    pub warmth: f64,
+}
+
+/// The waves of a ring of `n`: the middle, then cosines and sines in pairs.
+fn waves(n: usize) -> Vec<Vec<f64>> {
+    let nf = n as f64;
+    let turn = |k: usize, j: usize| 2.0 * std::f64::consts::PI * (j * k % n) as f64 / nf;
+    (0..n)
+        .map(|k| {
+            (0..n)
+                .map(|j| match k {
+                    0 => 1.0 / nf.sqrt(),
+                    k if 2 * k == n => (if j % 2 == 0 { 1.0 } else { -1.0 }) / nf.sqrt(),
+                    k if 2 * k < n => (2.0 / nf).sqrt() * turn(k, j).cos(),
+                    k => (2.0 / nf).sqrt() * turn(n - k, j).sin(),
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// `sum_a table[a] * from[a]` into `out`.
+fn mixed<'a>(parts: impl Iterator<Item = (f64, &'a Vec<[f64; 3]>)>, out: &mut [[f64; 3]]) {
+    out.iter_mut().for_each(|o| *o = [0.0; 3]);
+    for (w, from) in parts {
+        for (o, f) in out.iter_mut().zip(from) {
+            (0..3).for_each(|x| o[x] += w * f[x]);
+        }
+    }
+}
+
+impl Vessel {
+    /// `molecules` of them in a box of `edge`, on a grid and turned
+    /// at random, at rest in shape and moving as the temperature has them. An edge without
+    /// end is for molecules alone: nothing between them is asked about.
+    pub fn new(s: &Surface, molecules: usize, edge: f64, kelvin: f64, seed: u64, index: u64) -> Vessel {
+        let mut stream = Stream::at(seed, index as u128, 0, Purpose::Velocities);
+        let side = (1..).find(|n| n * n * n >= molecules).expect("a side");
+        let mut at = Vec::new();
+        for m in 0..molecules {
+            let cell = [m / (side * side), m / side % side, m % side];
+            // A turn drawn evenly over all of them.
+            let q: [f64; 4] = std::array::from_fn(|_| stream.normal());
+            let l = q.iter().map(|x| x * x).sum::<f64>().sqrt();
+            let q = crate::math::Quat { w: q[0] / l, v: crate::math::Vec3 { x: q[1] / l, y: q[2] / l, z: q[3] / l } };
+            for a in &s.own.shape {
+                let v = q.rotate(crate::math::Vec3 { x: a[0], y: a[1], z: a[2] });
+                let c = |i: usize| if edge.is_finite() { (cell[i] as f64 + 0.5) * edge / side as f64 } else { 0.0 };
+                at.push([c(0) + v.x, c(1) + v.y, c(2) + v.z]);
+            }
+        }
+        Vessel::placed(s, at, edge, kelvin, stream)
+    }
+
+    /// Nuclei at given places, every bead of a ring together.
+    pub fn placed(s: &Surface, at: Vec<[f64; 3]>, edge: f64, kelvin: f64, mut stream: Stream) -> Vessel {
+        let molecules = at.len() / s.molecule.len();
+        let (p, q) = beads(kelvin);
+        let masses: Vec<f64> = s.masses.iter().copied().cycle().take(at.len()).collect();
+        let all = waves(p);
+        let few = waves(q);
+        // The drawn ring keeps the slowest waves of the whole one: k and its partner.
+        let drawn = (0..q).map(|k| (if 2 * k <= q { k } else { p - (q - k) }, few[k].clone())).collect();
+        let hot = K_B * kelvin * p as f64;
+        let none = vec![vec![[0.0; 3]; at.len()]; p];
+        let mut place = none.clone();
+        place[0] = at.iter().map(|x| x.map(|x| x * (p as f64).sqrt())).collect();
+        let speed = (0..p).map(|_| masses.iter().map(|m| std::array::from_fn(|_| stream.normal() * (hot / m).sqrt())).collect()).collect();
+        Vessel {
+            kelvin,
+            edge,
+            molecules,
+            beads: p,
+            seen: q,
+            kinds: s.kinds(molecules),
+            masses,
+            place,
+            speed,
+            inside: none.clone(),
+            outside: none,
+            waves: all,
+            drawn,
+            stream,
+            own: 0.0,
+            own_pull: 0.0,
+            between: 0.0,
+            molecular_stretch: 0.0,
+        }
+    }
+
+    /// The ring's middles.
+    pub fn middles(&self) -> Vec<[f64; 3]> {
+        self.place[0].iter().map(|x| x.map(|x| x / (self.beads as f64).sqrt())).collect()
+    }
+
+    /// The beads the surface between molecules is asked for; none of a molecule alone.
+    pub fn drawn(&self) -> Vec<Arrangement> {
+        let scale = (self.seen as f64 / self.beads as f64).sqrt();
+        (0..if self.edge.is_finite() { self.seen } else { 0 })
+            .map(|j| {
+                let mut at = vec![[0.0; 3]; self.masses.len()];
+                mixed(self.drawn.iter().map(|(k, row)| (scale * row[j], &self.place[*k])), &mut at);
+                Arrangement { edge: self.edge, kinds: self.kinds.clone(), at }
+            })
+            .collect()
+    }
+
+    /// Every bead's place.
+    fn whole(&self) -> Vec<Vec<[f64; 3]>> {
+        (0..self.beads)
+            .map(|j| {
+                let mut at = vec![[0.0; 3]; self.masses.len()];
+                mixed(self.waves.iter().zip(&self.place).map(|(row, x)| (row[j], x)), &mut at);
+                at
+            })
+            .collect()
+    }
+
+    fn feel_inside(&mut self, s: &Surface) {
+        let atoms = s.own.atoms;
+        let at = self.whole();
+        let middles = self.middles();
+        let mut forces = vec![vec![[0.0; 3]; self.masses.len()]; self.beads];
+        let (mut own, mut pull) = (0.0, 0.0);
+        for (x, f) in at.iter().zip(&mut forces) {
+            for (x, f) in x.chunks_exact(atoms).zip(f.chunks_exact_mut(atoms)) {
+                own += s.own.answer(x, f);
+            }
+            for ((x, f), c) in x.iter().zip(f.iter()).zip(&middles) {
+                pull -= (0..3).map(|i| f[i] * (x[i] - c[i])).sum::<f64>();
+            }
+        }
+        self.own = own / self.beads as f64;
+        self.own_pull = pull / self.beads as f64;
+        for (row, out) in self.waves.iter().zip(&mut self.inside) {
+            mixed(row.iter().copied().zip(&forces), out);
+        }
+    }
+
+    /// Takes in what the surface between molecules said of the drawn beads.
+    fn feel_outside(&mut self, asked: &[Arrangement], said: &[super::Answer], atoms: usize) {
+        let q = self.seen as f64;
+        let middles = self.middles();
+        // Each molecule's middle: of its whole ring, by mass.
+        let centre: Vec<[f64; 3]> = middles
+            .chunks_exact(atoms)
+            .zip(self.masses.chunks_exact(atoms))
+            .map(|(x, m)| {
+                let all: f64 = m.iter().sum();
+                std::array::from_fn(|i| x.iter().zip(m).map(|(x, m)| x[i] * m).sum::<f64>() / all)
+            })
+            .collect();
+        (self.between, self.molecular_stretch) = (0.0, 0.0);
+        for (a, s) in asked.iter().zip(said) {
+            self.between += s.energy / q;
+            let inside: f64 = a.at.iter().zip(&s.forces).enumerate().map(|(i, (x, f))| (0..3).map(|k| f[k] * (x[k] - centre[i / atoms][k])).sum::<f64>()).sum();
+            self.molecular_stretch += (s.stretch + inside) / q;
+        }
+        let forces: Vec<&Vec<[f64; 3]>> = said.iter().map(|s| &s.forces).collect();
+        let scale = (self.beads as f64 / q).sqrt();
+        if asked.is_empty() {
+            return;
+        }
+        for (k, row) in &self.drawn {
+            mixed(row.iter().map(|w| w * scale).zip(forces.iter().copied()), &mut self.outside[*k]);
+        }
+    }
+
+    /// Half a push by the forces between molecules.
+    fn push(&mut self, outside: bool, dt: f64) {
+        let f = if outside { &self.outside } else { &self.inside };
+        for (v, f) in self.speed.iter_mut().zip(f) {
+            for ((v, f), m) in v.iter_mut().zip(f).zip(&self.masses) {
+                (0..3).for_each(|x| v[x] += dt * f[x] / m);
+            }
+        }
+    }
+
+    /// Half a step of the free ring, the bath's whole step, and the other half.
+    fn swing(&mut self, dt: f64, bath: f64) {
+        let hot = K_B * self.kelvin * self.beads as f64;
+        for k in 0..self.beads {
+            let w = 2.0 * hot * (std::f64::consts::PI * k as f64 / self.beads as f64).sin();
+            let keep = (-dt * if k == 0 { bath } else { 2.0 * w }).exp();
+            let kick = (1.0 - keep * keep).sqrt();
+            let (s, c) = (0.5 * w * dt).sin_cos();
+            let slide = if k == 0 { 0.5 * dt } else { s / w };
+            for ((x, v), m) in self.place[k].iter_mut().zip(&mut self.speed[k]).zip(&self.masses) {
+                let warm = (hot / m).sqrt();
+                for i in 0..3 {
+                    let (a, b) = (c * x[i] + slide * v[i], c * v[i] - w * s * x[i]);
+                    let b = keep * b + kick * warm * self.stream.normal();
+                    (x[i], v[i]) = (c * a + slide * b, c * b - w * s * a);
+                }
+            }
+        }
+    }
+
+    pub fn reading(&self) -> Reading {
+        let n = self.masses.len() as f64;
+        let kt = K_B * self.kelvin;
+        let volume = self.edge.powi(3);
+        let twice: f64 = self.speed.iter().map(|v| v.iter().zip(&self.masses).map(|(v, m)| m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2])).sum::<f64>()).sum();
+        // The forces between molecules on the drawn beads, about the middle: small, and in the drawn waves.
+        let outer: f64 = self.drawn.iter().filter(|(k, _)| *k != 0).map(|(k, _)| self.place[*k].iter().zip(&self.outside[*k]).map(|(x, f)| (0..3).map(|i| x[i] * f[i]).sum::<f64>()).sum::<f64>()).sum::<f64>()
+            / self.beads as f64;
+        Reading {
+            between: self.between,
+            energy: 1.5 * n * kt + 0.5 * (self.own_pull - outer) + self.own + self.between,
+            pressure: (self.molecules as f64 * kt - self.molecular_stretch / 3.0) / volume,
+            warmth: twice / (3.0 * n * self.beads as f64 * kt * self.beads as f64),
+        }
+    }
+}
+
+/// Many boxes on one surface, stepped together so that they are asked about together.
+pub struct Boxes<'a> {
+    pub surface: &'a Surface,
+    pub engine: &'a dyn Between,
+    pub boxes: Vec<Vessel>,
+    pub pace: Pace,
+}
+
+impl<'a> Boxes<'a> {
+    /// Eases the boxes until the hardest push on any atom is under `gentle` (hartree a
+    /// bohr), or `most` times, and takes in the forces.
+    pub fn begin(&mut self, gentle: f64, most: usize) {
+        for _ in 0..most {
+            self.outside();
+            let s = self.surface;
+            let mut worst: f64 = 0.0;
+            for b in &mut self.boxes {
+                b.feel_inside(s);
+                let push: Vec<[f64; 3]> = b.inside[0].iter().zip(&b.outside[0]).map(|(a, c)| std::array::from_fn(|i| (a[i] + c[i]) / (b.beads as f64).sqrt())).collect();
+                let hard = push.iter().flatten().fold(0.0f64, |a, x| a.max(x.abs()));
+                worst = worst.max(hard);
+                // No atom goes further than 0.05 bohr at once.
+                let far = 1.0f64.min(0.05 / hard) * (b.beads as f64).sqrt();
+                b.place[0].iter_mut().zip(&push).for_each(|(x, f)| (0..3).for_each(|i| x[i] += far * f[i]));
+            }
+            if worst < gentle {
+                break;
+            }
+        }
+        self.outside();
+        let s = self.surface;
+        self.boxes.iter_mut().for_each(|b| b.feel_inside(s));
+    }
+
+    fn outside(&mut self) {
+        let asked: Vec<Vec<Arrangement>> = self.boxes.iter().map(|b| b.drawn()).collect();
+        let flat: Vec<Arrangement> = asked.iter().flatten().cloned().collect();
+        let said = self.surface.between(self.engine, &flat);
+        let mut from = 0;
+        for (b, a) in self.boxes.iter_mut().zip(&asked) {
+            b.feel_outside(a, &said[from..][..a.len()], self.surface.own.atoms);
+            from += a.len();
+        }
+    }
+
+    /// One step of everything between molecules, and the smaller ones inside it.
+    pub fn step(&mut self) {
+        let (dt, inner, bath) = (self.pace.step * FS, self.pace.inner, self.pace.bath / FS);
+        let s = self.surface;
+        let whole = dt * inner as f64;
+        let cells: Vec<std::sync::Mutex<&mut Vessel>> = self.boxes.iter_mut().map(std::sync::Mutex::new).collect();
+        shared(&cells, |b| {
+            let mut b = b.lock().expect("a box");
+            b.push(true, 0.5 * whole);
+            for _ in 0..inner {
+                b.push(false, 0.5 * dt);
+                b.swing(dt, bath);
+                b.feel_inside(s);
+                b.push(false, 0.5 * dt);
+            }
+        });
+        drop(cells);
+        self.outside();
+        self.boxes.iter_mut().for_each(|b| b.push(true, 0.5 * whole));
+    }
+
+    /// Fs a whole step covers.
+    pub fn covers(&self) -> f64 {
+        self.pace.step * self.pace.inner as f64
+    }
+}

@@ -212,3 +212,7 @@ path = "src/bin/density.rs"
 [[bin]]
 name = "phys-shortfall"
 path = "src/bin/shortfall.rs"
+
+[[bin]]
+name = "phys-learned"
+path = "src/bin/learned.rs"

@@ -1,0 +1,91 @@
+//! The far part of what charges do to each other, alone.
+//!
+//! Fixed charges, each spread as a Gaussian, summed over a box that repeats without end
+//! by its waves. A narrow Gaussian needs many waves; one as wide as a third of the
+//! network's sight needs few, and what the width changes is over within that sight, so
+//! it is the network's to learn. That is why there is no sum over near pairs here and
+//! nothing taken off for a charge meeting itself or its own molecule: the network is
+//! taught what is left after exactly this function.
+
+use super::{Answer, Arrangement};
+use std::f64::consts::PI;
+
+/// Waves whose Gaussian is under this are left out.
+const FAINT: f64 = 1e-9;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Far {
+    /// A molecule's charges, atom by atom, adding to nothing.
+    pub charges: Vec<f64>,
+    /// The width of a Gaussian that stands for two charges' spreads together, bohr.
+    pub width: f64,
+}
+
+impl Far {
+    /// `2 pi/V` times the sum over waves of `exp(-(k w)^2/2)/k^2 |S|^2`, `S` the
+    /// charges' own sum; its forces; and its answer to stretching. A wave's `S` does not
+    /// change as everything grows, so that slope is each term times `(k w)^2 - 1`.
+    pub fn answer(&self, a: &Arrangement) -> Answer {
+        let (n, m) = (a.at.len(), self.charges.len());
+        let step = 2.0 * PI / a.edge;
+        let most = (-2.0 * FAINT.ln()).sqrt() / self.width;
+        let top = (most / step).floor() as i32;
+        let before = 4.0 * PI / a.edge.powi(3); // both k and -k
+        // e^{i k x} for each atom, axis and whole number of waves.
+        let mut waves = vec![(1.0, 0.0); n * 3 * (top as usize + 1)];
+        for i in 0..n {
+            for x in 0..3 {
+                let row = &mut waves[(i * 3 + x) * (top as usize + 1)..][..top as usize + 1];
+                let (s, c) = (step * a.at[i][x]).sin_cos();
+                for k in 1..row.len() {
+                    let (p, q) = row[k - 1];
+                    row[k] = (p * c - q * s, p * s + q * c);
+                }
+            }
+        }
+        let wave = |i: usize, x: usize, k: i32| -> (f64, f64) {
+            let (c, s) = waves[(i * 3 + x) * (top as usize + 1) + k.unsigned_abs() as usize];
+            if k < 0 { (c, -s) } else { (c, s) }
+        };
+        let mut out = Answer { energy: 0.0, forces: vec![[0.0; 3]; n], stretch: 0.0 };
+        let (mut two, mut own) = (vec![(0.0, 0.0); n], vec![(0.0, 0.0); n]);
+        for kx in 0..=top {
+            for ky in -top..=top {
+                if (kx == 0 && ky < 0) || step * step * (kx * kx + ky * ky) as f64 > most * most {
+                    continue;
+                }
+                for i in 0..n {
+                    let ((a, b), (c, d)) = (wave(i, 0, kx), wave(i, 1, ky));
+                    two[i] = (a * c - b * d, a * d + b * c);
+                }
+                for kz in -top..=top {
+                    if kx == 0 && ky == 0 && kz <= 0 {
+                        continue;
+                    }
+                    let k = [step * kx as f64, step * ky as f64, step * kz as f64];
+                    let k2 = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
+                    if k2 > most * most {
+                        continue;
+                    }
+                    let (mut c, mut s) = (0.0, 0.0);
+                    for i in 0..n {
+                        let ((p, q), (u, v)) = (two[i], wave(i, 2, kz));
+                        own[i] = (p * u - q * v, p * v + q * u);
+                        c += self.charges[i % m] * own[i].0;
+                        s += self.charges[i % m] * own[i].1;
+                    }
+                    let wide = k2 * self.width * self.width;
+                    let g = before * (-0.5 * wide).exp() / k2;
+                    let term = g * (c * c + s * s);
+                    out.energy += term;
+                    out.stretch += term * (wide - 1.0);
+                    for i in 0..n {
+                        let f = 2.0 * g * self.charges[i % m] * (c * own[i].1 - s * own[i].0);
+                        (0..3).for_each(|x| out.forces[i][x] += f * k[x]);
+                    }
+                }
+            }
+        }
+        out
+    }
+}
