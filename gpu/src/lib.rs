@@ -29,6 +29,7 @@
 pub mod ewald;
 pub mod ewald_step;
 pub mod fock;
+pub mod images;
 pub mod induction;
 pub mod matrix;
 pub mod sitepair;
@@ -36,6 +37,7 @@ pub mod product;
 pub use ewald::{install_ewald, GpuEwald};
 pub use ewald_step::{install_ewald_step, GpuEwaldStep};
 pub use fock::install_fock;
+pub use images::{install_images, GpuImages};
 pub use induction::{install_induction, GpuInduction};
 pub use sitepair::{install_pairs, GpuPairs};
 pub use matrix::{install_matrix, GpuMatrices};
