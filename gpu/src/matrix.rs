@@ -339,6 +339,22 @@ impl MatrixEngine for GpuMatrices {
     }
 }
 
+/// `half` and its transpose together, a block at a time.
+pub(crate) fn with_its_transpose(half: &[f64], n: usize) -> Matrix {
+    let mut m = Matrix::zeros(n);
+    const SIDE: usize = 32;
+    for i in (0..n).step_by(SIDE) {
+        for j in (0..n).step_by(SIDE) {
+            for a in i..(i + SIDE).min(n) {
+                for b in j..(j + SIDE).min(n) {
+                    m.a[a * n + b] = half[a * n + b] + half[b * n + a];
+                }
+            }
+        }
+    }
+    m
+}
+
 impl PointMatrix for OnCard {
     fn matrix(&mut self, s: &Slopes, gradient: bool) -> Matrix {
         let (dev, queue, n) = (&self.card.device, &self.card.queue, self.n);
@@ -387,19 +403,7 @@ impl PointMatrix for OnCard {
             }
         }
         self.back.unmap();
-        // The transpose, a block at a time.
-        let mut m = Matrix::zeros(n);
-        const SIDE: usize = 32;
-        for i in (0..n).step_by(SIDE) {
-            for j in (0..n).step_by(SIDE) {
-                for a in i..(i + SIDE).min(n) {
-                    for b in j..(j + SIDE).min(n) {
-                        m.a[a * n + b] = half[a * n + b] + half[b * n + a];
-                    }
-                }
-            }
-        }
-        m
+        with_its_transpose(&half, n)
     }
 
     fn density(&mut self, a: &[f64], b: &[f64], r: usize, points: usize) -> Option<AtPoints> {
