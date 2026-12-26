@@ -49,7 +49,7 @@ fn energies(p: &Problem, tolerance: f64, grids: &[(usize, usize, bool)], label: 
         let grid = molecular_pruned(&atoms, radial, theta, false);
         let nb = Batches::new(&p.basis, &grid);
         let dens = vdw::density_and_gradient_on(&p.basis, &nb, &d, grid.points.len());
-        let nl = |z_ab: f64| vdw::nonlocal_of(&grid, &dens, &NonlocalSpec { z_ab, radial, theta, floor: vdw::FLOOR, smooth }, false).nl.energy;
+        let nl = |z_ab: f64| vdw::nonlocal_of(&grid, &dens, &NonlocalSpec { z_ab, radial, theta, floor: vdw::FLOOR, smooth, far: None }, false).nl.energy;
         let (one, two) = (nl(-0.8491), nl(-1.887));
         for ((name, _, z), x) in PARTNERS.iter().zip(&semilocal).skip(1) {
             let e = s.energy - semilocal[0] + x + if *z == -0.8491 { one } else { two };

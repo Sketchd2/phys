@@ -7,7 +7,8 @@ use phys::electrons::linalg::Matrix;
 use phys::electrons::linear::box_vdw::{nonlocal_in_box, BoxNonlocalGrid};
 use phys::electrons::linear::periodic::{box_basis, box_batches, extent, grid, overlap_kinetic, Cell};
 use phys::electrons::scf::Batches;
-use phys::electrons::vdw::{density_and_gradient_on, kernel_table, nonlocal, NonlocalSpec, FLOOR, Z_AB_DF1};
+use phys::electrons::linear::vdw_far::{far_own_rows, far_rows, FarSpec};
+use phys::electrons::vdw::{density_and_gradient_on, kernel_table, nonlocal, Columns, CpuRows, Fade, NonlocalSpec, OwnColumns, OwnPoint, RowEngine, RowPoint, FLOOR, Z_AB_DF1};
 
 fn water(c: [f64; 3]) -> (Basis, Vec<([f64; 3], f64)>) {
     let at = |p: [f64; 3]| [p[0] + c[0], p[1] + c[1], p[2] + c[2]];
@@ -55,7 +56,7 @@ fn energy_at(basis: &Basis, atoms: &[([f64; 3], f64)], cell: Cell, d: &Matrix, c
     let (lo, hi) = extent(&g);
     let bb = box_basis(basis, &cell, lo, hi);
     let dens = density_and_gradient_on(&bb.basis, &box_batches(&bb, &g), d, g.points.len());
-    nonlocal_in_box(&cell, &g, &dens, s.z_ab, s.floor, kernel_table(), cutoff, false).nl.energy
+    nonlocal_in_box(&cell, &g, &dens, s.z_ab, s.floor, kernel_table(), cutoff, None, false).nl.energy
 }
 
 /// In a box no image reaches, the box's sum is the cluster's on the same
@@ -103,7 +104,7 @@ fn the_box_nonlocal_matrix_is_the_derivative_of_its_energy() {
             delta.a[i * n + j] = 0.002 * ((((i + j) * 7 + i * j) % 5) as f64 - 2.0);
         }
     }
-    for s in [spec(), NonlocalSpec { theta: 6, ..NonlocalSpec::smooth(Z_AB_DF1) }] {
+    for s in [spec(), NonlocalSpec { theta: 6, ..NonlocalSpec::smooth(Z_AB_DF1) }, NonlocalSpec { theta: 6, far: Some(FarSpec::default()), ..NonlocalSpec::smooth(Z_AB_DF1) }] {
     let g = BoxNonlocalGrid::new(&basis, &cell, &atoms, &s);
     let (_, v) = g.energy_and_matrix(&cell, &s, &d);
     let eps = 1e-4;
@@ -128,7 +129,7 @@ fn the_box_nonlocal_gradient_is_its_derivative() {
     let (basis, atoms) = water([4.5, 4.5, 4.0]);
     let owner: Vec<usize> = basis.shells.iter().map(|sh| atoms.iter().position(|a| a.0 == sh.centre).expect("on an atom")).collect();
     let d = density(&overlap_kinetic(&basis, &cell).0);
-    for s in [spec(), NonlocalSpec { theta: 6, ..NonlocalSpec::smooth(Z_AB_DF1) }] {
+    for s in [spec(), NonlocalSpec { theta: 6, ..NonlocalSpec::smooth(Z_AB_DF1) }, NonlocalSpec { theta: 6, far: Some(FarSpec::default()), ..NonlocalSpec::smooth(Z_AB_DF1) }] {
     let positions: Vec<[f64; 3]> = atoms.iter().map(|a| a.0).collect();
     let g = BoxNonlocalGrid::new(&basis, &cell, &atoms, &s).gradient(&basis, &cell, &positions, &owner, &s, &d);
     let h = 1e-4;
@@ -178,4 +179,95 @@ fn a_lattice_vector_changes_nothing_in_the_nonlocal_energy() {
     let b = energy_at(&moved, &moved_atoms, cell, &d, 30.0);
     println!("  {a:.15} against {b:.15}");
     assert!((a - b).abs() < 1e-12, "{:.2e}", a - b);
+}
+
+/// Points at random in a box of unequal edges, and every image of them within `reach` of it.
+fn scattered(edges: [f64; 3], count: usize, reach: f64) -> (Vec<([f64; 3], [f64; 3])>, Vec<[f64; 3]>) {
+    let mut seed = 5u64;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let points = (0..count).map(|_| (std::array::from_fn(|k| edges[k] * next()), [next(), next(), next()])).collect();
+    let span = edges.map(|l| (reach / l).ceil() as i64);
+    let mut shifts = Vec::new();
+    for i in -span[0]..=span[0] {
+        for j in -span[1]..=span[1] {
+            shifts.extend((-span[2]..=span[2]).map(|k| [i as f64 * edges[0], j as f64 * edges[1], k as f64 * edges[2]]));
+        }
+    }
+    (points, shifts)
+}
+
+/// The largest difference of each number of the rows, and its largest size.
+fn off<R>(a: &[R], b: &[R], of: &[&dyn Fn(&R) -> f64]) -> Vec<(f64, f64)> {
+    of.iter().map(|f| a.iter().zip(b).fold((0.0f64, 0.0f64), |(w, m), (x, y)| (w.max((f(x) - f(y)).abs()), m.max(f(x).abs())))).collect()
+}
+
+/// The near part and the far part through the waves are the sum of every pair, in a
+/// box of three different edges: the kernel carried on past its table, to a cutoff.
+/// `q` from 1, so that the kernel has fallen to 2e-8 at the cutoff and where exactly a pair is
+/// let go does not show.
+///
+/// What is left is the stored table's, which the pairs follow and waves smooth over:
+/// 1.5e-7 of `a`'s 0.17 and 5.1e-6 of `b`'s 0.083, the same with 40 nodes or 120 and waves to
+/// 6 or 8 a bohr; with a table twice as fine `b` is 1.0e-6 off.
+#[test]
+fn the_near_part_and_the_waves_are_every_pair() {
+    // No image of a point is at 31.7 from it: a pair just there is on either side.
+    let (edges, cutoff, table) = ([9.0, 10.5, 12.0], 31.7, kernel_table());
+    let (points, shifts) = scattered(edges, 300, cutoff);
+    let points: Vec<RowPoint> = points.iter().map(|(r, x)| RowPoint { r: *r, wn: 0.4 * x[0], q: 30f64.powf(x[1] * x[1]) }).collect();
+    let mut among = Columns::default();
+    for t in &shifts {
+        points.iter().for_each(|p| among.push(std::array::from_fn(|k| p.r[k] + t[k]), p.wn, p.q));
+    }
+    // A step at the cutoff is no step.
+    let whole = CpuRows.near_rows(&points, &among, &Fade::new(cutoff - 1e-9, cutoff, 1.0), table, true);
+    let spec = FarSpec { cutoff, ..FarSpec::default() };
+    let mut parts = CpuRows.near_rows(&points, &among, &spec.fade(), table, true);
+    let near = parts.clone();
+    for (p, f) in parts.iter_mut().zip(far_rows(&points, edges, &spec.fade(), table, &spec, true)) {
+        p.a += f.a;
+        p.b += f.b;
+        p.c.iter_mut().zip(f.c).for_each(|(x, y)| *x += y);
+    }
+    let of: [&dyn Fn(&phys::electrons::vdw::RowSums) -> f64; 5] = [&|r| r.a, &|r| r.b, &|r| r.c[0], &|r| r.c[1], &|r| r.c[2]];
+    let (off_by, without) = (off(&whole, &parts, &of), off(&whole, &near, &of));
+    println!("  off by {off_by:?}\n  without the waves {without:?}");
+    assert!(off_by.iter().zip([3e-7, 1e-5, 3e-6, 3e-6, 3e-6]).all(|((w, _), most)| *w < most), "{off_by:?}");
+    assert!(without.iter().all(|(w, _)| *w > 1e-5), "the waves carry nothing here");
+}
+
+/// The same for the sums that take the kink off, `t` and the points with no term of their
+/// own among them.
+#[test]
+fn the_near_part_and_the_waves_are_the_whole_of_the_kinks_sums() {
+    let edges = [9.0, 10.5, 12.0];
+    let (points, shifts) = scattered(edges, 300, 30.0);
+    let w: Vec<f64> = points.iter().map(|(_, x)| x[0]).collect();
+    // The density a uniform gas of that `q` has, or nothing.
+    let points: Vec<OwnPoint> = points.iter().map(|(r, x)| { let q = 0.4 * 75f64.powf(x[1]); OwnPoint { r: *r, q, n2: if x[2] < 0.2 { 0.0 } else { (q.powi(3) / 30.0).powi(2) } } }).collect();
+    let mut among = OwnColumns::default();
+    for t in &shifts {
+        points.iter().zip(&w).for_each(|(p, w)| among.push(std::array::from_fn(|k| p.r[k] + t[k]), *w, p.q, p.n2));
+    }
+    let whole = CpuRows.own_rows(&points, &among, true);
+    let spec = FarSpec::default();
+    let mut parts = CpuRows.own_near_rows(&points, &among, &spec.fade(), true);
+    let near = parts.clone();
+    for (p, f) in parts.iter_mut().zip(far_own_rows(&points, &w, edges, &spec.fade(), &spec, true)) {
+        p.s += f.s;
+        p.s1 += f.s1;
+        p.t += f.t;
+        p.c.iter_mut().zip(f.c).for_each(|(x, y)| *x += y);
+    }
+    // What each comes to in the energy: `s` with its point's own `n^2`.
+    let scaled = |rows: Vec<phys::electrons::vdw::OwnRow>| rows.into_iter().zip(&points).map(|(mut r, p)| { r.s *= p.n2; r.s1 *= p.n2; r }).collect::<Vec<_>>();
+    let (whole, parts, near) = (scaled(whole), scaled(parts), scaled(near));
+    let of: [&dyn Fn(&phys::electrons::vdw::OwnRow) -> f64; 5] = [&|r| r.s, &|r| r.s1, &|r| r.t, &|r| r.c[0], &|r| r.c[2]];
+    let (off_by, without) = (off(&whole, &parts, &of), off(&whole, &near, &of));
+    println!("  off by {off_by:?}\n  without the waves {without:?}");
+    assert!(off_by.iter().all(|(w, _)| *w < 1e-7), "{off_by:?}");
+    assert!(without.iter().all(|(w, _)| *w > 1e-6), "the waves carry nothing here");
 }
