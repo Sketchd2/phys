@@ -1,0 +1,11 @@
+# w37 and w29 whole, both of the owner's decisions on: what the night's boxes run with.
+commit 7ca4fa5796f042ea494befb074d9aac52e98031c
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/rest.txt
+arg OUT
+arg partner/df2
+arg w37
+arg w29
