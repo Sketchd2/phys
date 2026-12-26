@@ -109,7 +109,7 @@ pub struct Following {
 }
 
 /// `x m` for the rows `x`, `k` long, and `m^T`'s rows given: as rows again.
-fn applied(m: &[f64], rows: usize, k: usize, x: &[f64]) -> Vec<f64> {
+pub(super) fn applied(m: &[f64], rows: usize, k: usize, x: &[f64]) -> Vec<f64> {
     let r = x.len() / k;
     let mut on_side = vec![0.0; rows * r];
     product_nt_shared(m, x, rows, r, k, &mut on_side);
@@ -119,7 +119,7 @@ fn applied(m: &[f64], rows: usize, k: usize, x: &[f64]) -> Vec<f64> {
 }
 
 /// `a b^T` for rows of `k`.
-fn between(a: &[f64], b: &[f64], k: usize) -> Vec<f64> {
+pub(super) fn between(a: &[f64], b: &[f64], k: usize) -> Vec<f64> {
     let (m, n) = (a.len() / k, b.len() / k);
     let mut out = vec![0.0; m * n];
     product_nt_shared(a, b, m, n, k, &mut out);
@@ -127,14 +127,14 @@ fn between(a: &[f64], b: &[f64], k: usize) -> Vec<f64> {
 }
 
 /// The rows `x` combined: row `i` of the result is `sum_j by[i][j] x_j`.
-fn combined(by: &[f64], x: &[f64], n: usize) -> Vec<f64> {
+pub(super) fn combined(by: &[f64], x: &[f64], n: usize) -> Vec<f64> {
     let r = x.len() / n;
     let mut on_side = vec![0.0; n * r];
     transpose(x, r, n, &mut on_side);
     between(by, &on_side, r)
 }
 
-fn less(x: &mut [f64], y: &[f64]) {
+pub(super) fn less(x: &mut [f64], y: &[f64]) {
     x.iter_mut().zip(y).for_each(|(x, y)| *x -= y);
 }
 
@@ -215,22 +215,29 @@ impl Reference {
         Reference { levels, by_function, by_level }
     }
 
-    /// `-(T^T x_i) / (level - e_i)`, back in the functions, for the residuals `x`,
-    /// and the largest number in each of those turns.
-    fn turn(&self, x: &[f64], n: usize, of: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    /// `-(T^T x_i) / (level - e_i)` for the rows `x`: what mixes into orbital `i`,
+    /// a row of a number for each level.
+    fn mixing(&self, x: &[f64], n: usize, of: &[f64]) -> Vec<f64> {
         let (m, r) = (self.levels.len(), of.len());
         let mut in_levels = applied(&self.by_level, m, n, x);
         // The reference's own occupied levels are not what the correction is made
         // of; where the space has turned they show a little of it.
         let next = self.levels.get(r).copied().unwrap_or(f64::INFINITY);
-        let mut largest = vec![0.0f64; r];
-        for ((row, e), largest) in in_levels.chunks_exact_mut(m).zip(of).zip(&mut largest) {
-            let least = (next - self.levels[r - 1]).max(NO_GAP);
+        let least = (next - self.levels[r - 1]).max(NO_GAP);
+        for (row, e) in in_levels.chunks_exact_mut(m).zip(of) {
             for (x, level) in row.iter_mut().zip(&self.levels) {
                 *x /= -(level.max(next) - e).max(least);
-                *largest = largest.max(x.abs());
             }
         }
+        in_levels
+    }
+
+    /// [`Reference::mixing`] back in the functions, and the largest number in each
+    /// of those turns.
+    fn turn(&self, x: &[f64], n: usize, of: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let m = self.levels.len();
+        let in_levels = self.mixing(x, n, of);
+        let largest = in_levels.chunks_exact(m).map(|row| row.iter().fold(0.0f64, |a, x| a.max(x.abs()))).collect();
         (applied(&self.by_function, n, m, &in_levels), largest)
     }
 }
@@ -251,6 +258,18 @@ impl Found {
 }
 
 impl Following {
+    /// To first order what the change `x` of the matrix on each occupied orbital
+    /// (`F' c_i`, rows of `n`) mixes into it, by the last whole solution's levels
+    /// and in them, where the overlap is the identity. `None` before there is one.
+    pub fn mixing(&self, x: &[f64], n: usize, of: &[f64]) -> Option<Vec<f64>> {
+        self.reference.as_ref().map(|r| r.mixing(x, n, of))
+    }
+
+    /// Rows of [`Following::mixing`]'s levels as rows of functions.
+    pub fn in_functions(&self, x: &[f64], n: usize) -> Option<Vec<f64>> {
+        self.reference.as_ref().map(|r| applied(&r.by_function, n, r.levels.len(), x))
+    }
+
     /// The `r` lowest orbitals of `f` for spin `spin`.
     ///
     /// Panics if there are no orbitals or no room for one above them, which the
