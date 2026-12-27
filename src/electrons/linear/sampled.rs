@@ -58,6 +58,8 @@ struct Way {
     cell: Cell,
     s: Matrix,
     ss: Sparse,
+    /// The kinetic energy and the nuclei's attraction, but for what of that is on the
+    /// matrix grid (`BoxCoulomb::nuclear_smooth`).
     h: Matrix,
     ortho: Orthonormal,
 }
@@ -117,10 +119,10 @@ impl Grids {
         (made, grid)
     }
 
-    /// `h + J + V_xc` of every way at the densities `p`, and the energies of the Coulomb
-    /// repulsion and the exchange-correlation. Both potentials are on one grid, so one
-    /// matrix is made of them.
-    fn matrices(&mut self, ways: &Ways, p: &[Matrix], timing: &mut [f64; 5]) -> (Vec<Matrix>, f64, f64) {
+    /// Every way's whole matrix but for dispersion's at the densities `p`, and the energies
+    /// of the Coulomb repulsion, the exchange-correlation and the nuclei's smooth part. All
+    /// three potentials are on one grid, so one matrix is made of them.
+    fn matrices(&mut self, ways: &Ways, p: &[Matrix], timing: &mut [f64; 5]) -> (Vec<Matrix>, [f64; 3]) {
         let (f, cutoff) = (ways.problem.functional, ways.settings.density_cutoff);
         let clock = Instant::now();
         let [(pbatches, ppoints), _] = self.coulomb.grids();
@@ -134,7 +136,7 @@ impl Grids {
             let made = made.map_or_else(|| self.coulomb.density_of_way(k, p), |[n, ..]| n);
             add(&mut rho, &made, 2.0 * ways.share);
         }
-        let (v, constant) = self.coulomb.potential_from(&rho, clock.elapsed().as_secs_f64());
+        let (mut v, constant) = self.coulomb.potential_from(&rho, clock.elapsed().as_secs_f64());
         timing[2] += clock.elapsed().as_secs_f64();
         let clock = Instant::now();
         let grad = f.needs_gradient();
@@ -148,7 +150,10 @@ impl Grids {
         }
         // 1/2 sum_p w v n, and the constant's part, which is of the whole charge.
         let charge: f64 = p.iter().zip(&ways.all).map(|(p, way)| 2.0 * ways.share * p.dot(&way.s)).sum();
+        let smooth = self.coulomb.nuclear_smooth();
+        let attraction = -2.0 * smooth.iter().zip(&dens[0]).zip(&self.weights).map(|((v, n), w)| w * v * n).sum::<f64>();
         let ej = v.iter().zip(&dens[0]).zip(&self.weights).map(|((v, n), w)| w * v * n).sum::<f64>() + 0.5 * constant * charge;
+        add(&mut v, smooth, -1.0);
         let (exc, mut slopes) = xc::slopes_of_densities(&self.batches, self.points, f, &[dens], Some(&v));
         let slopes = slopes.remove(0);
         let made = ways.all.iter().zip(&self.images).zip(&mut self.on_grid).map(|((way, images), follow)| {
@@ -162,7 +167,7 @@ impl Grids {
             m
         }).collect();
         timing[3] += clock.elapsed().as_secs_f64();
-        (made, ej, exc)
+        (made, [ej, exc, attraction])
     }
 }
 
@@ -363,10 +368,15 @@ impl Ways<'_> {
 
     /// The densities to start from: the molecules' (`fragments`), the given one, or the
     /// electrons' alone with the nuclei.
-    fn start(&self, molecules: Option<&fragments::Molecules>) -> Densities {
+    fn start(&self, molecules: Option<&fragments::Molecules>, coulomb: &BoxCoulomb) -> Densities {
         let of_molecules = molecules.and_then(|m| self.all.iter().map(|w| m.density_in(&w.s, &w.cell)).collect::<Option<Vec<_>>>());
         of_molecules.or_else(|| self.problem.guess.as_ref().map(|(p, _)| vec![p.clone(); self.all.len()])).unwrap_or_else(|| {
-            self.step(&self.all.iter().map(|w| w.h.clone()).collect::<Vec<_>>(), &mut Occupied::default()).p
+            let alone = |(k, w): (usize, &Way)| {
+                let mut h = w.h.clone();
+                add(&mut h.a, &coulomb.nuclear_smooth_matrix(self.n(), k).a, -1.0);
+                h
+            };
+            self.step(&self.all.iter().enumerate().map(alone).collect::<Vec<_>>(), &mut Occupied::default()).p
         })
     }
 }
@@ -404,7 +414,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
     let (mut inverse, mut whitening) = (purify::Iterated { steps: 0, products: 0, residual: 0.0 }, 0.0f64);
     let all = cells.iter().enumerate().map(|(k, cell)| {
         let (s, t) = periodic::overlap_kinetic(basis, cell);
-        let mut h = full.coulomb.nuclear_for(basis, k);
+        let mut h = full.coulomb.nuclear_short(basis, k);
         add(&mut h.a, &t.a, 1.0);
         let ss = Sparse::from_dense(&s, &layout, settings.filter);
         let (ortho, how, off) = inverse_factor_checked(&s, &ss, settings);
@@ -419,7 +429,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
     if let Some(m) = &molecules {
         lap(&format!("{} molecules by themselves", m.count()));
     }
-    let mut p_now = ways.start(molecules.as_ref());
+    let mut p_now = ways.start(molecules.as_ref(), &full.coulomb);
     drop(molecules);
     timing[4] += clock.elapsed().as_secs_f64();
     let clock = Instant::now();
@@ -455,7 +465,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
         let share = ways.share;
         let mut disperse = || dispersion.as_mut().map(|d| d.matrices(&p.cell, &p_now, share));
         // As in the other solver: the processor would wait for the engine's double sum.
-        let ((mut f, ej, exc), nonlocal) = if problem.nonlocal.is_some() && has_row_engine() {
+        let ((mut f, [ej, exc, smooth]), nonlocal) = if problem.nonlocal.is_some() && has_row_engine() {
             std::thread::scope(|s| {
                 let beside = s.spawn(disperse);
                 (full.matrices(&ways, &p_now, &mut timing), beside.join().expect("dispersion beside the others"))
@@ -472,7 +482,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
             f.iter_mut().zip(&v).for_each(|(f, v)| add(&mut f.a, &v.a, 1.0));
             e
         });
-        let e1: f64 = ways.all.iter().zip(&p_now).map(|(w, p)| 2.0 * ways.share * w.h.dot(p)).sum();
+        let e1: f64 = ways.all.iter().zip(&p_now).map(|(w, p)| 2.0 * ways.share * w.h.dot(p)).sum::<f64>() + smooth;
         energy = e1 + ej + exc + enl + e_nn;
         (parts, last_nonlocal) = ((e1, ej, exc), enl);
         let (e, most) = ways.commutators(&f, &p_now);

@@ -1456,12 +1456,33 @@ impl BoxCoulomb {
     /// (`basis` is the cell's), the nuclei's Gaussians on the matrix grid, and
     /// the short part's constant.
     pub fn nuclear(&self, basis: &Basis) -> Matrix {
-        self.nuclear_for(basis, 0)
+        let mut v = self.nuclear_short(basis, 0);
+        for (x, y) in v.a.iter_mut().zip(&self.nuclear_smooth_matrix(basis.size, 0).a) {
+            *x -= y;
+        }
+        v
     }
 
-    /// [`BoxCoulomb::nuclear`] between the functions of the `k`th way of turning.
-    pub(super) fn nuclear_for(&self, basis: &Basis, k: usize) -> Matrix {
-        let (images, overlap) = self.way(k);
+    /// The nuclei's Gaussians' potential on the matrix grid, which attracts.
+    pub(super) fn nuclear_smooth(&self) -> &[f64] {
+        &self.nuclear_smooth
+    }
+
+    /// Its matrix between the functions of the `k`th way of turning.
+    pub(super) fn nuclear_smooth_matrix(&self, n: usize, k: usize) -> Matrix {
+        let (images, clock) = (self.way(k).0, std::time::Instant::now());
+        let slopes = [self.nuclear_smooth.iter().zip(&self.egrid.weights).map(|(v, w)| 0.5 * w * v).collect(), Vec::new(), Vec::new(), Vec::new()];
+        let smooth = Whole::default().matrix(images, &self.ebatches, n, &slopes, false).unwrap_or_else(|| potential_matrix_sized(images, &self.ebatches, &self.nuclear_smooth, n));
+        if std::env::var_os("PHYS_PROFILE").is_some() {
+            eprintln!("    nuclear attraction on the grid {:.2} s", clock.elapsed().as_secs_f64());
+        }
+        smooth
+    }
+
+    /// [`BoxCoulomb::nuclear`] without what is on the grid, between the functions of the
+    /// `k`th way of turning.
+    pub(super) fn nuclear_short(&self, basis: &Basis, k: usize) -> Matrix {
+        let overlap = self.way(k).1;
         let sigma = self.spec.nuclear_width;
         let clock = std::time::Instant::now();
         let mut v = screened_attraction_in(basis, &self.way_cell(k), &self.atoms, &self.charges, 1.0 / (2.0f64.sqrt() * sigma), self.spec.grid_below);
@@ -1472,16 +1493,13 @@ impl BoxCoulomb {
                 *x += y;
             }
         }
-        let analytic = clock.elapsed().as_secs_f64();
-        let slopes = || [self.nuclear_smooth.iter().zip(&self.egrid.weights).map(|(v, w)| 0.5 * w * v).collect(), Vec::new(), Vec::new(), Vec::new()];
-        let smooth = Whole::default().matrix(images, &self.ebatches, basis.size, &slopes(), false).unwrap_or_else(|| potential_matrix_sized(images, &self.ebatches, &self.nuclear_smooth, basis.size));
         if std::env::var_os("PHYS_PROFILE").is_some() {
-            eprintln!("    nuclear attraction: analytic {analytic:.2} s, on the grid {:.2} s", clock.elapsed().as_secs_f64() - analytic);
+            eprintln!("    nuclear attraction, analytic {:.2} s", clock.elapsed().as_secs_f64());
         }
         let total: f64 = self.charges.iter().sum();
         let constant = 2.0 * std::f64::consts::PI * sigma * sigma * total / self.volume();
         for k in 0..v.a.len() {
-            v.a[k] += -smooth.a[k] + constant * overlap.a[k];
+            v.a[k] += constant * overlap.a[k];
         }
         v
     }
