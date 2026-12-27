@@ -1,0 +1,1131 @@
+//! A client's world and a camera, turned into things to draw.
+//!
+//! One rule for each *shape* a thing on the wire can have — a ball, a box, a
+//! bar, a piece of ground, a sheet, a sea, an air — and none for any scenario.
+//!
+//! Everything here is worked out from the camera, in `f64`, and only made `f32`
+//! at the end: a ball is a direction, a distance and how big it is against that
+//! distance, so a grain and a galaxy are the same size of number to the card.
+//! The card's axes are `x` right, `y` up and `z` *away*.
+
+use bytemuck::{Pod, Zeroable};
+use phys::chem::Phase;
+use phys::ids::PathKey;
+use phys::math::{v3, Quat, Vec3};
+use phys::recipe::{cube_to_sphere, face_axes, Tiled, WHOLE_BALL};
+use phys::state::BodyKind;
+use phys::units::{Tier, G, M_SUN};
+use phys::view::{Described, GroundView, Place, SheetView};
+
+use crate::camera::{Camera, Thing};
+use crate::client::{Held, Known};
+use crate::optics::{glow, surface_temperature, Optics, Rgb, Stuff, Surface};
+
+/// The Sun's light at the Earth, W/m^2, which is what a surface is lit by when
+/// one is said to be lit by one.
+const SUNLIGHT: f64 = 1361.0;
+const SUN: f64 = 3.828e26;
+
+/// A ball: solid, or bright enough not to be seen through.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq)]
+pub struct Ball {
+    pub dir: [f32; 3],
+    /// Metres to its middle.
+    pub dist: f32,
+    /// Its radius over that.
+    pub ratio: f32,
+    /// `1 - ratio^2`, which near a planet is not to be had by subtracting.
+    pub clear: f32,
+    pub rough: f32,
+    pub metal: f32,
+    pub albedo: [f32; 3],
+    pub pad: f32,
+    pub glow: [f32; 3],
+    /// Whether it is gas all through, which is brighter in the middle than at
+    /// its edge.
+    pub gas: f32,
+}
+
+/// A ball of something seen through, or a point of light.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub struct Puff {
+    pub dir: [f32; 3],
+    pub dist: f32,
+    pub ratio: f32,
+    /// How much it hides through its middle: optical depth.
+    pub depth: f32,
+    /// Whether it is a point of light, drawn the brighter for being smaller
+    /// than a pixel can show.
+    pub point: f32,
+    pub pad: f32,
+    pub colour: [f32; 3],
+    pub pad2: f32,
+}
+
+/// A box or a round bar: its three half-axes and its middle, metres.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub struct Solid {
+    pub x: [f32; 3],
+    pub rough: f32,
+    pub y: [f32; 3],
+    pub metal: f32,
+    pub z: [f32; 3],
+    pub pad: f32,
+    pub at: [f32; 3],
+    pub pad2: f32,
+    pub albedo: [f32; 3],
+    pub pad3: f32,
+    pub glow: [f32; 3],
+    pub pad4: f32,
+}
+
+/// A corner of the ground.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub struct Corner {
+    pub at: [f32; 3],
+    pub normal: [f32; 3],
+    /// Counted in cells of the piece it is of, so its cells can be ruled.
+    pub cell: [f32; 2],
+    pub albedo: [f32; 3],
+    pub glow: [f32; 3],
+}
+
+/// A corner of a sheet of water.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub struct WetCorner {
+    pub at: [f32; 3],
+    pub normal: [f32; 3],
+    pub absorbs: [f32; 3],
+    pub index: f32,
+    pub scatters: [f32; 3],
+    /// How deep it is there, m.
+    pub deep: f32,
+}
+
+/// A whole sea: a ball of water, and the waves on it here.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub struct Sea {
+    pub dir: [f32; 3],
+    pub dist: f32,
+    pub clear: f32,
+    pub index: f32,
+    /// Waves: slope, and phase under the camera.
+    pub slope: f32,
+    pub phase: f32,
+    pub absorbs: [f32; 3],
+    pub pad: f32,
+    /// Wave number and which way they go.
+    pub wave: [f32; 3],
+    pub pad2: f32,
+    pub scatters: [f32; 3],
+    pub pad3: f32,
+}
+
+/// An atmosphere.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub struct Air {
+    pub dir: [f32; 3],
+    pub dist: f32,
+    /// Radius of its bottom, and the camera's height over that, metres.
+    pub base: f32,
+    pub over: f32,
+    pub height: f32,
+    pub pad: f32,
+    pub scatters: [f32; 3],
+    pub pad2: f32,
+}
+
+/// What everything is lit by.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Light {
+    /// Which way, from the camera, and how far, metres.
+    pub dir: [f32; 3],
+    pub dist: f32,
+    pub colour: [f32; 3],
+    /// Whether it is the viewer's own lamp.
+    pub lamp: bool,
+}
+
+/// What a frame has in it.
+#[derive(Default)]
+pub struct Picture {
+    pub balls: Vec<Ball>,
+    pub puffs: Vec<Puff>,
+    pub boxes: Vec<Solid>,
+    pub bars: Vec<Solid>,
+    pub ground: Vec<Corner>,
+    pub ground_faces: Vec<u32>,
+    pub water: Vec<WetCorner>,
+    pub water_faces: Vec<u32>,
+    pub seas: Vec<Sea>,
+    pub airs: Vec<Air>,
+    pub light: Option<Light>,
+    /// Metres from the camera to the nearest surface of anything.
+    pub nearest: f64,
+    /// Which way is up, in the card's axes; zero where nothing says.
+    pub up: [f32; 3],
+    pub fov: f64,
+    /// World seconds, for what moves by a rule.
+    pub instant: f64,
+    /// What everything is multiplied by: the eye closing against something
+    /// bright.
+    pub exposure: f32,
+    /// What is behind the middle of the screen, and how far.
+    pub middle: Option<Hit>,
+}
+
+/// Something under a point of the screen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hit {
+    pub thing: Thing,
+    /// Metres along the ray.
+    pub distance: f64,
+    /// Where, in the last scene's frame.
+    pub at: Vec3,
+    /// A water surface, rather than the thing's own.
+    pub water: bool,
+}
+
+/// What a viewer may choose about a picture.
+#[derive(Debug, Clone, Copy)]
+pub struct Choices {
+    /// The viewer's lamp: on whatever else shines, off, or on only where nothing
+    /// else does.
+    pub lamp: Lamp,
+    pub fov: f64,
+    /// Radians a pixel covers.
+    pub pixel: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lamp {
+    IfDark,
+    On,
+    Off,
+}
+
+fn f3(v: Vec3) -> [f32; 3] {
+    [v.x as f32, v.y as f32, v.z as f32]
+}
+
+fn rgb(c: Rgb) -> [f32; 3] {
+    c.map(|x| x as f32)
+}
+
+/// The rule for a piece of ground, back from what was said of it.
+pub fn rule_of(g: &GroundView) -> Tiled {
+    Tiled {
+        density: 0.0,
+        sphere: g.sphere,
+        face: g.face,
+        level: g.level,
+        u: g.u,
+        v: g.v,
+        cells: g.cells as _,
+        side: g.side,
+        depth: g.depth,
+        relief: [0.0; 8],
+    }
+}
+
+/// From a camera to the card's axes.
+struct Eye {
+    at: Vec3,
+    into: Quat,
+}
+
+impl Eye {
+    fn dir(&self, v: Vec3) -> Vec3 {
+        let c = self.into.rotate(v);
+        v3(c.x, c.y, -c.z)
+    }
+    fn see(&self, p: Vec3) -> Vec3 {
+        self.dir(p - self.at)
+    }
+}
+
+/// What a node is made of, for the optics.
+fn stuff_of<'a>(known: &'a Known, h: &Held, temperature: f64) -> Stuff<'a> {
+    let r = h.facts.radius.max(1e-300);
+    Stuff {
+        elements: h.facts.elements,
+        pools: h
+            .facts
+            .mixture
+            .entries()
+            .iter()
+            .filter_map(|p| Some((known.substances.get(&p.substance.0)?, p.phase, p.fraction)))
+            .collect(),
+        density: h.facts.mass / (4.0 / 3.0 * std::f64::consts::PI * r * r * r),
+        temperature,
+    }
+}
+
+/// Whether a temperature here is one: at a galaxy's or a cluster's tier it is
+/// how fast the stars go.
+fn is_warmth(h: &Held) -> bool {
+    h.facts.tier >= Tier::Planetary.index() as u8
+}
+
+/// Whether what this is made of is spread through its volume rather than being
+/// a thing with a surface.
+fn is_gas(s: &Stuff) -> bool {
+    if s.pools.is_empty() {
+        // Nobody has said. Hot enough to be nothing else, or too thin.
+        return s.temperature > 4000.0 || s.density < 50.0;
+    }
+    s.pools.iter().filter(|p| p.1 == Phase::Gas).map(|p| p.2).sum::<f64>() > 0.5
+}
+
+/// Work out everything there is to draw.
+pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Choices) -> Picture {
+    let mut out = Picture { fov: choose.fov, instant: known.instant, nearest: f64::INFINITY, ..Default::default() };
+    let Some(pose) = camera.pose(known) else { return out };
+    let eye = Eye { at: pose.at, into: pose.turn.conjugate() };
+    if let (Some(up), Some(anchor)) = (camera.up(known), known.get(camera.anchor)) {
+        out.up = f3(eye.dir(anchor.place.turn.rotate(up)));
+    }
+
+    // What shines, and how brightly here: watts a square metre.
+    let mut shining: Vec<(f64, Vec3, f64, f64)> = Vec::new();
+    let mut points: Vec<(f64, Puff, Rgb)> = Vec::new();
+
+    for (&key, h) in known.iter() {
+        let to = eye.see(h.place.at);
+        let d = to.norm();
+        let r = h.facts.radius;
+        match &h.described {
+            Some(Described::Ground(g)) => {
+                ground(&mut out, known, key, h, g, &eye, optics, choose);
+                if g.face == WHOLE_BALL {
+                    out.nearest = out.nearest.min((d - g.sphere).abs().max(1e-9));
+                }
+            }
+            Some(Described::Sheet(s)) => {
+                if let Some(under) = known.get(h.facts.parent) {
+                    sheet(&mut out, &stuff_of(known, h, h.facts.temperature), under.place, s, &eye, optics);
+                }
+                continue;
+            }
+            Some(Described::Sea(s)) => {
+                let Some(planet) = known.get(h.facts.parent) else { continue };
+                let from = eye.at - planet.place.at;
+                let here = planet.place.turn.conjugate().rotate(from).unit();
+                let cell = s.cells.iter().max_by(|a, b| dot(a.up, here).total_cmp(&dot(b.up, here)));
+                let radius = s.radius + cell.map(|c| c.eta as f64).unwrap_or(0.0);
+                let d = from.norm().max(1e-300);
+                let m = optics.medium(&Stuff { density: s.density, ..stuff_of(known, h, h.facts.temperature) });
+                let (mut wave, mut slope, mut phase) = (Vec3::ZERO, 0.0, 0.0);
+                if let Some(c) = cell {
+                    let heading = v3(c.heading[0] as f64, c.heading[1] as f64, c.heading[2] as f64);
+                    if let Some(t) = phys::ocean::Train::of(c.waves as f64, heading, s.depth, s.g, s.tension, s.density) {
+                        // Where a wave is, is a fact about the sea and not about
+                        // the camera: its phase straight under the eye, from the
+                        // planet's own axes.
+                        let under = here.scale(radius);
+                        wave = eye.dir(planet.place.turn.rotate(t.heading)).scale(t.k);
+                        slope = t.amplitude * t.k;
+                        phase = (t.phase(under, known.instant)).rem_euclid(std::f64::consts::TAU);
+                    }
+                }
+                out.nearest = out.nearest.min((d - radius).abs().max(1e-9));
+                out.seas.push(Sea {
+                    dir: f3(eye.dir(Vec3::ZERO - from).unit()),
+                    dist: d as f32,
+                    clear: ((d - radius) * (d + radius) / (d * d)) as f32,
+                    index: m.index as f32,
+                    slope: slope as f32,
+                    phase: phase as f32,
+                    absorbs: rgb(m.absorbs),
+                    pad: 0.0,
+                    wave: f3(wave),
+                    pad2: 0.0,
+                    scatters: rgb(m.scatters),
+                    pad3: 0.0,
+                });
+                continue;
+            }
+            Some(Described::Air(a)) => {
+                let Some(planet) = known.get(h.facts.parent) else { continue };
+                let from = eye.at - planet.place.at;
+                let d = from.norm().max(1e-300);
+                let m = optics.medium(&Stuff { density: a.density, ..stuff_of(known, h, h.facts.temperature) });
+                out.airs.push(Air {
+                    dir: f3(eye.dir(Vec3::ZERO - from).unit()),
+                    dist: d as f32,
+                    base: a.base as f32,
+                    over: (d - a.base) as f32,
+                    height: a.height as f32,
+                    pad: 0.0,
+                    scatters: rgb(m.scatters),
+                    pad2: 0.0,
+                });
+                continue;
+            }
+            None => {}
+        }
+
+        let warm = is_warmth(h);
+        let hot = if warm {
+            let t = surface_temperature(h.facts.luminosity, r);
+            if t > 0.0 { t } else { h.facts.temperature }
+        } else {
+            0.0
+        };
+        let stuff = stuff_of(known, h, hot);
+        let gas = is_gas(&stuff);
+        let ground = h.ground().is_some();
+        if gas && inside_air(known, h) {
+            // A planet's air at a planet's density, which its own description
+            // is the drawing of.
+            continue;
+        }
+        if warm && h.facts.luminosity > 0.0 && hot > 1500.0 {
+            shining.push((h.facts.luminosity / (4.0 * std::f64::consts::PI * d * d), to, hot, r));
+        }
+
+        // The node itself, where there is nothing in it to show instead — or
+        // where there is and it cannot be seen for the glare.
+        let medium = optics.medium(&stuff);
+        let thick = r * (0..3).map(|k| medium.absorbs[k] + medium.scatters[k]).fold(f64::INFINITY, f64::min);
+        let solid = !gas || (warm && thick > 30.0);
+        let whole = !ground && (h.specks.is_empty() || (gas && solid && d > r));
+        if whole {
+            if solid {
+                let s = optics.surface(&stuff);
+                push_ball(&mut out, to, r, &s, glow(hot), gas);
+            } else {
+                puff(&mut points, &mut out, to, r, h.facts.mass, thick, &stuff, warm, optics, BodyKind::Super as u8);
+            }
+            if gas && solid {
+                continue;
+            }
+        }
+        if h.specks.is_empty() || (gas && solid && d > r) {
+            continue;
+        }
+
+        // What is in it.
+        let dt = h.carry(known.instant);
+        let whole_surface = optics.surface(&stuff);
+        let mut of_its_own: std::collections::HashMap<u32, Surface> = std::collections::HashMap::new();
+        let turn = h.place.turn;
+        for (k, s) in h.specks.iter().enumerate() {
+            if h.slot_of(k) < h.of_the_ground() || known.child_in(key, h.slot_of(k)).is_some() {
+                continue;
+            }
+            let p = s.at(dt);
+            let at = eye.see(h.place.at + turn.rotate(v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r)));
+            let size = s.radius as f64 * r;
+            let reach = size.max(s.half.iter().map(|x| *x as f64).sum::<f64>() * r);
+            if at.z < -reach {
+                out.nearest = out.nearest.min((at.norm() - reach).max(1e-9 * reach));
+                continue;
+            }
+            let own = |of_its_own: &mut std::collections::HashMap<u32, Surface>| -> Surface {
+                if s.substance == u32::MAX {
+                    return whole_surface;
+                }
+                *of_its_own.entry(s.substance).or_insert_with(|| match known.substances.get(&s.substance) {
+                    Some(v) => optics.surface(&Stuff { pools: vec![(v, Phase::Solid, 1.0)], temperature: hot, density: v.density, ..Default::default() }),
+                    None => whole_surface,
+                })
+            };
+            let heat = if warm { glow(s.temperature as f64) } else { [0.0; 3] };
+            if !s.is_ball() {
+                let q = Quat { w: s.turn[3] as f64, v: v3(s.turn[0] as f64, s.turn[1] as f64, s.turn[2] as f64) };
+                let axis = |v: Vec3| f3(eye.dir(turn.rotate(q.rotate(v))));
+                let half = s.half.map(|x| x as f64 * r);
+                let look = own(&mut of_its_own);
+                let x = Solid {
+                    x: axis(v3(half[0], 0.0, 0.0)),
+                    y: axis(v3(0.0, half[1], 0.0)),
+                    z: axis(v3(0.0, 0.0, half[2])),
+                    at: f3(at),
+                    rough: look.rough as f32,
+                    metal: look.metal as f32,
+                    albedo: rgb(look.albedo),
+                    glow: rgb(heat),
+                    pad: 0.0,
+                    pad2: 0.0,
+                    pad3: 0.0,
+                    pad4: 0.0,
+                };
+                let thin = half.iter().cloned().fold(f64::INFINITY, f64::min);
+                out.nearest = out.nearest.min((at.norm() - reach).max(0.1 * thin));
+                if s.rod { &mut out.bars } else { &mut out.boxes }.push(x);
+                continue;
+            }
+            out.nearest = out.nearest.min((at.norm() - size).max(1e-3 * size));
+            let kind = s.kind;
+            let floats = kind == BodyKind::GasParcel as u8 || kind == BodyKind::Super as u8 || kind == BodyKind::Star as u8 || gas;
+            if floats {
+                let v = 4.0 / 3.0 * std::f64::consts::PI * size.powi(3);
+                let here = Stuff { density: s.mass as f64 / v.max(1e-300), temperature: if warm { s.temperature as f64 } else { 0.0 }, ..stuff.clone() };
+                let m = optics.medium(&here);
+                let thick = size * (0..3).map(|k| m.absorbs[k] + m.scatters[k]).fold(f64::INFINITY, f64::min);
+                puff(&mut points, &mut out, at, size, s.mass as f64, thick, &here, warm, optics, kind);
+            } else {
+                push_ball(&mut out, at, size, &own(&mut of_its_own), heat, false);
+            }
+        }
+    }
+
+    points_of_light(&mut out, points, choose);
+    out.puffs.sort_by(|a, b| b.dist.total_cmp(&a.dist));
+
+    // How bright the screen is of what glows on it, by how much of it that is.
+    let screen = 1.6 * choose.fov * choose.fov;
+    let mut glare = 0.0;
+    for b in &out.balls {
+        let r = (b.ratio as f64).min(choose.fov);
+        if b.dir[2] > (0.5 * choose.fov).cos() as f32 * 0.8 {
+            glare += b.glow.iter().map(|x| *x as f64).sum::<f64>() / 3.0 * std::f64::consts::PI * r * r / screen;
+        }
+    }
+    out.exposure = (1.0 / (1.0 + 3.0 * glare)).max(1e-9) as f32;
+    light(&mut out, &eye, shining, choose);
+    out.middle = pick(known, &pose, v3(0.0, 0.0, -1.0));
+    if !out.nearest.is_finite() {
+        out.nearest = known.frame().and_then(|f| known.get(f)).map(|h| h.facts.radius).unwrap_or(1.0);
+    }
+    // Heights over ground are told by the ground.
+    if let Some(m) = &out.middle {
+        out.nearest = out.nearest.min(m.distance);
+    }
+    out
+}
+
+/// A gas in a planet's own air, which the air's description already draws.
+fn inside_air(known: &Known, h: &Held) -> bool {
+    known.iter().any(|(_, a)| match &a.described {
+        Some(Described::Air(x)) => known.get(a.facts.parent).is_some_and(|p| {
+            let up = (h.place.at - p.place.at).norm() - h.facts.radius - x.base;
+            let around = x.density * (-(up.max(0.0)) / x.height.max(1e-300)).exp();
+            let own = h.facts.mass / (4.0 / 3.0 * std::f64::consts::PI * h.facts.radius.powi(3));
+            up < 10.0 * x.height && own < 3.0 * around
+        }),
+        _ => false,
+    })
+}
+
+fn dot(a: [f32; 3], b: Vec3) -> f64 {
+    a[0] as f64 * b.x + a[1] as f64 * b.y + a[2] as f64 * b.z
+}
+
+fn push_ball(out: &mut Picture, to: Vec3, r: f64, s: &Surface, heat: Rgb, gas: bool) {
+    let d = to.norm().max(1e-300);
+    if to.z < -r {
+        return;
+    }
+    out.nearest = out.nearest.min((d - r).abs().max(1e-6 * r));
+    let u = to.scale(1.0 / d);
+    out.balls.push(Ball {
+        dir: f3(u),
+        dist: d as f32,
+        ratio: (r / d) as f32,
+        clear: ((d - r) / d * ((d + r) / d)) as f32,
+        rough: s.rough as f32,
+        metal: s.metal as f32,
+        albedo: rgb(s.albedo),
+        pad: 0.0,
+        glow: rgb(heat),
+        gas: gas as u8 as f32,
+    });
+}
+
+/// Something thin, or a light. A light is put by until all of them are known.
+#[allow(clippy::too_many_arguments)]
+fn puff(
+    points: &mut Vec<(f64, Puff, Rgb)>,
+    out: &mut Picture,
+    to: Vec3,
+    r: f64,
+    mass: f64,
+    thick: f64,
+    stuff: &Stuff,
+    warm: bool,
+    optics: &dyn Optics,
+    kind: u8,
+) {
+    let d = to.norm().max(1e-300);
+    if to.z < -r || !(r > 0.0) {
+        return;
+    }
+    let u = f3(to.scale(1.0 / d));
+    let mut p = Puff { dir: u, dist: d as f32, ratio: (r / d) as f32, depth: thick as f32, point: 0.0, pad: 0.0, colour: [0.0; 3], pad2: 0.0 };
+    let starry = kind == BodyKind::Star as u8 || kind == BodyKind::Super as u8 && !warm;
+    if starry {
+        // Starlight goes about as the mass of the stars, and what is not made of
+        // anything that shines gives none.
+        let bright = 1.0 - stuff.elements[phys::units::CoarseElement::Other as usize] as f64;
+        let flux = bright.max(0.0) * mass / M_SUN * SUN / (4.0 * std::f64::consts::PI * d * d);
+        if flux > 0.0 {
+            // A star's surface is hotter the more there is of it; a crowd's
+            // light is that of its middling members.
+            let t = if kind == BodyKind::Star as u8 { 5772.0 * (mass / M_SUN).clamp(0.08, 60.0).powf(0.55) } else { 5000.0 };
+            let c = glow(t);
+            let top = c.iter().cloned().fold(0.0, f64::max).max(1e-300);
+            p.point = 1.0;
+            points.push((flux, p, c.map(|x| x / top)));
+        }
+        return;
+    }
+    let heat = if warm { glow(stuff.temperature) } else { [0.0; 3] };
+    // Too thin to see, unless the optics would have it shown all the same.
+    let thick = thick.max(optics.least_haze());
+    if thick < 1e-3 && heat[0] <= 0.0 {
+        return;
+    }
+    p.depth = thick as f32;
+    let m = optics.medium(stuff);
+    let all: f64 = (0..3).map(|k| m.scatters[k] + m.absorbs[k]).sum::<f64>().max(1e-300) / 3.0;
+    let share = 1.0 - (-thick).exp();
+    p.colour = rgb(std::array::from_fn(|k| 0.35 * m.scatters[k] / all + heat[k] * share));
+    out.puffs.push(p);
+}
+
+/// Points of light, each as bright as the light it sends is spread: over its own
+/// face, or over a pixel where it has none to speak of. The eye opens to what
+/// there is of it — the brightest few places on the screen come out white, and
+/// a crowd is as much brighter than a straggler as it is thicker.
+fn points_of_light(out: &mut Picture, points: Vec<(f64, Puff, Rgb)>, choose: &Choices) {
+    // Light falling on each patch of the screen a fortieth of it high.
+    let patch = choose.fov / 40.0;
+    let mut sky: std::collections::HashMap<(i32, i32), f64> = std::collections::HashMap::new();
+    let mut everywhere = 0.0;
+    let least = 1.1 * choose.pixel * choose.fov;
+    for (flux, p, _) in &points {
+        if p.dir[2] <= 0.0 {
+            continue;
+        }
+        let (x, y) = ((p.dir[0] / p.dir[2]) as f64 / patch, (p.dir[1] / p.dir[2]) as f64 / patch);
+        let wide = (p.ratio as f64 / patch).ceil() as i32;
+        if wide > 6 {
+            // It fills the view, or near enough: light over all of it.
+            everywhere += flux / (std::f64::consts::PI * (p.ratio as f64).powi(2)) * patch * patch;
+            continue;
+        }
+        let share = flux / ((2 * wide + 1) * (2 * wide + 1)) as f64;
+        for i in -wide..=wide {
+            for j in -wide..=wide {
+                *sky.entry((x as i32 + i, y as i32 + j)).or_default() += share;
+            }
+        }
+    }
+    sky.entry((0, 0)).or_default();
+    let mut all: Vec<f64> = sky.into_values().filter(|f| *f > 0.0 || everywhere > 0.0).collect();
+    if all.is_empty() {
+        return;
+    }
+    all.iter_mut().for_each(|f| *f += everywhere);
+    let k = all.len() * 95 / 100;
+    let top = *all.select_nth_unstable_by(k, |a, b| a.total_cmp(b)).1 / (patch * patch);
+    for (flux, mut p, c) in points {
+        let r = (2.0 * p.ratio as f64).max(least);
+        let b = flux / (std::f64::consts::PI * r * r) / top.max(1e-300);
+        // A lone star is still a star: never too faint to see at all.
+        let b = b.clamp(0.12 * (least / r).min(1.0), 40.0);
+        p.colour = rgb(c.map(|x| 1.2 * x * b));
+        out.puffs.push(p);
+    }
+}
+
+/// What it is all lit by: the brightest thing in the sky, if it is bright
+/// enough here to see by, or the viewer's lamp.
+fn light(out: &mut Picture, eye: &Eye, mut shining: Vec<(f64, Vec3, f64, f64)>, choose: &Choices) {
+    let _ = eye;
+    shining.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let sun = shining.first().filter(|s| s.0 > 1e-3 * SUNLIGHT).copied();
+    let lamp = match choose.lamp {
+        Lamp::On => true,
+        Lamp::Off => false,
+        Lamp::IfDark => sun.is_none(),
+    };
+    if lamp {
+        // Over the left shoulder, and from above where there is an above.
+        let up = v3(out.up[0] as f64, out.up[1] as f64, out.up[2] as f64);
+        let from = if up.norm() > 0.5 { v3(-0.85, 0.0, -0.1) + up.scale(0.65) } else { v3(-0.45, 0.70, -0.55) };
+        out.light = Some(Light { dir: f3(from.unit()), dist: 1e30, colour: [1.0; 3], lamp: true });
+    } else if let Some((_, to, t, _)) = sun {
+        let c = glow(t);
+        let top = c.iter().cloned().fold(0.0, f64::max).max(1e-300);
+        // The eye is taken to be used to it: what it lights here is as bright
+        // as what the Sun lights.
+        out.light = Some(Light { dir: f3(to.unit()), dist: to.norm() as f32, colour: rgb(c.map(|x| x / top)), lamp: false });
+    }
+}
+
+/// How far under its sphere a piece of ground is drawn, m: at the bottom of the
+/// sea, on a world that has one, wherever a cell is wider than the sea is deep.
+///
+/// The engine's ground carries no seabed yet — it is the sphere the sea stands
+/// at (`ocean`, "The seabed is flat for now") — while the sea says how deep it
+/// is. Finer ground than that is where somebody went, and is as it is said.
+fn bed_under(known: &Known, key: PathKey, cell: f64) -> f64 {
+    let mut ball = key;
+    while let Some(h) = known.get(ball) {
+        if h.ground().is_none_or(|g| g.face == WHOLE_BALL) || h.facts.parent == ball {
+            break;
+        }
+        ball = h.facts.parent;
+    }
+    let depth = known.iter().find_map(|(_, h)| match &h.described {
+        Some(Described::Sea(s)) if h.facts.parent == ball => Some(s.depth),
+        _ => None,
+    });
+    depth.filter(|d| cell > *d).unwrap_or(0.0)
+}
+
+/// The cells of a piece of ground, drawn as the surface through their tops.
+#[allow(clippy::too_many_arguments)]
+fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundView, eye: &Eye, optics: &dyn Optics, choose: &Choices) {
+    let rule = rule_of(g);
+    let stuff = stuff_of(known, h, h.facts.temperature);
+    let look = optics.surface(&stuff);
+    let (albedo, heat) = (rgb(look.albedo), rgb(glow(h.facts.temperature)));
+    // From the planet's own axes, by way of the piece's own place: near the
+    // camera that is a sum of small numbers.
+    let (frame, centre, place) = (rule.frame().conjugate(), g.centre, h.place);
+    let put = |p: Vec3| eye.see(place.at + place.turn.rotate(frame.rotate(p - centre)));
+    let turn = |v: Vec3| eye.dir(place.turn.rotate(frame.rotate(v)));
+    let of_planet = |p: Vec3| centre + frame.conjugate().rotate(place.turn.conjugate().rotate(p - place.at));
+    let from = of_planet(eye.at);
+    let over = (from.norm() - g.sphere).max(1e-3);
+    let here = from.unit();
+    let bed = bed_under(known, key, g.side / g.cells.max(1) as f64);
+    let bed_beside = bed_under(known, key, g.side);
+    let highest = g.heights.iter().cloned().fold(0.0f32, f32::max) as f64;
+    // How far round the ball can be seen.
+    let horizon = (g.sphere / (g.sphere + over)).acos() + (2.0 * highest / g.sphere).sqrt();
+
+    let faces: Vec<(u32, Tiled)> = if rule.is_ball() { (0..6).filter_map(|c| Some((c, rule.child(c as usize)?))).collect() } else { vec![(u32::MAX, rule.clone())] };
+    for (slot, piece) in faces {
+        let (a0, b0, span) = piece.face_span();
+        // A ball's faces are cells of it; a piece of a face is cells of its own.
+        let cells = if slot == u32::MAX { g.cells as usize } else { 1 };
+        let promoted = |c: u32| {
+            known.child_in(key, c).and_then(|k| known.get(k)).is_some_and(|x| x.ground().is_some() && x.facts.radius > 2.0 * choose.pixel * (x.place.at - eye.at).norm())
+        };
+        if slot != u32::MAX && promoted(slot) {
+            continue;
+        }
+        let (right, forth, _) = face_axes(piece.face);
+        let hw = span / cells as f64;
+        let lift = Lift::of(&g.heights, if slot == u32::MAX { cells } else { 0 });
+        let step = 2.0 * hw * g.sphere;
+        for j in 0..cells {
+            for i in 0..cells {
+                let c = (j * cells + i) as u32;
+                let hole = slot == u32::MAX && promoted(c);
+                let (a, b) = (a0 - span + (2 * i + 1) as f64 * hw, b0 - span + (2 * j + 1) as f64 * hw);
+                let mid = cube_to_sphere(piece.face, a, b);
+                let wide = 1.5 * hw;
+                if cells > 1 && mid.dot(here).clamp(-1.0, 1.0).acos() > horizon + wide {
+                    continue;
+                }
+                let middle = put(mid.scale(g.sphere - bed));
+                let reach = wide * g.sphere + highest;
+                if cells > 1 && middle.z < -reach {
+                    continue;
+                }
+                // Cut fine enough that it is round to the eye.
+                let d = (middle.norm() - reach).max(over);
+                let flat = (8.0 * 0.5 * choose.pixel * d / g.sphere).sqrt();
+                let k = ((2.0 * hw / flat).ceil().max(1.0) as usize).min(if cells > 1 { 24 } else { 96 });
+                // Where finer ground stands in this cell's place, the sides of the
+                // hole it stands in, down past the lowest of it.
+                let sunk = if hole {
+                    let finer = known.child_in(key, c).and_then(|k| Some((k, known.get(k)?.ground()?)));
+                    let low = finer.map_or(0.0, |(k, g)| {
+                        g.heights.iter().cloned().fold(0.0f32, f32::min) as f64 - bed_under(known, k, g.side / g.cells.max(1) as f64) + bed
+                    });
+                    if low >= 0.0 {
+                        continue;
+                    }
+                    Some(-1.3 * low)
+                } else {
+                    None
+                };
+                // How far this surface stands over the coarser ground beside it,
+                // at each corner.
+                let mut over_it: Vec<f64> = Vec::new();
+                let first = out.ground.len() as u32;
+                let edge = |x: usize| x as f64 / k as f64;
+                for q in 0..=k {
+                    for p in 0..=k {
+                        let (s, t) = (edge(p), edge(q));
+                        let dir = cube_to_sphere(piece.face, a + (2.0 * s - 1.0) * hw, b + (2.0 * t - 1.0) * hw);
+                        let (up, gx, gy) = lift.at(i, j, s, t);
+                        let ex = (right - dir.scale(right.dot(dir))).unit();
+                        let ey = (forth - dir.scale(forth.dot(dir))).unit();
+                        let n = (dir - ex.scale(gx / step) - ey.scale(gy / step)).unit();
+                        over_it.push(up - bed + bed_beside);
+                        out.ground.push(Corner {
+                            at: f3(put(dir.scale(g.sphere + up - bed))),
+                            normal: f3(turn(n)),
+                            cell: [i as f32 + s as f32, j as f32 + t as f32],
+                            albedo,
+                            glow: heat,
+                        });
+                    }
+                }
+                let w = (k + 1) as u32;
+                for q in 0..if hole { 0 } else { k as u32 } {
+                    for p in 0..k as u32 {
+                        let v = first + q * w + p;
+                        out.ground_faces.extend([v, v + 1, v + w, v + 1, v + w + 1, v + w]);
+                    }
+                }
+                // A hem at the edge of the piece, so that the coarser ground
+                // beside it, cut flatter, shows no sky between.
+                if hole || cells > 1 && (i == 0 || j == 0 || i + 1 == cells || j + 1 == cells) {
+                    let little = 0.1 * step.min(over.max(step * 0.02));
+                    let mut hem = |along: &dyn Fn(u32) -> u32| {
+                        let base = out.ground.len() as u32;
+                        for q in 0..=k as u32 {
+                            // The corners again and not the same ones: a wall
+                            // runs along the line between two cells, and is
+                            // not all of it that line.
+                            let mut v = out.ground[(first + along(q)) as usize];
+                            v.cell = [i as f32 + 0.5, j as f32 + 0.5];
+                            out.ground.push(v);
+                            let n = turn(mid);
+                            let drop = sunk.unwrap_or(over_it[along(q) as usize].max(0.0) + little);
+                            v.at = f3(v3(v.at[0] as f64, v.at[1] as f64, v.at[2] as f64) - n.scale(drop));
+                            out.ground.push(v);
+                        }
+                        for q in 0..k as u32 {
+                            let t = base + 2 * q;
+                            out.ground_faces.extend([t, t + 2, t + 1, t + 2, t + 3, t + 1]);
+                        }
+                    };
+                    let last = k as u32;
+                    if hole || i == 0 {
+                        hem(&|q| q * w);
+                    }
+                    if hole || i + 1 == cells {
+                        hem(&|q| q * w + last);
+                    }
+                    if hole || j == 0 {
+                        hem(&|q| q);
+                    }
+                    if hole || j + 1 == cells {
+                        hem(&|q| last * w + q);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Cells' heights, read between them.
+struct Lift {
+    n: usize,
+    /// At the corners between cells, `(n + 1)` a side.
+    corners: Vec<f64>,
+}
+
+impl Lift {
+    fn of(heights: &[f32], n: usize) -> Lift {
+        if n == 0 || heights.len() != n * n {
+            return Lift { n: 0, corners: Vec::new() };
+        }
+        let mut corners = vec![0.0; (n + 1) * (n + 1)];
+        for j in 0..=n {
+            for i in 0..=n {
+                let (mut sum, mut count) = (0.0, 0.0);
+                for (x, y) in [(i.wrapping_sub(1), j.wrapping_sub(1)), (i, j.wrapping_sub(1)), (i.wrapping_sub(1), j), (i, j)] {
+                    if x < n && y < n {
+                        sum += heights[y * n + x] as f64;
+                        count += 1.0;
+                    }
+                }
+                corners[j * (n + 1) + i] = sum / count;
+            }
+        }
+        Lift { n, corners }
+    }
+
+    /// The height at a point of a cell, and how much it rises across a cell each
+    /// way.
+    fn at(&self, i: usize, j: usize, s: f64, t: f64) -> (f64, f64, f64) {
+        if self.n == 0 {
+            return (0.0, 0.0, 0.0);
+        }
+        let w = self.n + 1;
+        let h = |x: usize, y: usize| self.corners[y.min(self.n) * w + x.min(self.n)];
+        // The slope at a corner is what the cells either side of it do, so that
+        // the light on the ground is smooth across them.
+        let gx = |x: usize, y: usize| (h(x + 1, y) - h(x.saturating_sub(1), y)) / if x == 0 || x == self.n { 1.0 } else { 2.0 };
+        let gy = |x: usize, y: usize| (h(x, y + 1) - h(x, y.saturating_sub(1))) / if y == 0 || y == self.n { 1.0 } else { 2.0 };
+        let mix = |f: &dyn Fn(usize, usize) -> f64| {
+            (1.0 - t) * ((1.0 - s) * f(i, j) + s * f(i + 1, j)) + t * ((1.0 - s) * f(i, j + 1) + s * f(i + 1, j + 1))
+        };
+        (mix(&h), mix(&gx), mix(&gy))
+    }
+}
+
+/// The surface of a sheet, up its own field from each column's bed: the level
+/// the water stands at, and never the ball that stands in for it.
+pub struct Level<'a> {
+    pub sheet: &'a SheetView,
+    /// Height of the surface up `up`, m: at a wet column the water's, at a dry
+    /// one beside it the same level carried on into the ground; NaN elsewhere.
+    pub height: Vec<f64>,
+    pub wet: Vec<bool>,
+}
+
+impl<'a> Level<'a> {
+    pub fn of(s: &'a SheetView) -> Level<'a> {
+        let (nx, ny) = (s.nx as usize, s.ny as usize);
+        let wet: Vec<bool> = (0..nx * ny).map(|k| s.bed[k].is_finite() && s.depth[k] as f64 > phys::shallow::DRY).collect();
+        let mut height: Vec<f64> = (0..nx * ny).map(|k| if wet[k] { s.bed[k] as f64 + s.depth[k] as f64 } else { f64::NAN }).collect();
+        for j in 0..ny {
+            for i in 0..nx {
+                let k = j * nx + i;
+                if wet[k] {
+                    continue;
+                }
+                let (mut sum, mut count) = (0.0, 0.0);
+                for y in j.saturating_sub(1)..=(j + 1).min(ny - 1) {
+                    for x in i.saturating_sub(1)..=(i + 1).min(nx - 1) {
+                        let m = y * nx + x;
+                        if wet[m] {
+                            sum += s.bed[m] as f64 + s.depth[m] as f64;
+                            count += 1.0;
+                        }
+                    }
+                }
+                if count > 0.0 {
+                    height[k] = sum / count;
+                }
+            }
+        }
+        Level { sheet: s, height, wet }
+    }
+
+    /// Where a column's surface is, in the axes of the ground it is on.
+    pub fn point(&self, i: usize, j: usize) -> Vec3 {
+        let s = self.sheet;
+        s.corner + s.u.scale(i as f64 * s.dx) + s.v.scale(j as f64 * s.dx) + s.up.scale(self.height[j * s.nx as usize + i])
+    }
+}
+
+fn sheet(out: &mut Picture, stuff: &Stuff, under: Place, s: &SheetView, eye: &Eye, optics: &dyn Optics) {
+    let level = Level::of(s);
+    let (nx, ny) = (s.nx as usize, s.ny as usize);
+    let water = stuff.pools.iter().find(|p| p.1 == Phase::Liquid).map(|p| p.0.density).unwrap_or(1000.0);
+    let m = optics.medium(&Stuff { density: water, ..stuff.clone() });
+    let (absorbs, scatters, index) = (rgb(m.absorbs), rgb(m.scatters), m.index as f32);
+    let mut number = vec![u32::MAX; nx * ny];
+    for j in 0..ny {
+        for i in 0..nx {
+            let k = j * nx + i;
+            if !level.height[k].is_finite() {
+                continue;
+            }
+            let h = |x: usize, y: usize| {
+                let v = level.height[y * nx + x];
+                if v.is_finite() { v } else { level.height[k] }
+            };
+            let (l, r) = (i.saturating_sub(1), (i + 1).min(nx - 1));
+            let (d, u) = (j.saturating_sub(1), (j + 1).min(ny - 1));
+            let gx = (h(r, j) - h(l, j)) / ((r - l).max(1) as f64 * s.dx);
+            let gy = (h(i, u) - h(i, d)) / ((u - d).max(1) as f64 * s.dx);
+            let n = (s.up - s.u.scale(gx) - s.v.scale(gy)).unit();
+            number[k] = out.water.len() as u32;
+            let at = eye.see(under.at + under.turn.rotate(level.point(i, j)));
+            out.nearest = out.nearest.min(at.norm());
+            out.water.push(WetCorner { at: f3(at), normal: f3(eye.dir(under.turn.rotate(n))), absorbs, index, scatters, deep: s.depth[k] });
+        }
+    }
+    for j in 0..ny.saturating_sub(1) {
+        for i in 0..nx.saturating_sub(1) {
+            let k = [j * nx + i, j * nx + i + 1, (j + 1) * nx + i, (j + 1) * nx + i + 1];
+            if !k.iter().any(|&k| level.wet[k]) {
+                continue;
+            }
+            // A dry column no wet one touches has no level: leave that corner out.
+            for t in [[k[0], k[1], k[2]], [k[1], k[3], k[2]]] {
+                if t.iter().all(|&k| number[k] != u32::MAX) {
+                    out.water_faces.extend(t.map(|k| number[k]));
+                }
+            }
+        }
+    }
+}
+
+/// How high the ground of a world stands over its sphere in a direction from
+/// its centre, and the finest piece of it that says so.
+fn ground_at(known: &Known, ball: PathKey, dir: Vec3) -> (f64, PathKey) {
+    let (mut key, mut height) = (ball, 0.0);
+    loop {
+        let Some((h, g)) = known.get(key).and_then(|h| Some((h, h.ground()?))) else { break };
+        height = -bed_under(known, key, g.side / g.cells.max(1) as f64);
+        let _ = h;
+        let Some(c) = rule_of(g).cell_of_direction(dir) else { break };
+        if let Some(x) = g.heights.get(c) {
+            height += *x as f64;
+        }
+        match known.child_in(key, c as u32) {
+            Some(k) if known.get(k).is_some_and(|x| x.ground().is_some()) => key = k,
+            _ => break,
+        }
+    }
+    (height, key)
+}
+
+/// How far up a ray from outside meets a ball, if it does. `to` is the ball's
+/// centre from the ray's start.
+fn meets(to: Vec3, r: f64, ray: Vec3) -> Option<f64> {
+    let d = to.norm();
+    let b = to.dot(ray);
+    let c = (d - r) * (d + r);
+    // `b^2 - c`, by the distance the ray passes at, which does not cancel.
+    let miss = (to - ray.scale(b)).norm();
+    let disc = (r - miss) * (r + miss);
+    if disc < 0.0 {
+        return None;
+    }
+    let s = disc.sqrt();
+    if c > 0.0 {
+        (b > 0.0).then(|| c / (b + s))
+    } else {
+        Some(b + s)
+    }
+}
+
+/// What a ray from the camera meets first. `ray` is in the camera's own axes.
+pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
+    let ray = pose.turn.rotate(ray.unit());
+    let mut best: Option<Hit> = None;
+    let mut offer = |thing: Thing, t: f64, water: bool| {
+        if t > 0.0 && t.is_finite() && best.is_none_or(|b| t < b.distance) {
+            best = Some(Hit { thing, distance: t, at: pose.at + ray.scale(t), water });
+        }
+    };
+    for (&key, h) in known.iter() {
+        let me = Thing { node: key, slot: None };
+        let to = h.place.at - pose.at;
+        let r = h.facts.radius;
+        match &h.described {
+            Some(Described::Ground(g)) if g.face == WHOLE_BALL => {
+                // Down onto the sphere, and again onto the ground as high as it
+                // is there.
+                let into = h.place.turn.conjugate();
+                let mut top = 0.0;
+                let mut found = None;
+                for _ in 0..6 {
+                    let Some(t) = meets(to, g.sphere + top, ray) else { break };
+                    let (height, piece) = ground_at(known, key, into.rotate(ray.scale(t) - to));
+                    found = Some((t, piece));
+                    if (height - top).abs() < 1e-6 * t {
+                        break;
+                    }
+                    top = height;
+                }
+                if let Some((t, piece)) = found {
+                    offer(Thing { node: piece, slot: None }, t, false);
+                }
+            }
+            Some(Described::Ground(_)) | Some(Described::Air(_)) => {}
+            Some(Described::Sea(s)) => {
+                if let Some(t) = known.get(h.facts.parent).and_then(|p| meets(p.place.at - pose.at, s.radius, ray)) {
+                    offer(me, t, true);
+                }
+                continue;
+            }
+            Some(Described::Sheet(s)) => {
+                let Some(p) = known.get(h.facts.parent) else { continue };
+                let into = p.place.turn.conjugate();
+                let (o, d) = (into.rotate(pose.at - p.place.at), into.rotate(ray));
+                let level = Level::of(s);
+                let fall = d.dot(s.up);
+                if fall.abs() < 1e-12 {
+                    continue;
+                }
+                let mut z = level.height.iter().copied().filter(|z| z.is_finite()).fold(f64::NEG_INFINITY, f64::max);
+                for _ in 0..6 {
+                    let t = (z - o.dot(s.up)) / fall;
+                    let at = o + d.scale(t) - s.corner;
+                    let (i, j) = ((at.dot(s.u) / s.dx).round(), (at.dot(s.v) / s.dx).round());
+                    if !(i >= 0.0 && j >= 0.0 && i < s.nx as f64 && j < s.ny as f64) {
+                        break;
+                    }
+                    let k = j as usize * s.nx as usize + i as usize;
+                    if !level.wet[k] {
+                        break;
+                    }
+                    if (level.height[k] - z).abs() < 1e-4 * s.dx {
+                        offer(me, t, true);
+                        break;
+                    }
+                    z = level.height[k];
+                }
+                continue;
+            }
+            None if h.specks.is_empty() => {
+                if to.norm() > r {
+                    if let Some(t) = meets(to, r, ray) {
+                        offer(me, t, false);
+                    }
+                }
+                continue;
+            }
+            None => {}
+        }
+        // What is in it. Things too small to hit are hit a little to the side.
+        let into = h.place.turn.conjugate();
+        let (o, d) = (into.rotate(Vec3::ZERO - to), into.rotate(ray));
+        let dt = h.carry(known.instant);
+        for (k, s) in h.specks.iter().enumerate() {
+            let slot = h.slot_of(k);
+            if slot < h.of_the_ground() || known.child_in(key, slot).is_some() {
+                continue;
+            }
+            let p = s.at(dt);
+            let to = v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r) - o;
+            let along = to.dot(d);
+            let grace = 0.004 * along.abs();
+            let size = s.radius as f64 * r;
+            let it = Thing { node: key, slot: Some(slot) };
+            if s.is_ball() {
+                let miss = (to - d.scale(along)).norm();
+                if along > 0.0 && miss < size + grace && to.norm() > size {
+                    offer(it, meets(to, size, d).unwrap_or(along), false);
+                }
+                continue;
+            }
+            let half = s.half.map(|x| x as f64 * r);
+            if (to - d.scale(along)).norm() > (half[0] + half[1] + half[2]) + grace {
+                continue;
+            }
+            let q = Quat { w: s.turn[3] as f64, v: v3(s.turn[0] as f64, s.turn[1] as f64, s.turn[2] as f64) }.conjugate();
+            let (from, way) = (q.rotate(Vec3::ZERO - to), q.rotate(d));
+            let (mut near, mut far) = (f64::NEG_INFINITY, f64::INFINITY);
+            for (f, w, h) in [(from.x, way.x, half[0]), (from.y, way.y, half[1]), (from.z, way.z, half[2])] {
+                let h = h + grace;
+                let (a, b) = ((-h - f) / w, (h - f) / w);
+                near = near.max(a.min(b));
+                far = far.min(a.max(b));
+            }
+            if near <= far && near > 0.0 {
+                offer(it, near, false);
+            }
+        }
+    }
+    best
+}
+
+/// How hard a thing pulls at a distance, m/s^2, for the words on the screen.
+pub fn pull(mass: f64, distance: f64) -> f64 {
+    G * mass / (distance * distance)
+}

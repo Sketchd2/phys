@@ -364,7 +364,7 @@ fn a_steered_world_is_its_inputs() {
     };
     let at = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = at.local_addr().unwrap().to_string();
-    let viewer = std::thread::spawn(move || view_until_it_ends(at, Ask { rate: 0.5, detail_angle: 0.02, ..Default::default() }));
+    let viewer = std::thread::spawn(move || view_until_it_ends(at, Ask { rate: 0.5, resolution: 0.02, ..Default::default() }));
     let mut w = build();
     w.open_to(&address, "steered", true).unwrap();
     let started = w.time;

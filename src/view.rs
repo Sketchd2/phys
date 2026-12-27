@@ -1988,6 +1988,11 @@ impl crate::engine::World {
     /// it does not. Empty where every one is within a micrometre, or within a
     /// millionth of a cell, which is what a planet's face is held to: its
     /// cells stand 3e-5 m off where the rule puts them, on 171 km.
+    ///
+    /// Ground nothing has been done to is where its cells rest. A column does
+    /// come up through its cell there too — by 246 m under a planet's face,
+    /// where a flat-topped box 171 km wide stands for a piece of a ball — and
+    /// that is the box and not the ground.
     fn heights_of(&self, idx: NodeIdx, t: &crate::recipe::Tiled) -> Vec<f32> {
         let n = &self.tree.nodes[idx.get()];
         if t.is_ball() {
@@ -2002,6 +2007,7 @@ impl crate::engine::World {
             // from, by 4 mm in a 3 cm bowl a metre across, because the patch
             // keeps its mass and its columns are drawn deeper to hold it.
             let count = cells * cells;
+            let cut = n.morphology.as_ref().is_some_and(|m| !m.field.is_empty());
             (0..count)
                 .map(|c| match t.resting(c) {
                     Some(rest) => {
@@ -2009,7 +2015,7 @@ impl crate::engine::World {
                         let at = centre + frame.rotate(cell.pos);
                         let up = cell.orientation.rotate(crate::math::v3(0.0, 0.0, 1.0));
                         let through = match n.bodies.get(count + c) {
-                            Some(under) if n.bodies.len() >= 2 * count => (under.pos - cell.pos).dot(up) + under.half.z - cell.half.z,
+                            Some(under) if cut && n.bodies.len() >= 2 * count => (under.pos - cell.pos).dot(up) + under.half.z - cell.half.z,
                             _ => 0.0,
                         };
                         ((at - rest).dot(rest.unit()) + through.max(0.0)) as f32

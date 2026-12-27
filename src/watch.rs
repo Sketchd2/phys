@@ -91,6 +91,10 @@ pub struct Ask {
     /// Half-angle, radians, below which a node is a dot. See
     /// [`Volume::detail_angle`].
     pub detail_angle: f64,
+    /// How finely a steered world should work out what is looked at:
+    /// [`Observer::angular_resolution`] of the camera as its observer. A piece
+    /// of ground wider than this, as an angle, is divided under it.
+    pub resolution: f64,
     pub max_nodes: u32,
     pub max_bodies: u32,
     /// Whether this world is the one on the screen. One that is not sends
@@ -116,6 +120,7 @@ impl Default for Ask {
         Ask {
             eye: Eye { anchor: PathKey::ROOT, at: Vec3::ZERO, look: Vec3 { x: 0.0, y: 0.0, z: 1.0 } },
             detail_angle: 1e-3,
+            resolution: 0.3,
             max_nodes: 4096,
             max_bodies: 200_000,
             shown: true,
@@ -220,6 +225,7 @@ impl FromViewer {
                 w.u8(0);
                 put_eye(&mut w, &a.eye);
                 w.f64(a.detail_angle);
+                w.f64(a.resolution);
                 w.u32(a.max_nodes);
                 w.u32(a.max_bodies);
                 w.bool(a.shown);
@@ -246,6 +252,7 @@ impl FromViewer {
             0 => FromViewer::Ask(Ask {
                 eye: get_eye(&mut r)?,
                 detail_angle: r.f64()?,
+                resolution: r.f64()?,
                 max_nodes: r.u32()?,
                 max_bodies: r.u32()?,
                 shown: r.bool()?,
@@ -595,7 +602,7 @@ impl Link {
         if ask.rate != world.time_rate {
             inputs.push(Input::Rate(ask.rate));
         }
-        let look = Input::Look { eye: ask.eye, resolution: ask.detail_angle };
+        let look = Input::Look { eye: ask.eye, resolution: ask.resolution };
         let last = self.log.entries.iter().rev().find(|(_, i)| matches!(i, Input::Look { .. }));
         if last.map(|(_, i)| *i) != Some(look) {
             inputs.push(look);
