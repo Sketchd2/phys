@@ -1,0 +1,4 @@
+box z05e160 edge 19.334701935 atoms 24
+energy -614.841772539486
+converged true steps 2 coarse 14 kept 1096 of 1096 gate 3.4e-9 resumed None
+seconds solve 60 forces 0
