@@ -1,32 +1,63 @@
-//! The far part of what charges do to each other, alone.
+//! What charges do to each other, whole.
 //!
-//! Fixed charges, each spread as a Gaussian, summed over a box that repeats without end
-//! by its waves. A narrow Gaussian needs many waves; one as wide as a third of the
-//! network's sight needs few, and what the width changes is over within that sight, so
-//! it is the network's to learn. That is why there is no sum over near pairs here and
-//! nothing taken off for a charge meeting itself or its own molecule: the network is
-//! taught what is left after exactly this function.
+//! Each atom carries a fixed charge, a little spread, and the charges of different
+//! molecules pull on each other without end through a box that repeats. That is the one
+//! thing here known in closed form that reaches past a network's sight, so it is worked
+//! out and not learned. It is split by a Gaussian: the smooth part by its waves, and what
+//! the Gaussian leaves by near pairs. A molecule's own charges do not meet, for its own
+//! energy is known whole ([`own`](super::own)); those of its images do.
+//!
+//! For two days' work the near part was given to the small network to learn, to save the
+//! sum. It could not: 110 meV/A off its teacher at a reach of 6.5 A, where this costs a
+//! twentieth of what the network does.
 
-use super::{Answer, Arrangement};
+use super::{network, Answer, Arrangement};
+use crate::ewald::erf_over_r;
 use std::f64::consts::PI;
 
 /// Waves whose Gaussian is under this are left out.
-const FAINT: f64 = 1e-9;
+const FAINT: f64 = 1e-11;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Far {
+pub struct Charges {
     /// A molecule's charges, atom by atom, adding to nothing.
-    pub charges: Vec<f64>,
-    /// The width of a Gaussian that stands for two charges' spreads together, bohr.
+    pub each: Vec<f64>,
+    /// The width of the Gaussian that parts smooth from near, bohr: a matter of cost, not of the answer.
     pub width: f64,
+    /// How spread the charges are: two of them pull as `erf(smear r)/r`.
+    pub smear: f64,
 }
 
-impl Far {
+impl Charges {
+    pub fn answer(&self, a: &Arrangement) -> Answer {
+        let mut out = self.smooth(a);
+        let m = self.each.len();
+        let wide = 1.0 / (2f64.sqrt() * self.width);
+        // Where the Gaussian has left less than 2e-10 of a pull.
+        for p in network::pairs(a, 4.5 / wide) {
+            let r = p.d.iter().map(|x| x * x).sum::<f64>().sqrt();
+            let own = p.i / m == p.j / m && (0..3).all(|x| (a.at[p.j][x] - a.at[p.i][x] - p.d[x]).abs() < 1e-6);
+            let (smooth, meets) = (erf_over_r(r, 1.0 / wide), if own { (0.0, 0.0) } else { erf_over_r(r, 1.0 / self.smear) });
+            let q = self.each[p.i % m] * self.each[p.j % m];
+            out.energy += q * (meets.0 - smooth.0);
+            let slope = q * (meets.1 - smooth.1);
+            out.stretch += slope * r;
+            for x in 0..3 {
+                let g = slope * p.d[x] / r;
+                out.forces[p.i][x] += g;
+                out.forces[p.j][x] -= g;
+            }
+        }
+        // Each charge met itself in the smooth part.
+        out.energy -= a.at.iter().enumerate().map(|(i, _)| self.each[i % m].powi(2)).sum::<f64>() * wide / PI.sqrt();
+        out
+    }
+
     /// `2 pi/V` times the sum over waves of `exp(-(k w)^2/2)/k^2 |S|^2`, `S` the
     /// charges' own sum; its forces; and its answer to stretching. A wave's `S` does not
     /// change as everything grows, so that slope is each term times `(k w)^2 - 1`.
-    pub fn answer(&self, a: &Arrangement) -> Answer {
-        let (n, m) = (a.at.len(), self.charges.len());
+    fn smooth(&self, a: &Arrangement) -> Answer {
+        let (n, m) = (a.at.len(), self.each.len());
         let step = 2.0 * PI / a.edge;
         let most = (-2.0 * FAINT.ln()).sqrt() / self.width;
         let top = (most / step).floor() as i32;
@@ -71,8 +102,8 @@ impl Far {
                     for i in 0..n {
                         let ((p, q), (u, v)) = (two[i], wave(i, 2, kz));
                         own[i] = (p * u - q * v, p * v + q * u);
-                        c += self.charges[i % m] * own[i].0;
-                        s += self.charges[i % m] * own[i].1;
+                        c += self.each[i % m] * own[i].0;
+                        s += self.each[i % m] * own[i].1;
                     }
                     let wide = k2 * self.width * self.width;
                     let g = before * (-0.5 * wide).exp() / k2;
@@ -80,7 +111,7 @@ impl Far {
                     out.energy += term;
                     out.stretch += term * (wide - 1.0);
                     for i in 0..n {
-                        let f = 2.0 * g * self.charges[i % m] * (c * own[i].1 - s * own[i].0);
+                        let f = 2.0 * g * self.each[i % m] * (c * own[i].1 - s * own[i].0);
                         (0..3).for_each(|x| out.forces[i][x] += f * k[x]);
                     }
                 }

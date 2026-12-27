@@ -34,7 +34,7 @@ fn own(s: &Surface, a: &Arrangement) -> Answer {
 fn the_engine_reads_the_surface_as_it_was_taught() {
     let s = small();
     let (a, r) = (three(&s), rows());
-    for (i, (name, said)) in [("network", s.network.answer(&a)), ("far", s.far.answer(&a)), ("own", own(&s, &a))].iter().enumerate() {
+    for (i, (name, said)) in [("network", s.network.answer(&a)), ("charges", s.charges.answer(&a)), ("own", own(&s, &a))].iter().enumerate() {
         let (e, slopes) = (r[2 + 2 * i][0], &r[3 + 2 * i]);
         assert!((said.energy - e).abs() < 1e-8 * e.abs().max(1.0), "{name}: {} for {e}", said.energy);
         let worst = said.forces.iter().flatten().zip(slopes).map(|(f, g)| (f + g).abs()).fold(0.0, f64::max);
@@ -52,9 +52,9 @@ fn forces_and_stretch_are_the_energys_slopes() {
     let h = 1e-4;
     // Walls thick enough to be leant on, and no charges to add to them.
     let mut pressed = small();
-    pressed.far.charges = vec![0.0; 3];
+    pressed.charges.each = vec![0.0; 3];
     pressed.walls.nearest = vec![7.0, 5.0, 5.0, 6.0];
-    for (name, f) in [("network", &(|a: &Arrangement| s.network.answer(a)) as &dyn Fn(&Arrangement) -> Answer), ("far", &|a| s.far.answer(a)), ("walls", &|a| pressed.between(&Nothing, std::slice::from_ref(a), &mut 0.0).remove(0)), ("own", &|a| own(&s, a))] {
+    for (name, f) in [("network", &(|a: &Arrangement| s.network.answer(a)) as &dyn Fn(&Arrangement) -> Answer), ("charges", &|a| s.charges.answer(a)), ("walls", &|a| pressed.between(&Nothing, std::slice::from_ref(a), &mut 0.0).remove(0)), ("own", &|a| own(&s, a))] {
         let said = f(&a);
         for i in 0..9 {
             for x in 0..3 {
@@ -88,7 +88,7 @@ impl Between for Nothing {
 /// energy is known exactly for any number of beads.
 fn springs() -> Surface {
     let mut s = small();
-    s.far.charges = vec![0.0; 3];
+    s.charges.each = vec![0.0; 3];
     s.own.words = vec![[1, 1, 0], [0, 0, 2], [2, 0, 0]];
     // Stiff, and with a width so small that the Morse coordinate is the bond itself.
     s.own.morse[0] = 1e-3;

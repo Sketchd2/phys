@@ -5,7 +5,7 @@
 //!
 //! - each molecule's own ([`own`]), as if it were alone: a function fitted to solves of
 //!   the lone molecule;
-//! - the smooth far part of its charges' pull on all the others ([`far`]), which is
+//! - its charges' pull on all the others ([`charges`]), worked out whole, for it is
 //!   the only thing that reaches past a network's sight;
 //! - everything else between molecules, by a small network ([`network`]).
 //!
@@ -18,13 +18,13 @@
 //!
 //! Atomic units throughout: bohr, hartree, electron masses.
 
-pub mod far;
+pub mod charges;
 pub mod network;
 pub mod own;
 pub mod ring;
 pub mod run;
 
-use far::Far;
+use charges::Charges;
 use network::Network;
 use own::Own;
 use std::collections::HashMap;
@@ -139,7 +139,7 @@ pub struct Surface {
     pub molecule: Vec<usize>,
     pub masses: Vec<f64>,
     pub own: Own,
-    pub far: Far,
+    pub charges: Charges,
     pub walls: Walls,
     pub network: Network,
 }
@@ -150,13 +150,13 @@ impl Surface {
         self.molecule.iter().copied().cycle().take(n * self.molecule.len()).collect()
     }
 
-    /// Everything between molecules: the network's part, by `between`, the far part and the walls.
+    /// Everything between molecules: the network's part, by `between`, the charges and the walls.
     /// The seconds the network took are added to `network`.
     pub fn between(&self, between: &dyn Between, a: &[Arrangement], network: &mut f64) -> Vec<Answer> {
         let clock = std::time::Instant::now();
         let mut out = between.answers(a);
         *network += clock.elapsed().as_secs_f64();
-        for (o, (f, w)) in out.iter_mut().zip(shared(a, |a| (self.far.answer(a), self.walls.answer(a, self.own.atoms)))) {
+        for (o, (f, w)) in out.iter_mut().zip(shared(a, |a| (self.charges.answer(a), self.walls.answer(a, self.own.atoms)))) {
             o.add(&f);
             o.add(&w);
         }
@@ -223,8 +223,8 @@ impl Surface {
         if atoms != 3 || own.words.len() != own.numbers.len() {
             return Err("a molecule's own energy is known for two like atoms on a third".into());
         }
-        let far = Far { charges: take("charges", Some(atoms))?, width: take("width", Some(1))?[0] };
+        let charges = Charges { each: take("charges", Some(atoms))?, width: take("width", Some(1))?[0], smear: take("smear", Some(1))?[0] };
         let walls = Walls { nearest: take("walls", Some(kinds * kinds))?, spring: take("wall-spring", Some(1))?[0] };
-        Ok(Surface { elements, masses: take("masses", Some(atoms))?, molecule, own, far, walls, network })
+        Ok(Surface { elements, masses: take("masses", Some(atoms))?, molecule, own, charges, walls, network })
     }
 }

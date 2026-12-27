@@ -2,13 +2,13 @@
     read_states.py STUDENT.npz LONE_RESULTS OUT..       OUT: directories with a states.txt
 The gas's second virial coefficient is asked of the same surface: two molecules at rest in shape, turned at random, moved classically."""
 import sys,os; from engine import *; from truth import erf; import student as ST; from states import Fit,boil,density,R,BAR
-jax.config.update("jax_enable_x64",True); z=dict(np.load(sys.argv[1])); p={k:jnp.array(v,float) for k,v in z.items() if k not in("rc","width")}; ST.RC=float(z["rc"]); W=float(z["width"])
+jax.config.update("jax_enable_x64",True); z=dict(np.load(sys.argv[1])); p={k:jnp.array(v,float) for k,v in z.items() if k not in("rc","width")}; ST.RC=float(z["rc"])
 def virial(T,n=20000,seed=2,r0=2.2,r1=16.):
     l,_=lone(sys.argv[2]); one=rest(l); rng=np.random.default_rng(seed); q=rng.normal(size=(n,2,4)); q/=np.linalg.norm(q,axis=2,keepdims=True); a,b,c,d=np.moveaxis(q,2,0)
     M=np.stack([1-2*(c*c+d*d),2*(b*c-a*d),2*(b*d+a*c),2*(b*c+a*d),1-2*(b*b+d*d),2*(c*d-a*b),2*(b*d-a*c),2*(c*d+a*b),1-2*(b*b+c*c)],-1).reshape(n,2,3,3); X=np.einsum("nmij,aj->nmai",M,one); r=r0+(r1-r0)*(np.arange(n)+rng.random(n))/n; X[:,1,:,0]+=r[:,None]; X=X.reshape(n,6,3)
     i,j=np.array([(a,b) for a in range(6) for b in range(6) if a!=b]).T; kind=jnp.array([0,1,1]*2); q=jnp.array([-2*Q0,Q0,Q0]*2)
-    def e(x):     # in the open: the smooth part's Gaussians meet as erf(r/(w sqrt 2))/r, every pair and each alone
-        d=jnp.linalg.norm(x[i]-x[j],axis=1); return ST.energy(p,x,i,j,jnp.zeros((30,3)),1.,kind,6)+.5*truth.KE*((q[i]*q[j]*erf(d/W/2**.5)/d).sum()+(q*q).sum()*2/(2*np.pi)**.5/W)
+    def e(x):     # in the open
+        d=jnp.linalg.norm(x[i]-x[j],axis=1); return ST.energy(p,x,i,j,jnp.zeros((30,3)),1.,kind,6)+.5*truth.KE*(q[i]*q[j]*(i//3!=j//3)*erf(truth.ETA*d)/d).sum()
     u=np.array(jax.lax.map(e,jnp.array(X),batch_size=500)); f=X.copy(); f[:,3:,0]+=300; u=u-np.array(jax.lax.map(e,jnp.array(f[:200]),batch_size=200)).mean(); x=X[:,:3],X[:,3:]; h=np.arange(3)>0; d=np.linalg.norm(X[:,:3,None]-X[:,None,3:],axis=-1); near=np.where(h[:,None]&h[None],1.55,np.where(h[:,None]|h[None],1.35,2.3)); shut=(d<near).any((1,2)); u=np.where(shut,1e3,u)      # inside the walls nothing was taught: closed
     k=u.argmin(); print("deepest pair met: %.2f kcal/mol, O-O %.2f A; at 10 to 11 A the mean is %.4f"%(u[k],d[k,0,0],u[(r>10)&(r<11)].mean()))
     return np.array([(2*np.pi*r0**3/3-2*np.pi*(r1-r0)*np.mean(r*r*(np.exp(-np.clip(u/(R*t),-60,500))-1)))*.602214/18.01528 for t in T])
