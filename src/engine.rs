@@ -624,6 +624,9 @@ pub struct World {
     /// owes them less than that time, which is less than it takes heat to
     /// move between them.
     heat_owed: HashMap<PathKey, f64>,
+    /// Whether a viewer in another program is looking (`watch.rs`). Not state:
+    /// nothing in the engine reads it, and it is not persisted.
+    pub(crate) watch: crate::watch::Watched,
 }
 
 impl World {
@@ -657,6 +660,7 @@ impl World {
             history_depth: 64,
             sheets_assessed: HashMap::new(),
             heat_owed: HashMap::new(),
+            watch: crate::watch::Watched::NotAsked,
         };
         // A world runs at one second per second. `docs/PLAY.md` D1: that is
         // what a shared world *is*, and the clock must not be dragged slower by
@@ -1703,6 +1707,16 @@ impl World {
     /// still controls is *resolution*, which feeds back into the cadence on its
     /// own, because a node represented more finely comes due more often.
     pub fn step_frame(&mut self, wall_us: f64) -> Plan {
+        // Somebody may be watching from another program, and may have asked for
+        // the world to wait: outside what is timed, so that a frame's cost is
+        // the frame's. One comparison where nobody is.
+        self.before_frame();
+        let plan = self.advance_frame(wall_us);
+        self.after_frame(self.stats.last_frame_us * 1e-6);
+        plan
+    }
+
+    fn advance_frame(&mut self, wall_us: f64) -> Plan {
         let t0 = std::time::Instant::now();
         self.budget.target_us = wall_us;
         self.refresh_pace();

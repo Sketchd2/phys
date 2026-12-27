@@ -89,6 +89,7 @@ pub mod transport;
 pub mod tree;
 pub mod units;
 pub mod view;
+pub mod watch;
 #[cfg(feature = "postgres")]
 pub mod store_pg;
 pub mod wire;
