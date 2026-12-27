@@ -32,7 +32,8 @@
 //! only a launcher: it runs the newest runner there is, kept in `DIRECTORY/runner`, as a
 //! process of its own. A new one has to look at the branch once before it is kept; one
 //! that ends before that, or takes more than [`TRIAL`], is given up for the one before,
-//! and the job's outcome says so. A launcher built again by hand starts with itself.
+//! and the job's outcome says so. What the runner says is in `runs/pc/runner.log` on the
+//! results branch too. A launcher built again by hand starts with itself.
 //!
 //! **What a job may be is decided here and not by the job.** A program from
 //! [`PROGRAMS`], settings from [`SETTINGS`], arguments that are plain relative paths and
@@ -58,6 +59,45 @@ const LEAST_FREE: u64 = 500_000_000;
 const TRIAL: Duration = Duration::from_secs(1800);
 /// What a runner ends with when another is to be started in its place.
 const HAND_OVER: i32 = 75;
+
+/// Where what is said is also written, so that it can be read from afar.
+static LOG: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Says a line: to the log first, for a window whose text is being selected holds up
+/// whoever prints to it until a key is pressed.
+fn say(line: &str) {
+    if let Some(at) = LOG.get().filter(|p| p.parent().is_some_and(|d| d.exists())) {
+        use std::io::Write;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let when = format!("{:02}:{:02}:{:02} UTC", now / 3600 % 24, now / 60 % 60, now % 60);
+        std::fs::OpenOptions::new().create(true).append(true).open(at).and_then(|mut f| writeln!(f, "{when} {line}")).ok();
+    }
+    println!("{line}");
+}
+
+/// Turns off selecting by a click in this window. An hour was lost on 2026-12-27 between a
+/// runner's building the next one and its next line, with no error; a click would do that.
+fn no_selecting() {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetStdHandle(which: u32) -> *mut c_void;
+            fn GetConsoleMode(console: *mut c_void, mode: *mut u32) -> i32;
+            fn SetConsoleMode(console: *mut c_void, mode: u32) -> i32;
+        }
+        let mut mode = 0u32;
+        // Safety: the handle is this process's own input, and `mode` outlives the call that fills it.
+        unsafe {
+            let input = GetStdHandle(-10i32 as u32);
+            if GetConsoleMode(input, &mut mode) != 0 {
+                // Quick edit off; the flag beside it is what makes that heeded.
+                SetConsoleMode(input, mode & !0x40 | 0x80);
+            }
+        }
+    }
+}
 
 #[derive(Debug, Default, PartialEq)]
 struct Job {
@@ -241,8 +281,8 @@ impl Runner {
         let done = Command::new("pkill").args(["-c", "-9", "-f", &format!("^{}/", ours.to_string_lossy())]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
         match done {
             Ok(n) if n == "0" || n.is_empty() => {}
-            Ok(n) => println!("  stopped {n} left running from before"),
-            Err(e) => println!("  could not look for what is left running: {e}"),
+            Ok(n) => say(&format!("  stopped {n} left running from before")),
+            Err(e) => say(&format!("  could not look for what is left running: {e}")),
         }
     }
 
@@ -276,7 +316,7 @@ impl Runner {
             if pushed.elapsed() >= PUSH_EVERY {
                 pushed = Instant::now();
                 if let Err(e) = self.push(&format!("{name}: so far")) {
-                    println!("  {e}");
+                    say(&format!("  {e}"));
                 }
             }
             std::thread::sleep(Duration::from_secs(2));
@@ -300,7 +340,7 @@ impl Runner {
         let log = |file: &str| std::fs::File::create(place.join(file)).map_err(|e| format!("{file}: {e}"));
         let at = if job.gpu { self.code.join("gpu") } else { self.code.clone() };
         let target = self.code.join("target");
-        println!("  building {} at {}", job.program, &job.commit[..8]);
+        say(&format!("  building {} at {}", job.program, &job.commit[..8]));
         let build = log("build.log")?;
         let child = Command::new("cargo").args(["build", "--release", "--example", &job.program]).current_dir(&at).env("CARGO_TARGET_DIR", &target).stdin(Stdio::null()).stdout(build.try_clone().map_err(|e| e.to_string())?).stderr(build).spawn().map_err(|e| format!("cargo: {e}"))?;
         match self.attend(name, child, every) {
@@ -308,7 +348,7 @@ impl Runner {
             End::Failed(e) => return Ok(End::Failed(format!("the build: {e}"))),
             stopped => return Ok(stopped),
         }
-        println!("  running");
+        say(&format!("  running"));
         let out = log("log.txt")?;
         let program = target.join("release/examples").join(format!("{}{}", job.program, std::env::consts::EXE_SUFFIX));
         let mut c = Command::new(program);
@@ -324,7 +364,7 @@ impl Runner {
 
     /// Builds this program at `commit` and leaves it on trial.
     fn rebuild(&self, name: &str, commit: &str, every: Duration) -> Result<End, String> {
-        println!("  building a new runner at {}", &commit[..8]);
+        say(&format!("  building a new runner at {}", &commit[..8]));
         let target = self.code.join("target");
         let build = std::fs::File::create(self.place(name).join("build.log")).map_err(|e| format!("build.log: {e}"))?;
         let child = Command::new("cargo").args(["build", "--release", "--bin", "phys-jobs"]).current_dir(&self.code).env("CARGO_TARGET_DIR", &target).stdin(Stdio::null()).stdout(build.try_clone().map_err(|e| e.to_string())?).stderr(build).spawn().map_err(|e| format!("cargo: {e}"))?;
@@ -361,7 +401,7 @@ impl Runner {
         let mut lines = said.lines();
         let (file, name, commit) = (lines.next().unwrap_or_default(), lines.next().unwrap_or_default(), lines.next().unwrap_or_default());
         std::fs::rename(&trial, self.runners.join("current")).map_err(|e| e.to_string())?;
-        println!("  this is the runner of {commit}");
+        say(&format!("  this is the runner of {commit}"));
         // The ones before it are of no more use.
         for old in std::fs::read_dir(&self.runners).into_iter().flatten().flatten() {
             let n = old.file_name().to_string_lossy().into_owned();
@@ -379,21 +419,21 @@ impl Runner {
         let listed = self.listed()?;
         self.settle_trial()?;
         let Some(name) = listed.into_iter().find(|n| !self.place(n).join("outcome.txt").exists()) else { return Ok(false) };
-        println!("{name}");
+        say(&format!("{name}"));
         let place = self.place(&name);
         std::fs::create_dir_all(&place).map_err(|e| format!("{}: {e}", place.display()))?;
         let clock = Instant::now();
         std::fs::write(place.join("started.txt"), "started\n").map_err(|e| e.to_string())?;
-        self.push(&format!("{name}: started")).unwrap_or_else(|e| println!("  {e}"));
+        self.push(&format!("{name}: started")).unwrap_or_else(|e| say(&format!("  {e}")));
         let (word, why) = match self.run(&name, every)? {
             End::Done => ("done", String::new()),
             End::Failed(e) => ("failed", e),
             End::Stopped(e) => ("stopped", e),
             End::HandOver => ("done", "built; handing over to it".into()),
         };
-        println!("  {word} after {:.0} s {why}", clock.elapsed().as_secs_f64());
+        say(&format!("  {word} after {:.0} s {why}", clock.elapsed().as_secs_f64()));
         std::fs::write(place.join("outcome.txt"), format!("{word} {why}\nseconds {:.0}\n", clock.elapsed().as_secs_f64())).map_err(|e| e.to_string())?;
-        self.push(&format!("{name}: {word}")).unwrap_or_else(|e| println!("  {e}"));
+        self.push(&format!("{name}: {word}")).unwrap_or_else(|e| say(&format!("  {e}")));
         if self.runners.join("trial").exists() {
             std::process::exit(HAND_OVER);
         }
@@ -453,16 +493,20 @@ fn launch(directory: &Path, arguments: &[String], trial_time: Duration) -> i32 {
                 Ok(s) => format!("it ended with {s}"),
                 Err(e) => e,
             };
-            println!("  the new runner is given up: {why}");
+            say(&format!("  the new runner is given up: {why}"));
             std::fs::write(at.join("failed"), format!("{}{why}\n", trial.unwrap_or_default())).expect("a note of it");
             std::fs::remove_file(at.join("trial")).expect("the trial to be over");
+            continue;
+        }
+        // However the last one ended, a new one that is ready is to be tried.
+        if named("trial").is_some() {
             continue;
         }
         match end {
             Ok(s) if s.code() == Some(HAND_OVER) => continue,
             Ok(s) => return s.code().unwrap_or(1),
             Err(e) => {
-                println!("  {e}");
+                say(&format!("  {e}"));
                 return 1;
             }
         }
@@ -479,6 +523,8 @@ fn main() {
     let every = Duration::from_secs(option("--every").map_or(300, |s| s.parse().expect("seconds")));
     let (branch, results) = (option("--branch").unwrap_or("claude/e8f-orchestrator".into()), option("--results").unwrap_or("claude/pc-results".into()));
     let directory = std::path::absolute(directory).expect("a directory");
+    LOG.set(directory.join("results/runs/pc/runner.log")).ok();
+    no_selecting();
     if !a.iter().any(|x| x == "--worker") {
         let trial = option("--trial").map_or(TRIAL, |s| Duration::from_secs(s.parse().expect("seconds")));
         std::process::exit(launch(&directory, &a, trial));
@@ -492,16 +538,16 @@ fn main() {
     let runner = Runner::new(&directory, &url, &branch, &results).unwrap_or_else(|e| panic!("{e}"));
     stay_awake();
     runner.sweep();
-    println!("doing the jobs of {branch}, looking every {} s; results go to {results}. Ctrl-C ends it.", every.as_secs());
+    say(&format!("doing the jobs of {branch}, looking every {} s; results go to {results}. Ctrl-C ends it.", every.as_secs()));
     loop {
         match runner.next(every) {
             Ok(true) => continue,
             Ok(false) if a.iter().any(|x| x == "--once") => return,
             // What an earlier push did not get through.
-            Ok(false) => runner.push("what was not committed before").unwrap_or_else(|e| println!("  {e}")),
+            Ok(false) => runner.push("what was not committed before").unwrap_or_else(|e| say(&format!("  {e}"))),
             // The network away, most likely: the next look may do better.
             Err(e) => {
-                println!("  {e}");
+                say(&format!("  {e}"));
                 if a.iter().any(|x| x == "--once") {
                     std::process::exit(1);
                 }

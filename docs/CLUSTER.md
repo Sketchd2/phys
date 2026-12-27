@@ -327,7 +327,12 @@ it. What was started by hand is only a launcher, which runs the newest runner in
 the branch; one that crashes first, or has not looked within half an hour, is given up
 for the one before and the job says it failed. Building the launcher again by hand
 starts afresh from it. Rehearsed on a repository made here: a good one, one that
-crashes and one that hangs.
+crashes, one that hangs, and one before it that dies having made it ready. What the
+runner says is also in `runs/pc/runner.log` on the results branch.
+
+On 2026-12-27 a rebuild stood still for an hour between building the new runner and the
+next line, with no error, until it was started again by hand. A click in the window does
+that on Windows (selecting text holds up whoever prints), so that is now turned off.
 
 **What it lets in.** The programs, their settings and the form of their arguments are
 lists inside the program, so a job cannot state a command. **What it does not protect
