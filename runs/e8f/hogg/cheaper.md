@@ -397,3 +397,30 @@ independent of how it is split). It was the weight on the slope against the edge
 **The PC lost half a day to a solve that would not die.** A job taken off the list was stopped, but `box_on_card` solves in a second process, which Windows leaves running; two such slowed the
 next job to a third. The second process now ends with the first, and the runner stops what is left from its own clone when it starts and whenever it stops a job.
 
+## The evening of 27 December: a box of eight waters is too small for its electrons
+
+**Taken back: the second-size boxes are not the cure.** 1.37 at 373 K was in good part chance (twelve boxes). With 28 more of them two networks gave 2.03 and 1.57, and the change of energy between a
+box's two sizes was missed by 1.2 meV an atom with them and without, and by 1.3 even for pairs that were taught. One thing found on the way is real: the energies counted for a tenth of what the
+forces did. Made to count (weight 100,000), taught boxes go from 2.4 to 1.1 and those kept back from 2.7, 2.1, 2.0 to 2.5, 1.9, 2.05 (x, y, s). Not enough. Nor does the miss follow the energy of a polarisable
+model's response (-0.09 over 35 boxes kept back), or anything else asked of it.
+
+**The cause: waves that do not repeat with the box are left out.** A solve of one box counts only the electrons' states that repeat exactly from box to box. In a crystal of such boxes there
+are the others too, and in a box as narrow as 6.4 A they matter. The same waters in a doubled box have them. Half the doubled box's energy less the single one's, meV an atom (`SMALL=1`, PBE, no dispersion):
+
+| | doubled along a | b | c | sum |
+|---|---|---|---|---|
+| **z05, missed by 8** | **-14.1** | **-8.0** | **-9.0** | **-31** |
+| z23, not missed | -2.5 | -2.3 | -2.7 | -7.5 |
+| z05 drawn apart to edge x1.6 | -0.07 | | | |
+
+- Four boxes in a row: -14.2, so it is over by 12.8 A: 0.1 of 14, some e-fold every 1.3 A.
+- Two sides at once: -21.4 where the two apart add to -22.1. **The sides nearly add up**: it is the nearest boxes' doing, and little of the diagonal ones'.
+- By that rate a cube of 27 waters (9.6 A) would still be off by about 1 a side for z05, and one of 64 by 0.1.
+
+It fits every clue: it belongs to the box and not to a place in it, does not care for the molecules' shapes, goes as the box grows, and cannot be learned, because the same surroundings
+in a larger box have not got it. **Every box solved so far has it**, 7 to 31 meV an atom, and so has the boiling point read off them.
+
+**What would mend it** (not built; the owner's to choose). The states that change sign from box to box can be had with real numbers: the functions' images are added with signs. Four such sets of signs
+(none, and each two of the three sides) cancel the nearest boxes and the next nearest exactly, and leave the corners', at 11 A. What they multiply is the matrices, densities and purifying, not the electrostatics,
+the exchange or the dispersion.
+
