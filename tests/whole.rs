@@ -133,8 +133,8 @@ fn a_solve_in_a_box_asks_the_forces_engine_for_what_must_be_whole() {
     assert!((got.energy - want.energy).abs() < 1e-9 && off < 1e-7, "{:.1e} and {off:.1e}", got.energy - want.energy);
     // Exchange-correlation's and dispersion's densities at every visit, the coarse grid's
     // first, and the forces' own two; Coulomb's likewise, with its forces' two grids; the
-    // first matrix on each grid, and the nuclei's.
-    assert_eq!([both, alone, slopes, plain], [2 * got.iterations + 3, got.iterations + 3, 3, 2]);
+    // first matrix on each of the full grids, and the nuclei's.
+    assert_eq!([both, alone, slopes, plain], [2 * got.iterations + 3, got.iterations + 3, 2, 2]);
     // Asked for is not used: what is wrong must be felt.
     for (k, what) in ["densities with gradients", "densities alone", "matrices with slopes", "matrices without"].iter().enumerate() {
         let moved = (by(Some(k)).0.0.energy - want.energy).abs();
