@@ -34,3 +34,6 @@
 12:12:43 UTC   stopped 1 left running from before
 12:12:43 UTC   stopped after 1634 s taken off the branch
 12:12:48 UTC 02252-turned
+12:12:51 UTC   building box_on_card at e528c55c
+12:14:55 UTC   running
+12:19:21 UTC   failed after 394 s the program ended with exit code: 1
