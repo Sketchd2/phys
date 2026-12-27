@@ -1,0 +1,4 @@
+box z23 edge 12.3445194669 atoms 24
+energy -652.316597440229
+converged false steps 80 coarse 60 kept 1123 of 1320 gate 6.8e-9 resumed None
+seconds solve 6314 forces 0
