@@ -47,3 +47,7 @@
 12:33:44 UTC   running
 12:55:00 UTC   done after 1404 s 
 12:55:04 UTC 0228-twentyseven-rest
+12:55:08 UTC   building box_on_card at 0d6cf6c1
+12:57:06 UTC   running
+13:02:10 UTC   stopped 1 left running from before
+13:02:10 UTC   stopped after 425 s taken off the branch
