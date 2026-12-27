@@ -63,6 +63,8 @@ struct Params {
     zero: u32,
     gradient: u32,
     columns: u32,
+    way: u32,
+    spare: [u32; 3],
 }
 
 #[repr(C)]
@@ -302,13 +304,15 @@ struct Chunk {
 struct OnCard {
     card: Arc<Card>,
     n: usize,
-    chunks: Vec<Chunk>,
+    /// Which of the ways prepared together, whose lists are the same.
+    way: u32,
+    chunks: Arc<Vec<Chunk>>,
     /// Workgroups to a batch's points.
     deep: u32,
     /// The grid's index of each point as the card has them, and as densities come
     /// back, where a chunk's padding has none.
-    order: Vec<u32>,
-    padded: Vec<u32>,
+    order: Arc<Vec<u32>>,
+    padded: Arc<Vec<u32>>,
     cells: wgpu::Buffer,
     points: wgpu::Buffer,
     images: wgpu::Buffer,
@@ -329,15 +333,34 @@ pub(crate) fn sign(s: &phys::electrons::basis::Shell) -> f64 {
     if s.coefficients.first().is_some_and(|c| *c < 0.0) { -1.0 } else { 1.0 }
 }
 
+/// For each shell the ways in which its coefficients are the other way round from its
+/// primitives', a bit each; `None` where the ways differ in more than that.
+pub(crate) fn signs_of_ways(ways: &[&Basis]) -> Option<Vec<u32>> {
+    let first = ways[0];
+    let same = |a: &phys::electrons::basis::Shell, b: &phys::electrons::basis::Shell| {
+        let by = sign(a) * sign(b);
+        a.l == b.l && a.centre == b.centre && a.exponents == b.exponents && a.coefficients.len() == b.coefficients.len() && a.coefficients.iter().zip(&b.coefficients).all(|(x, y)| *x == by * y)
+    };
+    let alike = ways.len() <= 24 && ways.iter().all(|w| w.shells.len() == first.shells.len() && w.shells.iter().zip(&first.shells).all(|(a, b)| same(a, b)));
+    alike.then(|| (0..first.shells.len()).map(|s| ways.iter().enumerate().filter(|(_, w)| sign(&w.shells[s]) < 0.0).map(|(k, _)| 1 << k).sum()).collect())
+}
+
 impl MatrixEngine for GpuMatrices {
     fn prepare(&self, basis: &Basis, batches: &Batches, n: usize) -> Option<Box<dyn PointMatrix>> {
-        let dev = &self.card.device;
+        self.prepare_ways(&[basis], batches, n)?.pop()
+    }
+
+    /// One set of lists for all, half a gigabyte for eight waters, each image with every
+    /// way's sign.
+    fn prepare_ways(&self, ways: &[&Basis], batches: &Batches, n: usize) -> Option<Vec<Box<dyn PointMatrix>>> {
+        let (dev, basis) = (&self.card.device, *ways.first()?);
         if basis.shells.iter().any(|s| s.l > MOST_L) {
             return None;
         }
         // Images of one shell share its primitives, each with its own sign: a turned cell's
         // (`periodic::Cell::turned`) differ in nothing else.
         let signs: Vec<f64> = basis.shells.iter().map(sign).collect();
+        let turned = signs_of_ways(ways)?;
         let mut prims: Vec<[f32; 2]> = Vec::new();
         let mut seen = std::collections::HashMap::new();
         let prim0: Vec<u32> = basis.shells.iter().zip(&signs).map(|(s, by)| {
@@ -421,7 +444,7 @@ impl MatrixEngine for GpuMatrices {
                     });
                     images.extend(of.iter().flat_map(|s| {
                         let [x, rest] = near(basis.shells[*s].centre);
-                        [[x[0], x[1], x[2], signs[*s] as f32], rest]
+                        [[x[0], x[1], x[2], turned[*s] as f32], rest]
                     }));
                 }
                 points.extend(pts.iter().flat_map(|p| near(*p)));
@@ -450,25 +473,29 @@ impl MatrixEngine for GpuMatrices {
         let storage = |label: &str, bytes: &[u8]| dev.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: bytes, usage: wgpu::BufferUsages::STORAGE });
         let empty = |label: &str, size: usize, usage: wgpu::BufferUsages| dev.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: size as u64, usage, mapped_at_creation: false });
         let total = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
-        Some(Box::new(OnCard {
+        let deep = cells.iter().map(|c| c.np.div_ceil(64)).max().unwrap_or(1);
+        let lists = (storage("cells", bytemuck::cast_slice(&cells)), storage("points", bytemuck::cast_slice(&points)), storage("images", bytemuck::cast_slice(&images)), storage("primitives", bytemuck::cast_slice(&prims)), storage("names", bytemuck::cast_slice(&named)), storage("tiles", bytemuck::cast_slice(&tiles)));
+        let (chunks, order, padded) = (Arc::new(made), Arc::new(order), Arc::new(padded));
+        Some((0..ways.len() as u32).map(|way| Box::new(OnCard {
             card: self.card.clone(),
             n,
-            deep: cells.iter().map(|c| c.np.div_ceil(64)).max().unwrap_or(1),
-            cells: storage("cells", bytemuck::cast_slice(&cells)),
-            points: storage("points", bytemuck::cast_slice(&points)),
-            images: storage("images", bytemuck::cast_slice(&images)),
-            prims: storage("primitives", bytemuck::cast_slice(&prims)),
-            named: storage("names", bytemuck::cast_slice(&named)),
-            tiles: storage("tiles", bytemuck::cast_slice(&tiles)),
+            way,
+            deep,
+            cells: lists.0.clone(),
+            points: lists.1.clone(),
+            images: lists.2.clone(),
+            prims: lists.3.clone(),
+            named: lists.4.clone(),
+            tiles: lists.5.clone(),
             slopes: empty("slopes", order.len() * 16, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST),
             high: empty("high", n * n * 4, total),
             low: empty("low", n * n * 4, total),
             made: empty("densities", padded.len() * 16, total),
             back: empty("back", (2 * n * n * 4).max(padded.len() * 16), wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST),
-            chunks: made,
-            order,
-            padded,
-        }))
+            chunks: chunks.clone(),
+            order: order.clone(),
+            padded: padded.clone(),
+        }) as Box<dyn PointMatrix>).collect())
     }
 
     fn name(&self) -> &str {
@@ -585,7 +612,7 @@ impl OnCard {
 
     /// A chunk's parameters.
     fn of(&self, c: &Chunk) -> Params {
-        Params { points: c.points as u32, funcs: c.funcs as u32, func0: c.func0 as u32, order: self.n as u32, ..Params::default() }
+        Params { points: c.points as u32, funcs: c.funcs as u32, func0: c.func0 as u32, order: self.n as u32, way: self.way, ..Params::default() }
     }
 }
 

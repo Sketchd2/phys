@@ -45,6 +45,13 @@ pub trait MatrixEngine: Send + Sync {
     fn prepare(&self, basis: &Basis, batches: &Batches, n: usize) -> Option<Box<dyn PointMatrix>>;
     fn name(&self) -> &str;
 
+    /// [`MatrixEngine::prepare`] for each of `ways`, which differ in the signs of their
+    /// shells' coefficients and nothing else (`linear::sampled`): an engine that keeps
+    /// lists of a grid can keep one for them all.
+    fn prepare_ways(&self, ways: &[&Basis], batches: &Batches, n: usize) -> Option<Vec<Box<dyn PointMatrix>>> {
+        ways.iter().map(|basis| self.prepare(basis, batches, n)).collect()
+    }
+
     /// Whether the densities' changes are worth making here ([`PointMatrix::density`]).
     fn makes_densities(&self) -> bool {
         true
@@ -85,6 +92,8 @@ pub(super) struct Followed {
     density: Option<(Columns, AtPoints)>,
     /// Whether every density is made whole.
     exact: bool,
+    /// Whether the first matrix is made in double.
+    first_in_double: bool,
     double: Whole,
 }
 
@@ -101,6 +110,14 @@ pub(super) struct Whole {
 }
 
 impl Whole {
+    /// Ready for each of `ways` ([`super::super::gradient::ForceEngine::prepare_ways`]).
+    pub(super) fn of_ways(ways: &[&Basis], batches: &Batches, n: usize, gradient: bool) -> Vec<Whole> {
+        match forces().and_then(|e| e.prepare_ways(ways, batches, n, gradient)) {
+            Some(on) => on.into_iter().map(|on| Whole { on: Some(on as Box<dyn PointForces>), asked: Some(gradient) }).collect(),
+            None => ways.iter().map(|_| Whole { on: None, asked: Some(gradient) }).collect(),
+        }
+    }
+
     fn ready(&mut self, basis: &Basis, batches: &Batches, n: usize, gradient: bool) -> Option<&mut Box<dyn PointForces>> {
         if self.asked != Some(gradient) {
             self.asked = Some(gradient);
@@ -254,16 +271,39 @@ fn nearest_rotation(m: &[f64], r: usize) -> Vec<f64> {
 }
 
 impl Followed {
-    /// `exact` where an energy is taken of the densities: see [`Followed::density`].
+    /// `exact` where an energy is taken of the densities: see [`Followed::density`]. The
+    /// first matrix is then in double too, and otherwise the engine's own: it is the
+    /// coarse grids', and what it is out by is in every one after and in what the next
+    /// visit to the full grids takes off. In double it was 38 s of the owner's RTX 2060
+    /// for 27 waters, where the engine's own is 7.
     pub(super) fn new(basis: &Basis, batches: &Batches, n: usize, exact: bool) -> Option<Followed> {
         Followed::by(&*engine()?, basis, batches, n, exact)
     }
 
     /// [`Followed::new`] by the engine given.
     pub(super) fn by(engine: &dyn MatrixEngine, basis: &Basis, batches: &Batches, n: usize, exact: bool) -> Option<Followed> {
-        // Followed by nobody, a density is made whole every time.
-        let exact = exact || !engine.makes_densities();
-        Some(Followed { engine: engine.prepare(basis, batches, n)?, last: None, density: None, exact, double: Whole::default() })
+        Some(Followed::with(engine.prepare(basis, batches, n)?, exact || !engine.makes_densities(), Whole::default()))
+    }
+
+    /// Followed by nobody, a density is made whole every time: `exact`.
+    fn with(engine: Box<dyn PointMatrix>, exact: bool, double: Whole) -> Followed {
+        Followed { engine, last: None, density: None, exact, first_in_double: exact, double }
+    }
+
+    /// [`Followed::new`] for each of `ways` ([`MatrixEngine::prepare_ways`]), the densities
+    /// asked with their gradient or without: none where no engine is installed that can.
+    pub(super) fn of_ways(ways: &[&Basis], batches: &Batches, n: usize, exact: bool, gradient: bool) -> Vec<Option<Followed>> {
+        let made = engine().and_then(|e| Some((e.prepare_ways(ways, batches, n)?, exact || !e.makes_densities())));
+        match made {
+            Some((on, exact)) => on.into_iter().zip(Whole::of_ways(ways, batches, n, gradient)).map(|(on, double)| Some(Followed::with(on, exact, double))).collect(),
+            None => ways.iter().map(|_| None).collect(),
+        }
+    }
+
+    /// With the first matrix in double all the same: a full grid's, whose densities are
+    /// not asked of this.
+    pub(super) fn whole_first(self) -> Followed {
+        Followed { first_in_double: true, ..self }
     }
 
     /// The density `d` gives and its gradient at each of the grid's `points`: made
@@ -322,6 +362,7 @@ impl Followed {
     /// from the last one after.
     pub(super) fn matrix(&mut self, basis: &Basis, batches: &Batches, n: usize, s: Slopes, gradient: bool) -> Matrix {
         let m = match self.last.take() {
+            None if !self.first_in_double => self.engine.matrix(&s, gradient),
             None => {
                 let made = self.double.matrix(basis, batches, n, &s, gradient);
                 if !self.exact {
@@ -471,7 +512,7 @@ mod tests {
                 at(&|x: [f64; 3]| 0.1 * x[1].cos() - by * x[2].cos()),
             ]
         };
-        let mut f = Followed { engine: SinglePrecision.prepare(&p.basis, &batches, n).expect("an engine"), last: None, density: None, exact: false, double: Whole::default() };
+        let mut f = Followed { engine: SinglePrecision.prepare(&p.basis, &batches, n).expect("an engine"), last: None, density: None, first_in_double: true, exact: false, double: Whole::default() };
         let largest = |m: &Matrix| m.a.iter().fold(0.0f64, |a, x| a.max(x.abs()));
         let whole = xc::matrix_of_slopes(&p.basis, &batches, &slopes(0.0), n, true);
         for (step, by) in [0.0, 1e-3, 3e-3, 2e-3].into_iter().enumerate() {
@@ -543,7 +584,7 @@ mod tests {
             }
             d
         };
-        let mut f = Followed { engine: SinglePrecision.prepare(&p.basis, &batches, n).expect("an engine"), last: None, density: None, exact: false, double: Whole::default() };
+        let mut f = Followed { engine: SinglePrecision.prepare(&p.basis, &batches, n).expect("an engine"), last: None, density: None, first_in_double: true, exact: false, double: Whole::default() };
         for (step, (r, by)) in [(7, -1e-5), (5, -1e-5), (5, 1e-5), (5, -1e-5)].into_iter().enumerate() {
             let d = density(r, by, step);
             let got = f.density(&p.basis, &batches, points, &d, 1e-10, true);

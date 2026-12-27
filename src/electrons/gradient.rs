@@ -37,6 +37,12 @@ pub trait ForceEngine: Send + Sync {
         None
     }
 
+    /// Ready for each of `ways`, with the densities' gradient or without: as
+    /// `linear::follow::MatrixEngine::prepare_ways`.
+    fn prepare_ways(&self, ways: &[&Basis], batches: &Batches, n: usize, gradient: bool) -> Option<Vec<Box<dyn PointForces>>> {
+        ways.iter().map(|basis| if gradient { self.prepare(basis, batches, n) } else { self.prepare_alone(basis, batches, n).map(|on| on as Box<dyn PointForces>) }).collect()
+    }
+
     /// Whether a solve's whole matrices are worth making here too. They are products of
     /// every function with every other, which a processor does at its best, where the
     /// forces and the densities are mostly exponentials.
@@ -565,7 +571,7 @@ pub(super) fn columns(f: &DensityFactor, n: usize) -> Vec<f64> {
 fn xc_gradient_by_engine(ways: &[(&Basis, Vec<&DensityFactor>)], batches: &Batches, grid: &super::grid::Grid, atoms: usize, fowner: &[usize], f: super::functional::Functional, share_gradient: &dyn SharesMoving) -> Option<Vec<[f64; 3]>> {
     let engine = engine()?;
     let (n, points, spins) = (fowner.len(), grid.points.len(), ways[0].1.len());
-    let mut on = ways.iter().map(|(basis, _)| engine.prepare(basis, batches, n)).collect::<Option<Vec<_>>>()?;
+    let mut on = engine.prepare_ways(&ways.iter().map(|(basis, _)| *basis).collect::<Vec<_>>(), batches, n, true)?;
     // Each way's factors, a spin each.
     let ls: Vec<Vec<(Vec<f64>, usize)>> = ways.iter().map(|(_, factors)| factors.iter().map(|f| (columns(f, n), f.r)).collect()).collect();
     // One way's kept work makes its functions moving quicker; several are too much for a card.
@@ -790,11 +796,11 @@ pub fn nonlocal_gradient_of_ways(ways: &[(&Basis, &Matrix)], batches: &Batches, 
             0 => -2.0 * grid.weights[i] * forces.nl.v_n[i],
             _ => -4.0 * grid.weights[i] * forces.nl.v_g2[i] * dens[i].1[c - 1],
         }));
-        // One way after another, so that no two need the engine's room at once.
         let of_ways = || {
+            let on = engine.prepare_ways(&ways.iter().map(|(basis, _)| *basis).collect::<Vec<_>>(), batches, ways[0].1.n, true)?;
             let mut g = vec![[0.0; 3]; atoms];
-            for ((basis, d), l) in ways.iter().zip(&factors) {
-                g = added(g, &by_atom(&engine.prepare(basis, batches, d.n)?.moving(&columns(l, d.n), l.r, &slopes)?, grid, atoms, fowner));
+            for ((mut on, (_, d)), l) in on.into_iter().zip(ways).zip(&factors) {
+                g = added(g, &by_atom(&on.moving(&columns(l, d.n), l.r, &slopes)?, grid, atoms, fowner));
             }
             Some(g)
         };

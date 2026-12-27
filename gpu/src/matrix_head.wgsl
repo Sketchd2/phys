@@ -7,6 +7,10 @@ struct Params {
     zero: u32,          // nothing, which the compiler cannot know
     gradient: u32,
     columns: u32,       // the factors', a multiple of 4
+    way: u32,           // of the functions' ways of turning, whose signs the images carry
+    spare0: u32,
+    spare1: u32,
+    spare2: u32,
 };
 
 @group(0) @binding(0) var<uniform> b: Params;

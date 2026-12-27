@@ -338,6 +338,14 @@ impl Double {
     /// Ready for one grid, the functions with their slopes if `gradient`, or `None` if the
     /// card cannot take it.
     pub(crate) fn prepare(card: &Arc<Double>, basis: &Basis, batches: &Batches, n: usize, gradient: bool) -> Option<Box<dyn PointForces + Send>> {
+        Double::prepare_ways(card, &[basis], batches, n, gradient)?.pop()
+    }
+
+    /// The same for each of `ways`, which differ in the signs of their shells: one set of
+    /// lists, and the shells' centres with their signs for each.
+    pub(crate) fn prepare_ways(card: &Arc<Double>, ways: &[&Basis], batches: &Batches, n: usize, gradient: bool) -> Option<Vec<Box<dyn PointForces + Send>>> {
+        let basis = *ways.first()?;
+        crate::matrix::signs_of_ways(ways)?;
         if basis.shells.iter().any(|s| s.l > MOST_L) {
             return None;
         }
@@ -354,7 +362,6 @@ impl Double {
                 (prims.len() - s.exponents.len()) as u32
             })
         }).collect();
-        let centres: Vec<[f64; 4]> = basis.shells.iter().zip(&signs).map(|(s, by)| [s.centre[0], s.centre[1], s.centre[2], *by]).collect();
         let (mut cells, mut images, mut places) = (Vec::<Cell>::new(), Vec::<u32>::new(), Vec::<[u32; 4]>::new());
         let (mut points, mut order, mut named, mut firsts) = (Vec::<[f64; 4]>::new(), Vec::<u32>::new(), Vec::<u32>::new(), Vec::<u32>::new());
         let mut chunks = Vec::new();
@@ -450,28 +457,30 @@ impl Double {
         let made = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
         let deep = places.iter().map(|p| p[2].div_ceil(64)).max().unwrap_or(1);
         let all = order.len() as u64;
-        Some(Box::new(OnCard {
+        let lists = (storage("cells", bytemuck::cast_slice(&cells)), storage("batches", bytemuck::cast_slice(&places)), storage("points", bytemuck::cast_slice(&points)), storage("images", bytemuck::cast_slice(&images)), storage("primitives", bytemuck::cast_slice(&prims)), storage("names", bytemuck::cast_slice(&named)), storage("shells' names", bytemuck::cast_slice(&firsts)));
+        let (chunks, order) = (Arc::new(chunks), Arc::new(order));
+        Some(ways.iter().map(|way| Box::new(OnCard {
             n,
             gradient,
             deep,
-            cells: storage("cells", bytemuck::cast_slice(&cells)),
-            batches: storage("batches", bytemuck::cast_slice(&places)),
-            points: storage("points", bytemuck::cast_slice(&points)),
-            images: storage("images", bytemuck::cast_slice(&images)),
-            centres: storage("centres", bytemuck::cast_slice(&centres)),
-            prims: storage("primitives", bytemuck::cast_slice(&prims)),
-            named: storage("names", bytemuck::cast_slice(&named)),
-            firsts: storage("shells' names", bytemuck::cast_slice(&firsts)),
+            cells: lists.0.clone(),
+            batches: lists.1.clone(),
+            points: lists.2.clone(),
+            images: lists.3.clone(),
+            centres: storage("centres", bytemuck::cast_slice(&way.shells.iter().map(|s| [s.centre[0], s.centre[1], s.centre[2], crate::matrix::sign(s)]).collect::<Vec<[f64; 4]>>())),
+            prims: lists.4.clone(),
+            named: lists.5.clone(),
+            firsts: lists.6.clone(),
             weights: card.buffer("weights", all * 8 * wide as u64, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST),
             density: card.buffer("densities", all * 8 * wide as u64, made),
             sums: card.buffer("sums", n as u64 * 24, made),
             at: card.buffer("slopes at the points", all * 24, made),
             back: card.buffer("back", (all * wide.max(3) as u64 + n as u64 * 3) * 8, wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST),
             card: card.clone(),
-            chunks,
-            order,
+            chunks: chunks.clone(),
+            order: order.clone(),
             last: None,
-        }))
+        }) as Box<dyn PointForces + Send>).collect())
     }
 }
 
@@ -506,11 +515,11 @@ struct OnCard {
     n: usize,
     /// Whether the functions have their slopes made too.
     gradient: bool,
-    chunks: Vec<Chunk>,
+    chunks: Arc<Vec<Chunk>>,
     /// Workgroups to a batch's points.
     deep: u32,
     /// The grid's index of each point as the card has them; a chunk's padding has none.
-    order: Vec<u32>,
+    order: Arc<Vec<u32>>,
     cells: wgpu::Buffer,
     batches: wgpu::Buffer,
     points: wgpu::Buffer,

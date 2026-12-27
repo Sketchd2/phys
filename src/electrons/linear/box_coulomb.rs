@@ -1407,19 +1407,13 @@ impl BoxCoulomb {
     /// The Coulomb matrix on the matrix grid, followed by its changes
     /// ([`super::follow`]), if an engine is installed that can.
     pub(super) fn followed(&self) -> Option<Followed> {
-        Followed::new(&self.images.basis, &self.ebatches, self.overlap.n, false)
+        Followed::new(&self.images.basis, &self.ebatches, self.overlap.n, false).map(Followed::whole_first)
     }
 
     /// The density at the Poisson grid's points, followed by its changes, if an engine
     /// is installed that makes them: for a grid whose energy does not count.
     pub(super) fn followed_density(&self) -> Option<Followed> {
         self.followed_density_by(&*super::follow::engine()?)
-    }
-
-    /// [`BoxCoulomb::followed_density`] of the `k`th way's functions.
-    pub(super) fn followed_density_for(&self, k: usize) -> Option<Followed> {
-        let engine = super::follow::engine()?;
-        engine.makes_densities().then(|| Followed::by(&*engine, self.way(k).0, &self.pbatches, self.overlap.n, false))?
     }
 
     /// [`BoxCoulomb::followed_density`] by the engine given.

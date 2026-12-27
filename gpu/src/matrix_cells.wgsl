@@ -19,7 +19,7 @@ struct Cell {
 
 @group(0) @binding(1) var<storage, read> cells: array<Cell>;
 @group(0) @binding(2) var<storage, read> points: array<vec4<f32>>;
-@group(0) @binding(3) var<storage, read> images: array<vec4<f32>>;      // and its sign
+@group(0) @binding(3) var<storage, read> images: array<vec4<f32>>;      // and its ways' signs, a bit each
 @group(0) @binding(4) var<storage, read> prims: array<vec2<f32>>;
 //BINDINGS
 
@@ -37,6 +37,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
         let i0 = 2u * (c.image0 + g);
         let d = (at - images[i0].xyz) + (rest - images[i0 + 1u].xyz);
         let r2 = dot(d, d);
+        let sign = 1.0 - 2.0 * f32((u32(images[i0].w) >> b.way) & 1u);
         // The radial part, and its slope over r.
         var rad = 0.0;
         var drad = 0.0;
@@ -44,7 +45,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
             let e = prims[c.prim0 + i];
             let x = e.x * r2;
             if (x < 60.0) {
-                let v = images[i0].w * e.y * exp(-x);
+                let v = sign * e.y * exp(-x);
                 rad = rad + v;
                 drad = drad - 2.0 * e.x * v;
             }

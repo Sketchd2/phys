@@ -124,6 +124,11 @@ impl ForceEngine for GpuForces {
         self.alone.then(|| Double::prepare(&self.card, basis, batches, n, false))?
     }
 
+    fn prepare_ways(&self, ways: &[&Basis], batches: &Batches, n: usize, gradient: bool) -> Option<Vec<Box<dyn PointForces>>> {
+        let made = (gradient || self.alone).then(|| Double::prepare_ways(&self.card, ways, batches, n, gradient))??;
+        Some(made.into_iter().map(|on| on as Box<dyn PointForces>).collect())
+    }
+
     fn serves_solves(&self) -> bool {
         self.products
     }

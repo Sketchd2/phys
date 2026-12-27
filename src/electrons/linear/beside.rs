@@ -61,7 +61,7 @@ impl Served {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(super) fn serve(self, engine: &dyn ForceEngine, n: usize, parts: &[(&Basis, Vec<f64>, usize)], grids: [(&Batches, usize); 2]) {
         let mut laps = Laps::new();
-        let ready = |grid: usize| parts.iter().map(|(basis, _, _)| engine.prepare_alone(basis, grids[grid].0, n)).collect::<Option<Vec<_>>>();
+        let ready = |grid: usize| engine.prepare_ways(&parts.iter().map(|x| x.0).collect::<Vec<_>>(), grids[grid].0, n, false);
         // Both grids' lists are made at once, beside the first density.
         std::thread::scope(|scope| {
             let matrix = scope.spawn(|| ready(MATRIX));

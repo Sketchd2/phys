@@ -113,8 +113,13 @@ impl Grids {
         let images: Vec<Basis> = std::iter::once(first.basis).chain(cells[1..].iter().map(|c| periodic::box_basis(basis, c, lo, hi).basis)).collect();
         let turns: Vec<[bool; 3]> = cells[1..].iter().map(|c| c.turned).collect();
         let coulomb = BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid.clone(), BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 }).turning(basis, &turns);
-        let on_grid = images.iter().map(|b| Followed::new(b, &batches, basis.size, exact)).collect();
-        let on_poisson = (0..cells.len()).map(|k| ((!exact).then(|| coulomb.followed_density_for(k)).flatten(), Whole::default())).collect();
+        let on_grid = Followed::of_ways(&images.iter().collect::<Vec<_>>(), &batches, basis.size, exact, problem.functional.needs_gradient());
+        let (on, there) = ((0..cells.len()).map(|k| coulomb.way(k).0).collect::<Vec<_>>(), coulomb.grids()[0].0);
+        let on_poisson = if exact || !super::follow::engine().is_some_and(|e| e.makes_densities()) {
+            Whole::of_ways(&on, there, basis.size, false).into_iter().map(|whole| (None, whole)).collect()
+        } else {
+            Followed::of_ways(&on, there, basis.size, false, false).into_iter().map(|f| (f, Whole::default())).collect()
+        };
         let made = Grids { points: grid.points.len(), weights: grid.weights.clone(), batches, images, coulomb, on_grid, on_poisson };
         (made, grid)
     }
@@ -184,7 +189,7 @@ impl Dispersion {
         let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, x), r)| (*x, *r)).collect();
         let grid = BoxNonlocalGrid::new(&problem.basis, &p.cell, &atoms, &spec);
         let images: Vec<Basis> = cells.iter().map(|c| grid.images_of(&problem.basis, c)).collect();
-        let follow = images.iter().map(|b| Followed::new(b, &grid.batches, problem.basis.size, true)).collect();
+        let follow = Followed::of_ways(&images.iter().collect::<Vec<_>>(), &grid.batches, problem.basis.size, true, true);
         Dispersion { spec, grid, images, follow }
     }
 
