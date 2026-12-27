@@ -499,6 +499,33 @@ mod tests {
         molecules(&m.problem_with(Functional::Pbe, Some(&none)), Some(Periodic::new(Cell::cubic(edge), 1.5)))
     }
 
+    /// The molecules' density where functions turn along the box's sides does not depend on
+    /// which cell a hydrogen was stated in: its functions there are the other's with a sign.
+    #[test]
+    fn a_molecule_across_a_turning_side_has_its_functions_signs() {
+        use super::super::{periodic, poisson::PoissonSpec, Inverse};
+        const EDGE: f64 = 12.0;
+        let cell = Cell::cubic(EDGE).turning([true, false, true]);
+        let of = |across: f64| {
+            let at = [(8.0, [11.5, 2.0, 2.0]), (1.0, [12.8 - across, 3.1, 2.0]), (1.0, [10.2, 3.1, 2.3]), (8.0, [6.1, 8.0, 7.0]), (1.0, [7.5, 9.1, 7.0]), (1.0, [4.7, 9.1, 7.3])];
+            let shells = at.iter().flat_map(|&(z, x)| (0..if z > 1.0 { 5 } else { 3 }).map(move |k| Shell::primitive(x, 0, 0.3 * 3f64.powi(k))).chain((0..2).map(move |k| Shell::primitive(x, 1, 0.5 * 3f64.powi(k))))).collect();
+            let problem = Problem { basis: Basis::new(shells), nuclei: at.to_vec(), sizes: at.iter().map(|a| if a.0 > 1.0 { 1.0 } else { 0.6 }).collect(), alpha: 10.0, beta: 10.0, functional: Functional::Pbe, radial: 50, theta: 10, auxiliary: None, prune: true, guess: None, nonlocal: None };
+            let settings = Settings { grid_coulomb: Some(PoissonSpec::default()), inverse: Inverse::WithoutRedundant(1e-8), periodic: Some(Periodic::new(Cell::cubic(EDGE), 1.5)), coarse: Coarse::At(CoarseGrid { radial: 50, angular: 10, lmax: 8 }), ..Settings::default() };
+            let own = periodic::overlap_kinetic(&problem.basis, &Cell::cubic(EDGE)).0;
+            let molecules = Molecules::new(&problem, &own, &settings).expect("two waters");
+            let here = molecules.density_in(&own, &Cell::cubic(EDGE)).expect("independent");
+            assert!(here.a.iter().zip(&molecules.density().expect("as here").a).all(|(a, b)| (a - b).abs() < 1e-12));
+            let s = periodic::overlap_kinetic(&problem.basis, &cell).0;
+            (molecules.density_in(&s, &cell).expect("independent"), problem.basis.offsets[7]..problem.basis.offsets[12])
+        };
+        let ((whole, hydrogen), (across, _)) = (of(0.0), of(EDGE));
+        let n = whole.n;
+        let sign = |i: usize| if hydrogen.contains(&i) { -1.0 } else { 1.0 };
+        let far = |by: &dyn Fn(usize) -> f64| (0..n * n).map(|k| (whole.a[k] - by(k / n) * by(k % n) * across.a[k]).abs()).fold(0.0, f64::max);
+        println!("off by {:.1e}, by {:.1e} without the sign", far(&sign), far(&|_| 1.0));
+        assert!(far(&sign) < 1e-9 && far(&|_| 1.0) > 0.1);
+    }
+
     /// A water across the cell's face is one molecule and in one piece; one whose
     /// bond is stretched past half a bond keeps its hydrogen, which has no pair
     /// without it; what has a proton too many and what lacks one are one piece;

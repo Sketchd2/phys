@@ -99,6 +99,10 @@ pub fn main() {
             }).collect(),
             Err(_) => Vec::new(),
         };
+        if !turns.is_empty() {
+            // Both potentials' matrices are one there, on the finer of the two's grids.
+            p.radial = spec.matrix_radial;
+        }
         let saved = std::path::PathBuf::from(format!("{}/{id}.part", a[1]));
         let settings = Settings {
             inverse: Inverse::WithoutRedundant(given("REDUNDANT", 1e-8)),
