@@ -1,0 +1,12 @@
+# z05 and x17 with the first matrices in single: against 02271's.
+commit f5955d680e73e82c7d8a196609bfc7eee224967c
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/offset.txt
+arg OUT
+arg partner/df2
+arg with/TURNS/faces
+arg z05
+arg x17

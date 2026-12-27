@@ -1,0 +1,25 @@
+# Every box of 8 waters with the functions turning, those kept back first: what the networks are to be taught.
+commit f5955d680e73e82c7d8a196609bfc7eee224967c
+crate gpu
+program box_on_card
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/turned.txt
+arg OUT
+arg partner/df2
+arg with/TURNS/faces
+arg s
+arg y
+arg x
+arg u
+arg z
+arg v
+arg w0
+arg w1
+arg w2
+arg w3
+arg w4
+arg w5
+arg w6
+arg w7
+arg w8
+arg w9
