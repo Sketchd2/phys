@@ -1,0 +1,4 @@
+box x17 edge 11.8536295146 atoms 24
+energy -606.259699670785
+converged false steps 80 coarse 60 kept 1097 of 1320 gate 6.2e-9 resumed None
+seconds solve 1627 forces 0
