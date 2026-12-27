@@ -533,3 +533,6 @@ As good as with all that went before, or better, and nearer in the mean; the ext
 
 **A job that lost its setting** (`02291`): the sixty for the last correction were solved without the ways of turning, and stood 11 meV an atom above every network, up to 23 in the dense liquid. That is the old boxes' error
 seen once more, by a third road; they are being solved again (`02292`). A result now says in how many ways it was solved.
+
+**The first six of the sixty** (`02292`), solved four ways as they should be: electrons less A4 -0.08 +- 0.05 meV an atom, scatter 0.13, forces 21 meV/A; less C2 +0.2 +- 0.3, scatter 0.8, 17. And with C2 in A4's
+place for what the small network misses, 392.4 +- 1.0 K for A4's 393.1.
