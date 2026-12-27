@@ -56,12 +56,13 @@ fn listed_jobs_are_done_and_their_results_come_back() {
     let back = |file: &str| git(&remote, &["show", &format!("back:runs/pc/results/{file}")]);
     // Built at the commit named, not at the branch's tip.
     assert_eq!(back("001-good/made.txt"), "first w8 Some(\"1e-7\")");
+    // As it stood when the program ended, and not under the name it was written to.
     assert_eq!(back("001-good/log.txt"), "said");
     assert!(back("001-good/outcome.txt").starts_with("done"));
     assert!(back("002-not-allowed/outcome.txt").starts_with("failed refused"));
     assert!(back("003-elsewhere/outcome.txt").starts_with("failed refused"));
     let files = git(&remote, &["ls-tree", "-r", "--name-only", "back"]);
-    assert!(!files.contains(".part") && !files.contains("002-not-allowed/made.txt") && !files.contains("003-elsewhere/made.txt") && files.lines().all(|f| f.starts_with("runs/pc/results/")), "{files}");
+    assert!(!files.contains(".part") && !files.contains("002-not-allowed/made.txt") && !files.contains("003-elsewhere/made.txt") && files.lines().all(|f| f.starts_with("runs/pc/results/") || f == "runs/pc/runner.log"), "{files}");
     // Done once; a new job, and a setting it does not state, on the next look.
     let was = git(&remote, &["rev-parse", "back"]);
     // It knows the repository now.
