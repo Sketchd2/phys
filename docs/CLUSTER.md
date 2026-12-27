@@ -322,7 +322,7 @@ file off the branch stops it. What a job file looks like is in `src/bin/jobs.rs`
 
 **It is made anew from afar** (the owner's request, 2026-12-27). A job of two lines,
 `commit HASH` and `rebuild runner`, builds the runner at that commit and hands over to
-it. What was started by hand is only a launcher, which runs the newest runner in
+it. What was started by hand is only a launcher, which runs the runner kept in
 `phys-runner\runner` as a process of its own. A new one is kept once it has looked at
 the branch; one that crashes first, or has not looked within half an hour, is given up
 for the one before and the job says it failed. Building the launcher again by hand
@@ -330,12 +330,12 @@ starts afresh from it. Rehearsed on a repository made here: a good one, one that
 crashes, one that hangs, and one before it that dies having made it ready. What the
 runner says is also in `runs/pc/runner.log` on the results branch.
 
-On 2026-12-27 a runner ended without a word just after it had made the next one ready,
-and the launcher ended with it, so the machine did nothing for an hour. Why it ended is
-not known. A runner now keeps an eye on the part of itself that does the work: if that
-ends as it should not, how it ended is said and logged, what it left running is stopped
-and it is started again, or the next one if that is ready. Rehearsed with the launcher
-the PC has, by killing it at both moments.
+Twice on 2026-12-27 the machine did nothing for an hour because the launcher held a
+runner to be on trial for as long as it ran, and stopped it, silently, when it made the
+next one ready. The launcher now does nothing but run what is kept; the runner itself
+tries the next one, for its first half hour only, and starts its own working part again
+if that ends as it should not. Rehearsed with the launcher the PC had: a good one, a
+second after the trial's time, one that crashes, one that hangs, and a job after them.
 
 **What it lets in.** The programs, their settings and the form of their arguments are
 lists inside the program, so a job cannot state a command. **What it does not protect

@@ -29,8 +29,8 @@
 //!
 //! **It can be made anew from afar.** A job of two lines, `commit` and `rebuild runner`,
 //! builds this program at that commit and hands over to it. What is started by hand is
-//! only a launcher: it runs the newest runner there is, kept in `DIRECTORY/runner`, as a
-//! process of its own. A new one has to look at the branch once before it is kept; one
+//! only a launcher: it runs the runner that is kept, in `DIRECTORY/runner`, as a
+//! process of its own, and that one tries the next. A new one has to look at the branch once before it is kept; one
 //! that ends before that, or takes more than [`TRIAL`], is given up for the one before,
 //! and the job's outcome says so. What the runner says is in `runs/pc/runner.log` on the
 //! results branch too. A launcher built again by hand starts with itself.
@@ -376,7 +376,7 @@ impl Runner {
         let file = format!("{name}-{}{}", &commit[..12], std::env::consts::EXE_SUFFIX);
         let made = target.join("release").join(format!("phys-jobs{}", std::env::consts::EXE_SUFFIX));
         std::fs::create_dir_all(&self.runners).and_then(|_| std::fs::copy(made, self.runners.join(&file))).map_err(|e| format!("the new runner: {e}"))?;
-        std::fs::write(self.runners.join("trial"), format!("{file}\n{name}\n{commit}\n")).map_err(|e| format!("the new runner: {e}"))?;
+        std::fs::write(self.runners.join("next"), format!("{file}\n{name}\n{commit}\n")).map_err(|e| format!("the new runner: {e}"))?;
         Ok(End::HandOver)
     }
 
@@ -387,7 +387,9 @@ impl Runner {
     /// Having looked at the branch, a runner on trial is the one to keep; and one that was
     /// given up is told of by the one before it.
     fn settle_trial(&self) -> Result<(), String> {
-        let (trial, failed) = (self.runners.join("trial"), self.runners.join("failed"));
+        let failed = self.runners.join("failed");
+        // `trial` is how runners before the evening of 2026-12-27 left it.
+        let trial = [self.runners.join("next"), self.runners.join("trial")].into_iter().find(|f| f.exists()).unwrap_or_else(|| self.runners.join("next"));
         if let Ok(said) = std::fs::read_to_string(&failed) {
             let mut lines = said.lines();
             let name = lines.nth(1).unwrap_or_default().to_string();
@@ -404,12 +406,17 @@ impl Runner {
         // The ones before it are of no more use.
         for old in std::fs::read_dir(&self.runners).into_iter().flatten().flatten() {
             let n = old.file_name().to_string_lossy().into_owned();
-            if n != file && !["current", "started-by"].contains(&&n[..]) {
+            if n != file && !["current", "started-by", "failed"].contains(&&n[..]) {
                 std::fs::remove_file(old.path()).ok();
             }
         }
         self.outcome(name, &format!("done the runner is now that of {commit}\n"))?;
-        self.push(&format!("{name}: done"))
+        self.push(&format!("{name}: done")).unwrap_or_else(|e| say(&format!("  {e}")));
+        // The one that keeps an eye on this part is still the old one's.
+        if trial.ends_with("next") {
+            std::process::exit(HAND_OVER);
+        }
+        Ok(())
     }
 
     /// Does the first job that has not been done; false if there is none.
@@ -433,7 +440,7 @@ impl Runner {
         say(&format!("  {word} after {:.0} s {why}", clock.elapsed().as_secs_f64()));
         std::fs::write(place.join("outcome.txt"), format!("{word} {why}\nseconds {:.0}\n", clock.elapsed().as_secs_f64())).map_err(|e| e.to_string())?;
         self.push(&format!("{name}: {word}")).unwrap_or_else(|e| say(&format!("  {e}")));
-        if self.runners.join("trial").exists() {
+        if self.runners.join("next").exists() {
             std::process::exit(HAND_OVER);
         }
         Ok(true)
@@ -454,54 +461,20 @@ fn stay_awake() {
     }
 }
 
-/// Starts the newest runner there is, and the one before when it is no good.
-fn launch(directory: &Path, arguments: &[String], trial_time: Duration) -> i32 {
+/// Starts the runner that is kept, or this one, for as long as it asks to be followed.
+fn launch(directory: &Path, arguments: &[String]) -> i32 {
     let at = directory.join("runner");
     let me = std::env::current_exe().expect("this program");
     std::fs::create_dir_all(&at).expect("a directory for the runners");
     // Built again by hand since: then this is the newest.
     let mark = std::fs::metadata(&me).map(|m| format!("{} {:?}", m.len(), m.modified().ok())).unwrap_or_default();
     if std::fs::read_to_string(at.join("started-by")).ok().as_deref() != Some(&mark) {
-        ["current", "trial", "failed"].iter().for_each(|f| drop(std::fs::remove_file(at.join(f))));
+        ["current", "next", "trial", "failed"].iter().for_each(|f| drop(std::fs::remove_file(at.join(f))));
         std::fs::write(at.join("started-by"), &mark).expect("a place to keep the runners");
     }
-    let named = |f: &str| std::fs::read_to_string(at.join(f)).ok();
-    let program = |said: &Option<String>| said.as_ref().and_then(|s| s.lines().next()).map(|f| at.join(f)).filter(|p| p.exists());
     loop {
-        let trial = named("trial");
-        let on_trial = trial.is_some();
-        let which = if on_trial { program(&trial) } else { Some(program(&named("current")).unwrap_or(me.clone())) };
-        let began = Instant::now();
-        let mut late = false;
-        let end = which.ok_or("it is not there".to_string()).and_then(|p| Command::new(p).args(arguments).arg("--worker").spawn().map_err(|e| format!("it could not be started: {e}"))).and_then(|mut child| loop {
-            match child.try_wait() {
-                Ok(Some(s)) => break Ok(s),
-                Ok(None) => {}
-                Err(e) => break Err(e.to_string()),
-            }
-            if on_trial && !late && began.elapsed() > trial_time && at.join("trial").exists() {
-                late = true;
-                child.kill().ok();
-            }
-            std::thread::sleep(Duration::from_millis(500));
-        });
-        // One still on trial when it ended was never able to look at the branch.
-        if on_trial && named("trial") == trial {
-            let why = match end {
-                _ if late => format!("it had not looked at the branch after {} s", trial_time.as_secs()),
-                Ok(s) => format!("it ended with {s}"),
-                Err(e) => e,
-            };
-            say(&format!("  the new runner is given up: {why}"));
-            std::fs::write(at.join("failed"), format!("{}{why}\n", trial.unwrap_or_default())).expect("a note of it");
-            std::fs::remove_file(at.join("trial")).expect("the trial to be over");
-            continue;
-        }
-        // However the last one ended, a new one that is ready is to be tried.
-        if named("trial").is_some() {
-            continue;
-        }
-        match end {
+        let kept = std::fs::read_to_string(at.join("current")).ok().and_then(|s| s.lines().next().map(|f| at.join(f))).filter(|p| p.exists());
+        match Command::new(kept.unwrap_or(me.clone())).args(arguments).arg("--worker").status() {
             Ok(s) if s.code() == Some(HAND_OVER) => continue,
             Ok(s) => {
                 if !s.success() {
@@ -510,45 +483,69 @@ fn launch(directory: &Path, arguments: &[String], trial_time: Duration) -> i32 {
                 return s.code().unwrap_or(1);
             }
             Err(e) => {
-                say(&format!("  {e}"));
+                say(&format!("  the runner could not be started: {e}"));
                 return 1;
             }
         }
     }
 }
 
-/// Runs this same program as the part that does the work, and starts it again when it ends
-/// as it should not. A runner on 2026-12-27 ended for no reason it gave, between building
-/// the next one and its next line, and what had started it ended with it: the machine did
-/// nothing for an hour. This part is in the runner and not in the launcher, so that it is
-/// made anew from afar with the rest.
-fn tend(directory: &Path, arguments: &[String]) -> i32 {
+/// Keeps an eye on the part that does the work, which is this program run once more.
+///
+/// It is started again when it ends as it should not. When it leaves a new runner ready,
+/// that one is tried: it has `trial` to look at the branch, after which it says it is kept
+/// and this one makes way for it; if it ends first, or is late, the old one goes on.
+///
+/// This used to be the launcher's, which cannot be changed from afar, and which held a
+/// runner to be on trial for as long as it ran: when such a runner made the next one
+/// ready it was taken for one overdue and stopped, twice on 2026-12-27.
+fn tend(directory: &Path, arguments: &[String], trial: Duration) -> i32 {
     let me = std::env::current_exe().expect("this program");
-    let ready = directory.join("runner/trial");
-    let mine = me.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-    let on_trial = || std::fs::read_to_string(&ready).is_ok_and(|t| t.lines().next() == Some(&mine));
+    let at = directory.join("runner");
+    let next = || std::fs::read_to_string(at.join("next")).ok();
     let mut quick = 0;
     loop {
-        let (began, tried) = (Instant::now(), on_trial());
-        let end = Command::new(&me).args(arguments).arg("--doing").status();
+        let began = Instant::now();
+        let tried = next();
+        let file = tried.as_ref().and_then(|t| t.lines().next()).map(|f| at.join(f));
+        let mut late = false;
+        let end = Command::new(file.as_ref().unwrap_or(&me)).args(arguments).arg("--doing").spawn().and_then(|mut child| loop {
+            if let Some(s) = child.try_wait()? {
+                break Ok(s);
+            }
+            // Only until it is kept, when its note is gone.
+            if tried.is_some() && !late && began.elapsed() > trial && next() == tried {
+                late = true;
+                child.kill()?;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        });
         let code = end.as_ref().ok().and_then(|s| s.code());
-        if code == Some(0) || code == Some(HAND_OVER) {
-            return code.unwrap_or(0);
-        }
-        say(&format!("  the runner ended as it should not, after {:.0} s: {}", began.elapsed().as_secs_f64(), end.map_or_else(|e| e.to_string(), |s| s.to_string())));
-        // Not yet kept: the one before is to have its place back.
-        if tried && on_trial() {
-            return code.unwrap_or(1);
-        }
-        // It had made the next one ready.
-        if ready.exists() {
+        let how = end.map_or_else(|e| e.to_string(), |s| s.to_string());
+        if let Some(note) = tried {
+            if next().as_ref() == Some(&note) {
+                let why = if late { format!("it had not looked at the branch after {} s", trial.as_secs()) } else { format!("it ended with {how}") };
+                say(&format!("  the new runner is given up: {why}"));
+                std::fs::write(at.join("failed"), format!("{note}{why}\n")).expect("a note of it");
+                std::fs::remove_file(at.join("next")).expect("the trial to be over");
+                continue;
+            }
+            // Kept: its own keeper is to have this one's place, however it ended.
             return HAND_OVER;
         }
+        // Another is ready, however this one ended.
+        if next().is_some() {
+            continue;
+        }
+        if code == Some(0) {
+            return 0;
+        }
+        say(&format!("  the runner ended as it should not, after {:.0} s: {how}", began.elapsed().as_secs_f64()));
         quick = if began.elapsed() < Duration::from_secs(120) { quick + 1 } else { 0 };
         if quick == 5 || arguments.iter().any(|x| x == "--once") {
             return code.unwrap_or(1);
         }
-        std::thread::sleep(Duration::from_secs(if cfg!(test) { 0 } else { 20 }));
+        std::thread::sleep(Duration::from_secs(20));
         say("  started again");
     }
 }
@@ -566,11 +563,11 @@ fn main() {
     LOG.set(directory.join("results/runs/pc/runner.log")).ok();
     no_selecting();
     if !a.iter().any(|x| x == "--worker") {
-        let trial = option("--trial").map_or(TRIAL, |s| Duration::from_secs(s.parse().expect("seconds")));
-        std::process::exit(launch(&directory, &a, trial));
+        std::process::exit(launch(&directory, &a));
     }
     if !a.iter().any(|x| x == "--doing") {
-        std::process::exit(tend(&directory, &a));
+        let trial = option("--trial").map_or(TRIAL, |s| Duration::from_secs(s.parse().expect("seconds")));
+        std::process::exit(tend(&directory, &a, trial));
     }
     // Its own clone's, once it has one, wherever it is started.
     let known = |at: &Path| git(at, &["remote", "get-url", "origin"]).ok();
