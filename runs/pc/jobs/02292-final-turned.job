@@ -1,4 +1,4 @@
-# Boxes of 8 waters from the small network's own run: what the electrons say of them, for the last correction.
+# The sixty of 02291 again with their functions turning, which that job left out.
 commit 1e955b556ed75c3d8c0d8e0d9f30fed95c9caf08
 crate gpu
 program box_on_card
@@ -6,4 +6,5 @@ env TOL 1e-6
 arg runs/e8f/hogg/surface/hundred/final.txt
 arg OUT
 arg partner/df2
+arg with/TURNS/faces
 arg f
