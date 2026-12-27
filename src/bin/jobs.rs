@@ -75,8 +75,7 @@ fn say(line: &str) {
     println!("{line}");
 }
 
-/// Turns off selecting by a click in this window. An hour was lost on 2026-12-27 between a
-/// runner's building the next one and its next line, with no error; a click would do that.
+/// Turns off selecting by a click in this window, which holds up whoever prints to it.
 fn no_selecting() {
     #[cfg(windows)]
     {
@@ -504,12 +503,53 @@ fn launch(directory: &Path, arguments: &[String], trial_time: Duration) -> i32 {
         }
         match end {
             Ok(s) if s.code() == Some(HAND_OVER) => continue,
-            Ok(s) => return s.code().unwrap_or(1),
+            Ok(s) => {
+                if !s.success() {
+                    say(&format!("  the runner ended with {s}"));
+                }
+                return s.code().unwrap_or(1);
+            }
             Err(e) => {
                 say(&format!("  {e}"));
                 return 1;
             }
         }
+    }
+}
+
+/// Runs this same program as the part that does the work, and starts it again when it ends
+/// as it should not. A runner on 2026-12-27 ended for no reason it gave, between building
+/// the next one and its next line, and what had started it ended with it: the machine did
+/// nothing for an hour. This part is in the runner and not in the launcher, so that it is
+/// made anew from afar with the rest.
+fn tend(directory: &Path, arguments: &[String]) -> i32 {
+    let me = std::env::current_exe().expect("this program");
+    let ready = directory.join("runner/trial");
+    let mine = me.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    let on_trial = || std::fs::read_to_string(&ready).is_ok_and(|t| t.lines().next() == Some(&mine));
+    let mut quick = 0;
+    loop {
+        let (began, tried) = (Instant::now(), on_trial());
+        let end = Command::new(&me).args(arguments).arg("--doing").status();
+        let code = end.as_ref().ok().and_then(|s| s.code());
+        if code == Some(0) || code == Some(HAND_OVER) {
+            return code.unwrap_or(0);
+        }
+        say(&format!("  the runner ended as it should not, after {:.0} s: {}", began.elapsed().as_secs_f64(), end.map_or_else(|e| e.to_string(), |s| s.to_string())));
+        // Not yet kept: the one before is to have its place back.
+        if tried && on_trial() {
+            return code.unwrap_or(1);
+        }
+        // It had made the next one ready.
+        if ready.exists() {
+            return HAND_OVER;
+        }
+        quick = if began.elapsed() < Duration::from_secs(120) { quick + 1 } else { 0 };
+        if quick == 5 || arguments.iter().any(|x| x == "--once") {
+            return code.unwrap_or(1);
+        }
+        std::thread::sleep(Duration::from_secs(if cfg!(test) { 0 } else { 20 }));
+        say("  started again");
     }
 }
 
@@ -528,6 +568,9 @@ fn main() {
     if !a.iter().any(|x| x == "--worker") {
         let trial = option("--trial").map_or(TRIAL, |s| Duration::from_secs(s.parse().expect("seconds")));
         std::process::exit(launch(&directory, &a, trial));
+    }
+    if !a.iter().any(|x| x == "--doing") {
+        std::process::exit(tend(&directory, &a));
     }
     // Its own clone's, once it has one, wherever it is started.
     let known = |at: &Path| git(at, &["remote", "get-url", "origin"]).ok();

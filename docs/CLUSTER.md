@@ -330,9 +330,12 @@ starts afresh from it. Rehearsed on a repository made here: a good one, one that
 crashes, one that hangs, and one before it that dies having made it ready. What the
 runner says is also in `runs/pc/runner.log` on the results branch.
 
-On 2026-12-27 a rebuild stood still for an hour between building the new runner and the
-next line, with no error, until it was started again by hand. A click in the window does
-that on Windows (selecting text holds up whoever prints), so that is now turned off.
+On 2026-12-27 a runner ended without a word just after it had made the next one ready,
+and the launcher ended with it, so the machine did nothing for an hour. Why it ended is
+not known. A runner now keeps an eye on the part of itself that does the work: if that
+ends as it should not, how it ended is said and logged, what it left running is stopped
+and it is started again, or the next one if that is ready. Rehearsed with the launcher
+the PC has, by killing it at both moments.
 
 **What it lets in.** The programs, their settings and the form of their arguments are
 lists inside the program, so a job cannot state a command. **What it does not protect
