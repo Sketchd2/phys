@@ -1,0 +1,12 @@
+# Six boxes with one thing changed: does the difference between the missed and the others change?
+commit d4cb4397098c9bf4bba8f398ea5e4c195f34075c
+crate gpu
+program box_on_card
+env TOL 1e-6
+env ENERGY 1
+arg runs/e8f/hogg/surface/hundred/offset.txt
+arg OUT
+arg partner/df2
+arg x
+arg z
+arg with/REDUNDANT/1e-6
