@@ -1,0 +1,11 @@
+# Missed and other boxes doubled along a side: 16 waters, the same places. Is the energy twice the one of 8?
+commit 670d5350c649e49c3e91f03906bbe12004ec6afc
+crate gpu
+program box_on_card
+env TOL 1e-6
+env ENERGY 1
+arg runs/e8f/hogg/surface/hundred/doubled.txt
+arg OUT
+arg partner/df2
+arg z
+arg x
