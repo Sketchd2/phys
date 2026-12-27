@@ -448,3 +448,17 @@ Four it is. `turned.txt` has all 371 boxes in the order worth solving again: tho
 
 **The first box of 27 waters says the same by another road.** t00 (330 K, 0.87 g/cm3; 925 s and 299 s for the forces on the PC, in memory) has sides of 9.8 A, where nearly nothing is missing. Three networks taught on
 the boxes of eight put its energy 10.4, 11.1 and 11.0 meV an atom too high: 0.75 kcal/mol a water, a twelfth of what holds the liquid together. The 83 C read off them was low by that.
+
+**On the PC, every function and dispersion, four ways** (`02271-turned`; the box by itself took 85 to 107 s):
+
+| | energy, meV an atom | the doublings' sum | forces, meV/A rms | seconds, solve and forces |
+|---|---|---|---|---|
+| z05 | -32.5 | -35.0 | 116 | 151 + 59 |
+| x17 | -31.1 | | 111 | 153 + 62 |
+| x37 | -25.1 | | 86 | 142 + 57 |
+| z29 | -14.9 | | 61 | 142 + 60 |
+| z23 | -5.4 | -9.0 | 19 | 165 + 64 |
+
+(The doublings add to more because two sides at once are 0.7 to 1.2 a pair the other way, as they were in the quick setting: -31.1 and -29.0 for z05, -7.5 and -4.4 for z23.)
+**The forces had it too**: 19 to 116 meV/A that no network could have learned, where the best were 40 to 50 out. Three things were needed to get there: the four ways share the card's lists of the
+grids (0.9 GB each), a factor's products are let go of when nothing more is asked of them, and the nuclei's smooth attraction, exchange-correlation and the electrons' repulsion go into one matrix.
