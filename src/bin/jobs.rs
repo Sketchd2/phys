@@ -226,6 +226,26 @@ impl Runner {
         Err(format!("the results could not be pushed and are kept for the next try: {why}"))
     }
 
+    /// Stops what is still running of the programs this runner built, and nothing else: they
+    /// are known by where they are, in its own clone. Stopping a program does not stop the
+    /// ones it started on Windows, and one so left slowed a day's boxes to a third.
+    fn sweep(&self) {
+        let ours = self.code.join("target/release/examples");
+        #[cfg(windows)]
+        let done = {
+            let at = ours.to_string_lossy().replace('/', "\\").replace('\'', "''");
+            let ask = format!("$p = @(Get-Process | Where-Object {{ $_.Path -and $_.Path.StartsWith('{at}\\', 'OrdinalIgnoreCase') }}); $p | Stop-Process -Force; $p.Count");
+            Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &ask]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        };
+        #[cfg(not(windows))]
+        let done = Command::new("pkill").args(["-c", "-9", "-f", &format!("^{}/", ours.to_string_lossy())]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+        match done {
+            Ok(n) if n == "0" || n.is_empty() => {}
+            Ok(n) => println!("  stopped {n} left running from before"),
+            Err(e) => println!("  could not look for what is left running: {e}"),
+        }
+    }
+
     /// Waits for `child`, pushing what there is now and then, and stops it if its
     /// job is taken off the branch or the machine runs out of memory.
     fn attend(&self, name: &str, mut child: Child, every: Duration) -> End {
@@ -240,6 +260,7 @@ impl Runner {
             let mut stop = |why: &str| {
                 child.kill().ok();
                 child.wait().ok();
+                self.sweep();
                 End::Stopped(why.into())
             };
             short = if phys::electrons::scf::free_physical_memory().is_some_and(|m| m < LEAST_FREE) { short + 1 } else { 0 };
@@ -470,6 +491,7 @@ fn main() {
     };
     let runner = Runner::new(&directory, &url, &branch, &results).unwrap_or_else(|e| panic!("{e}"));
     stay_awake();
+    runner.sweep();
     println!("doing the jobs of {branch}, looking every {} s; results go to {results}. Ctrl-C ends it.", every.as_secs());
     loop {
         match runner.next(every) {

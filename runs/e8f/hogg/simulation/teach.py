@@ -1,10 +1,10 @@
 """Teaches the engine's small network from the large ones, on any arrangements (`student.py` for how it is made).
 What it is taught, energy, forces and how the energy answers the box's edge: the large networks' mean and nothing else, for the engine works out the charges itself.
     teach.py NET,NET.. LONE_RESULTS OUT FRAMES..          FRAMES: files of `box ID EDGE ATOMS` (a tenth kept back), or draw.py's directories
-env: PASSES, START=OUT.npz to go on from, BATCH, and student.py's HID NMAX MIX RC. Writes OUT.npz and OUT.surface."""
+env: PW (how much the slope against the edge counts), PASSES, START=OUT.npz to go on from, BATCH, and student.py's HID NMAX MIX RC. Writes OUT.npz and OUT.surface."""
 import sys,os,time,glob; from engine import *; import student as ST; from ring import Net,EV
 import torch; torch.set_num_threads(int(os.environ.get("THREADS","2"))); jax.config.update("jax_enable_x64",True)
-PASSES=int(os.environ.get("PASSES","30")); BATCH=int(os.environ.get("BATCH","8")); n0=8
+PW=float(os.environ.get("PW","30")); PASSES=int(os.environ.get("PASSES","30")); BATCH=int(os.environ.get("BATCH","8")); n0=8
 nets=[Net(p) for p in sys.argv[1].split(",")]; fr=[]
 for f in sys.argv[4:]:
     if os.path.isdir(f):
@@ -41,7 +41,7 @@ else:
         n=g[0].shape[1]; q=np.array(jax.vmap(lambda r,i,j,S,L:ST.features(p,r,i,j,S,L,kind(n),n))(*[jnp.array(d[:24]) for d in g[:5]])); X.append(q.reshape(-1,q.shape[-1])); KK.append(np.tile(np.array(kind(n)),len(q)))
     X,KK=np.concatenate(X),np.concatenate(KK); p["mu"]=jnp.array([X[KK==k].mean(0) for k in(0,1)]); p["sd"]=jnp.array([X[KK==k].std(0)+1e-3 for k in(0,1)]); p["e0"]=jnp.full(2,float(np.mean([g[5].mean()/g[0].shape[1] for g in groups])))
 def predict(p,D): n=D[0].shape[1]; e,(f,s)=jax.vmap(lambda r,i,j,S,L:jax.value_and_grad(lambda r,g:ST.energy(p,r*jnp.exp(g),i,j,S,L*jnp.exp(g),kind(n),n),(0,1))(r,0.))(*D[:5]); return e,-f,s
-def loss(p,D): e,f,s=predict(p,D); n=D[0].shape[1]; return ((f-D[6])**2).mean()+300*(((e-D[5])/n)**2).mean()+30*(((s-D[7])/n)**2).mean()
+def loss(p,D): e,f,s=predict(p,D); n=D[0].shape[1]; return ((f-D[6])**2).mean()+300*(((e-D[5])/n)**2).mean()+PW*(((s-D[7])/n)**2).mean()
 @jax.jit
 def step(p,m,v,a,t,D,lr):
     l,g=jax.value_and_grad(loss)(p,D); m=jax.tree.map(lambda a,b:.9*a+.1*b,m,g); v=jax.tree.map(lambda a,b:.99*a+.01*b*b,v,g); q=jax.tree.map(lambda x,a,b:x-lr*(a/(1-.9**t))/(jnp.sqrt(b/(1-.99**t))+1e-6),p,m,v); q={k:p[k] if k in("mu","sd") else q[k] for k in p}; return q,m,v,jax.tree.map(lambda a,b:.998*a+.002*b,a,q),l
