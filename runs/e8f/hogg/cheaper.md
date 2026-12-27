@@ -335,3 +335,31 @@ The small network is now taught the near part of the charges' pull too, so the f
 One core here, beside other work: 38 us an atom for the network. The 21 states of `children/simulation.md` would be about an hour of it.
 On the card (`gpu/src/learned.rs`) it gives the processor's answers to single precision; not yet timed on the RTX 2060.
 **The small network itself is not good yet**: 94 meV/A off the large ones on 452 arrangements of every kind. It needs arrangements from its own runs.
+
+**Neither longer teaching nor a wider network** mends the energies (same 150 boxes; force meV/A, energy's scatter meV an atom; one network each, reach 5 A):
+
+| | y | s | x | boxes it was taught (z) |
+|---|---|---|---|---|
+| as before | 40, 2.7 | 48, 2.3 | 41, 3.9 | 22, 3.2 |
+| four times as long | 42, 2.2 | 52, 2.4 | 45, 3.7 | **12, 2.5** |
+| 64 channels for 32 | 35, 2.5 | 46, 2.1 | 41, 3.0 | 17, 2.3 |
+| six networks' mean | 30, 2.5 | 37, 1.9 | 34, 3.4 | |
+
+**A box's miss belongs to the box.** z05 was taken in eight steps to where its molecules are at rest in shape (`path.py`): over 43 kcal/mol the solves' energies are their forces' work to 0.05 meV
+an atom, and the network's miss stays where it was, -9.8 to -9.6. So the solves are sound among themselves and the miss is not about shapes. What it is owed to is being asked:
+the same boxes moved bodily, other basis cuts, other lines for redundant functions, a finer grid (jobs 0214 to 0219).
+
+**The first trial, start to finish** (`simulation/trial/`, `read_states.py`). The small network needed five rounds of its own arrangements, the last with the moments before each box it lost (hydrogens of two
+molecules within 1.6 A, where it had been taught nothing): then 32 states of 27 waters, 260 to 1000 K and 0.1 to 1.1 g/cm3, 12 ps each, and none lost. Some 15 minutes of this container. Read off it, **with no correction by electrons**:
+
+| | this surface | water |
+|---|---|---|
+| boils at 1 atm | **356 +- 1 K** | 373.1 |
+| boils at 10 bar | 435 +- 2 K | 453 |
+| heat of vaporisation at 373 K, kcal/mol | 8.8 | 9.7 |
+| g/cm3 at 1 bar, 300 K | 0.82 | 1.00 |
+| second virial coefficient at 400 K, cm3/mol | -454 | |
+
+The errors are the runs' alone. The pressure is what is least to be trusted: 1 meV an atom that changes over a tenth of the volume is some 1,600 bar. **On the PC** a step of
+20 such boxes takes about 47 ms on the processor, so all the runs are a quarter of an hour there; the card gains nothing at this size.
+
