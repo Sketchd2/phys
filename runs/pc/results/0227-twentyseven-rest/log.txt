@@ -1,0 +1,871 @@
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+  set-up: overlap and kinetic energy by 0.7 s
+  set-up: exchange-correlation grid by 4.8 s
+    electrostatics' tables: the Poisson grid by 11.53 s
+    electrostatics' tables: its batches by 16.11 s
+    electrostatics' tables: the matrix grid's batches by 20.21 s
+    electrostatics' tables: the overlap by 22.14 s
+    electrostatics' tables: the nuclei's Gaussians by 22.63 s
+  set-up: electrostatics by 39.1 s
+  card in double, functions on a grid: 370 chunks of 1799360 points; given by 0.109 s, waited 92.957, read by 93.149; by its own clock functions 1.439, products 91.189
+    nuclear attraction: analytic 15.39 s, on the grid 96.42 s
+  set-up: nuclear attraction by 151.0 s
+  overlap: 17 of 3699 directions left out below 1e-8; eigenvalues 1.89e-9 to 4.18e1, 25 within a factor of 2 of the threshold
+  set-up: the overlap's inverse factor by 164.4 s
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.98e-8 to 1.85e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.90e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.86e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.96e-8 to 1.89e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.88e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.94e-8 to 1.92e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.98e-8 to 1.91e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.96e-8 to 1.87e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.96e-8 to 1.88e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.90e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.95e-8 to 1.89e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.98e-8 to 1.88e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 4.3e-13, the whole matrix's levels once, gap 0.327; 0.02 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+    coarse step 1: commutator 7.8e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 3.1e-13, the whole matrix's levels once, gap 0.327; 0.01 s
+  occupied space: 1 steps of 5 orbitals to 3.6e-13, the whole matrix's levels once, gap 0.317; 0.01 s
+    coarse step 1: commutator 7.1e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+    coarse step 1: commutator 7.4e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.8e-13, the whole matrix's levels once, gap 0.346; 0.02 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.2e-13, the whole matrix's levels once, gap 0.328; 0.02 s
+    coarse step 1: commutator 9.0e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+    coarse step 1: commutator 7.6e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 3.4e-13, the whole matrix's levels once, gap 0.335; 0.01 s
+  occupied space: 1 steps of 5 orbitals to 4.7e-13, the whole matrix's levels once, gap 0.323; 0.01 s
+    coarse step 1: commutator 7.7e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.3e-16 of the largest diagonal, used
+    coarse step 1: commutator 7.0e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.5e-13, the whole matrix's levels once, gap 0.325; 0.01 s
+    coarse step 1: commutator 7.8e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.6e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 1.5e-13, the whole matrix's levels once, gap 0.323; 0.01 s
+  occupied space: 1 steps of 5 orbitals to 3.1e-13, the whole matrix's levels once, gap 0.339; 0.01 s
+  occupied space: 1 steps of 5 orbitals to 2.5e-13, the whole matrix's levels once, gap 0.324; 0.01 s
+    coarse step 1: commutator 7.0e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.3 s, purification 0.0 s
+    coarse step 1: commutator 8.2e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.0e-16 of the largest diagonal, used
+    coarse step 1: commutator 7.1e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 5.9e-13, the whole matrix's levels once, gap 0.341; 0.01 s
+    coarse step 1: commutator 8.1e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.3 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  occupied space: 21 steps of 5 orbitals to 2.6e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 1.42e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 8.2e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 4.01e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  occupied space: 23 steps of 5 orbitals to 6.7e-13; 0.00 s
+  occupied space: 23 steps of 5 orbitals to 8.2e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.4e-1, change 4.42e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 23 steps of 5 orbitals to 7.0e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 2.82e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.4e-1, change 2.71e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 22 steps of 5 orbitals to 6.6e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 4.6e-16 of the largest diagonal, used
+  occupied space: 21 steps of 5 orbitals to 9.3e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 5.51e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.4e-1, change 3.20e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 24 steps of 5 orbitals to 4.2e-13; 0.00 s
+    coarse step 2: commutator 1.5e-1, change 1.14e-1; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  occupied space: 24 steps of 5 orbitals to 9.0e-13; 0.01 s
+    coarse step 2: commutator 1.4e-1, change 4.41e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 3.7e-13; 0.01 s
+    coarse step 2: commutator 1.4e-1, change 7.00e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 9.8e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 7.78e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 24 steps of 5 orbitals to 6.9e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.4e-1, change 2.60e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 9.2e-14; 0.00 s
+    coarse step 3: commutator 3.1e-1, change 3.33e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  occupied space: 12 steps of 5 orbitals to 5.2e-13; 0.00 s
+    coarse step 3: commutator 3.0e-1, change 3.01e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 3.1e-13; 0.00 s
+    coarse step 3: commutator 3.1e-1, change 4.03e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.1e-13; 0.00 s
+    coarse step 3: commutator 3.0e-1, change 3.34e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.0e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.3e-13; 0.00 s
+  occupied space: 13 steps of 5 orbitals to 2.0e-13; 0.00 s
+    coarse step 3: commutator 3.0e-1, change 3.07e-1; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+    coarse step 3: commutator 3.0e-1, change 3.46e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.0e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 2.8e-13; 0.00 s
+    coarse step 3: commutator 3.0e-1, change 3.53e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 13 steps of 5 orbitals to 8.1e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 5.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+    coarse step 3: commutator 3.1e-1, change 3.32e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 12 steps of 5 orbitals to 7.7e-13; 0.00 s
+    coarse step 3: commutator 3.0e-1, change 3.24e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 4.3e-13; 0.00 s
+    coarse step 3: commutator 3.0e-1, change 3.03e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.1e-13; 0.00 s
+    coarse step 3: commutator 2.9e-1, change 3.53e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.8e-13; 0.00 s
+    coarse step 3: commutator 2.9e-1, change 3.45e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 7.4e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -7.99e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 4.8e-13; 0.00 s
+    coarse step 4: commutator 1.2e-2, change -6.72e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 4.3e-13; 0.00 s
+  occupied space: 10 steps of 5 orbitals to 4.9e-13; 0.00 s
+  occupied space: 10 steps of 5 orbitals to 4.7e-13; 0.00 s
+    coarse step 4: commutator 1.2e-2, change -6.59e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+    coarse step 4: commutator 1.3e-2, change -5.47e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+    coarse step 4: commutator 1.3e-2, change -5.31e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 3.5e-13; 0.00 s
+    coarse step 4: commutator 1.5e-2, change 8.82e-3; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 3.6e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -4.04e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.4e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 8.4e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 5.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.3e-16 of the largest diagonal, used
+    coarse step 4: commutator 1.3e-2, change -6.20e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 3.1e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -5.46e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 3.8e-13; 0.00 s
+    coarse step 4: commutator 1.4e-2, change -2.53e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 9.1e-13; 0.00 s
+    coarse step 4: commutator 1.2e-2, change -6.86e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 3.1e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -2.02e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 3.5e-13; 0.00 s
+    coarse step 5: commutator 1.3e-3, change -8.09e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 5.1e-13; 0.01 s
+    coarse step 5: commutator 8.3e-4, change -6.81e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 9 steps of 5 orbitals to 7.8e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+    coarse step 5: commutator 9.6e-4, change -5.56e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 10 steps of 5 orbitals to 8.4e-13; 0.00 s
+    coarse step 5: commutator 1.1e-3, change -5.40e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 9.2e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 3.9e-13; 0.00 s
+    coarse step 5: commutator 8.0e-4, change 7.69e-3; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+    coarse step 5: commutator 1.1e-3, change -4.13e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 8.2e-13; 0.00 s
+  occupied space: 10 steps of 5 orbitals to 5.8e-13; 0.00 s
+    coarse step 5: commutator 8.3e-4, change -6.67e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+    coarse step 5: commutator 1.4e-3, change -6.29e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.3e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 6.6e-13; 0.00 s
+    coarse step 5: commutator 1.1e-3, change -5.56e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 5.3e-13; 0.00 s
+  occupied space: 10 steps of 5 orbitals to 5.5e-13; 0.00 s
+    coarse step 5: commutator 7.9e-4, change -2.63e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+    coarse step 5: commutator 1.2e-3, change -6.94e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 9.9e-13; 0.00 s
+    coarse step 5: commutator 8.8e-4, change -2.11e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 5.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.3e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.98e-8 to 1.89e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.95e-8 to 1.90e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.89e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.87e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.98e-8 to 1.88e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.93e-8 to 1.92e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.3e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 3.2e-13; 0.00 s
+    coarse step 6: commutator 2.2e-4, change -8.09e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 2.6e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+    coarse step 6: commutator 2.1e-4, change -6.29e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 8 steps of 5 orbitals to 6.0e-13; 0.00 s
+    coarse step 6: commutator 1.8e-4, change -5.40e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 6.3e-13; 0.00 s
+    coarse step 6: commutator 1.8e-4, change -4.13e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 6.7e-13; 0.00 s
+    coarse step 6: commutator 1.6e-4, change -5.56e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.3e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 8.5e-13; 0.00 s
+    coarse step 6: commutator 2.0e-4, change -6.94e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.87e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.96e-8 to 1.86e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.8e-13, the whole matrix's levels once, gap 0.321; 0.01 s
+    coarse step 1: commutator 7.0e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 3.0e-13, the whole matrix's levels once, gap 0.340; 0.01 s
+    coarse step 1: commutator 7.8e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.96e-8 to 1.90e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.99e-8 to 1.90e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.95e-8 to 1.88e1, 0 within a factor of 2 of the threshold
+  occupied space: 1 steps of 5 orbitals to 3.3e-13, the whole matrix's levels once, gap 0.332; 0.01 s
+    coarse step 1: commutator 7.6e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.96e-8 to 1.88e1, 0 within a factor of 2 of the threshold
+  occupied space: 1 steps of 5 orbitals to 3.1e-13, the whole matrix's levels once, gap 0.342; 0.01 s
+    coarse step 1: commutator 8.1e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.3e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.6e-13, the whole matrix's levels once, gap 0.334; 0.01 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+    coarse step 1: commutator 7.7e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 3.0e-13, the whole matrix's levels once, gap 0.344; 0.01 s
+    coarse step 1: commutator 8.5e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.8e-13, the whole matrix's levels once, gap 0.329; 0.01 s
+    coarse step 1: commutator 7.3e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 8.3e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 6.78e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 20 steps of 5 orbitals to 7.7e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.3e-1, change 1.62e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 4.3e-13, the whole matrix's levels once, gap 0.321; 0.01 s
+    coarse step 1: commutator 6.9e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.2e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 3.7e-13, the whole matrix's levels once, gap 0.325; 0.01 s
+    coarse step 1: commutator 7.4e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  occupied space: 23 steps of 5 orbitals to 7.6e-13; 0.00 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.4e-1, change 4.93e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.3e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 6.1e-13, the whole matrix's levels once, gap 0.332; 0.01 s
+    coarse step 1: commutator 7.6e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+  occupied space: 26 steps of 5 orbitals to 7.4e-13; 0.00 s
+  occupied space: 22 steps of 5 orbitals to 6.0e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 8.44e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+    coarse step 2: commutator 1.4e-1, change 8.62e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 22 steps of 5 orbitals to 7.3e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.6e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.4e-13, the whole matrix's levels once, gap 0.336; 0.01 s
+    coarse step 2: commutator 1.4e-1, change 5.24e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+    coarse step 1: commutator 7.7e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 6.3e-13, the whole matrix's levels once, gap 0.322; 0.01 s
+    coarse step 1: commutator 7.0e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 8.4e-13; 0.00 s
+    coarse step 3: commutator 2.9e-1, change 3.34e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.5e-16 of the largest diagonal, used
+  occupied space: 23 steps of 5 orbitals to 6.7e-13; 0.00 s
+  occupied space: 13 steps of 5 orbitals to 8.4e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 1.70e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+    coarse step 3: commutator 3.0e-1, change 3.27e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 5.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.2e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.7e-13; 0.00 s
+    coarse step 3: commutator 2.9e-1, change 3.30e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  occupied space: 23 steps of 5 orbitals to 6.9e-13; 0.01 s
+    coarse step 2: commutator 1.4e-1, change 3.81e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 7.8e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 2.93e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  occupied space: 21 steps of 5 orbitals to 9.8e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 5.54e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 12 steps of 5 orbitals to 4.3e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+    coarse step 3: commutator 3.0e-1, change 3.68e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  occupied space: 21 steps of 5 orbitals to 9.4e-13; 0.00 s
+  occupied space: 13 steps of 5 orbitals to 1.5e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 5.7e-16 of the largest diagonal, used
+    coarse step 3: commutator 2.9e-1, change 3.48e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.4e-1, change 1.70e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 9.2e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 4.74e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.8e-13; 0.00 s
+    coarse step 3: commutator 2.8e-1, change 3.31e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 3.5e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -2.83e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 9.0e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+    coarse step 4: commutator 1.2e-2, change -7.75e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  occupied space: 12 steps of 5 orbitals to 4.1e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -4.73e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.4e-13; 0.01 s
+    coarse step 3: commutator 3.0e-1, change 3.08e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.4e-13; 0.00 s
+    coarse step 3: commutator 3.0e-1, change 3.14e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 9.4e-13; 0.00 s
+    coarse step 3: commutator 3.1e-1, change 3.31e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 1.8e-13; 0.00 s
+    coarse step 4: commutator 1.4e-2, change -1.06e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 12 steps of 5 orbitals to 6.0e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+    coarse step 3: commutator 2.8e-1, change 3.34e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 7.9e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -4.27e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 12 steps of 5 orbitals to 3.5e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+    coarse step 4: commutator 1.3e-2, change -1.49e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 13 steps of 5 orbitals to 6.2e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+    coarse step 3: commutator 3.1e-1, change 3.07e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.2e-16 of the largest diagonal, used
+  occupied space: 14 steps of 5 orbitals to 1.7e-13; 0.01 s
+    coarse step 3: commutator 3.0e-1, change 3.27e-1; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 6.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 3.6e-13; 0.00 s
+    coarse step 5: commutator 1.0e-3, change -2.92e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 3.1e-13; 0.00 s
+    coarse step 5: commutator 9.8e-4, change -7.84e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 10 steps of 5 orbitals to 4.5e-13; 0.00 s
+    coarse step 5: commutator 9.4e-4, change -4.81e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 6.7e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 8.5e-13; 0.00 s
+    coarse step 4: commutator 1.2e-2, change -7.72e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 4.6e-13; 0.00 s
+    coarse step 4: commutator 1.2e-2, change -5.63e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 9.8e-13; 0.00 s
+    coarse step 4: commutator 1.4e-2, change -6.44e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 3.0e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -3.91e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 9.5e-13; 0.00 s
+    coarse step 5: commutator 7.7e-4, change -1.58e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 5.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 5.4e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 1.6e-16 of the largest diagonal, used
+    coarse step 5: commutator 1.1e-3, change -4.35e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 5.1e-13; 0.01 s
+    coarse step 5: commutator 1.0e-3, change -1.16e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 5.1e-13; 0.01 s
+    coarse step 4: commutator 1.3e-2, change -7.57e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 3.6e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -4.79e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.91e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 6.00e-8 to 1.85e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.93e-8 to 1.92e1, 0 within a factor of 2 of the threshold
+  density factor: rank 5 of 137, remainder 4.8e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.4e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 5.1e-13; 0.00 s
+    coarse step 6: commutator 1.6e-4, change -2.92e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.5e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 6.9e-13; 0.00 s
+    coarse step 5: commutator 1.3e-3, change -7.80e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.1e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 4.5e-13; 0.00 s
+    coarse step 5: commutator 1.3e-3, change -5.71e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 9.2e-13; 0.00 s
+    coarse step 5: commutator 1.1e-3, change -6.53e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.8e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 2.5e-13; 0.00 s
+    coarse step 6: commutator 1.6e-4, change -1.16e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 10 steps of 5 orbitals to 5.2e-13; 0.00 s
+    coarse step 5: commutator 1.3e-3, change -4.00e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.8e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 7.5e-13; 0.00 s
+    coarse step 5: commutator 1.1e-3, change -7.66e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 4.4e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+    coarse step 6: commutator 1.8e-4, change -4.36e-2; Coulomb 0.2 s, exchange-correlation 0.2 s, purification 0.0 s
+  occupied space: 10 steps of 5 orbitals to 4.2e-13; 0.00 s
+    coarse step 5: commutator 8.5e-4, change -4.88e-2; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 3.9e-13, the whole matrix's levels once, gap 0.326; 0.01 s
+    coarse step 1: commutator 7.6e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 3.9e-13, the whole matrix's levels once, gap 0.330; 0.01 s
+    coarse step 1: commutator 7.5e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.2 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 5.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 1.5e-13, the whole matrix's levels once, gap 0.335; 0.01 s
+    coarse step 1: commutator 8.0e-1, change 0.00e0; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 3.5e-13; 0.00 s
+    coarse step 6: commutator 2.1e-4, change -6.53e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 6.8e-13; 0.00 s
+    coarse step 6: commutator 1.9e-4, change -5.71e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 5.1e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 6.8e-13; 0.00 s
+    coarse step 6: commutator 2.0e-4, change -7.80e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 3.4e-13; 0.00 s
+  occupied space: 8 steps of 5 orbitals to 5.2e-13; 0.00 s
+    coarse step 6: commutator 2.2e-4, change -7.66e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+    coarse step 6: commutator 1.8e-4, change -4.00e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 9.3e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 3.90e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  occupied space: 26 steps of 5 orbitals to 6.3e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 5.40e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 4.1e-13; 0.00 s
+    coarse step 2: commutator 1.4e-1, change 5.85e-2; Coulomb 0.1 s, exchange-correlation 0.1 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.1e-13; 0.00 s
+    coarse step 3: commutator 3.0e-1, change 3.45e-1; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 3.4e-13; 0.00 s
+    coarse step 3: commutator 2.9e-1, change 3.21e-1; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  occupied space: 12 steps of 5 orbitals to 8.9e-13; 0.00 s
+    coarse step 3: commutator 2.9e-1, change 3.55e-1; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 5.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 9.6e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -5.65e-2; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.6e-16 of the largest diagonal, used
+  occupied space: 12 steps of 5 orbitals to 5.7e-13; 0.00 s
+    coarse step 4: commutator 1.2e-2, change -4.34e-2; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 5.7e-13; 0.00 s
+    coarse step 4: commutator 1.3e-2, change -3.64e-2; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 9.0e-13; 0.00 s
+    coarse step 5: commutator 1.1e-3, change -5.75e-2; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 9.4e-13; 0.00 s
+    coarse step 5: commutator 1.0e-3, change -4.42e-2; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 7.1e-13; 0.00 s
+    coarse step 5: commutator 9.7e-4, change -3.73e-2; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.3e-16 of the largest diagonal, used
+  occupied space: 8 steps of 5 orbitals to 2.7e-13; 0.00 s
+    coarse step 6: commutator 1.9e-4, change -5.75e-2; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 1.4e-13; 0.00 s
+    coarse step 6: commutator 1.7e-4, change -4.42e-2; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 0.0 s
+  set-up: 27 molecules by themselves by 169.9 s
+    electrostatics' tables: the Poisson grid by 2.43 s
+    electrostatics' tables: its batches by 3.22 s
+    electrostatics' tables: the matrix grid's batches by 3.78 s
+    electrostatics' tables: the overlap by 5.36 s
+    electrostatics' tables: the nuclei's Gaussians by 5.45 s
+  set-up: first density and coarse grids by 179.0 s
+  density factor: rank 135 of 3699, remainder 2.2e-15 of the largest diagonal, used
+  card in double, functions on a grid: 130 chunks of 615456 points; given by 0.011 s, waited 4.018, read by 4.032; by its own clock functions 0.538, against the factor 3.266
+  images: 362450 points, 250837056 pairs looked at, 0.29 s, 0.20 of them waiting for the card 32 times, 0.007 at most
+    Coulomb on 362450 points: density 4.92 s, radial solves 0.02 s, images 0.37 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 2.4e-15 of the largest diagonal, used
+  card in double, functions on a grid: 342 chunks of 371392 points, with slopes; given by 0.037 s, waited 13.743, read by 13.786; by its own clock functions 0.573, against the factor 13.030
+  card in double, functions on a grid: 342 chunks of 371392 points, with slopes; given by 0.032 s, waited 37.023, read by 37.136; by its own clock functions 0.577, products 36.299
+  density factor: rank 135 of 3699, remainder 2.4e-15 of the largest diagonal, used
+  molecules' step: orbitals followed in 2 steps, whole matrices 1, 8.27 s
+    coarse step 1: commutator 3.8e-2, change 0.00e0; Coulomb 5.4 s, exchange-correlation 51.7 s, purification 8.8 s
+  density factor: rank 135 of 3699, remainder 7.3e-16 of the largest diagonal, used
+  card, densities: 185 chunks, 7.00e12 multiply-adds a whole matrix; given by 0.044 s, waited 2.093, read by 2.145; by its own clock functions 0.165 s, products 1.675, from first to last 1.950
+  images: 362450 points, 250837056 pairs looked at, 0.28 s, 0.20 of them waiting for the card 32 times, 0.008 at most
+    Coulomb on 362450 points: density 2.35 s, radial solves 0.02 s, images 0.37 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 6.1e-16 of the largest diagonal, used
+  card, densities: 117 chunks, 4.40e12 multiply-adds a whole matrix; given by 0.010 s, waited 1.063, read by 1.078; by its own clock functions 0.095 s, products 0.906, from first to last 1.068
+  card, a matrix: 117 chunks, 4.40e12 multiply-adds a whole matrix; given by 0.011 s, waited 6.616, read by 6.650; by its own clock functions 0.079 s, products 6.488, from first to last 6.601
+  density factor: rank 135 of 3699, remainder 6.1e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 10 steps, whole matrices 0, 1.78 s
+    coarse step 2: commutator 1.9e-2, change -2.48e-1; Coulomb 2.8 s, exchange-correlation 8.2 s, purification 2.6 s
+  density factor: rank 135 of 3699, remainder 1.0e-15 of the largest diagonal, used
+  card, densities: 185 chunks, 7.00e12 multiply-adds a whole matrix; given by 0.015 s, waited 2.046, read by 2.070; by its own clock functions 0.158 s, products 1.783, from first to last 2.054
+  images: 362450 points, 250837056 pairs looked at, 0.29 s, 0.20 of them waiting for the card 32 times, 0.008 at most
+    Coulomb on 362450 points: density 2.27 s, radial solves 0.02 s, images 0.37 s, transform 0.02 s, smooth part 0.07 s
+  density factor: rank 135 of 3699, remainder 1.1e-15 of the largest diagonal, used
+  card, densities: 117 chunks, 4.40e12 multiply-adds a whole matrix; given by 0.010 s, waited 1.066, read by 1.080; by its own clock functions 0.095 s, products 0.908, from first to last 1.070
+  card, a matrix: 117 chunks, 4.40e12 multiply-adds a whole matrix; given by 0.011 s, waited 6.616, read by 6.647; by its own clock functions 0.079 s, products 6.487, from first to last 6.602
+  density factor: rank 135 of 3699, remainder 1.1e-15 of the largest diagonal, used
+  molecules' step: orbitals followed in 9 steps, whole matrices 0, 1.68 s
+    coarse step 3: commutator 3.0e-2, change -2.40e-1; Coulomb 2.8 s, exchange-correlation 8.2 s, purification 2.6 s
+  density factor: rank 135 of 3699, remainder 6.9e-16 of the largest diagonal, used
+  card, densities: 185 chunks, 7.00e12 multiply-adds a whole matrix; given by 0.015 s, waited 2.083, read by 2.107; by its own clock functions 0.159 s, products 1.819, from first to last 2.091
+  images: 362450 points, 250837056 pairs looked at, 0.29 s, 0.20 of them waiting for the card 32 times, 0.008 at most
+    Coulomb on 362450 points: density 2.29 s, radial solves 0.02 s, images 0.37 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 6.7e-16 of the largest diagonal, used
+  card, densities: 117 chunks, 4.40e12 multiply-adds a whole matrix; given by 0.009 s, waited 1.064, read by 1.077; by its own clock functions 0.095 s, products 0.905, from first to last 1.067
+  card, a matrix: 117 chunks, 4.40e12 multiply-adds a whole matrix; given by 0.011 s, waited 6.623, read by 6.654; by its own clock functions 0.079 s, products 6.494, from first to last 6.609
+  density factor: rank 135 of 3699, remainder 6.7e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 9 steps, whole matrices 0, 1.68 s
+    coarse step 4: commutator 2.7e-3, change -2.60e-1; Coulomb 2.8 s, exchange-correlation 8.2 s, purification 2.7 s
+  density factor: rank 135 of 3699, remainder 7.9e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 7.9e-16 of the largest diagonal, used
+  card in double, functions on a grid: 256 chunks of 253952 points, with slopes; given by 0.023 s, waited 10.570, read by 10.597; by its own clock functions 0.437, against the factor 10.011
+  non-local, the density: 11.33 s
+  non-local,   231122 rows and 1582336 columns listed, q from 0.209: 0.13 s
+  card, the double sum, listed and sent: 0.087 s
+  card, the double sum, 5.19e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 5.262 s
+  card, the double sum, read back: 0.029 s
+  non-local,   the double sum, near: 5.39 s
+  non-local,   the double sum, far: 2.10 s
+  non-local,   the tail: 0.12 s
+  card, the kink's sums, listed and sent: 0.077 s
+  card, the kink's sums, 4.72e10 pairs of blocks in reach, counted: 0.009 s
+  card, the kink's sums, summed: 4.721 s
+  card, the kink's sums, read back: 0.003 s
+  non-local,   taking the kink off: 5.92 s
+  non-local, the sums: 17.45 s
+  images: 1794221 points, 407550784 pairs looked at, 1.78 s, 1.51 of them waiting for the card 51 times, 0.033 at most
+    Coulomb on 1794221 points: density 33.37 s, radial solves 0.13 s, images 2.02 s, transform 0.03 s, smooth part 0.37 s
+  card in double, functions on a grid: 256 chunks of 253952 points, with slopes; given by 0.028 s, waited 25.986, read by 26.093; by its own clock functions 0.440, products 25.440
+  non-local, the matrix: 30.74 s
+  card in double, functions on a grid: 370 chunks of 1799360 points; given by 0.037 s, waited 93.655, read by 93.775; by its own clock functions 1.424, products 92.026
+    Coulomb's matrix 117.34 s
+  density factor: rank 135 of 3699, remainder 7.4e-16 of the largest diagonal, used
+stopped from outside
