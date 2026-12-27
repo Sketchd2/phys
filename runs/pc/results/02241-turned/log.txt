@@ -1,0 +1,24 @@
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+
+thread 'main' (21408) panicked at src\electrons\linear\sampled.rs:386:5:
+with functions turning along the box's sides both potentials are on one grid
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ended badly (exit code: 0xc0000409), 2 boxes done; begun again in 20 s from the last breakpoint
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+
+thread 'main' (20880) panicked at src\electrons\linear\sampled.rs:386:5:
+with functions turning along the box's sides both potentials are on one grid
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ended badly (exit code: 0xc0000409), 2 boxes done; begun again in 20 s from the last breakpoint
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+
+thread 'main' (17276) panicked at src\electrons\linear\sampled.rs:386:5:
+with functions turning along the box's sides both potentials are on one grid
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ended badly (exit code: 0xc0000409), 2 boxes done; three times with nothing finished between: given up

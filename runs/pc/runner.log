@@ -10,3 +10,6 @@
 10:08:23 UTC   running
 10:46:07 UTC   done after 2315 s 
 10:46:12 UTC 02241-turned
+10:46:16 UTC   building box_on_card at aa50acc4
+10:48:22 UTC   running
+10:49:40 UTC   failed after 208 s the program ended with exit code: 1
