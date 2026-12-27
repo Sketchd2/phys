@@ -292,10 +292,15 @@ impl Followed {
 
     /// [`Followed::new`] for each of `ways` ([`MatrixEngine::prepare_ways`]), the densities
     /// asked with their gradient or without: none where no engine is installed that can.
+    ///
+    /// The first matrix is the engine's own even on a full grid (`super::sampled` takes no
+    /// energy of a matrix, so what it is out by moves the density a solve ends at, and the
+    /// energy by the square of that): on eight waters in a small basis it moved the energy
+    /// by 2e-10 hartree and the forces by 7e-8, and a visit's four in double were 20 s.
     pub(super) fn of_ways(ways: &[&Basis], batches: &Batches, n: usize, exact: bool, gradient: bool) -> Vec<Option<Followed>> {
         let made = engine().and_then(|e| Some((e.prepare_ways(ways, batches, n)?, exact || !e.makes_densities())));
         match made {
-            Some((on, exact)) => on.into_iter().zip(Whole::of_ways(ways, batches, n, gradient)).map(|(on, double)| Some(Followed::with(on, exact, double))).collect(),
+            Some((on, exact)) => on.into_iter().zip(Whole::of_ways(ways, batches, n, gradient)).map(|(on, double)| Some(Followed { first_in_double: false, ..Followed::with(on, exact, double) })).collect(),
             None => ways.iter().map(|_| None).collect(),
         }
     }
