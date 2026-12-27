@@ -1,0 +1,10 @@
+# Boxes of 27 waters, liquid near boiling first: the owner's word, 2026-12-27.
+commit 0d6cf6c16ebfd93f215db6aa9220ac98bd9055d9
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/twentyseven.txt
+arg OUT
+arg partner/df2
+arg t
