@@ -1,9 +1,0 @@
-# A hundred boxes already solved, each at another size with its molecules whole; u000 to u007 kept back.
-commit c6612eb2f881cb941982efc5871b3c575c0001ee
-crate gpu
-program box_on_card
-env TOL 1e-6
-arg runs/e8f/hogg/surface/hundred/eighth.txt
-arg OUT
-arg partner/df2
-arg u

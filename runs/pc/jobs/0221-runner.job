@@ -1,0 +1,3 @@
+# A runner that stops what an earlier job left running from its own clone.
+commit 37b66b735031a1d81a00ff4805c3a1d9e077c5ce
+rebuild runner

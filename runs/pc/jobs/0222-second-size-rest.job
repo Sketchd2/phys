@@ -1,0 +1,9 @@
+# The rest of the boxes at a second size.
+commit 37b66b735031a1d81a00ff4805c3a1d9e077c5ce
+crate gpu
+program box_on_card
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/eighth-rest.txt
+arg OUT
+arg partner/df2
+arg u
