@@ -1,0 +1,3 @@
+# A runner whose jobs' logs can be read while they run.
+commit c02c93b0a16163ef72f2748baa9b5f37e1cedca0
+rebuild runner
