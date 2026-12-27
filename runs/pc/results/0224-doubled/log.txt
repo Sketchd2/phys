@@ -1,0 +1,12 @@
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+z05a: -1229.8826742169 in 2 steps, 235 s
+z23a: -1229.8836323894 in 3 steps, 317 s
+x37a: -1229.8167398356 in 2 steps, 229 s
+z05wide: -1229.6836623542 in 2 steps, 164 s
+z29a: -1229.8977001617 in 2 steps, 234 s
+z05b: -1229.8713860540 in 2 steps, 225 s
+z23b: -1229.8830902975 in 3 steps, 316 s
+z05c: -1229.8742047699 in 2 steps, 228 s
+z23c: -1229.8835772932 in 3 steps, 313 s

@@ -1,0 +1,4 @@
+box z23b edge 12.3445194669,24.6890389338,12.3445194669 atoms 48
+energy -1229.883090297477
+converged true steps 3 coarse 25 kept 2165 of 2192 gate 9.3e-9 resumed None
+seconds solve 316 forces 0
