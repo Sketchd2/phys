@@ -470,3 +470,18 @@ solve to 1e-6 leaves open anyway. All 371 boxes are being solved so (`0229`), ab
 solved are half a meV an atom high in the liquid, and that quick setting can take it off them, its own tenth being nothing there.
 
 **The networks as they were, on the first 17 turned boxes** (none taught on any): +7 to +17 meV an atom and scattering by up to 8 to 13, where they scattered by 2 to 3 on the energies they were taught.
+
+## 28 December: with the electrons right, 23 boxes teach what 268 could not
+
+Network E1 (taught on 268 boxes as they were) taught on from there with the first **23** turned boxes, 100 epochs in 7 minutes on four cores (energies weighed 100,000, forces 100). On the 35 boxes kept back, solved with
+their functions turning; meV an atom and meV/A:
+
+| | s (373 K) | u (second sizes) | x | y | best before, on boxes as they were |
+|---|---|---|---|---|---|
+| scatter of the energy, E1 | 1.42 | 6.06 | 7.66 | 5.69 | |
+| **after 23 boxes** | **0.66** | **1.18** | **1.76** | **0.93** | 1.6 to 2.6 |
+| mean of the energy | -1.7 | 0.0 | -0.5 | -1.1 | |
+| forces, E1 | 57 | 37 | 47 | 44 | |
+| **after 23 boxes** | **32** | **21** | **26** | **34** | 40 to 50 |
+
+What scattered was the boxes' own missing part and not the networks. On the two boxes of 27 waters: -1.4 on average, of which about +0.6 is what those still lack.
