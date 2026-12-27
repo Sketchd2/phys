@@ -131,8 +131,8 @@ pub fn main() {
         };
         let solved = clock.elapsed().as_secs_f64() - rep.gradient_seconds;
         let mut out = format!(
-            "box {id} edge {edge} atoms {n}\nenergy {:.12}\nconverged {} steps {} coarse {} kept {} of {} gate {:.1e} resumed {:?}\nseconds solve {solved:.0} forces {:.0}\n",
-            s.energy, s.converged, s.iterations, rep.coarse_steps, s.kept, p.basis.size, rep.whitening, rep.resumed_from, rep.gradient_seconds
+            "box {id} edge {edge} atoms {n}\nenergy {:.12}\nconverged {} steps {} coarse {} kept {} of {} gate {:.1e} resumed {:?} ways {}\nseconds solve {solved:.0} forces {:.0}\n",
+            s.energy, s.converged, s.iterations, rep.coarse_steps, s.kept, p.basis.size, rep.whitening, rep.resumed_from, 1 + settings.turns.len(), rep.gradient_seconds
         );
         for x in &g {
             writeln!(out, "gradient {:.12} {:.12} {:.12}", x[0], x[1], x[2]).expect("a string");

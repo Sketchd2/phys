@@ -519,3 +519,17 @@ more boxes than 40 to 80 no longer tell.
 
 **What is left is the electrons themselves.** 60 boxes drawn from U2's own runs (`final.txt`: ten each at 330 K 0.96, 420 K 0.88 and 0.97, five each at six hotter and thinner states) go to the PC before the rest
 of the 371, which are taken off: they were to teach more, and no more is learned.
+
+**From nothing.** Networks taught on turned boxes alone (reach 6.5 A, 32 channels, 14,000 steps, half an hour on four cores; no box as it was, no start from another network). Kept back, scatter in meV an atom:
+
+| | s | u | x | y | means | forces, meV/A |
+|---|---|---|---|---|---|---|
+| 40 boxes (C4) | 1.00 | 0.76 | 0.88 | 0.68 | -0.5 to +0.1 | 19 to 35 |
+| **82 boxes (C2)** | 0.85 | 0.69 | 1.00 | 0.65 | -0.3 to +0.2 | 15 to 27 |
+| taught on from E1, 82 (A4) | 0.75 | 1.17 | 1.56 | 0.50 | -0.5 to +0.2 | 16 to 27 |
+
+As good as with all that went before, or better, and nearer in the mean; the extra pass after it adds nothing. **So the eight hours**, all of it for water on the PC, are about: 40 boxes 2.1 h, teaching 0.5, the small network
+1, its runs 0.5, and a last correction of 60 boxes 3.1: **7 h**, if the lone molecules (`008`) and the draws the boxes come from are counted small. Not yet run as one.
+
+**A job that lost its setting** (`02291`): the sixty for the last correction were solved without the ways of turning, and stood 11 meV an atom above every network, up to 23 in the dense liquid. That is the old boxes' error
+seen once more, by a third road; they are being solved again (`02292`). A result now says in how many ways it was solved.
