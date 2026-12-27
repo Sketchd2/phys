@@ -508,3 +508,7 @@ here. 8 dense or crowded states lost a molecule and give nothing; 24 fitted:
 | second virial coefficient at 400 K, cm3/mol | -454 | **-381** | about -330 |
 
 The errors are the runs' own. Not in them: what the small network misses of the large one, and the large one of the electrons (`corrected.py`), and the holes. The measured column is for judging and is used nowhere.
+
+**What the small network misses of the large one moves it by half a kelvin**: 25 states of 8 waters (`u1e`, 80 arrangements each) asked of A3 as well, scatter 0.6 to 1.3 kT a box in the liquid:
+**391.3 +- 1.1 K** at 1 atm, 478.9 +- 1.4 at 10 bar, 10.1 kcal/mol, 0.979 g/cm3 at 300 K. What A3 misses of the electrons is still to come off: on the 12 boxes at 373 K kept back it is 0.7 +- 0.2 meV an
+atom (0.05 kcal/mol a water) too low, which by the heat of vaporisation is some 2 K off the boiling point.
