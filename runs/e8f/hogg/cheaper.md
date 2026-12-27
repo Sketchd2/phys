@@ -445,3 +445,6 @@ and z05 drawn apart -0.07. The quick setting has 8 to 20% too little of it, 1 to
 | z23 | | | +0.2 | |
 
 Four it is. `turned.txt` has all 371 boxes in the order worth solving again: those kept back first, then the sets in turn, so that it can be stopped anywhere.
+
+**The first box of 27 waters says the same by another road.** t00 (330 K, 0.87 g/cm3; 925 s and 299 s for the forces on the PC, in memory) has sides of 9.8 A, where nearly nothing is missing. Three networks taught on
+the boxes of eight put its energy 10.4, 11.1 and 11.0 meV an atom too high: 0.75 kcal/mol a water, a twelfth of what holds the liquid together. The 83 C read off them was low by that.
