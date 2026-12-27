@@ -1,0 +1,4 @@
+box x37a edge 24.9810002102,12.4905001051,12.4905001051 atoms 48
+energy -1229.816739835600
+converged true steps 2 coarse 14 kept 2176 of 2192 gate 1.8e-8 resumed None
+seconds solve 229 forces 0

@@ -1,0 +1,4 @@
+box z29a edge 24.5952095710,12.2976047855,12.2976047855 atoms 48
+energy -1229.897700161727
+converged true steps 2 coarse 14 kept 2172 of 2192 gate 2.2e-8 resumed None
+seconds solve 234 forces 0
