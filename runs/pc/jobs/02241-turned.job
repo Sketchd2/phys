@@ -1,0 +1,12 @@
+# Four boxes of 8 waters with the functions turning along the sides as well: how long, and against 0224's doubled ones.
+commit aa50acc4cd7d79d704d6dbf88489dc8a4d654e88
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/offset.txt
+arg OUT
+arg partner/df2
+arg with/TURNS/faces
+arg z
+arg x
