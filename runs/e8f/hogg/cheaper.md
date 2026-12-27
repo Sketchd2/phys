@@ -465,3 +465,8 @@ grids (0.9 GB each), a factor's products are let go of when nothing more is aske
 
 With the first matrices in single as well (`02272`): 123 to 128 s and 59 to 62 s for the forces, 1.3e-6 and 1.8e-6 Ha from the above and 3 to 4e-6 Ha/bohr rms (0.2 meV/A), which is what a
 solve to 1e-6 leaves open anyway. All 371 boxes are being solved so (`0229`), about 19 hours.
+
+**A box of 27 waters still wants a little of it**: t00, 9.8 A a side, by the four ways less by itself: **-0.6** meV an atom (`SMALL=1`, (50, 10, 8), 158 s and 1,073 s on four cores here). So the boxes of 27 as they are
+solved are half a meV an atom high in the liquid, and that quick setting can take it off them, its own tenth being nothing there.
+
+**The networks as they were, on the first 17 turned boxes** (none taught on any): +7 to +17 meV an atom and scattering by up to 8 to 13, where they scattered by 2 to 3 on the energies they were taught.
