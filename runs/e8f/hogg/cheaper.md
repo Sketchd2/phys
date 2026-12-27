@@ -462,3 +462,6 @@ the boxes of eight put its energy 10.4, 11.1 and 11.0 meV an atom too high: 0.75
 (The doublings add to more because two sides at once are 0.7 to 1.2 a pair the other way, as they were in the quick setting: -31.1 and -29.0 for z05, -7.5 and -4.4 for z23.)
 **The forces had it too**: 19 to 116 meV/A that no network could have learned, where the best were 40 to 50 out. Three things were needed to get there: the four ways share the card's lists of the
 grids (0.9 GB each), a factor's products are let go of when nothing more is asked of them, and the nuclei's smooth attraction, exchange-correlation and the electrons' repulsion go into one matrix.
+
+With the first matrices in single as well (`02272`): 123 to 128 s and 59 to 62 s for the forces, 1.3e-6 and 1.8e-6 Ha from the above and 3 to 4e-6 Ha/bohr rms (0.2 meV/A), which is what a
+solve to 1e-6 leaves open anyway. All 371 boxes are being solved so (`0229`), about 19 hours.
