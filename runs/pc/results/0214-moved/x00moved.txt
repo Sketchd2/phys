@@ -1,0 +1,4 @@
+box x00moved edge 12.384995526 atoms 24
+energy -614.955406052267
+converged true steps 2 coarse 14 kept 1082 of 1096 gate 9.5e-9 resumed None
+seconds solve 86 forces 0
