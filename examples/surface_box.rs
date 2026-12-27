@@ -50,7 +50,10 @@ pub fn main() {
         // leaves the primitives out: a cheap level to learn from first (`cheaper.md`).
         let none = vec![Vec::new(); n];
         let mut p = molecule.problem_with(Functional::Pbe, std::env::var_os("SMALL").is_some().then_some(&none[..]));
-        p.without_primitives_below(0.1);
+        // CUT=x and REDUNDANT=x for other basis cuts and another line between functions that add
+        // something and those the others make: to see what an energy owes to either.
+        let given = |name: &str, or: f64| std::env::var(name).map_or(or, |v| v.parse().expect("a number"));
+        p.without_primitives_below(given("CUT", 0.1));
         // `partner/rev-df2` among the names for dispersion in the field, with that exchange.
         if let Some(name) = a[2..].iter().find_map(|w| w.strip_prefix("partner/")) {
             let (functional, z_ab) = match name {
@@ -83,7 +86,7 @@ pub fn main() {
         let coarse = if std::env::var_os("FULL").is_some() { Coarse::Never } else { Coarse::Derived };
         let saved = std::path::PathBuf::from(format!("{}/{id}.part", a[1]));
         let settings = Settings {
-            inverse: Inverse::WithoutRedundant(1e-8),
+            inverse: Inverse::WithoutRedundant(given("REDUNDANT", 1e-8)),
             grid_coulomb: Some(spec),
             coarse,
             periodic: (edge > 0.0).then(|| Periodic::new(Cell::cubic(edge), 1.5)),

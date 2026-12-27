@@ -18,7 +18,7 @@ if sys.argv[1]=="make":
                 h.write(f"box {k}p{i} {L/B:.10f} {len(X)}\n"); [h.write("%d %.10f %.10f %.10f\n"%(8 if j%3==0 else 1,*x)) for j,x in enumerate((X+(Y-X)*i/8)/B)]
 else:
     from ring import Net,EV; T=[Net(p) for p in sys.argv[4].split(",")]; l,_=lone(sys.argv[5]); own=jax.jit(jax.value_and_grad(lambda X:(jax.vmap(lambda x:basis(x,l.W))(X.reshape(-1,3,3))@jnp.array(l.c)).sum())); A=boxes(sys.argv[2])
-    for k in sorted({a[:-2] for a in A}):
+    for k in sorted({a[:-2] for a in A if all(os.path.exists(f"{sys.argv[3]}/{a[:-1]}{i}.txt") for i in range(9))}):
         P=[A[f"{k}p{i}"] for i in range(9)]; L=P[0][0]; d=P[8][1]-P[0][1]; f=jax.jit(jax.value_and_grad(truth.make(len(d)//3,L,charges=True))); E=[];G=[];N=[]; kept=[]
         for i,(_,x) in enumerate(P):
             t=f"{sys.argv[3]}/{k}p{i}.txt"; e,F=result(t); E.append(e); G.append(-(F*d).sum()); kept.append(re.search(r"kept (\d+)",open(t).read())[1]); a,b=float(own(jnp.array(x))[0]),float(f(jnp.array(x))[0]); N.append([a+b+n(x[None],L)[0][0] for n in T])
