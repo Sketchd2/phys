@@ -380,3 +380,20 @@ what is taken off beforehand is the lone ones'. Only the longer reach is taught 
 
 A basis cut of 0.05 on the card did not converge (z05, 10 Ha off after most of an hour); not looked into.
 
+**Sixteen such energies did what 59 more boxes did not** (one network each, reach 6.5 A; energy's scatter, meV an atom, on boxes none was taught):
+
+| taught | y | s (373 K) | x |
+|---|---|---|---|
+| 150 boxes | 2.46 | 2.17 | 3.53 |
+| 209 boxes | 2.22 | 2.09 | 3.36 |
+| **209 and 16 of the boxes drawn apart, energies alone** | 2.24 | **1.37** | **2.79** |
+
+1.37 is 1.0 kT for eight waters at 373 K: by `children/simulation.md`'s table 24 solves then leave the boiling point uncertain by about 0.9 K.
+
+**What went wrong with the small network at the longer reach, and what did not.** It was 110 meV/A off its teacher where it had been 44. Not the teacher (five large networks agree to 15 to 25 on the same
+arrangements), not a few bad arrangements (the miss is even), and not the near part of the charges, which was moved back into the engine all the same (`src/learned/charges.rs`: exact, and
+independent of how it is split). It was the weight on the slope against the edge: 30 fought the forces; none gives 53 from a cold start, and 2 keeps the slope as well.
+
+**The PC lost half a day to a solve that would not die.** A job taken off the list was stopped, but `box_on_card` solves in a second process, which Windows leaves running; two such slowed the
+next job to a third. The second process now ends with the first, and the runner stops what is left from its own clone when it starts and whenever it stops a job.
+
