@@ -436,3 +436,12 @@ where the three doublings add to -31.1. What is made four times is what is betwe
 
 **The quick setting is a guide and not a correction.** Doubled on the PC with every function and dispersion (energy alone, 160 to 320 s a box): z05 along a -15.4 (quick: -14.1), z23 -3.1 (-2.5), x37 -8.4, z29 -7.0,
 and z05 drawn apart -0.07. The quick setting has 8 to 20% too little of it, 1 to 3 meV an atom on the worst boxes.
+
+**How many ways are enough** (`SMALL=1`, meV an atom off all eight, which are the box doubled along every side):
+
+| | its own only | two (its own and all three sides at once) | four | seconds, against one |
+|---|---|---|---|---|
+| z05 | +29.1 | +1.6 | +0.09 | 1, 1.8, 2.0 |
+| z23 | | | +0.2 | |
+
+Four it is. `turned.txt` has all 371 boxes in the order worth solving again: those kept back first, then the sets in turn, so that it can be stopped anywhere.
