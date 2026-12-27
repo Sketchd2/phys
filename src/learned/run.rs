@@ -16,7 +16,8 @@
 //! energy over the ideal gas's, which is what the stored properties are read from
 //! (`runs/e8f/hogg/children/simulation.md`, 2). A state where a molecule came apart says
 //! so and gives no numbers. `OUT/T-RHO.txt` has arrangements every
-//! 100 fs, one drawn bead of each box, in the form `examples/surface_box.rs` solves; and
+//! 100 fs, one drawn bead of each box (all of them with `BEADS=1`, for a correction is a mean over
+//! the ring), in the form `examples/surface_box.rs` solves; and
 //! `OUT/holes.txt` the last ten glances, 10 fs apart, of each box before it was lost.
 
 use super::ring::{Boxes, Pace, Reading, Vessel};
@@ -88,6 +89,7 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
     println!("{} boxes, {} of them lone molecules; eased in {:.0} s", all.boxes.len(), all.boxes.iter().filter(|b| b.edge.is_infinite()).count(), clock.elapsed().as_secs_f64());
     let longest = states.iter().map(|s| s.ps).fold(0.0, f64::max);
     let settle = set("SETTLE", longest / 5.0);
+    let whole = set("BEADS", 0.0) != 0.0;
     let put = |out: &mut String, name: &str, a: &super::Arrangement| {
         writeln!(out, "box {name} {:.10} {}", a.edge, a.at.len()).expect("text");
         a.at.iter().zip(a.kinds.iter()).for_each(|(x, k)| writeln!(out, "{} {:.8} {:.8} {:.8}", surface.elements[*k], x[0], x[1], x[2]).expect("text"));
@@ -128,9 +130,12 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
         if i > settling && i % keep == 0 {
             for (s, out) in states.iter().zip(&mut kept) {
                 for b in s.boxes.clone().filter(|b| lost[*b].is_none()) {
-                    let mut beads = all.boxes[b].drawn();
-                    let a = beads.swap_remove(i / keep % beads.len());
-                    put(out, &format!("t{:.0}d{:.3}b{}s{}", s.kelvin, s.density, b - s.boxes.start, i / keep), &a);
+                    let beads = all.boxes[b].drawn();
+                    let one = i / keep % beads.len();
+                    for (j, a) in beads.iter().enumerate().filter(|(j, _)| whole || *j == one) {
+                        let bead = if whole { format!("q{j}") } else { String::new() };
+                        put(out, &format!("t{:.0}d{:.3}b{}s{}{bead}", s.kelvin, s.density, b - s.boxes.start, i / keep), a);
+                    }
                 }
             }
         }
