@@ -485,3 +485,26 @@ their functions turning; meV an atom and meV/A:
 | **after 23 boxes** | **32** | **21** | **26** | **34** | 40 to 50 |
 
 What scattered was the boxes' own missing part and not the networks. On the two boxes of 27 waters: -1.4 on average, of which about +0.6 is what those still lack.
+
+**More of them** (each taught on from the last; same boxes kept back):
+
+| | s | u | x | y | forces, meV/A | the two of 27 waters, mean |
+|---|---|---|---|---|---|---|
+| 23 boxes (A1) | 0.66 | 1.18 | 1.76 | 0.93 | 21 to 34 | -1.4 |
+| 42 (A2) | 0.68 | 1.06 | 1.51 | 0.62 | 18 to 29 | -0.7 |
+| 68 (A3) | 0.76 | 1.13 | 1.57 | 0.53 | 17 to 27 | -1.0 |
+
+From where E1 stood some 40 are enough. How many from nothing is still to be seen.
+
+**The first boiling point with the electrons right.** The small network taught by A2 (U1: 11,808 arrangements; force 20 to 54 meV/A and energy 0.8 to 1.5 meV an atom off its teacher), 32 states of 27 waters, 12 ps, 15 minutes
+here. 8 dense or crowded states lost a molecule and give nothing; 24 fitted:
+
+| | boxes as they were | **four ways** | measured |
+|---|---|---|---|
+| boils at 1 atm, K | 356 | **391** +- 1 | 373 |
+| at 10 bar | 435 | **478** +- 1 | 453 |
+| heat of vaporisation at 373 K, kcal/mol | 8.8 | **10.1** | 9.7 |
+| density at 300 K, 1 bar, g/cm3 | 0.82 | **0.98** | 0.997 |
+| second virial coefficient at 400 K, cm3/mol | -454 | **-381** | about -330 |
+
+The errors are the runs' own. Not in them: what the small network misses of the large one, and the large one of the electrons (`corrected.py`), and the holes. The measured column is for judging and is used nowhere.
