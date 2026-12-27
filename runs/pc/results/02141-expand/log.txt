@@ -1,0 +1,27 @@
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+z05e104: -614.9269859048 in 2 steps, 82 s
+z05e110: -614.9176849931 in 2 steps, 74 s
+z05e120: -614.8955373414 in 2 steps, 70 s
+z05e135: -614.8672848709 in 2 steps, 63 s
+z05e160: -614.8417725395 in 2 steps, 60 s
+z05open: -614.8865464807 in 2 steps, 88 s
+x37e104: -614.9022851444 in 2 steps, 81 s
+x37e110: -614.8953791293 in 2 steps, 76 s
+x37e120: -614.8757650637 in 2 steps, 72 s
+x37e135: -614.8491901642 in 2 steps, 67 s
+x37e160: -614.8245744852 in 2 steps, 60 s
+x37open: -614.8499914019 in 2 steps, 87 s
+z23e104: -614.9352670650 in 2 steps, 86 s
+z23e110: -614.9192386480 in 2 steps, 84 s
+z23e120: -614.8853385992 in 2 steps, 76 s
+z23e135: -614.8424516658 in 2 steps, 71 s
+z23e160: -614.8031018728 in 2 steps, 66 s
+z23open: -614.8290423217 in 2 steps, 89 s
+z29e104: -614.9402144791 in 2 steps, 78 s
+z29e110: -614.9306022844 in 2 steps, 76 s
+z29e120: -614.9107563266 in 2 steps, 68 s
+z29e135: -614.8867380831 in 2 steps, 65 s
+z29e160: -614.8661954777 in 2 steps, 60 s
+z29open: -614.8725593479 in 2 steps, 86 s
