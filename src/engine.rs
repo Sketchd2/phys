@@ -3215,7 +3215,7 @@ impl World {
         // each stand-in is measured in the axes its child is kept in.
         let before_own = self.tree.stand_in_velocities(idx, &promoted);
         let solve_from = self.tree.nodes[idx.get()].time;
-        let own_before = self.tree.nodes[idx.get()].bodies.clone();
+        let mut own_before = self.tree.nodes[idx.get()].bodies.clone();
         {
             let mut bodies = std::mem::take(&mut self.tree.nodes[idx.get()].bodies);
             self.tree.out_of_own(idx, solve_from, &mut bodies);
@@ -3367,7 +3367,20 @@ impl World {
             }
         }
         let partitioned = ordered.is_some();
-        let resting = ground.is_some() && self.at_rest(idx, dt);
+        // Asked of the contents as they are kept, in the node's own axes, and
+        // not as they stand here, turned out into space for the solve. That is
+        // how `advance_to` asked before it handed over the whole span, and the
+        // two have to agree: on a turning planet a patch's pieces go round at
+        // `w r` in space, 8e-5 m/s for a metre of ground, which is more than
+        // the thousandth of a 0.02 m piece this allows in a second. Measured
+        // when the second asking said no: springs that ring in 1e-7 s were
+        // stepped by one of a second, and the ground left at 2.4e7 m/s.
+        let resting = ground.is_some() && {
+            std::mem::swap(&mut self.tree.nodes[idx.get()].bodies, &mut own_before);
+            let quiet = self.at_rest(idx, dt);
+            std::mem::swap(&mut self.tree.nodes[idx.get()].bodies, &mut own_before);
+            quiet
+        };
         let bodies: &mut Vec<crate::state::Body> = if partitioned {
             &mut loose
         } else {

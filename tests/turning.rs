@@ -7,6 +7,7 @@ use phys::chem::{Arrangement, Bond, Element, Mixture, Order, Phase};
 use phys::engine::World;
 use phys::material::substances;
 use phys::math::{v3, Vec3};
+use phys::observe::Observer;
 use phys::sampler::{MassSpectrum, Profile, SampleSpec};
 use phys::state::{BodyKind, Composition, Matter};
 use phys::tree::{turning_carry, Tree};
@@ -312,4 +313,52 @@ fn the_worlds_books_count_a_childs_motion() {
     // line between them: central, so exact. As a force fixed per piece, and
     // then as a stress along the line as drawn, it moved by 4e-7.
     assert!(turned < 1e-12, "the world's angular momentum moved by {turned:.2e} of itself");
+}
+
+/// **A metre of a turning planet's ground, looked at, stays where it is.** At
+/// rest in its own axes it is carried and not integrated, and the solve asks
+/// that of its contents in the axes the scheduler asked it in. Measured before,
+/// when the solve asked it of them in space, where they go round with the
+/// planet: springs that ring in 1e-7 s were stepped by a whole second, and the
+/// patch left at 2.4e7 m/s, 0.5 m from where it was drawn by the next frame.
+#[test]
+fn a_metre_of_a_turning_planets_ground_stays_where_it_is() {
+    let cells = 54;
+    let site = v3(1.0, 0.0123, 0.0217).unit();
+    let spec = SampleSpec::new(cells * cells + 1, Profile::Uniform, MassSpectrum::Equal, BodyKind::Grain);
+    let mut w = World::new(Tree::new(11, Matter::neutral(EARTH, RADIUS, 290.0, Composition::crustal()), Tier::Planetary, spec), 20.0);
+    let e = w.tree.root;
+    let silica = w.substances.intern(substances::silica_arrangement()).unwrap();
+    let mut mix = Mixture::new();
+    mix.add(silica, Phase::Solid, 1.0);
+    w.set_mixture(e, mix);
+    {
+        let n = &mut w.tree.nodes[e.get()];
+        n.matter.spin = v3(0.0, 0.0, std::f64::consts::TAU / DAY * n.matter.moment_of_inertia());
+        n.sync_spin_rate();
+    }
+    assert!(w.assess_surface(e));
+    w.add_observer(Observer { anchor: e, offset: site.scale(RADIUS + 1.0), look: site.scale(-1.0), angular_resolution: 1.5, ..Default::default() });
+    w.approach();
+    let patch = (0..w.tree.nodes.len())
+        .filter(|&i| w.tree.nodes[i].alive && w.tree.nodes[i].morphology.is_some())
+        .min_by(|&a, &b| w.tree.nodes[a].matter.radius.total_cmp(&w.tree.nodes[b].matter.radius))
+        .map(|i| phys::ids::NodeIdx(i as u32))
+        .unwrap();
+    assert!(w.tree.nodes[patch.get()].matter.radius < 2.0, "the observer reached a metre of ground");
+    let up = Vec3::ZERO - w.tree.nodes[patch.get()].gravity.unit();
+    w.observers[0] = Observer { anchor: patch, offset: up, look: Vec3::ZERO - up, angular_resolution: 1.5, ..Default::default() };
+    w.tree.refine(patch);
+    let drawn = w.tree.nodes[patch.get()].bodies.clone();
+    w.pace_fixed(1.0);
+    for _ in 0..3 {
+        w.step_frame(1.0e6);
+    }
+    let n = &w.tree.nodes[patch.get()];
+    assert!(n.ground.is_some(), "the patch was never solved, so nothing here was tested");
+    assert_eq!(n.bodies.len(), drawn.len());
+    let moved = n.bodies.iter().zip(&drawn).map(|(a, b)| (a.pos - b.pos).norm()).fold(0.0, f64::max);
+    let fastest = n.bodies.iter().map(|b| b.vel.norm()).fold(0.0, f64::max);
+    println!("  a metre of ground, three seconds on: moved {moved:.3e} m at worst, fastest {fastest:.3e} m/s");
+    assert!(moved < 1.0e-3 && fastest < 1.0e-6, "the ground moved {moved} m and goes at {fastest} m/s");
 }
