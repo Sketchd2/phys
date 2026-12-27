@@ -218,3 +218,100 @@ And one measured defect the work found rather than designed around:
 contents are loose drew an empty sky** — which is everything Phase 1 built. A
 cloud of 256 bodies now covers 0.02 to 0.90 of the frame where it used to cover
 0.000.
+
+---
+
+# The program: a camera in a running world
+
+The owner's request of 28 December 2026: a real-time camera that can move
+around, from the continuum scale upwards, with tests such as the lake watchable
+through it. It is Phase 7 of `docs/PLAY.md` §7, whose decisions it keeps: a
+native program in `program/` on wgpu, drawing from **decoded bytes alone**, one
+code path for every scenario, and nothing in the renderer that knows what a
+lake is. Everything above this line is the film-strip instrument and still
+stands; this is the "client" it said it was not.
+
+## What crosses the seam
+
+`view::Scene`, encoded and decoded, over a loopback socket — for the program's
+own worlds as much as for a test in another process, so there is one path and
+it is always the real one. `Scene` is widened, append-only:
+
+- **A node's place**, when a request asks for it (`ViewRequest::placed`): metres
+  from the node the camera is linked to and the turn from the node's axes into
+  root-aligned ones, both in `f64`. The older `offset` is `f32` in radii of the
+  frame node, which on a planet is 0.4 m.
+- **What a node is made of**: its mixture with phases, its elements, its parent
+  and slot, and the field it sits in (which is what says which way is up).
+- **A body's shape**: a ball, a box or a rod, its half-extents and its turn, and
+  the substance it is one of. A ball costs what it always did.
+- **What a node describes rather than holds** (`view::Form`): a patch of a
+  planet's ground as its address and its cells' heights, a sheet as its columns'
+  bed, depth and flow, a sea as its level and waves, an atmosphere as its base,
+  density and scale height.
+- **The substances** those mixtures name: formula and derived properties, sent
+  once per client.
+
+`ViewRequest::outward` gathers from the camera's node through the *whole* tree
+rather than only below it, summing places out from the camera so that what is
+near is placed exactly however deep the tree is.
+
+## How a test is watched
+
+`World::step_frame` asks once, on a world's first frame, whether `PHYS_WATCH`
+names an address (`src/watch.rs`). Unset, that is the end of it: one comparison
+a frame, and nothing else in the engine changes. Set, the world connects *out*
+to the viewer listening there, and then at each frame's end sends the scene the
+viewer last asked for. So **a test needs no change at all**: any test that steps
+a `World` can be opened.
+
+- **Watching does not change the physics.** A scene is made by `render`, which
+  takes `&self`. The viewer's camera is *not* an `Observer` in a watched test:
+  an observer makes the engine refine and promote. Pausing and slowing down
+  only delay the call to `step_frame`, outside the part of it that is timed.
+  `tests/watch.rs` runs a world watched and unwatched and compares their saves
+  byte for byte.
+- **What limits that** is what always did: a test whose frame budget is small
+  enough to bind takes less work on a slower machine, and a machine that is
+  also drawing is a slower machine.
+- **Detail comes from recipes.** A node the test has not materialised arrives as
+  the rule that draws it, and the viewer runs the rule.
+
+**The program's own worlds** are the same thing with one difference: the viewer
+may steer. Its camera becomes the engine's own `Observer`, which is what
+`World::approach` descends the ground towards; it may ask for a body in the
+middle of the view to be made a node of its own; and it sets how fast time
+runs. Each of those is an input to the world, and each is appended to an input
+log with the frame it was applied at (D10).
+
+## The camera
+
+Linked to a node, as the owner decided in Phase 5: its place and facing are kept
+in that node's own axes in `f64`, so it goes round with the ground it is over.
+As it moves it is handed to the smallest node it is close to, and its pose
+re-expressed, so the numbers stay small from a pebble to a galaxy.
+
+- **Position precision.** Everything is subtracted from the camera in `f64` and
+  only then made `f32`, and each thing is sent to the card in units of *its own
+  distance*. Nothing on the card is ever a galaxy's radius in metres, whose
+  square does not fit in an `f32`.
+- **Depth.** Reversed, infinite, 32-bit float: `near / z`. Its step is a fixed
+  fraction of the distance, 1e-7 of it, at every distance.
+- **A planet is a ball and a patch at once.** A ball is intersected in the
+  shader from its height over the surface and not from its centre, which stays
+  exact with the camera a metre over 6,371 km.
+
+## Colour is approximate, and says so
+
+`program/src/optics.rs` is the only place that says what a substance looks like,
+behind a trait (`Optics`) that takes what the wire says a thing is — elements,
+phase, temperature, derived properties — and returns its reflectance, roughness,
+refractive index, absorption and emission. The one implementation is called
+`Approximate`, the screen says "colours approximate", and none of it is in the
+core crate. What it does *not* approximate is a hot body's own light, which is
+Planck's law at the temperature the engine gives. A derived optics law replaces
+that one type.
+
+Light comes from what shines in the scene. A world with nothing in it that
+shines — the lake's Earth has no sun — is lit by a lamp the viewer carries, and
+the screen says that too.
