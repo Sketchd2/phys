@@ -314,6 +314,7 @@ impl Runner {
             }
             if pushed.elapsed() >= PUSH_EVERY {
                 pushed = Instant::now();
+                self.show_log(name);
                 if let Err(e) = self.push(&format!("{name}: so far")) {
                     say(&format!("  {e}"));
                 }
@@ -348,7 +349,8 @@ impl Runner {
             stopped => return Ok(stopped),
         }
         say(&format!("  running"));
-        let out = log("log.txt")?;
+        // Not under the name git is to take: Windows tells it a file still open is empty.
+        let out = log("log.new")?;
         let program = target.join("release/examples").join(format!("{}{}", job.program, std::env::consts::EXE_SUFFIX));
         let mut c = Command::new(program);
         // The machine's own settings of the same names do not leak in.
@@ -358,7 +360,16 @@ impl Runner {
             if a == "OUT" { c.arg(&place) } else { c.arg(a) };
         }
         let child = c.current_dir(&self.code).stdin(Stdio::null()).stdout(out.try_clone().map_err(|e| e.to_string())?).stderr(out).spawn().map_err(|e| format!("{}: {e}", job.program))?;
-        Ok(self.attend(name, child, every))
+        let end = self.attend(name, child, every);
+        self.show_log(name);
+        std::fs::remove_file(place.join("log.new")).ok();
+        Ok(end)
+    }
+
+    /// What the job's program has printed so far, as `log.txt`.
+    fn show_log(&self, name: &str) {
+        let place = self.place(name);
+        std::fs::copy(place.join("log.new"), place.join("log.txt")).ok();
     }
 
     /// Builds this program at `commit` and leaves it on trial.
