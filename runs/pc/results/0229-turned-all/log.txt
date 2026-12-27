@@ -148,3 +148,7 @@ x12: -614.9249286068 in 2 steps, 181 s
 u083: -614.9229246480 in 2 steps, 189 s
 z22: -614.9152616275 in 2 steps, 183 s
 v22: -614.9008394908 in 2 steps, 184 s
+u030: -614.9035910955 in 2 steps, 181 s
+x13: -614.9394616626 in 2 steps, 174 s
+u084: -614.9706520252 in 2 steps, 202 s
+stopped from outside
