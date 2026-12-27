@@ -34,3 +34,11 @@ f29: -614.9571254818 in 2 steps, 100 s
 f30: -614.9739375203 in 2 steps, 78 s
 f31: -614.9460029247 in 2 steps, 92 s
 f32: -614.9425436417 in 2 steps, 78 s
+f33: -614.8814475746 in 2 steps, 72 s
+f34: -614.9156222998 in 2 steps, 80 s
+f35: -614.8961679741 in 2 steps, 83 s
+f36: -614.9402609233 in 2 steps, 92 s
+f37: -614.9559616642 in 2 steps, 102 s
+f38: -614.9599543074 in 2 steps, 99 s
+f39: -614.9682343384 in 2 steps, 92 s
+stopped from outside

@@ -62,3 +62,5 @@
 20:42:30 UTC 02291-final
 20:42:33 UTC   building box_on_card at 1e955b55
 20:42:35 UTC   running
+21:52:57 UTC   stopped 1 left running from before
+21:52:57 UTC   stopped after 4226 s taken off the branch
