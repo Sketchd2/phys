@@ -346,8 +346,8 @@ On the card (`gpu/src/learned.rs`) it gives the processor's answers to single pr
 | six networks' mean | 30, 2.5 | 37, 1.9 | 34, 3.4 | |
 
 **A box's miss belongs to the box.** z05 was taken in eight steps to where its molecules are at rest in shape (`path.py`): over 43 kcal/mol the solves' energies are their forces' work to 0.05 meV
-an atom, and the network's miss stays where it was, -9.8 to -9.6. So the solves are sound among themselves and the miss is not about shapes. What it is owed to is being asked:
-the same boxes moved bodily, other basis cuts, other lines for redundant functions, a finer grid (jobs 0214 to 0219).
+an atom, and the network's miss stays where it was, -9.8 to -9.6. So the solves are sound among themselves and the miss is not about shapes. It is not owed to where
+the box's origin is (six moved bodily: under 0.001) nor to which redundant functions are left out (72 more of them: 0.35).
 
 **The first trial, start to finish** (`simulation/trial/`, `read_states.py`). The small network needed five rounds of its own arrangements, the last with the moments before each box it lost (hydrogens of two
 molecules within 1.6 A, where it had been taught nothing): then 32 states of 27 waters, 260 to 1000 K and 0.1 to 1.1 g/cm3, 12 ps each, and none lost. Some 15 minutes of this container. Read off it, **with no correction by electrons**:
@@ -362,4 +362,21 @@ molecules within 1.6 A, where it had been taught nothing): then 32 states of 27 
 
 The errors are the runs' alone. The pressure is what is least to be trusted: 1 meV an atom that changes over a tenth of the volume is some 1,600 bar. **On the PC** a step of
 20 such boxes takes about 47 ms on the processor, so all the runs are a quarter of an hour there; the card gains nothing at this size.
+
+**What the miss is owed to: how the energy answers the box's size.** Four boxes with their molecules drawn apart whole (`expand.txt`, `apart.py`), networks' miss, meV an atom, the longer reach:
+
+| | as it was | edge x1.04 | x1.10 | x1.20 | x1.35 | x1.60 |
+|---|---|---|---|---|---|---|
+| z05 (missed) | -7.6 | -5.0 | -2.4 | -0.5 | +0.7 | +0.9 |
+| x37 (missed) | -6.6 | -4.5 | -2.3 | -0.1 | +1.2 | +1.5 |
+| z23 (not) | -0.4 | +0.1 | +0.1 | -0.7 | +1.8 | +1.5 |
+| z29 (not) | -0.5 | +1.1 | +2.0 | +1.8 | +1.1 | +1.3 |
+
+In a small box that repeats, growing the box is no movement of its atoms, so their forces say nothing of it: the networks were never told, and in crowded boxes they push back too little. That is the pressure as well.
+**108 boxes are being solved at a second size** (`eighth.txt`; u000 to u007 kept back), and the small network is now taught the large ones' slope against the edge beside their energies and forces.
+
+**A reach of 5 A is too short for thin fluid**: at x1.35 and x1.60 those networks are off by +4 where the reach of 6.5 is off by +1. The molecules' dipoles are larger beside each other than alone, and
+what is taken off beforehand is the lone ones'. Only the longer reach is taught from here on.
+
+A basis cut of 0.05 on the card did not converge (z05, 10 Ha off after most of an hour); not looked into.
 

@@ -1,0 +1,4 @@
+box z29open edge 0 atoms 24
+energy -614.872559347866
+converged true steps 2 coarse 14 kept 1096 of 1096 gate 3.6e-9 resumed None
+seconds solve 86 forces 0

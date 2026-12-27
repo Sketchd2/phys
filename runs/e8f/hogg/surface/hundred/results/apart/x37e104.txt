@@ -1,0 +1,4 @@
+box x37e104 edge 12.9901201093 atoms 24
+energy -614.902285144445
+converged true steps 2 coarse 17 kept 1094 of 1096 gate 1.6e-8 resumed None
+seconds solve 81 forces 0
