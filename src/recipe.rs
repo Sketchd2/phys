@@ -1282,6 +1282,40 @@ impl Tiled {
         self.region_com(self.sphere - self.depth, self.sphere)
     }
 
+    /// Where one of this patch's cells rests, from the planet's centre, in the
+    /// planet's axes: the centre of mass of its shell of rock, which is where
+    /// [`Tiled::render`] puts it before anything has happened to it.
+    ///
+    /// The same integral as [`Tiled::centre_of_mass_from_planet`] with four
+    /// Gauss points a side instead of sixteen, which a cell of a patch is small
+    /// enough for: an instrument asks this of three thousand cells a frame.
+    pub fn resting(&self, cell: usize) -> Option<Vec3> {
+        /// Gauss-Legendre's four points on `[-1, 1]` and their weights.
+        const X: [f64; 4] = [-0.861_136_311_594_052_6, -0.339_981_043_584_856_26, 0.339_981_043_584_856_26, 0.861_136_311_594_052_6];
+        const W: [f64; 4] = [0.347_854_845_137_453_85, 0.652_145_154_862_546_1, 0.652_145_154_862_546_1, 0.347_854_845_137_453_85];
+        if self.is_ball() || !self.on_sphere() || cell >= self.cells() * self.cells() {
+            return None;
+        }
+        let n = self.cells() as f64;
+        let (a0, b0, span) = self.face_span();
+        let half = span / n;
+        let ca = a0 - span + (2.0 * (cell % self.cells()) as f64 + 1.0) * half;
+        let cb = b0 - span + (2.0 * (cell / self.cells()) as f64 + 1.0) * half;
+        let (r1, r0) = (self.sphere, self.sphere - self.side / n * SLAB_ASPECT);
+        let radial = 0.75 * (r1 + r0) * (r1 * r1 + r0 * r0) / (r1 * r1 + r1 * r0 + r0 * r0);
+        let (right, up, out) = face_axes(self.face);
+        let (mut acc, mut weight) = (Vec3::ZERO, 0.0);
+        for i in 0..4 {
+            for j in 0..4 {
+                let (a, b) = (ca + half * X[i], cb + half * X[j]);
+                let w = (1.0 + a * a + b * b).powf(-1.5) * W[i] * W[j];
+                acc += (out + right.scale(a) + up.scale(b)).unit().scale(w);
+                weight += w;
+            }
+        }
+        Some(acc.scale(radial / weight))
+    }
+
     /// The centre of mass of the shell of this patch between two radii.
     /// The solid angle this patch covers, sr — the cube map's Jacobian,
     /// `(1 + a^2 + b^2)^(-3/2)`, over its span, by the same quadrature as

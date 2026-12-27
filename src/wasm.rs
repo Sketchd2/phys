@@ -1207,6 +1207,8 @@ fn refresh_scene(e: &mut Explorer) {
         // is the point of recipes made visible. The readouts still report
         // `materialised: false`, because it isn't.
         allow_recipes: true,
+        placed: false,
+        outward: false,
     });
     // If the sampler in this build cannot reproduce the recipe, draw nothing
     // rather than draw something wrong. There is no server to re-ask here.

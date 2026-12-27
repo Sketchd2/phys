@@ -137,6 +137,19 @@ pub struct ViewRequest {
     /// an unmaterialised node: the server does not have its bodies either, and
     /// making them to answer a *view* would be the view mutating the world.
     pub allow_recipes: bool,
+    /// Place every node in metres and in `f64` ([`NodeView::place`]), and say
+    /// what each describes rather than holds ([`Described`]) and what the
+    /// substances it names are ([`Scene::substances`]).
+    ///
+    /// Asked for rather than always sent: a client drawing one node in its own
+    /// units needs none of it, and a place is 56 bytes a node a frame.
+    pub placed: bool,
+    /// Gather outward from `node` through the whole tree — what it is inside
+    /// and everything beside it, as well as what is in it.
+    ///
+    /// Without it a volume query descends from `node` alone, so a camera
+    /// linked to a pebble could never see the ground it lies on.
+    pub outward: bool,
 }
 
 impl Default for ViewRequest {
@@ -148,6 +161,8 @@ impl Default for ViewRequest {
             since: f64::NEG_INFINITY,
             volume: None,
             allow_recipes: true,
+            placed: false,
+            outward: false,
         }
     }
 }
@@ -175,7 +190,7 @@ impl ViewRequest {
 /// bound worth stating: a single body's mass must stay under `f32::MAX`
 /// (3.4×10^38 kg). The largest the engine produces is a galaxy's super-particle
 /// at around 10^35 kg, three orders of magnitude clear.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Speck {
     /// In units of the node's radius.
     pub pos: [f32; 3],
@@ -186,9 +201,52 @@ pub struct Speck {
     pub mass: f32,
     pub temperature: f32,
     pub kind: u8,
+    /// Half-extents along its own axes, in units of the node's radius. Zero for
+    /// a ball of `radius`, which is `Body::half`'s own convention.
+    pub half: [f32; 3],
+    /// The turn from its own axes into the node's, as `(x, y, z, w)`.
+    pub turn: [f32; 4],
+    /// A round bar along its own `z` rather than a box: a structure's member,
+    /// `half[0]` thick and `half[2]` either way from its middle, with round ends
+    /// beyond that.
+    pub rod: bool,
+    /// Which of the node's substances it is one of, or `u32::MAX` where the
+    /// node's own mixture is the answer.
+    pub substance: u32,
+}
+
+/// A body that is not turned.
+const UNTURNED: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+
+impl Default for Speck {
+    fn default() -> Speck {
+        Speck {
+            pos: [0.0; 3],
+            vel: [0.0; 3],
+            radius: 0.0,
+            mass: 0.0,
+            temperature: 0.0,
+            kind: 0,
+            half: [0.0; 3],
+            turn: UNTURNED,
+            rod: false,
+            substance: u32::MAX,
+        }
+    }
 }
 
 impl Speck {
+    /// Whether it is a ball, which is what everything sampled is.
+    pub fn is_ball(&self) -> bool {
+        self.half == [0.0; 3]
+    }
+
+    /// Whether it carries nothing a plain ball of its node's own matter does
+    /// not, which is what the wire sends nothing extra for.
+    fn is_plain(&self) -> bool {
+        self.is_ball() && self.substance == u32::MAX
+    }
+
     /// Node radii per second. The channel a renderer usually colours by.
     pub fn speed(&self) -> f32 {
         (self.vel[0] * self.vel[0] + self.vel[1] * self.vel[1] + self.vel[2] * self.vel[2]).sqrt()
@@ -208,22 +266,71 @@ impl Speck {
 }
 
 /// Turn engine bodies into specks, in node-relative units, carried by `lag`.
-fn specks_of(bodies: &[crate::state::Body], radius: f64, lag: f64, stride: usize) -> Vec<Speck> {
+///
+/// `topo` is what the bodies are joined into, where they are a structure: a
+/// member's body is the bead at its middle, and the bar it is — from its base to
+/// its tip, as thick as its joint — is only in the topology.
+fn specks_of(
+    bodies: &[crate::state::Body],
+    topo: Option<&crate::topology::Topology>,
+    radius: f64,
+    lag: f64,
+    first: usize,
+    stride: usize,
+) -> Vec<Speck> {
     let inv = 1.0 / radius.max(1e-300);
     let stride = stride.max(1);
-    let mut out = Vec::with_capacity(bodies.len().div_ceil(stride));
-    for b in bodies.iter().step_by(stride) {
+    let f = |v: Vec3| [(v.x * inv) as f32, (v.y * inv) as f32, (v.z * inv) as f32];
+    let turn = |q: Quat| [q.v.x as f32, q.v.y as f32, q.v.z as f32, q.w as f32];
+    let mut out = Vec::with_capacity(bodies.len().saturating_sub(first).div_ceil(stride));
+    for (i, b) in bodies.iter().enumerate().skip(first).step_by(stride) {
         let p = b.pos + b.vel.scale(lag);
-        out.push(Speck {
-            pos: [(p.x * inv) as f32, (p.y * inv) as f32, (p.z * inv) as f32],
-            vel: [(b.vel.x * inv) as f32, (b.vel.y * inv) as f32, (b.vel.z * inv) as f32],
+        let mut s = Speck {
+            pos: f(p),
+            vel: f(b.vel),
             radius: (b.radius * inv) as f32,
             mass: b.mass as f32,
             temperature: b.temperature as f32,
             kind: b.kind as u8,
-        });
+            substance: b.substance.0,
+            ..Default::default()
+        };
+        if b.is_boxed() {
+            s.half = f(b.half);
+            s.turn = turn(b.orientation);
+        } else if let Some((base, tip, thick)) = topo.and_then(|t| member_of(t, i)) {
+            let along = tip - base;
+            let thick = thick * inv;
+            s.half = [thick as f32, thick as f32, (0.5 * along.norm() * inv) as f32];
+            s.turn = turn(onto(along.unit()));
+            s.pos = f((base + tip).scale(0.5) + b.vel.scale(lag));
+            s.rod = true;
+        }
+        out.push(s);
     }
     out
+}
+
+/// The bar a structure's part is, if it is one: its ends and how thick it is.
+fn member_of(t: &crate::topology::Topology, i: usize) -> Option<(Vec3, Vec3, f64)> {
+    let (base, tip) = (*t.base.get(i)?, *t.tip.get(i)?);
+    let radius = t.joints.get(i)?.radius;
+    ((tip - base).norm2() > 0.0 && radius > 0.0).then_some((base, tip, radius))
+}
+
+/// A turn that takes `z` onto a direction.
+fn onto(d: Vec3) -> Quat {
+    let z = Vec3 { x: 0.0, y: 0.0, z: 1.0 };
+    let axis = z.cross(d);
+    let s = axis.norm();
+    if s < 1e-12 {
+        return if d.z >= 0.0 {
+            Quat::IDENTITY
+        } else {
+            Quat::from_axis_angle(Vec3 { x: 1.0, y: 0.0, z: 0.0 }, std::f64::consts::PI)
+        };
+    }
+    Quat::from_axis_angle(axis, s.atan2(d.z))
 }
 
 /// Take every `stride`-th of `want` from `have`.
@@ -338,18 +445,18 @@ impl Recipe {
         // move, and the recipe carries no parent to take it from.
         let setting = crate::sampler::Setting { gravity, rest_density, turning: None };
 
-        let bodies = match &morph {
+        let (bodies, topo) = match &morph {
             Some(m) => {
                 // The field the server proportioned it in, not one worked out
                 // here: a client holds part of a tree and would derive a
                 // different number, and the member radii depend on it.
-                crate::sampler::sample_structured_in(
+                let (bodies, topo, _) = crate::sampler::sample_structured_in(
                     &matter, m, spec.count, self.seed, self.key.0, self.epoch, setting,
-                )
-                .0
+                );
+                (bodies, Some(topo))
             }
             None => {
-                crate::sampler::sample_in(&matter, spec, self.seed, self.key.0, self.epoch, setting).0
+                (crate::sampler::sample_in(&matter, spec, self.seed, self.key.0, self.epoch, setting).0, None)
             }
         };
 
@@ -361,7 +468,7 @@ impl Recipe {
             return Err(crate::wire::WireError::BadRecipe { what: "mass" });
         }
 
-        Ok(specks_of(&bodies, matter.radius, self.lag, self.stride as usize))
+        Ok(specks_of(&bodies, topo.as_ref(), matter.radius, self.lag, 0, self.stride as usize))
     }
 }
 
@@ -439,6 +546,172 @@ pub struct NodeFacts {
     pub structural_parts: u32,
     pub materialised: bool,
     pub pinned: bool,
+    /// From here down, only where the request asked for places
+    /// ([`ViewRequest::placed`]); at their defaults otherwise.
+    ///
+    /// The node this one is in and the slot of the body it stands for there:
+    /// what lets a client draw the node instead of its stand-in, and not both.
+    /// Its own key for the root, which is in nothing.
+    pub parent: PathKey,
+    pub slot: u32,
+    /// The field the node sits in, m/s^2, in its own axes. Which way is down,
+    /// where anything is.
+    pub field: [f32; 3],
+    /// What it is made of, by element: mass fractions, `units::CoarseElement`'s
+    /// order. The answer for matter nobody has speciated.
+    pub elements: [f32; crate::units::COARSE_ELEMENTS],
+    /// What it is made of, by substance and phase. See [`Scene::substances`].
+    pub mixture: crate::chem::Mixture,
+}
+
+impl NodeFacts {
+    /// Whether it says where it is held or what it is made of.
+    fn is_made_of(&self) -> bool {
+        let none = NodeFacts::default();
+        self.parent != none.parent
+            || self.slot != none.slot
+            || self.field != none.field
+            || self.elements != none.elements
+            || self.mixture != none.mixture
+    }
+
+    /// Without where it is held and what it is made of.
+    fn without_made_of(self) -> NodeFacts {
+        let none = NodeFacts::default();
+        NodeFacts { parent: none.parent, slot: none.slot, field: none.field, elements: none.elements, mixture: none.mixture, ..self }
+    }
+}
+
+/// Where a node is and which way it faces, exactly enough to stand beside.
+///
+/// Metres, `f64`, in the frame node's own axes. [`NodeView::offset`] is the same
+/// thing in `f32` and in radii of the frame node, which for a planet is steps of
+/// 0.4 m — right for a map and useless a metre over the ground.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    /// Centre, metres from the frame node's.
+    pub at: Vec3,
+    /// The turn from the node's own axes into the frame node's.
+    pub turn: Quat,
+}
+
+/// What a node *describes* rather than holds as bodies.
+///
+/// "Everything is a node or a body", and some nodes carry the description their
+/// matter needs: a sea's grid, an atmosphere's profile, a sheet's columns, and —
+/// the same thing said of rock — the rule a piece of a planet's ground is
+/// generated by. Each of these *has* a stand-in ball and is nothing like it.
+///
+/// Encoded by position: append, never reorder.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Described {
+    Ground(GroundView),
+    Sheet(SheetView),
+    Sea(SeaView),
+    Air(AirView),
+}
+
+/// A piece of a planet's surface: its address on the sphere and how far each of
+/// its cells stands off it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroundView {
+    /// Radius of the sphere, m.
+    pub sphere: f64,
+    /// `recipe::Tiled`'s address: a face of the cube, or `recipe::WHOLE_BALL`,
+    /// and the square of it at a level of division.
+    pub face: u8,
+    pub level: u8,
+    pub u: u64,
+    pub v: u64,
+    /// Cells a side.
+    pub cells: u16,
+    /// Mean width and depth of the piece, m.
+    pub side: f64,
+    pub depth: f64,
+    /// Where the piece's centre of mass is from the planet's centre, m, in the
+    /// planet's axes — which is where its node's origin is.
+    pub centre: Vec3,
+    /// How far each cell's top is above the sphere, m, `j * cells + i`; empty
+    /// where every one is on it.
+    pub heights: Vec<f32>,
+}
+
+/// A sheet of water over a patch of ground, `shallow::Sheet` as it is drawn: in
+/// the axes of the patch it is on, from the patch's centre.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SheetView {
+    pub nx: u32,
+    pub ny: u32,
+    pub dx: f64,
+    pub u: Vec3,
+    pub v: Vec3,
+    pub up: Vec3,
+    pub corner: Vec3,
+    /// Bed height up `up`, m; NaN where the floor has none.
+    pub bed: Vec<f32>,
+    /// Depth, m.
+    pub depth: Vec<f32>,
+    /// Velocity along `u` and `v`, m/s.
+    pub velocity: Vec<[f32; 2]>,
+}
+
+/// A planet's sea, `ocean::Ocean` as it is drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeaView {
+    /// Cells a side of each face of the cube.
+    pub n: u32,
+    /// Radius of the level sea and its depth, m.
+    pub radius: f64,
+    pub depth: f64,
+    pub g: f64,
+    pub density: f64,
+    pub tension: f64,
+    pub cells: Vec<SeaCell>,
+}
+
+/// One cell of a sea.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SeaCell {
+    /// Direction from the planet's centre, in the planet's axes.
+    pub up: [f32; 3],
+    /// Surface over the level, m.
+    pub eta: f32,
+    /// Significant height of the wind's sea on it, m, and which way it goes.
+    pub waves: f32,
+    pub heading: [f32; 3],
+}
+
+/// An atmosphere: `density` at `base` m from the centre, falling by `e` every
+/// `height` m.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AirView {
+    pub base: f64,
+    pub density: f64,
+    pub height: f64,
+}
+
+/// What a client needs to know about a substance: what it is made of and what
+/// was derived of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SubstanceView {
+    pub id: u32,
+    /// Atomic number and count, per formula unit.
+    pub formula: Vec<(u8, u32)>,
+    pub density: f64,
+    pub electronegativity: f64,
+    pub ionicity: f64,
+    pub polarity: f64,
+    pub crystalline: bool,
+    pub molar_mass: f64,
+    /// A name somebody attached, or nothing.
+    pub label: String,
+}
+
+impl SubstanceView {
+    /// Its formula, written the way one is.
+    pub fn hill(&self) -> String {
+        crate::chem::Formula(self.formula.iter().map(|&(z, n)| (crate::chem::Element(z), n)).collect()).hill()
+    }
 }
 
 /// The world the node is in.
@@ -491,6 +764,11 @@ impl Default for NodeFacts {
             structural_parts: 0,
             materialised: false,
             pinned: false,
+            parent: PathKey::ROOT,
+            slot: 0,
+            field: [0.0; 3],
+            elements: [0.0; crate::units::COARSE_ELEMENTS],
+            mixture: crate::chem::Mixture::new(),
         }
     }
 }
@@ -528,6 +806,16 @@ pub struct NodeView {
     /// no volume, because then there is no eye to subtend at.
     pub angular_size: f32,
     pub detail: Detail,
+    /// The slot of the detail's first body in the node, and how many slots
+    /// apart they are, so that a body can be told from the node promoted out
+    /// of it.
+    pub first: u32,
+    pub stride: u32,
+    /// Only where the request asked ([`ViewRequest::placed`]).
+    pub place: Option<Place>,
+    /// Only where the request asked, the node describes something, and what it
+    /// describes is news. `None` otherwise: a client keeps what it was told.
+    pub described: Option<Described>,
 }
 
 impl Default for NodeView {
@@ -539,6 +827,10 @@ impl Default for NodeView {
             scale: 1.0,
             angular_size: 0.0,
             detail: Detail::Unchanged,
+            first: 0,
+            stride: 1,
+            place: None,
+            described: None,
         }
     }
 }
@@ -558,6 +850,9 @@ pub struct Scene {
     /// walked away from them, or they were culled. The client should forget
     /// them. Empty unless the request came through a [`Client`].
     pub dropped: Vec<PathKey>,
+    /// The substances the nodes' mixtures and bodies name, each once for a
+    /// client that keeps state. Empty unless the request asked for places.
+    pub substances: Vec<SubstanceView>,
 }
 
 impl Scene {
@@ -674,11 +969,16 @@ impl Scene {
 /// A body on the wire: two bytes per position and velocity component, two for
 /// the radius, one each for mass, temperature and kind.
 const SPECK_BYTES: usize = 2 * 3 + 2 * 3 + 2 + 1 + 1 + 1;
+/// What a body that is not a plain ball adds: which one, whether it is a rod,
+/// its substance, its half-extents and its turn.
+const SHAPE_BYTES: usize = 4 + 1 + 4 + 4 * 3 + 2 * 4;
 const TRAIL_BYTES: usize = 1 + 8;
 /// A node view with `Detail::Unchanged` and nothing else: facts, placement,
 /// and a one-byte tag. Everything else only makes it larger.
 const NODEVIEW_MIN_BYTES: usize = 1 + 16 + 12 + 4 + 4 + 1;
 const KEY_BYTES: usize = 16;
+/// A substance with an empty formula and no name.
+const SUBSTANCE_MIN_BYTES: usize = 4 + 4 + 8 * 5 + 1 + 4;
 
 /// Smallest half-width the position range is allowed to collapse to, in node
 /// radii. Guards against a divide-by-zero on a node whose bodies are all at the
@@ -810,6 +1110,13 @@ fn facts_hash(n: &NodeFacts) -> u64 {
     fnv1a(&w.finish())
 }
 
+/// Identity of what a node describes, never zero.
+fn described_hash(d: &Described) -> u64 {
+    let mut w = Writer::new();
+    put_described(&mut w, d);
+    fnv1a(&w.finish()).max(1)
+}
+
 fn put_facts(w: &mut Writer, n: &NodeFacts) {
     w.u128(n.key.0);
     w.u32(n.epoch);
@@ -835,6 +1142,18 @@ fn put_facts(w: &mut Writer, n: &NodeFacts) {
     w.u32(n.structural_parts);
     w.bool(n.materialised);
     w.bool(n.pinned);
+    // Where it is held and what it is made of is as much again as the rest, and
+    // goes only to whoever asked for places (`ViewRequest::placed`).
+    let made_of = n.is_made_of();
+    w.bool(made_of);
+    if made_of {
+        w.u128(n.parent.0);
+        w.u32(n.slot);
+        for v in n.field.iter().chain(&n.elements) {
+            w.u32(v.to_bits());
+        }
+        crate::persist::put_mixture(w, &n.mixture);
+    }
 }
 
 fn get_facts(r: &mut Reader) -> Result<NodeFacts> {
@@ -858,7 +1177,131 @@ fn get_facts(r: &mut Reader) -> Result<NodeFacts> {
     n.structural_parts = r.u32()?;
     n.materialised = r.bool()?;
     n.pinned = r.bool()?;
+    if r.bool()? {
+        n.parent = PathKey(r.u128()?);
+        n.slot = r.u32()?;
+        for v in n.field.iter_mut().chain(n.elements.iter_mut()) {
+            *v = f32::from_bits(r.u32()?);
+        }
+        n.mixture = crate::persist::get_mixture(r)?;
+    }
     Ok(n)
+}
+
+fn put_f32s(w: &mut Writer, v: &[f32]) {
+    for c in v {
+        w.u32(c.to_bits());
+    }
+}
+
+fn get_f32s<const N: usize>(r: &mut Reader) -> Result<[f32; N]> {
+    let mut out = [0.0; N];
+    for c in out.iter_mut() {
+        *c = f32::from_bits(r.u32()?);
+    }
+    Ok(out)
+}
+
+fn get_f32_seq(r: &mut Reader, what: &'static str) -> Result<Vec<f32>> {
+    let n = r.seq(what, 4)?;
+    (0..n).map(|_| Ok(f32::from_bits(r.u32()?))).collect()
+}
+
+fn put_described(w: &mut Writer, d: &Described) {
+    match d {
+        Described::Ground(g) => {
+            w.u8(0);
+            w.f64(g.sphere);
+            w.u8(g.face);
+            w.u8(g.level);
+            w.u64(g.u);
+            w.u64(g.v);
+            w.u16(g.cells);
+            w.f64(g.side);
+            w.f64(g.depth);
+            w.vec3(g.centre);
+            w.seq(g.heights.len());
+            put_f32s(w, &g.heights);
+        }
+        Described::Sheet(s) => {
+            w.u8(1);
+            w.u32(s.nx);
+            w.u32(s.ny);
+            w.f64(s.dx);
+            for v in [s.u, s.v, s.up, s.corner] {
+                w.vec3(v);
+            }
+            w.seq(s.bed.len());
+            for k in 0..s.bed.len() {
+                put_f32s(w, &[s.bed[k], s.depth[k], s.velocity[k][0], s.velocity[k][1]]);
+            }
+        }
+        Described::Sea(s) => {
+            w.u8(2);
+            w.u32(s.n);
+            for v in [s.radius, s.depth, s.g, s.density, s.tension] {
+                w.f64(v);
+            }
+            w.seq(s.cells.len());
+            for c in &s.cells {
+                put_f32s(w, &c.up);
+                put_f32s(w, &[c.eta, c.waves]);
+                put_f32s(w, &c.heading);
+            }
+        }
+        Described::Air(a) => {
+            w.u8(3);
+            w.f64(a.base);
+            w.f64(a.density);
+            w.f64(a.height);
+        }
+    }
+}
+
+fn get_described(r: &mut Reader) -> Result<Described> {
+    Ok(match r.tag("described", 4)? {
+        0 => Described::Ground(GroundView {
+            sphere: r.f64()?,
+            face: r.u8()?,
+            level: r.u8()?,
+            u: r.u64()?,
+            v: r.u64()?,
+            cells: r.u16()?,
+            side: r.f64()?,
+            depth: r.f64()?,
+            centre: r.vec3()?,
+            heights: get_f32_seq(r, "heights")?,
+        }),
+        1 => {
+            let (nx, ny, dx) = (r.u32()?, r.u32()?, r.f64()?);
+            let (u, v, up, corner) = (r.vec3()?, r.vec3()?, r.vec3()?, r.vec3()?);
+            let n = r.seq("columns", 16)?;
+            if n as u64 != nx as u64 * ny as u64 {
+                return Err(crate::wire::WireError::BadTag { what: "sheet columns", tag: n as u64 });
+            }
+            let (mut bed, mut depth, mut velocity) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
+            for _ in 0..n {
+                let [b, d, a, c] = get_f32s::<4>(r)?;
+                bed.push(b);
+                depth.push(d);
+                velocity.push([a, c]);
+            }
+            Described::Sheet(SheetView { nx, ny, dx, u, v, up, corner, bed, depth, velocity })
+        }
+        2 => {
+            let n = r.u32()?;
+            let (radius, depth, g, density, tension) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+            let count = r.seq("sea cells", 32)?;
+            let mut cells = Vec::with_capacity(count);
+            for _ in 0..count {
+                let up = get_f32s(r)?;
+                let [eta, waves] = get_f32s(r)?;
+                cells.push(SeaCell { up, eta, waves, heading: get_f32s(r)? });
+            }
+            Described::Sea(SeaView { n, radius, depth, g, density, tension, cells })
+        }
+        _ => Described::Air(AirView { base: r.f64()?, density: r.f64()?, height: r.f64()? }),
+    })
 }
 
 fn put_specks(w: &mut Writer, bodies: &[Speck]) {
@@ -881,6 +1324,19 @@ fn put_specks(w: &mut Writer, bodies: &[Speck]) {
         w.u8(q_range(log1p_safe(b.mass), r.mass.0, r.mass.1, 255.0) as u8);
         w.u8(q_range(b.temperature, r.temperature.0, r.temperature.1, 255.0) as u8);
         w.u8(b.kind);
+    }
+    // What a ball of its node's own matter has nothing to say about, for the
+    // bodies that are something else: one seventeen-byte body in a galaxy pays
+    // nothing for a plank having three sides.
+    w.seq(bodies.iter().filter(|b| !b.is_plain()).count());
+    for (i, b) in bodies.iter().enumerate().filter(|(_, b)| !b.is_plain()) {
+        w.u32(i as u32);
+        w.bool(b.rod);
+        w.u32(b.substance);
+        put_f32s(w, &b.half);
+        for c in b.turn {
+            w.u16(q_pos(c, 1.0) as u16);
+        }
     }
 }
 
@@ -907,7 +1363,19 @@ fn get_specks(r: &mut Reader) -> Result<Vec<Speck>> {
         let radius = dq_range(r.u16()?, ranges[0].0, ranges[0].1, u16::MAX as f32).exp();
         let mass = dq_range(r.u8()? as u16, ranges[1].0, ranges[1].1, 255.0).exp();
         let temperature = dq_range(r.u8()? as u16, ranges[2].0, ranges[2].1, 255.0);
-        bodies.push(Speck { pos, vel, radius, mass, temperature, kind: r.u8()? });
+        bodies.push(Speck { pos, vel, radius, mass, temperature, kind: r.u8()?, ..Default::default() });
+    }
+    for _ in 0..r.seq("shapes", SHAPE_BYTES)? {
+        let i = r.u32()? as usize;
+        let (rod, substance, half) = (r.bool()?, r.u32()?, get_f32s(r)?);
+        let mut turn = [0.0; 4];
+        for c in turn.iter_mut() {
+            *c = dq_pos(r.u16()? as i16, 1.0);
+        }
+        let Some(b) = bodies.get_mut(i) else {
+            return Err(crate::wire::WireError::BadTag { what: "shape's body", tag: i as u64 });
+        };
+        (b.rod, b.substance, b.half, b.turn) = (rod, substance, half, turn);
     }
     Ok(bodies)
 }
@@ -948,14 +1416,20 @@ pub fn encode(s: &Scene) -> Vec<u8> {
         }
         w.u32(v.scale.to_bits());
         w.u32(v.angular_size.to_bits());
+        // One byte says what follows, because a node a client already knows is
+        // nothing but its key, where it is and this.
+        let kind = match &v.detail {
+            Detail::Unchanged => 0u8,
+            Detail::Explicit(_) => 1,
+            Detail::Recipe(_) => 2,
+        };
+        w.u8(kind | (v.place.is_some() as u8) << 2 | (v.described.is_some() as u8) << 3);
         match &v.detail {
-            Detail::Unchanged => w.u8(0),
+            Detail::Unchanged => {}
             Detail::Explicit(b) => {
-                w.u8(1);
                 put_specks(&mut w, b);
             }
             Detail::Recipe(r) => {
-                w.u8(2);
                 w.u128(r.key.0);
                 w.u32(r.epoch);
                 w.u64(r.seed);
@@ -966,11 +1440,37 @@ pub fn encode(s: &Scene) -> Vec<u8> {
                 w.bytes(&r.blob);
             }
         }
+        if kind != 0 {
+            w.u32(v.first);
+            w.u32(v.stride);
+        }
+        if let Some(p) = &v.place {
+            w.vec3(p.at);
+            w.quat(p.turn);
+        }
+        if let Some(d) = &v.described {
+            put_described(&mut w, d);
+        }
     }
 
     w.seq(s.dropped.len());
     for k in &s.dropped {
         w.u128(k.0);
+    }
+
+    w.seq(s.substances.len());
+    for x in &s.substances {
+        w.u32(x.id);
+        w.seq(x.formula.len());
+        for &(z, n) in &x.formula {
+            w.u8(z);
+            w.u32(n);
+        }
+        for v in [x.density, x.electronegativity, x.ionicity, x.polarity, x.molar_mass] {
+            w.f64(v);
+        }
+        w.bool(x.crystalline);
+        w.str(&x.label);
     }
     w.finish()
 }
@@ -1020,8 +1520,10 @@ pub fn decode(bytes: &[u8]) -> Result<Scene> {
         ];
         let scale = f32::from_bits(r.u32()?);
         let angular_size = f32::from_bits(r.u32()?);
-        let detail = match r.tag("detail", 3)? {
+        let follows = r.tag("detail", 1 << 4)?;
+        let detail = match follows & 3 {
             0 => Detail::Unchanged,
+            3 => return Err(crate::wire::WireError::BadTag { what: "detail", tag: 3 }),
             1 => Detail::Explicit(get_specks(&mut r)?),
             _ => {
                 let key = PathKey(r.u128()?);
@@ -1042,7 +1544,10 @@ pub fn decode(bytes: &[u8]) -> Result<Scene> {
                 Detail::Recipe(Recipe { key, epoch, seed, count, stride, lag, checksum, blob })
             }
         };
-        nodes.push(NodeView { facts, facts_included, offset, scale, angular_size, detail });
+        let (first, stride) = if follows & 3 != 0 { (r.u32()?, r.u32()?) } else { (0, 1) };
+        let place = if follows & 4 != 0 { Some(Place { at: r.vec3()?, turn: r.quat()? }) } else { None };
+        let described = if follows & 8 != 0 { Some(get_described(&mut r)?) } else { None };
+        nodes.push(NodeView { facts, facts_included, offset, scale, angular_size, detail, first, stride, place, described });
     }
 
     let n = r.seq("dropped", KEY_BYTES)?;
@@ -1051,8 +1556,30 @@ pub fn decode(bytes: &[u8]) -> Result<Scene> {
         dropped.push(PathKey(r.u128()?));
     }
 
+    let n = r.seq("substances", SUBSTANCE_MIN_BYTES)?;
+    let mut substances = Vec::with_capacity(n);
+    for _ in 0..n {
+        let id = r.u32()?;
+        let atoms = r.seq("formula", 5)?;
+        let mut formula = Vec::with_capacity(atoms);
+        for _ in 0..atoms {
+            formula.push((r.u8()?, r.u32()?));
+        }
+        substances.push(SubstanceView {
+            id,
+            formula,
+            density: r.f64()?,
+            electronegativity: r.f64()?,
+            ionicity: r.f64()?,
+            polarity: r.f64()?,
+            molar_mass: r.f64()?,
+            crystalline: r.bool()?,
+            label: r.str()?,
+        });
+    }
+
     r.finish()?;
-    Ok(Scene { instant, world, trail, nodes, dropped })
+    Ok(Scene { instant, world, trail, nodes, dropped, substances })
 }
 
 // ---------------------------------------------------------------------------
@@ -1067,6 +1594,8 @@ pub struct Held {
     pub at: f64,
     /// Hash of the facts it was last sent, so unchanged facts are not resent.
     pub facts: u64,
+    /// The same of what the node describes, or zero where it was told nothing.
+    pub described: u64,
 }
 
 /// One connection's memory of what it has already been told.
@@ -1084,6 +1613,8 @@ pub struct Held {
 #[derive(Debug, Default)]
 pub struct Client {
     held: HashMap<PathKey, Held>,
+    /// Substances it has been told of.
+    told: std::collections::HashSet<u32>,
     /// Bytes this client has been sent, encoded.
     pub sent_bytes: u64,
     pub frames: u64,
@@ -1113,6 +1644,7 @@ impl Client {
     /// behind that starting again is cheaper than catching up.
     pub fn reset(&mut self) {
         self.held.clear();
+        self.told.clear();
     }
 
     /// Render one frame for this client, sending only what it does not have.
@@ -1120,7 +1652,14 @@ impl Client {
     /// The returned scene's [`Scene::dropped`] names the keys that left the
     /// query since the last frame, so the client can release them.
     pub fn frame(&mut self, world: &crate::engine::World, req: &ViewRequest) -> Scene {
+        self.frame_encoded(world, req).0
+    }
+
+    /// As [`Client::frame`], with the bytes it goes out as, which it has to
+    /// make anyway to count them.
+    pub fn frame_encoded(&mut self, world: &crate::engine::World, req: &ViewRequest) -> (Scene, Vec<u8>) {
         let mut scene = world.render_tracked(req, Some(&self.held));
+        scene.substances.retain(|x| self.told.insert(x.id));
 
         // Anything we believed it held that is not in this scene has gone out
         // of the query — walked away from, or culled by the node cap.
@@ -1141,6 +1680,10 @@ impl Client {
         self.dropped += scene.dropped.len() as u64;
 
         for n in &scene.nodes {
+            let described = match &n.described {
+                Some(d) => described_hash(d),
+                None => self.held.get(&n.facts.key).map(|h| h.described).unwrap_or(0),
+            };
             match &n.detail {
                 Detail::Unchanged => {
                     self.unchanged += 1;
@@ -1148,6 +1691,7 @@ impl Client {
                         // Keep holding what it holds; only the instant moves
                         // on, and only for a node it has detail for.
                         Some(h) => {
+                            h.described = described;
                             h.at = h.at.max(scene.instant - n.facts.lag);
                             if n.facts_included {
                                 h.facts = facts_hash(&n.facts);
@@ -1165,6 +1709,7 @@ impl Client {
                                     epoch: n.facts.epoch,
                                     at: f64::NEG_INFINITY,
                                     facts: facts_hash(&n.facts),
+                                    described,
                                 },
                             );
                         }
@@ -1184,6 +1729,7 @@ impl Client {
                             epoch: n.facts.epoch,
                             at: scene.instant,
                             facts: facts_hash(&n.facts),
+                            described,
                         },
                     );
                 }
@@ -1191,8 +1737,9 @@ impl Client {
         }
 
         self.frames += 1;
-        self.sent_bytes += encode(&scene).len() as u64;
-        scene
+        let bytes = encode(&scene);
+        self.sent_bytes += bytes.len() as u64;
+        (scene, bytes)
     }
 }
 
@@ -1209,6 +1756,8 @@ struct Candidate {
     /// Half-angle at the eye, radians. Infinite when there is no volume, which
     /// is how "always detail this one" falls out without a special case.
     angle: f64,
+    /// The turn from its own axes into the frame node's.
+    turn: Quat,
 }
 
 impl crate::engine::World {
@@ -1268,14 +1817,36 @@ impl crate::engine::World {
             cur = a.parent;
         }
 
-        let found = self.gather(idx, frame_radius, req.volume.as_ref());
+        let found = self.gather(idx, frame_radius, req.volume.as_ref(), req.outward);
         let budgets = share_bodies(self, &found, req.max_bodies);
 
         scene.nodes.reserve(found.len());
         for (c, want) in found.iter().zip(budgets) {
             let n = &self.tree.nodes[c.idx.get()];
             let facts = self.facts_of(c.idx);
-            let detail = self.detail_of(c.idx, req, held, want, c.angle);
+            let facts = if req.placed { facts } else { facts.without_made_of() };
+            let described = if req.placed { self.described_by(c.idx) } else { None };
+            // A piece of ground is said by its rule and its heights; what is
+            // left to send is what else is on it.
+            let first = match &described {
+                Some(Described::Ground(_)) => self.pieces_of_ground(c.idx).min(n.bodies.len()),
+                _ => 0,
+            };
+            let detail = match &described {
+                // Nothing drawn, and what would be drawn is the ground itself.
+                Some(Described::Ground(_)) if !n.is_materialised() => Detail::Unchanged,
+                Some(Described::Sheet(_) | Described::Sea(_) | Described::Air(_)) => Detail::Unchanged,
+                _ => self.detail_of(c.idx, req, held, want, c.angle, first),
+            };
+            let (first, stride) = match &detail {
+                Detail::Unchanged => (0, 1),
+                Detail::Recipe(r) => (first, r.stride),
+                Detail::Explicit(_) => (first, stride_for(n.bodies.len() - first, want) as u32),
+            };
+            let described = described.filter(|d| match held {
+                Some(h) => h.get(&n.key).is_none_or(|h| h.described != described_hash(d)),
+                None => true,
+            });
             // Facts travel only when they are news. For a neighbourhood of
             // things nobody is touching this is the difference between a few
             // hundred bytes a frame and thirty kilobytes.
@@ -1298,9 +1869,170 @@ impl crate::engine::World {
                 scale: (n.matter.radius / frame_radius) as f32,
                 angular_size: if c.angle.is_finite() { c.angle as f32 } else { 0.0 },
                 detail,
+                first: first as u32,
+                stride,
+                place: req.placed.then_some(Place { at: c.offset, turn: c.turn }),
+                described,
             });
         }
+        if req.placed {
+            scene.substances = self.substances_in(&scene, &found);
+        }
         scene
+    }
+
+    /// The substances a scene's nodes and bodies name.
+    fn substances_in(&self, scene: &Scene, found: &[Candidate]) -> Vec<SubstanceView> {
+        let mut ids = std::collections::BTreeSet::new();
+        for c in found {
+            ids.extend(self.tree.nodes[c.idx.get()].matter.mixture.entries().iter().map(|p| p.substance.0));
+        }
+        for n in &scene.nodes {
+            ids.extend(n.detail.specks().iter().map(|b| b.substance));
+        }
+        ids.into_iter()
+            .filter_map(|id| self.substances.get(crate::chem::SubstanceId(id)))
+            .map(|s| SubstanceView {
+                id: s.id.0,
+                formula: s.formula.0.iter().map(|(e, n)| (e.0, *n)).collect(),
+                density: s.props.density,
+                electronegativity: s.props.electronegativity,
+                ionicity: s.props.ionicity,
+                polarity: s.props.polarity,
+                crystalline: s.props.crystalline,
+                molar_mass: s.props.molar_mass,
+                label: s.label.clone().unwrap_or_default(),
+            })
+            .collect()
+    }
+
+    /// The rule a node's ground is generated by, where it is a piece of a
+    /// planet's.
+    fn ground_rule(&self, idx: NodeIdx) -> Option<&crate::recipe::Tiled> {
+        match self.tree.nodes[idx.get()].morphology.as_ref().and_then(|m| m.recipe.as_ref()) {
+            Some(crate::recipe::Recipe::Tiled(t)) if t.on_sphere() => Some(t),
+            _ => None,
+        }
+    }
+
+    /// How many of a node's bodies, from the first, are its ground: a ball's
+    /// six faces and its inside, a patch's cells and the columns under them.
+    fn pieces_of_ground(&self, idx: NodeIdx) -> usize {
+        match self.ground_rule(idx) {
+            Some(t) if t.is_ball() => 7,
+            Some(t) => 2 * t.cells() * t.cells(),
+            None => 0,
+        }
+    }
+
+    /// What a node describes rather than holds, if it describes anything.
+    fn described_by(&self, idx: NodeIdx) -> Option<Described> {
+        let n = &self.tree.nodes[idx.get()];
+        if let Some(s) = n.sheet.as_ref() {
+            return Some(Described::Sheet(SheetView {
+                nx: s.nx as u32,
+                ny: s.ny as u32,
+                dx: s.dx,
+                u: s.u,
+                v: s.v,
+                up: s.up,
+                corner: s.corner,
+                bed: s.bed.iter().map(|b| *b as f32).collect(),
+                depth: s.depth.iter().map(|d| *d as f32).collect(),
+                velocity: (0..s.depth.len())
+                    .map(|k| {
+                        let v = s.velocity(k);
+                        [v.dot(s.u) as f32, v.dot(s.v) as f32]
+                    })
+                    .collect(),
+            }));
+        }
+        if let Some(o) = n.ocean.as_ref() {
+            let f = |v: Vec3| [v.x as f32, v.y as f32, v.z as f32];
+            return Some(Described::Sea(SeaView {
+                n: o.n as u32,
+                radius: o.radius,
+                depth: o.depth,
+                g: o.g,
+                density: o.density,
+                tension: o.tension,
+                cells: o
+                    .cells
+                    .iter()
+                    .enumerate()
+                    .map(|(k, c)| SeaCell { up: f(c.up), eta: c.eta as f32, waves: o.wave_height(k) as f32, heading: f(c.heading) })
+                    .collect(),
+            }));
+        }
+        if n.atmosphere.is_some() {
+            let (base, density, height) = self.atmosphere_of(n.parent)?;
+            return Some(Described::Air(AirView { base, density, height }));
+        }
+        let t = self.ground_rule(idx)?;
+        Some(Described::Ground(GroundView {
+            sphere: t.sphere,
+            face: t.face,
+            level: t.level,
+            u: t.u,
+            v: t.v,
+            cells: t.cells() as u16,
+            side: t.side,
+            depth: t.depth,
+            centre: t.centre_of_mass_from_planet(),
+            heights: self.heights_of(idx, t),
+        }))
+    }
+
+    /// How far each cell of a piece of ground stands off its sphere, m: read
+    /// off the cells where the node holds them, and off the marks on it where
+    /// it does not. Empty where every one is within a micrometre, or within a
+    /// millionth of a cell, which is what a planet's face is held to: its
+    /// cells stand 3e-5 m off where the rule puts them, on 171 km.
+    fn heights_of(&self, idx: NodeIdx, t: &crate::recipe::Tiled) -> Vec<f32> {
+        let n = &self.tree.nodes[idx.get()];
+        if t.is_ball() {
+            return Vec::new();
+        }
+        let cells = t.cells();
+        let heights: Vec<f32> = if n.bodies.len() >= cells * cells {
+            let (centre, frame) = (t.centre_of_mass_from_planet(), t.frame());
+            // **The highest thing in each cell**, which is what water stands
+            // on (`shallow::Floor`): the cell, or the column under it where
+            // that comes up through it. It does on a patch something was cut
+            // from, by 4 mm in a 3 cm bowl a metre across, because the patch
+            // keeps its mass and its columns are drawn deeper to hold it.
+            let count = cells * cells;
+            (0..count)
+                .map(|c| match t.resting(c) {
+                    Some(rest) => {
+                        let cell = &n.bodies[c];
+                        let at = centre + frame.rotate(cell.pos);
+                        let up = cell.orientation.rotate(crate::math::v3(0.0, 0.0, 1.0));
+                        let through = match n.bodies.get(count + c) {
+                            Some(under) if n.bodies.len() >= 2 * count => (under.pos - cell.pos).dot(up) + under.half.z - cell.half.z,
+                            _ => 0.0,
+                        };
+                        ((at - rest).dot(rest.unit()) + through.max(0.0)) as f32
+                    }
+                    None => 0.0,
+                })
+                .collect()
+        } else {
+            let field = n.morphology.as_ref().map(|m| m.field.as_slice()).unwrap_or(&[]);
+            if field.is_empty() {
+                return Vec::new();
+            }
+            let half = t.field_half();
+            let at = |i: usize| -1.0 + 2.0 * (i as f64 + 0.5) / cells as f64;
+            (0..cells * cells)
+                .map(|c| field.iter().map(|d| d.height_at(at(c % cells), at(c / cells), half)).sum::<f64>() as f32)
+                .collect()
+        };
+        let flat = (1e-6 * 2.0 * n.matter.radius / cells.max(1) as f64).max(1e-6) as f32;
+        if heights.iter().all(|h| h.abs() < flat) {
+            return Vec::new();
+        }
+        heights
     }
 
     fn facts_of(&self, idx: NodeIdx) -> NodeFacts {
@@ -1326,6 +2058,11 @@ impl crate::engine::World {
             structural_parts: n.last_report.structural_parts as u32,
             materialised: n.is_materialised(),
             pinned: n.pinned,
+            parent: if n.parent.is_none() { n.key } else { self.tree.nodes[n.parent.get()].key },
+            slot: n.slot,
+            field: [n.gravity.x as f32, n.gravity.y as f32, n.gravity.z as f32],
+            elements: std::array::from_fn(|i| n.matter.composition.0[i] as f32),
+            mixture: n.matter.mixture,
         }
     }
 
@@ -1333,22 +2070,67 @@ impl crate::engine::World {
     ///
     /// Without a volume this is just the node asked for, which is the whole of
     /// the old behaviour and costs one push.
-    fn gather(&self, root: NodeIdx, frame_radius: f64, vol: Option<&Volume>) -> Vec<Candidate> {
+    fn gather(&self, root: NodeIdx, frame_radius: f64, vol: Option<&Volume>, outward: bool) -> Vec<Candidate> {
+        let mut out = vec![Candidate { idx: root, offset: Vec3::ZERO, angle: f64::INFINITY, turn: Quat::IDENTITY }];
         let Some(vol) = vol else {
-            return vec![Candidate { idx: root, offset: Vec3::ZERO, angle: f64::INFINITY }];
+            return out;
         };
         let eye = Vec3 { x: vol.eye[0], y: vol.eye[1], z: vol.eye[2] }.scale(frame_radius);
         let reach = vol.reach * frame_radius;
 
-        let mut out = vec![Candidate { idx: root, offset: Vec3::ZERO, angle: f64::INFINITY }];
+        self.gather_within(root, Vec3::ZERO, Quat::IDENTITY, NodeIdx::NONE, eye, reach, vol.detail_angle, &mut out);
+        if outward {
+            // **Outward from the frame node and not down from the root.** Each
+            // step up adds one offset, so what is beside the camera is placed by
+            // the few numbers that separate the two and never by the difference
+            // of two positions in a galaxy.
+            let (mut below, mut at, mut turn) = (root, Vec3::ZERO, Quat::IDENTITY);
+            loop {
+                let n = &self.tree.nodes[below.get()];
+                if n.parent.is_none() {
+                    break;
+                }
+                // An offset is in its parent's own axes, and this node's
+                // orientation is the turn from its axes into those.
+                turn = turn.then(n.motion.orientation.conjugate()).unit();
+                at = at - turn.rotate(n.motion.offset);
+                let up = n.parent;
+                let angle = self.tree.nodes[up.get()].matter.radius / (at - eye).norm().max(1e-300);
+                out.push(Candidate { idx: up, offset: at, angle, turn });
+                self.gather_within(up, at, turn, below, eye, reach, vol.detail_angle, &mut out);
+                below = up;
+            }
+        }
+
+        // Largest first, so the cap costs the things furthest away. The frame
+        // node keeps its place at the head: it is what was asked for.
+        out[1..].sort_by(|a, b| b.angle.total_cmp(&a.angle));
+        out.truncate(vol.max_nodes.max(1));
+        out
+    }
+
+    /// Everything promoted below `root`, which stands at `at` turned by `turn`
+    /// in the frame, but for what is below `except`.
+    #[allow(clippy::too_many_arguments)]
+    fn gather_within(
+        &self,
+        root: NodeIdx,
+        at: Vec3,
+        turn: Quat,
+        except: NodeIdx,
+        eye: Vec3,
+        reach: f64,
+        detail_angle: f64,
+        out: &mut Vec<Candidate>,
+    ) {
         // Descend through *promoted* children only. An unmaterialised node's
         // contents are a recipe, not a subtree — which is exactly why a city
         // of untouched buildings costs nothing to walk.
-        let mut stack = vec![(root, Vec3::ZERO, Quat::IDENTITY)];
+        let mut stack = vec![(root, at, turn)];
         while let Some((i, pos, rot)) = stack.pop() {
             let n = &self.tree.nodes[i.get()];
             for &c in &n.children {
-                if c.is_none() || c.get() >= self.tree.nodes.len() {
+                if c.is_none() || c == except || c.get() >= self.tree.nodes.len() {
                     continue;
                 }
                 let child = &self.tree.nodes[c.get()];
@@ -1364,22 +2146,16 @@ impl crate::engine::World {
                     continue;
                 }
                 let angle = child.matter.radius / d.max(1e-300);
-                out.push(Candidate { idx: c, offset: cpos, angle });
+                out.push(Candidate { idx: c, offset: cpos, angle, turn: crot });
                 // Below the detail angle there is nothing to draw and nothing
                 // inside it can be bigger, so the walk stops. This is what
                 // bounds the cost of a query by the screen rather than by the
                 // world.
-                if angle >= vol.detail_angle {
+                if angle >= detail_angle {
                     stack.push((c, cpos, crot));
                 }
             }
         }
-
-        // Largest first, so the cap costs the things furthest away. The frame
-        // node keeps its place at the head: it is what was asked for.
-        out[1..].sort_by(|a, b| b.angle.total_cmp(&a.angle));
-        out.truncate(vol.max_nodes.max(1));
-        out
     }
 
     /// What to say about one node.
@@ -1390,6 +2166,7 @@ impl crate::engine::World {
         held: Option<&HashMap<PathKey, Held>>,
         want: usize,
         angle: f64,
+        first: usize,
     ) -> Detail {
         let n = &self.tree.nodes[idx.get()];
 
@@ -1415,8 +2192,8 @@ impl crate::engine::World {
 
         let lag = self.render_lag(idx);
         if n.is_materialised() {
-            let stride = stride_for(n.bodies.len(), want);
-            return Detail::Explicit(specks_of(&n.bodies, n.matter.radius, lag, stride));
+            let stride = stride_for(n.bodies.len() - first, want);
+            return Detail::Explicit(specks_of(&n.bodies, n.topology.as_ref(), n.matter.radius, lag, first, stride));
         }
 
         // Nothing materialised. The server has no bodies to send — but it has
