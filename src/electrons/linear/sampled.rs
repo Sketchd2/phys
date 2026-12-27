@@ -534,7 +534,11 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
             eprintln!("  linear step {}: energy {energy:.10}, commutator {most:.1e}; so far Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", it + 1, timing[2], timing[3], timing[4]);
         }
     }
-    drop((coarse, past, hist));
+    // The engine's room is wanted for the forces.
+    drop((coarse, past, hist, std::mem::take(&mut full.on_grid), std::mem::take(&mut full.on_poisson)));
+    if let Some(d) = &mut dispersion {
+        d.follow.iter_mut().for_each(|f| *f = None);
+    }
     let weighted = weighted.unwrap_or_else(|| p_now.iter().map(|p| Matrix::zeros(p.n)).collect());
     let clock = Instant::now();
     let g = forces.then(|| gradient(&ways, p, &atoms, &grid, &full, dispersion.as_mut(), &p_now, &weighted));

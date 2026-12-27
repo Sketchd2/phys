@@ -777,6 +777,12 @@ impl PointForces for OnCard {
         self.moved(l, r, v.len(), &|_, i| v[i])
     }
 
+    fn rest(&mut self) {
+        self.last = None;
+        // What is let go of is free once the card has been asked how far it is.
+        self.card.device.poll(wgpu::PollType::Poll).ok();
+    }
+
     fn matrix(&mut self, s: &AtPoints, gradient: bool) -> Option<Matrix> {
         (self.gradient == gradient).then_some(())?;
         let limits = self.card.device.limits();

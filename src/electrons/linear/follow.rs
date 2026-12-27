@@ -114,11 +114,13 @@ impl Whole {
     fn of_factor(&mut self, basis: &Basis, batches: &Batches, points: usize, factor: &Columns, gradient: bool) -> Option<AtPoints> {
         let n = factor.l.len() / factor.r.max(1);
         let on = self.ready(basis, batches, n, gradient)?;
-        if gradient {
+        let made = if gradient {
             on.density(&factor.l, factor.r, points)
         } else {
             on.density_alone(&factor.l, factor.r, points).map(without_gradient)
-        }
+        };
+        on.rest();
+        made
     }
 
     /// The density the matrix `d` gives, as [`Whole::of_factor`].

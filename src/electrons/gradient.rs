@@ -73,6 +73,11 @@ pub trait PointForces: Send {
         None
     }
 
+    /// Nothing more is to be asked about the last factor: what is kept for that may go.
+    /// On a card it is the grid's points times the factor's columns, most of a gigabyte
+    /// for eight waters, and a box solved in four ways at once has four.
+    fn rest(&mut self) {}
+
     /// The matrix of the slopes `s`, `linear::follow`'s, whose first one, being no
     /// change of any other, is made here. `None` if the engine makes none.
     fn matrix(&mut self, _s: &AtPoints, _gradient: bool) -> Option<Matrix> {
@@ -563,10 +568,15 @@ fn xc_gradient_by_engine(ways: &[(&Basis, Vec<&DensityFactor>)], batches: &Batch
     let mut on = ways.iter().map(|(basis, _)| engine.prepare(basis, batches, n)).collect::<Option<Vec<_>>>()?;
     // Each way's factors, a spin each.
     let ls: Vec<Vec<(Vec<f64>, usize)>> = ways.iter().map(|(_, factors)| factors.iter().map(|f| (columns(f, n), f.r)).collect()).collect();
+    // One way's kept work makes its functions moving quicker; several are too much for a card.
+    let several = ways.len() > 1;
     let mut dens: Vec<AtPoints> = Vec::new();
     for (on, ls) in on.iter_mut().zip(&ls) {
         for (s, (l, r)) in ls.iter().enumerate() {
             let more = on.density(l, *r, points)?;
+            if several {
+                on.rest();
+            }
             match dens.get_mut(s) {
                 Some(all) => all.iter_mut().zip(&more).for_each(|(x, y)| x.iter_mut().zip(y).for_each(|(x, y)| *x += y)),
                 None => dens.push(more),
@@ -599,6 +609,9 @@ fn xc_gradient_by_engine(ways: &[(&Basis, Vec<&DensityFactor>)], batches: &Batch
         for (on, ls) in on.iter_mut().zip(&ls) {
             for ((l, r), s) in ls.iter().zip(&slopes) {
                 g = added(g, &by_atom(&on.moving(l, *r, s)?, grid, atoms, fowner));
+            }
+            if several {
+                on.rest();
             }
         }
         Some(g)
