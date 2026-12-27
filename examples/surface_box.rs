@@ -11,7 +11,7 @@
 //! An `ID` stands for every arrangement whose name starts with it; `partner/NAME`
 //! among them adds dispersion with that exchange partner (`pair_partners.rs`).
 //! `BOXES.txt` holds, for each arrangement, `box ID EDGE ATOMS` and then a line
-//! `Z x y z` an atom, in bohr. Each result goes to `OUT/ID.txt` when it is done;
+//! `Z x y z` an atom, in bohr; `EDGE` is `a,b,c` for a box that is not a cube. Each result goes to `OUT/ID.txt` when it is done;
 //! one already there is skipped, and one cut off resumes from its breakpoint,
 //! so the same command is simply run again.
 use phys::electrons::functional::Functional;
@@ -35,7 +35,10 @@ pub fn main() {
     while let Some(head) = lines.next() {
         let h: Vec<&str> = head.split_whitespace().collect();
         assert_eq!(h[0], "box");
-        let (id, edge, n) = (h[1], h[2].parse::<f64>().expect("an edge"), h[3].parse::<usize>().expect("a count"));
+        let (id, edge, n) = (h[1], h[2], h[3].parse::<usize>().expect("a count"));
+        // One edge for a cube, or `a,b,c`.
+        let sides: Vec<f64> = edge.split(',').map(|x| x.parse().expect("an edge")).collect();
+        let cell = Cell { lengths: if let [a, b, c] = sides[..] { [a, b, c] } else { [sides[0]; 3] } };
         let atoms: Vec<Vec<f64>> = lines.by_ref().take(n).map(|l| l.split_whitespace().map(|x| x.parse().expect("a number")).collect()).collect();
         let done = format!("{}/{id}.txt", a[1]);
         if !a[2..].iter().any(|w| id.starts_with(w.as_str())) || std::path::Path::new(&done).exists() {
@@ -89,7 +92,7 @@ pub fn main() {
             inverse: Inverse::WithoutRedundant(given("REDUNDANT", 1e-8)),
             grid_coulomb: Some(spec),
             coarse,
-            periodic: (edge > 0.0).then(|| Periodic::new(Cell::cubic(edge), 1.5)),
+            periodic: (sides[0] > 0.0).then(|| Periodic::new(cell, 1.5)),
             breakpoint: Some(saved.clone()),
             // ATOMS=1 starts from the free atoms' densities instead of the lone molecules'.
             // FIELDS=n has each molecule's field follow its electrons for the first n steps.
