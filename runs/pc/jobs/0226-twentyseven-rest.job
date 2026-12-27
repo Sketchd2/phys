@@ -1,4 +1,4 @@
-# Boxes of 27 waters, liquid near boiling first: the owner's word, 2026-12-27.
+# The rest of the 27-water boxes: t00 took 20 minutes in 0225.
 commit 0d6cf6c16ebfd93f215db6aa9220ac98bd9055d9
 crate gpu
 program box_on_card
@@ -7,4 +7,15 @@ env TOL 1e-6
 arg runs/e8f/hogg/surface/hundred/twentyseven.txt
 arg OUT
 arg partner/df2
-arg t
+arg t01
+arg t02
+arg t03
+arg t04
+arg t05
+arg t06
+arg t07
+arg t08
+arg t09
+arg t1
+arg t2
+arg t3
