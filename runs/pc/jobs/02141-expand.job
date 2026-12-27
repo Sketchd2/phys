@@ -1,0 +1,13 @@
+# Two missed boxes and two others, their molecules drawn apart whole, and the eight of each alone.
+commit c45c76bb5c68898422c5d0aa355263f88cd2678a
+crate gpu
+program box_on_card
+env TOL 1e-6
+env ENERGY 1
+arg runs/e8f/hogg/surface/hundred/expand.txt
+arg OUT
+arg partner/df2
+arg z05
+arg z23
+arg x37
+arg z29
