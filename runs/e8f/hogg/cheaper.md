@@ -420,7 +420,19 @@ are the others too, and in a box as narrow as 6.4 A they matter. The same waters
 It fits every clue: it belongs to the box and not to a place in it, does not care for the molecules' shapes, goes as the box grows, and cannot be learned, because the same surroundings
 in a larger box have not got it. **Every box solved so far has it**, 7 to 31 meV an atom, and so has the boiling point read off them.
 
-**What would mend it** (not built; the owner's to choose). The states that change sign from box to box can be had with real numbers: the functions' images are added with signs. Four such sets of signs
-(none, and each two of the three sides) cancel the nearest boxes and the next nearest exactly, and leave the corners', at 11 A. What they multiply is the matrices, densities and purifying, not the electrostatics,
-the exchange or the dispersion.
+**What mends it: functions that change sign from box to box** (the owner's word, the same evening; `electrons::linear::sampled`, `TURNS=faces`). The waves that were left out can be had with real
+numbers: the functions' images are added with signs. A box solved with its own functions and with those that turn along one side *is* the box doubled along that side, and that is what it is held to
+(`tests/sampled.rs`): one water in a box far too small for it (6 by 7 by 6.5 bohr, 1.6e-2 Ha out by itself), against the larger box solved as it is.
 
+| | energy off, Ha a water | forces off, Ha/bohr |
+|---|---|---|
+| doubled along x | 6e-11 | 3e-8 |
+| along y | 1e-10 | 3e-8 |
+| along z, with dispersion | 1e-10 | 4e-8 |
+| along x and z at once (four ways) | 5e-10 | 3e-8 |
+
+The four ways to use (its own, and one for each two sides together) cancel the nearest boxes and the next nearest exactly, and leave the corners', at 11 A. z05 by them (`SMALL=1`): **-29.0** meV an atom,
+where the three doublings add to -31.1. What is made four times is what is between functions: overlaps, matrices, densities, orbitals. The electrostatics, the exchange and the dispersion are of the one density.
+
+**The quick setting is a guide and not a correction.** Doubled on the PC with every function and dispersion (energy alone, 160 to 320 s a box): z05 along a -15.4 (quick: -14.1), z23 -3.1 (-2.5), x37 -8.4, z29 -7.0,
+and z05 drawn apart -0.07. The quick setting has 8 to 20% too little of it, 1 to 3 meV an atom on the worst boxes.
