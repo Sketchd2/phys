@@ -27,7 +27,7 @@ np.savez(cache,**T); print("asked in",round(time.time()-t0),"s",flush=True)
 D=[(L,x,T[key(L,x)]) for L,x in fr]; rng=np.random.default_rng(1); rng.shuffle(D); hold=D[::10]; D=[d for i,d in enumerate(D) if i%10]
 jax.config.update("jax_enable_x64",False); kind=lambda n:jnp.array((np.arange(n)%3>0).astype(int))
 def pack(D,cap=None):
-    E=[ST.edges(x,L) for L,x,_ in D]; cap=cap or max(len(e[0]) for e in E); P=[ST.pad(e,cap) for e in E]
+    E=[ST.edges(x,L) for L,x,_ in D]; cap=cap or int(200*1.07**np.ceil(np.log(max(len(e[0]) for e in E)/200+1e-9)/np.log(1.07))+1); P=[ST.pad(e,cap) for e in E]      # a few sizes: every one is compiled, and 270 were more than it could
     return [np.array([x for _,x,_ in D],np.float32),*(np.array([p[k] for p in P]) for k in range(3)),np.array([L for L,_,_ in D],np.float32),np.array([t[0] for *_,t in D],np.float32),np.array([t[2:].reshape(-1,3) for *_,t in D],np.float32),np.array([t[1] for *_,t in D],np.float32)]
 sizes=sorted({len(d[1]) for d in D}); groups=[]
 for n in sizes:      # alike in neighbours together, so that little of a batch is empty
