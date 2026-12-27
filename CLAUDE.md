@@ -183,6 +183,7 @@ cargo run --release --bin phys-bubble     # admin time dilation
 cargo run --release --bin phys-headless   # render from a byte stream only
 cargo run --release --bin phys-grow -- water   # grow a molecule's basis (E5b); resumes from grow-<name>.state
 cargo run --release --bin phys-queue -- plan.txt   # hand pair work to many machines; workers are phys-worker / phys-worker-gpu (docs/CLUSTER.md)
+cargo run --release -p phys-program -- test lake   # open a test in the viewer; no arguments opens an Earth (docs/VIEWING.md)
 cargo check --target wasm32-unknown-unknown --lib   # 2 s; nothing else builds it
 ```
 
@@ -699,8 +700,10 @@ points it produces. **E7 (dispersion) is built:** the vdW-DF kernel computed
 by the engine, its energy, potential and forces, self-consistent on a coarse
 grid and finished on a fine one (`electrons::vdw`, `tests/vdw.rs`); which
 exchange partner and how fine a final grid both wait for the boiling points. The program — the native wgpu renderer — is
-Phase 7 and waits for it; `program/` is a crate that finds an adapter and no
-more.
+Phase 7, and its first version was built ahead of the chemistry at the owner's
+request: `program/` is `phys-view`, a free camera in its own worlds and in any
+test (`docs/VIEWING.md`). Its colours are approximate, in `program/src/optics.rs`
+alone, until there is an optics law.
 
 ### What Phase 4 left, some of which Phase 5 met
 

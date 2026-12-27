@@ -16,6 +16,8 @@ struct Globals {
     size: vec4f,
     // the sky, as it is reflected
     sky: vec4f,
+    // where a sea has a sheet of water in place of it: four planes each
+    holes: array<vec4f, 64>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -421,6 +423,16 @@ fn sea_fs(i: SeaAt) -> Out {
         discard;
     }
     let p = d * (t * i.dir.w);
+    let first = u32(i.absorbs.w);
+    for (var h = first; h < first + u32(i.wave.w); h++) {
+        var inside = true;
+        for (var k = 4u * h; k < 4u * h + 4u; k++) {
+            inside = inside && dot(g.holes[k].xyz, p) + g.holes[k].w > 0.0;
+        }
+        if (inside) {
+            discard;
+        }
+    }
     // Ground at the very height of the sea is under it, or it would come and go.
     let me = depth_of(p.z) * 1.000002;
     if (textureLoad(depth, vec2i(i.clip.xy), 0) > me) {

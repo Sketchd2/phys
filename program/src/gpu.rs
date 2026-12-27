@@ -23,6 +23,7 @@ struct Globals {
     up: [f32; 4],
     size: [f32; 4],
     sky: [f32; 4],
+    holes: [[[f32; 4]; 4]; crate::picture::HOLES],
 }
 
 /// A card that was found, and the way to talk to it.
@@ -389,6 +390,7 @@ impl Renderer {
             up: [up[0], up[1], up[2], has_up as u32 as f32],
             size: [w as f32, h as f32, (p.instant % 1e6) as f32, self.ruled as u32 as f32],
             sky: [sky[0] * lit[0], sky[1] * lit[1], sky[2] * lit[2], 0.0],
+            holes: std::array::from_fn(|k| p.holes.get(k).copied().unwrap_or_default()),
         };
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
         queue.write_buffer(&self.screen, 0, bytemuck::cast_slice(&[width as f32, height as f32, self.encode as u32 as f32, p.exposure]));

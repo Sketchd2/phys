@@ -177,10 +177,16 @@ impl Session {
             }
             if hands.orbit != [0.0; 2] {
                 if self.pivot.is_none() {
-                    // What is in the middle; where nothing is, a place as far
-                    // off as the nearest thing.
-                    let at = c.pose(&self.known).and_then(|p| pick(&self.known, &p, v3(0.0, 0.0, -1.0))).map(|h| h.distance).unwrap_or(unit);
-                    self.pivot = Some((Thing { node: c.anchor, slot: None }, c.at + c.forward().scale(at)));
+                    self.pivot = c.pose(&self.known).map(|pose| {
+                        let hit = pick(&self.known, &pose, v3(0.0, 0.0, -1.0));
+                        // Where nothing is in the middle, a place as far off as
+                        // the nearest thing.
+                        let at = hit.map(|h| h.distance).unwrap_or(unit);
+                        let round = hit.and_then(|h| middle_of(&self.known, h.thing, pose.at));
+                        let at = round.unwrap_or(pose.at + pose.turn.rotate(v3(0.0, 0.0, -at)));
+                        let here = self.known.get(c.anchor).map(|h| h.place).unwrap_or(phys::view::Place { at: Vec3::ZERO, turn: phys::math::Quat::IDENTITY });
+                        (Thing { node: c.anchor, slot: None }, here.turn.conjugate().rotate(at - here.at))
+                    });
                 }
                 if let Some((t, p)) = self.pivot {
                     if t.node == c.anchor {
@@ -399,6 +405,21 @@ impl Session {
             None => format!("{}{}, {} across, {}", node(h), warmth(h.facts.temperature, h.facts.tier), length(2.0 * h.facts.radius), mass(h.facts.mass)),
         }
     }
+}
+
+/// What going round a thing goes round: its middle, seen from further off than
+/// its own size, and `None` from closer, where it is a place on it that is
+/// being looked at. A piece of ground or a sea is of the world it is on.
+fn middle_of(known: &Known, thing: Thing, from: Vec3) -> Option<Vec3> {
+    let mut t = thing;
+    while let Some(h) = known.get(t.node).filter(|h| h.described.is_some() && t.slot.is_none()) {
+        if h.ground().is_some_and(|g| g.face == phys::recipe::WHOLE_BALL) || h.facts.parent == t.node {
+            break;
+        }
+        t.node = h.facts.parent;
+    }
+    let (at, r) = t.place(known)?;
+    ((from - at).norm() > 1.5 * r).then_some(at)
 }
 
 /// The keys, as they are shown.

@@ -119,13 +119,22 @@ pub struct Sea {
     pub slope: f32,
     pub phase: f32,
     pub absorbs: [f32; 3],
-    pub pad: f32,
+    /// The first of its [`Hole`]s, and how many, as numbers a card takes.
+    pub first: f32,
     /// Wave number and which way they go.
     pub wave: [f32; 3],
-    pub pad2: f32,
+    pub holes: f32,
     pub scatters: [f32; 3],
-    pub pad3: f32,
+    pub pad: f32,
 }
+
+/// Where a sheet of water is what there is of a sea: the four planes through the
+/// planet's centre that bound the piece of ground it is on, each a normal and how
+/// far the camera is inside it, m.
+pub type Hole = [[f32; 4]; 4];
+
+/// The most of them that are drawn at once.
+pub const HOLES: usize = 16;
 
 /// An atmosphere.
 #[repr(C)]
@@ -165,6 +174,7 @@ pub struct Picture {
     pub water: Vec<WetCorner>,
     pub water_faces: Vec<u32>,
     pub seas: Vec<Sea>,
+    pub holes: Vec<Hole>,
     pub airs: Vec<Air>,
     pub light: Option<Light>,
     /// Metres from the camera to the nearest surface of anything.
@@ -310,7 +320,8 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
             }
             Some(Described::Sheet(s)) => {
                 if let Some(under) = known.get(h.facts.parent) {
-                    sheet(&mut out, &stuff_of(known, h, h.facts.temperature), under.place, s, &eye, optics);
+                    let Some(level) = Level::shown(known, h.facts.parent, s) else { continue };
+                    sheet(&mut out, &stuff_of(known, h, h.facts.temperature), under.place, &level, &eye, optics);
                 }
                 continue;
             }
@@ -336,6 +347,14 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                     }
                 }
                 out.nearest = out.nearest.min((d - radius).abs().max(1e-9));
+                let first = out.holes.len();
+                for g in sheets_of(known, h.facts.parent).into_iter().take(HOLES - first) {
+                    out.holes.push(sides_of(g).map(|n| {
+                        let n = planet.place.turn.rotate(n);
+                        let to = f3(eye.dir(n));
+                        [to[0], to[1], to[2], n.dot(from) as f32]
+                    }));
+                }
                 out.seas.push(Sea {
                     dir: f3(eye.dir(Vec3::ZERO - from).unit()),
                     dist: d as f32,
@@ -344,11 +363,11 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                     slope: slope as f32,
                     phase: phase as f32,
                     absorbs: rgb(m.absorbs),
-                    pad: 0.0,
+                    first: first as f32,
                     wave: f3(wave),
-                    pad2: 0.0,
+                    holes: (out.holes.len() - first) as f32,
                     scatters: rgb(m.scatters),
-                    pad3: 0.0,
+                    pad: 0.0,
                 });
                 continue;
             }
@@ -670,6 +689,16 @@ fn light(out: &mut Picture, eye: &Eye, mut shining: Vec<(f64, Vec3, f64, f64)>, 
 /// at (`ocean`, "The seabed is flat for now") — while the sea says how deep it
 /// is. Finer ground than that is where somebody went, and is as it is said.
 fn bed_under(known: &Known, key: PathKey, cell: f64) -> f64 {
+    let ball = ball_of(known, key);
+    let depth = known.iter().find_map(|(_, h)| match &h.described {
+        Some(Described::Sea(s)) if h.facts.parent == ball => Some(s.depth),
+        _ => None,
+    });
+    depth.filter(|d| cell > *d).unwrap_or(0.0)
+}
+
+/// The world a piece of ground is a piece of.
+fn ball_of(known: &Known, key: PathKey) -> PathKey {
     let mut ball = key;
     while let Some(h) = known.get(ball) {
         if h.ground().is_none_or(|g| g.face == WHOLE_BALL) || h.facts.parent == ball {
@@ -677,11 +706,57 @@ fn bed_under(known: &Known, key: PathKey, cell: f64) -> f64 {
         }
         ball = h.facts.parent;
     }
-    let depth = known.iter().find_map(|(_, h)| match &h.described {
-        Some(Described::Sea(s)) if h.facts.parent == ball => Some(s.depth),
-        _ => None,
-    });
-    depth.filter(|d| cell > *d).unwrap_or(0.0)
+    ball
+}
+
+/// The pieces of a world's ground whose water is told by a sheet rather than by
+/// its sea, the widest of any that lie within one another, nearest the camera's
+/// frame first.
+///
+/// The two are at the same height when the tide is in, and when it is out the sea
+/// would stand over sand the sheet says is dry.
+fn sheets_of(known: &Known, ball: PathKey) -> Vec<&GroundView> {
+    let shown: std::collections::HashSet<PathKey> = known
+        .iter()
+        .filter_map(|(_, h)| match &h.described {
+            Some(Described::Sheet(s)) if ball_of(known, h.facts.parent) == ball => Level::shown(known, h.facts.parent, s).map(|_| h.facts.parent),
+            _ => None,
+        })
+        .collect();
+    let within = |k: PathKey| {
+        let mut up = k;
+        while up != ball {
+            match known.get(up) {
+                Some(h) if h.facts.parent != up => up = h.facts.parent,
+                _ => break,
+            }
+            if shown.contains(&up) {
+                return true;
+            }
+        }
+        false
+    };
+    let mut all: Vec<(f64, &GroundView)> = shown
+        .iter()
+        .filter(|k| !within(**k))
+        .filter_map(|k| known.get(*k).and_then(|h| Some((h.place.at.norm(), h.ground()?))))
+        .filter(|(_, g)| g.face != WHOLE_BALL)
+        .collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all.into_iter().map(|(_, g)| g).collect()
+}
+
+/// The planes a piece of a sphere lies between, as normals pointing into it, in
+/// the planet's own axes. An edge of a cell of a cube is a great circle.
+fn sides_of(g: &GroundView) -> [Vec3; 4] {
+    let (right, up, out) = phys::recipe::face_axes(g.face);
+    let (a, b, half) = rule_of(g).face_span();
+    [
+        (right - out.scale(a - half)).unit(),
+        (out.scale(a + half) - right).unit(),
+        (up - out.scale(b - half)).unit(),
+        (out.scale(b + half) - up).unit(),
+    ]
 }
 
 /// The cells of a piece of ground, drawn as the surface through their tops.
@@ -884,6 +959,38 @@ pub struct Level<'a> {
 }
 
 impl<'a> Level<'a> {
+    /// What there is of a sheet to see: none where the ground under it is drawn
+    /// at the bottom of a sea, whose water that is; and none of the columns over
+    /// a cell that finer ground stands in place of, which has water of its own.
+    ///
+    /// Every piece of a shore has a sheet, the coarse ones too, and a coarse one
+    /// is flat where the world is round: 235 km across and 1.9 km deep at its
+    /// corners, over a face of an Earth.
+    pub fn shown(known: &Known, under: PathKey, s: &'a SheetView) -> Option<Level<'a>> {
+        let mut level = Level::of(s);
+        let Some(g) = known.get(under).and_then(|h| h.ground()) else { return Some(level) };
+        if bed_under(known, under, g.side / g.cells.max(1) as f64) > 0.0 {
+            return None;
+        }
+        let finer: std::collections::HashSet<usize> = (0..g.cells as usize * g.cells as usize)
+            .filter(|c| known.child_in(under, *c as u32).and_then(|k| known.get(k)).is_some_and(|h| h.ground().is_some()))
+            .collect();
+        if !finer.is_empty() {
+            let (rule, frame) = (rule_of(g), rule_of(g).frame());
+            for k in 0..level.wet.len() {
+                if !level.height[k].is_finite() {
+                    continue;
+                }
+                let at = level.point(k % s.nx as usize, k / s.nx as usize);
+                if rule.cell_of_direction(g.centre + frame.rotate(at)).is_some_and(|c| finer.contains(&c)) {
+                    level.wet[k] = false;
+                    level.height[k] = f64::NAN;
+                }
+            }
+        }
+        Some(level)
+    }
+
     pub fn of(s: &'a SheetView) -> Level<'a> {
         let (nx, ny) = (s.nx as usize, s.ny as usize);
         let wet: Vec<bool> = (0..nx * ny).map(|k| s.bed[k].is_finite() && s.depth[k] as f64 > phys::shallow::DRY).collect();
@@ -919,8 +1026,8 @@ impl<'a> Level<'a> {
     }
 }
 
-fn sheet(out: &mut Picture, stuff: &Stuff, under: Place, s: &SheetView, eye: &Eye, optics: &dyn Optics) {
-    let level = Level::of(s);
+fn sheet(out: &mut Picture, stuff: &Stuff, under: Place, level: &Level, eye: &Eye, optics: &dyn Optics) {
+    let s = level.sheet;
     let (nx, ny) = (s.nx as usize, s.ny as usize);
     let water = stuff.pools.iter().find(|p| p.1 == Phase::Liquid).map(|p| p.0.density).unwrap_or(1000.0);
     let m = optics.medium(&Stuff { density: water, ..stuff.clone() });
@@ -1038,8 +1145,11 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
             }
             Some(Described::Ground(_)) | Some(Described::Air(_)) => {}
             Some(Described::Sea(s)) => {
-                if let Some(t) = known.get(h.facts.parent).and_then(|p| meets(p.place.at - pose.at, s.radius, ray)) {
-                    offer(me, t, true);
+                if let Some((t, p)) = known.get(h.facts.parent).and_then(|p| Some((meets(p.place.at - pose.at, s.radius, ray)?, p))) {
+                    let at = p.place.turn.conjugate().rotate(pose.at + ray.scale(t) - p.place.at);
+                    if !sheets_of(known, h.facts.parent).iter().any(|g| sides_of(g).iter().all(|n| n.dot(at) > 0.0)) {
+                        offer(me, t, true);
+                    }
                 }
                 continue;
             }
@@ -1047,7 +1157,7 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
                 let Some(p) = known.get(h.facts.parent) else { continue };
                 let into = p.place.turn.conjugate();
                 let (o, d) = (into.rotate(pose.at - p.place.at), into.rotate(ray));
-                let level = Level::of(s);
+                let Some(level) = Level::shown(known, h.facts.parent, s) else { continue };
                 let fall = d.dot(s.up);
                 if fall.abs() < 1e-12 {
                     continue;

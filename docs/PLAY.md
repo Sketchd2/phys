@@ -5755,6 +5755,15 @@ stays on decoded bytes.
 *The program is its own crate* (`program/`, a workspace member), so that the
 core crate keeps no dependencies and its wasm32 build.
 
+*Asked for by the owner on 28 December 2026, ahead of the chemistry:* a real-time
+camera that moves around, from the continuum scale up, with tests such as the
+lake watchable through it, even slower than real time; the first version may
+approximate colours, and the intent stays that they are derived. **Built:**
+`phys-view`, whose design, commands and choices are in `docs/VIEWING.md`. The
+three scenarios are drawn through one path from decoded bytes and asserted on by
+their pixels in `program/tests/watched.rs`. What is left of the phase is the
+optics law below, and the frame rate it must hold, which is still not stated.
+
 **An optics law**, moved here from the chemistry (it was item 10 there) —
 the owner's answer is that the law to use is whichever gives the most accurate
 result per material and surface, computed thoroughly once and stored as that

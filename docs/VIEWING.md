@@ -245,7 +245,7 @@ it is always the real one. `Scene` is widened, append-only:
   and slot, and the field it sits in (which is what says which way is up).
 - **A body's shape**: a ball, a box or a rod, its half-extents and its turn, and
   the substance it is one of. A ball costs what it always did.
-- **What a node describes rather than holds** (`view::Form`): a patch of a
+- **What a node describes rather than holds** (`view::Described`): a patch of a
   planet's ground as its address and its cells' heights, a sheet as its columns'
   bed, depth and flow, a sea as its level and waves, an atmosphere as its base,
   density and scale height.
@@ -315,3 +315,107 @@ that one type.
 Light comes from what shines in the scene. A world with nothing in it that
 shines — the lake's Earth has no sun — is lit by a lamp the viewer carries, and
 the screen says that too.
+
+## Running it
+
+On the owner's PC, from the repository, in PowerShell or a command prompt. The
+first build takes a while and the ones after it do not.
+
+```sh
+git fetch origin claude/viewer
+git checkout claude/viewer
+
+# the lake test, live
+cargo run --release -p phys-program -- test lake rain_on_a_basin_stands_as_a_lake
+
+# the beach under a tide, and a planet from a loose ball
+cargo run --release -p phys-program -- test tidal_beach a_beach_under_a_tide_for_a_year
+cargo run --release -p phys-program -- test accretion a_loose_ball_of_matter_in_orbit_becomes_a_planet
+
+# the program's own worlds: earth (the default), galaxy, cloud, sun
+cargo run --release -p phys-program
+cargo run --release -p phys-program -- open galaxy
+
+# what there is to open
+cargo run --release -p phys-program -- tests
+cargo run --release -p phys-program -- worlds
+```
+
+A test file with no test named runs all of it, and Tab goes from one world to the
+next. To watch something started some other way, leave the viewer listening and
+name it to whatever steps a world:
+
+```sh
+cargo run --release -p phys-program -- listen
+PHYS_WATCH=127.0.0.1:7117 cargo test --test lake -- --nocapture          # sh
+$env:PHYS_WATCH="127.0.0.1:7117"; cargo test --test lake -- --nocapture  # PowerShell
+```
+
+| | |
+|---|---|
+| drag left | go round what is in the middle |
+| drag right | look about |
+| wheel | nearer, further |
+| W A S D, E Q | fly; up, down |
+| Shift, Ctrl | faster, slower |
+| Z C | roll, where nothing says which way is up |
+| F | go to what is in the middle and stay with it; again to let go |
+| Home or R, Tab | back to the start; the next world |
+| Space, `.` | pause; one frame |
+| `[` `]` | time slower, faster, in the program's own worlds |
+| `-` `=` | fewer, more frames of the world a second |
+| L, G | the viewer's lamp; the ground's cells |
+| P, H, Esc | keep a picture; these keys; quit |
+
+Speed goes with how far off the nearest thing is, so the same keys cross a
+galaxy and a puddle. `[` and `]` do nothing to a test: how much time a frame
+covers is part of what it tests.
+
+`--shoot FILE.png` draws without a window, which is how it is checked where there
+is no display; `phys-view --help` has the rest.
+
+## What was decided in the building
+
+**The sheet is the water wherever there is a sheet.** A sheet over a shore and
+the planet's own sea stand at the same height, to under 0.1 mm on the tidal
+beach's second frame, and the sea was drawn over the sheet. The picture looked
+right and the pixel test said that taking the sheet away changed none of 1146
+wet columns. The sea is now cut away over any ground with a sheet, by the four
+planes that bound that ground, or it would stand over sand the tide had left.
+
+**A coarse sheet is not drawn over a sea's bed.** Every piece of a shore has a
+sheet, and one 235 km across is flat where the world is round: 2.1 km deep at its
+corners.
+
+**The sea's bed is drawn as deep as the sea says it is**, where a cell is wider
+than the sea is deep. The engine's ground and its sea are at the same height for
+now (`src/ocean.rs`), and drawn so they flicker through each other.
+
+**Water fades in over its first 0.3 mm.** A film of 0.01 mm is really there in two
+corners of the lake's patch, and an edge drawn at the engine's own `DRY` (1e-6 m)
+made it look like a pool.
+
+**Thin gas is drawn as haze, more of it than there is.** A cloud at 20 K is a
+vacuum to look at. The screen says so.
+
+**A steered world is told two sizes** (`Ask::detail_angle` and `Ask::resolution`):
+how small a dot is worth sending, and how finely the ground is worth dividing.
+With one number for both, either the ground stayed coarse or the scene held every
+speck in the galaxy.
+
+**The Earth's moon stays a body until somebody goes to it.** Made a node and then
+left, it comes back at 2053 K where it was 250 K, when its detail is folded away.
+
+## Checked by
+
+`program/tests/watched.rs` opens the three tests of the done-when, draws them
+off-screen and asks of the pixels what the decoded scene says should be there:
+
+- the lake and the beach: every column a neighbourhood deep in water changes when
+  the water is taken out of the picture, and no dry one does;
+- the beach: a blue sky that is black without its air;
+- the planet: loose with gaps first, then a round whole disc of the size its
+  radius makes it, and orange, which is Planck's law at 1740 K.
+
+`tests/watch.rs` runs a world watched and unwatched and compares the saves byte for
+byte, and `tests/view.rs` and `tests/viewing.rs` hold the seam.
