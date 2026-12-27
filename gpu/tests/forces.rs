@@ -24,7 +24,7 @@ fn the_cards_forces_are_the_processors() {
         unpaired: 0,
     }.problem(Functional::Pbe);
     p.without_primitives_below(0.1);
-    let cell = Cell::cubic(9.0);
+    let cell = Cell::cubic(9.0).turning([true, true, false]);
     let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
     let owner: Vec<usize> = p.basis.shells.iter().map(|s| p.nuclei.iter().position(|(_, x)| *x == s.centre).expect("on a nucleus")).collect();
     let g = grid(&cell, &atoms, 30, 8, true);

@@ -324,19 +324,26 @@ struct OnCard {
     back: wgpu::Buffer,
 }
 
+/// The sign a shell's coefficients are counted from.
+pub(crate) fn sign(s: &phys::electrons::basis::Shell) -> f64 {
+    if s.coefficients.first().is_some_and(|c| *c < 0.0) { -1.0 } else { 1.0 }
+}
+
 impl MatrixEngine for GpuMatrices {
     fn prepare(&self, basis: &Basis, batches: &Batches, n: usize) -> Option<Box<dyn PointMatrix>> {
         let dev = &self.card.device;
         if basis.shells.iter().any(|s| s.l > MOST_L) {
             return None;
         }
-        // Images of one shell share its primitives.
+        // Images of one shell share its primitives, each with its own sign: a turned cell's
+        // (`periodic::Cell::turned`) differ in nothing else.
+        let signs: Vec<f64> = basis.shells.iter().map(sign).collect();
         let mut prims: Vec<[f32; 2]> = Vec::new();
         let mut seen = std::collections::HashMap::new();
-        let prim0: Vec<u32> = basis.shells.iter().map(|s| {
-            let key: Vec<u64> = s.exponents.iter().chain(&s.coefficients).map(|x| x.to_bits()).collect();
+        let prim0: Vec<u32> = basis.shells.iter().zip(&signs).map(|(s, by)| {
+            let key: Vec<u64> = s.exponents.iter().copied().chain(s.coefficients.iter().map(|c| by * c)).map(f64::to_bits).collect();
             *seen.entry(key).or_insert_with(|| {
-                prims.extend(s.exponents.iter().zip(&s.coefficients).map(|(a, c)| [*a as f32, *c as f32]));
+                prims.extend(s.exponents.iter().zip(&s.coefficients).map(|(a, c)| [*a as f32, (by * c) as f32]));
                 (prims.len() - s.exponents.len()) as u32
             })
         }).collect();
@@ -412,7 +419,10 @@ impl MatrixEngine for GpuMatrices {
                         prim0: prim0[of[0]],
                         prims: sh.exponents.len() as u32,
                     });
-                    images.extend(of.iter().flat_map(|s| near(basis.shells[*s].centre)));
+                    images.extend(of.iter().flat_map(|s| {
+                        let [x, rest] = near(basis.shells[*s].centre);
+                        [[x[0], x[1], x[2], signs[*s] as f32], rest]
+                    }));
                 }
                 points.extend(pts.iter().flat_map(|p| near(*p)));
                 order.extend(batches.points_of(b).iter().map(|i| *i as u32));

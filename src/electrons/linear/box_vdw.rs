@@ -193,6 +193,8 @@ pub struct BoxNonlocalGrid {
     pub grid: Grid,
     pub images: super::periodic::BoxBasis,
     pub batches: super::super::scf::Batches,
+    /// Where the images reach.
+    extent: ([f64; 3], [f64; 3]),
 }
 
 impl BoxNonlocalGrid {
@@ -202,7 +204,13 @@ impl BoxNonlocalGrid {
         let (lo, hi) = super::periodic::extent(&grid);
         let images = super::periodic::box_basis(basis, cell, lo, hi);
         let batches = super::periodic::box_batches(&images, &grid);
-        BoxNonlocalGrid { grid, images, batches }
+        BoxNonlocalGrid { grid, images, batches, extent: (lo, hi) }
+    }
+
+    /// The images this grid's batches name, of the functions of `cell`, which may turn
+    /// along its sides (`Cell::turned`).
+    pub(super) fn images_of(&self, basis: &super::super::basis::Basis, cell: &Cell) -> super::super::basis::Basis {
+        super::periodic::box_basis(basis, cell, self.extent.0, self.extent.1).basis
     }
 
     /// The term as `spec` has it, of a density on this grid.
@@ -270,6 +278,13 @@ impl BoxNonlocalGrid {
     /// [`BoxNonlocalGrid::gradient`] of sums already made.
     #[allow(clippy::too_many_arguments)]
     pub fn gradient_of(&self, basis: &super::super::basis::Basis, cell: &Cell, positions: &[[f64; 3]], owner: &[usize], d: &super::super::linalg::Matrix, dens: &[(f64, [f64; 3])], f: &NonlocalForces) -> Vec<[f64; 3]> {
+        self.gradient_of_ways(basis, cell, positions, owner, &[(&self.images.basis, d)], dens, f)
+    }
+
+    /// [`BoxNonlocalGrid::gradient_of`] of a density with functions turning in more `ways`
+    /// than one, each its images and its matrix; `dens` is their sum's.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn gradient_of_ways(&self, basis: &super::super::basis::Basis, cell: &Cell, positions: &[[f64; 3]], owner: &[usize], ways: &[(&super::super::basis::Basis, &super::super::linalg::Matrix)], dens: &[(f64, [f64; 3])], f: &NonlocalForces) -> Vec<[f64; 3]> {
         let mut fowner = vec![0usize; basis.size];
         for (is, sh) in basis.shells.iter().enumerate() {
             for k in 0..sh.size() {
@@ -278,6 +293,6 @@ impl BoxNonlocalGrid {
         }
         let wrapped: Vec<[f64; 3]> = positions.iter().map(|p| cell.wrap(*p)).collect();
         let shares = super::shares::Partition::new(cell, &wrapped);
-        super::super::gradient::nonlocal_gradient_on(&self.images.basis, &self.batches, &self.grid, positions.len(), &fowner, d, dens, f, &shares)
+        super::super::gradient::nonlocal_gradient_of_ways(ways, &self.batches, &self.grid, positions.len(), &fowner, dens, f, &shares)
     }
 }

@@ -42,7 +42,7 @@ fn the_cards_shares_move_as_the_processors() {
         ([8.0, 8.0, 8.0], 1, 5_000, 0.99, 1.0, 12.0),
         ([40.0, 40.0, 40.0], 60, 3_000, 0.5, 0.25, 35.0),
     ] {
-        let cell = Cell { lengths };
+        let cell = Cell::of(lengths);
         let mut atoms: Vec<[f64; 3]> = Vec::new();
         while atoms.len() < na {
             let x: [f64; 3] = std::array::from_fn(|e| next() * lengths[e] * within);

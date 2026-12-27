@@ -19,7 +19,7 @@ struct Cell {
 
 @group(0) @binding(1) var<storage, read> cells: array<Cell>;
 @group(0) @binding(2) var<storage, read> points: array<vec4<f32>>;
-@group(0) @binding(3) var<storage, read> images: array<vec4<f32>>;
+@group(0) @binding(3) var<storage, read> images: array<vec4<f32>>;      // and its sign
 @group(0) @binding(4) var<storage, read> prims: array<vec2<f32>>;
 //BINDINGS
 
@@ -44,7 +44,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
             let e = prims[c.prim0 + i];
             let x = e.x * r2;
             if (x < 60.0) {
-                let v = e.y * exp(-x);
+                let v = images[i0].w * e.y * exp(-x);
                 rad = rad + v;
                 drad = drad - 2.0 * e.x * v;
             }

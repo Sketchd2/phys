@@ -37,6 +37,7 @@ use super::super::linalg::{alone, eigh, pivoted_factor, product_nt_shared, trans
 use std::sync::atomic::Ordering::Relaxed;
 use super::super::scf::{diis_weights, parallel_in_turn, Problem};
 use super::occupied::{applied, between, combined, less, Following, Found, Metric};
+use super::periodic::Cell;
 use super::sparse::{Layout, Sparse};
 use super::{Coarse, CoarseGrid, CoarseLevel, Periodic, Settings, Start};
 
@@ -114,6 +115,8 @@ pub fn molecules(problem: &Problem, periodic: Option<Periodic>) -> Vec<Vec<(usiz
 /// One molecule: its functions among the whole problem's, and it by itself.
 struct Part {
     functions: Vec<usize>,
+    /// How far each function was moved, by whole cells, to have the molecule in one piece.
+    moved: Vec<[f64; 3]>,
     problem: Problem,
     /// For the thread that is making its field.
     level: std::sync::Mutex<CoarseLevel>,
@@ -251,6 +254,10 @@ impl Molecules {
             let place = |a: usize| piece.iter().find(|(b, _)| *b == a).expect("the piece's atom").1;
             let shells: Vec<Shell> = mine.iter().map(|&s| Shell { centre: place(owner[s]), ..problem.basis.shells[s].clone() }).collect();
             let functions: Vec<usize> = mine.iter().flat_map(|&s| offsets[s]..offsets[s] + problem.basis.shells[s].size()).collect();
+            let moved = mine.iter().flat_map(|&s| {
+                let (to, from) = (place(owner[s]), problem.basis.shells[s].centre);
+                std::iter::repeat_n(std::array::from_fn(|k| to[k] - from[k]), problem.basis.shells[s].size())
+            }).collect();
             let nuclei: Vec<(f64, [f64; 3])> = piece.iter().map(|(a, p)| (problem.nuclei[*a].0, *p)).collect();
             let pairs = 0.5 * nuclei.iter().map(|(z, _)| z).sum::<f64>();
             let guess = problem.guess.as_ref().map(|(d, _)| {
@@ -267,7 +274,7 @@ impl Molecules {
             let m = functions.len();
             let (root, ..) = super::without_redundant(&block(&overlap.a, n, &functions), INDEPENDENT);
             let rows: Vec<f64> = functions.iter().flat_map(|&i| overlap.a[i * n..(i + 1) * n].iter().copied()).collect();
-            Some(Part { onto: times(&times(&root.a, &root.a, m, m, m), &rows, m, m, n), functions, problem: one, level: std::sync::Mutex::new(level), orbitals })
+            Some(Part { onto: times(&times(&root.a, &root.a, m, m, m), &rows, m, m, n), functions, moved, problem: one, level: std::sync::Mutex::new(level), orbitals })
         };
         let mut parts: Vec<(usize, Option<Part>)> = parallel_in_turn(pieces.len(), &|it: &mut dyn Iterator<Item = usize>| alone(|| it.map(|i| (i, part(&pieces[i]))).collect::<Vec<_>>())).into_iter().flatten().collect();
         parts.sort_by_key(|x| x.0);
@@ -308,6 +315,22 @@ impl Molecules {
         let n = self.known.len() / r;
         let c = self.orbitals(n);
         let l = times(&c, &inverse_root(&times(&turned(&c, n, r), &self.known, r, n, r), r)?, n, r, r);
+        Some(density(&l, n, r))
+    }
+
+    /// [`Molecules::density`] in the functions of `cell`, which may turn along its sides,
+    /// and their overlap: where a function was moved to have its molecule in one piece, it
+    /// is the cell's times the sign it has there.
+    pub(super) fn density_in(&self, overlap: &Matrix, cell: &Cell) -> Option<Matrix> {
+        let n = overlap.n;
+        let mut c = self.orbitals(n);
+        let r = c.len() / n;
+        for (&i, by) in self.parts.iter().flat_map(|p| p.functions.iter().zip(&p.moved)) {
+            let sign = cell.sign(*by);
+            c[i * r..(i + 1) * r].iter_mut().for_each(|x| *x *= sign);
+        }
+        let known = times(&overlap.a, &c, n, n, r);
+        let l = times(&c, &inverse_root(&times(&turned(&c, n, r), &known, r, n, r), r)?, n, r, r);
         Some(density(&l, n, r))
     }
 

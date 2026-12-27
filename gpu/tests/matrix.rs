@@ -21,7 +21,8 @@ fn the_cards_matrix_is_the_processors_to_single_precision() {
         unpaired: 0,
     }.problem(Functional::Pbe);
     p.without_primitives_below(0.1);
-    let cell = Cell::cubic(11.75);
+    // Functions that change sign from cell to cell along two sides, too.
+    let cell = Cell::cubic(11.75).turning([true, false, true]);
     let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
     let g = grid(&cell, &atoms, 30, 8, true);
     let (lo, hi) = extent(&g);
@@ -62,7 +63,7 @@ fn the_cards_density_is_the_processors_to_single_precision() {
         unpaired: 0,
     }.problem(Functional::Pbe);
     p.without_primitives_below(0.1);
-    let cell = Cell::cubic(9.0);
+    let cell = Cell::cubic(9.0).turning([true, true, false]);
     let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
     let g = grid(&cell, &atoms, 20, 6, true);
     let (lo, hi) = extent(&g);

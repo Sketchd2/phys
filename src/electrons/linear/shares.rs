@@ -653,7 +653,7 @@ mod tests {
             (seed >> 11) as f64 / (1u64 << 53) as f64
         };
         for (lengths, na) in [([9.0, 11.0, 10.0], 18), ([17.0, 14.0, 21.0], 3), ([8.0, 8.0, 8.0], 1)] {
-            let cell = Cell { lengths };
+            let cell = Cell::of(lengths);
             let mut atoms: Vec<[f64; 3]> = Vec::new();
             while atoms.len() < na {
                 let x: [f64; 3] = std::array::from_fn(|e| next() * lengths[e]);

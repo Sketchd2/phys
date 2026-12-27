@@ -1,0 +1,90 @@
+//! A box whose functions turn along some of its sides (`electrons::linear::sampled`)
+//! against the larger box they stand for, solved as it is.
+
+use phys::electrons::basis::{Basis, Shell};
+use phys::electrons::functional::Functional;
+use phys::electrons::linear::periodic::Cell;
+use phys::electrons::linear::poisson::PoissonSpec;
+use phys::electrons::linear::vdw_far::FarSpec;
+use phys::electrons::linear::{solve_with_gradient, Coarse, CoarseGrid, Finish, Inverse, Periodic, Settings, Start};
+use phys::electrons::scf::Problem;
+use phys::electrons::vdw::NonlocalSpec;
+
+/// A water in a box too small for it, in a small even-tempered basis, its second
+/// hydrogen on the box's other side.
+const SIDES: [f64; 3] = [6.0, 7.0, 6.5];
+
+fn water(times: [usize; 3], moved: f64, dispersion: bool) -> Problem {
+    let mut shells = Vec::new();
+    let (mut nuclei, mut sizes) = (Vec::new(), Vec::new());
+    let (o, h1, h2) = ([5.2, 1.0, 2.0 + moved], [5.6, 2.43, 3.0], [5.2, -0.4 + SIDES[1], 3.1]);
+    for cell in 0..times[0] * times[1] * times[2] {
+        let t = [cell % times[0], cell / times[0] % times[1], cell / times[0] / times[1]];
+        let at = |p: [f64; 3]| std::array::from_fn(|k| p[k] + t[k] as f64 * SIDES[k]);
+        for (at, z, size, s, p) in [(at(o), 8.0, 1.0, 5, 3), (at(h1), 1.0, 0.6, 3, 1), (at(h2), 1.0, 0.6, 3, 1)] {
+            shells.extend((0..s).map(|k| Shell::primitive(at, 0, 0.3 * 3f64.powi(k))));
+            shells.extend((0..p).map(|k| Shell::primitive(at, 1, 0.4 * 3f64.powi(k))));
+            nuclei.push((z, at));
+            sizes.push(size);
+        }
+    }
+    let pairs = 5.0 * (nuclei.len() / 3) as f64;
+    let nonlocal = dispersion.then(|| NonlocalSpec { far: Some(FarSpec::default()), ..NonlocalSpec::in_the_field(-1.887) });
+    Problem { basis: Basis::new(shells), nuclei, sizes, alpha: pairs, beta: pairs, functional: if dispersion { Functional::Rpw86XLdaC } else { Functional::Pbe }, radial: 50, theta: 10, auxiliary: None, prune: true, guess: None, nonlocal }
+}
+
+fn settings(times: [usize; 3], turns: &[[bool; 3]]) -> Settings {
+    Settings {
+        inverse: Inverse::WithoutRedundant(1e-8),
+        grid_coulomb: Some(PoissonSpec { radial: 50, theta: 10, lmax: 6, matrix_radial: 50, ..PoissonSpec::default() }),
+        coarse: Coarse::At(CoarseGrid { radial: 30, angular: 8, lmax: 4 }),
+        periodic: Some(Periodic::new(Cell::of(std::array::from_fn(|k| times[k] as f64 * SIDES[k])), 1.5)),
+        start: Start::Molecules,
+        finish: Finish::Visited,
+        turns: turns.to_vec(),
+        ..Settings::default()
+    }
+}
+
+/// The furthest any of the forces of `one` is from those of the same atom in every copy
+/// of it in `more`.
+fn far(one: &[[f64; 3]], more: &[[f64; 3]]) -> f64 {
+    one.iter().cycle().zip(more).flat_map(|(a, b)| (0..3).map(move |e| (a[e] - b[e]).abs())).fold(0.0, f64::max)
+}
+
+/// The box with functions turning in the ways `turns` too, against the box `times` as
+/// large along each side: the same energy for each water and the same forces, where the
+/// box by itself is 1e-2 hartree off.
+fn stands_for(times: [usize; 3], turns: &[[bool; 3]], dispersion: bool) {
+    let copies = times.iter().product::<usize>() as f64;
+    let (one, _, g) = solve_with_gradient(&water([1; 3], 0.0, dispersion), 60, 1e-11, &settings([1; 3], turns));
+    let (all, _, h) = solve_with_gradient(&water(times, 0.0, dispersion), 60, 1e-11, &settings(times, &[]));
+    let (alone, _, a) = solve_with_gradient(&water([1; 3], 0.0, dispersion), 60, 1e-11, &settings([1; 3], &[]));
+    let whole = all.energy / copies;
+    println!("{times:?}: {:.10} against {whole:.10}, off {:.1e}, the box alone {:.1e}; forces off {:.1e}, the box alone {:.1e}", one.energy, one.energy - whole, alone.energy - whole, far(&g, &h), far(&a, &h));
+    println!("  parts off {:.1e} {:.1e} {:.1e} {:.1e} {:.1e}", one.kinetic_and_nuclear - all.kinetic_and_nuclear / copies, one.coulomb - all.coulomb / copies, one.exchange_correlation - all.exchange_correlation / copies, one.nonlocal - all.nonlocal / copies, one.nuclear_repulsion - all.nuclear_repulsion / copies);
+    assert!(one.converged && all.converged && alone.converged);
+    assert!((alone.energy - whole).abs() > 5e-3 && far(&a, &h) > 1e-3, "a box that needs no other ways proves nothing");
+    assert!((one.energy - whole).abs() < 1e-7 && far(&g, &h) < 1e-6);
+}
+
+#[test]
+fn turning_along_x_is_the_box_doubled_along_x() {
+    stands_for([2, 1, 1], &[[true, false, false]], false);
+}
+
+#[test]
+fn turning_along_y_is_the_box_doubled_along_y() {
+    stands_for([1, 2, 1], &[[false, true, false]], false);
+}
+
+/// With dispersion, on a grid of its own.
+#[test]
+fn turning_along_z_is_the_box_doubled_along_z() {
+    stands_for([1, 1, 2], &[[false, false, true]], true);
+}
+
+#[test]
+fn turning_along_two_sides_is_the_box_doubled_along_both() {
+    stands_for([2, 1, 2], &[[true, false, false], [false, false, true], [true, false, true]], false);
+}

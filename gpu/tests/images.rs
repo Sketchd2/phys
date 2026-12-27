@@ -46,7 +46,7 @@ fn the_cards_images_are_the_processors_to_single_precision() {
         unpaired: 0,
     }.problem(Functional::Pbe);
     p.without_primitives_below(0.3);
-    let cell = Cell { lengths: [8.0, 9.0, 8.5] };
+    let cell = Cell::of([8.0, 9.0, 8.5]);
     let atoms: Vec<([f64; 3], f64)> = p.nuclei.iter().zip(&p.sizes).map(|((_, x), r)| (*x, *r)).collect();
     let charges: Vec<f64> = p.nuclei.iter().map(|x| x.0).collect();
     let owner: Vec<usize> = p.basis.shells.iter().map(|s| p.nuclei.iter().position(|(_, x)| (0..3).all(|k| (x[k] - s.centre[k]).abs() < 1e-10)).expect("every shell sits on a nucleus")).collect();

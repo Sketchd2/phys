@@ -18,6 +18,7 @@ use phys::electrons::functional::Functional;
 use phys::electrons::linear::periodic::Cell;
 use phys::electrons::linear::poisson::PoissonSpec;
 use phys::electrons::linear::vdw_far::FarSpec;
+use phys::electrons::linear::sampled::FACES;
 use phys::electrons::linear::{solve, solve_with_gradient, Coarse, Finish, Inverse, Periodic, Settings, Start};
 use phys::electrons::molecule::Molecule;
 use phys::electrons::vdw::NonlocalSpec;
@@ -38,7 +39,7 @@ pub fn main() {
         let (id, edge, n) = (h[1], h[2], h[3].parse::<usize>().expect("a count"));
         // One edge for a cube, or `a,b,c`.
         let sides: Vec<f64> = edge.split(',').map(|x| x.parse().expect("an edge")).collect();
-        let cell = Cell { lengths: if let [a, b, c] = sides[..] { [a, b, c] } else { [sides[0]; 3] } };
+        let cell = Cell::of(if let [a, b, c] = sides[..] { [a, b, c] } else { [sides[0]; 3] });
         let atoms: Vec<Vec<f64>> = lines.by_ref().take(n).map(|l| l.split_whitespace().map(|x| x.parse().expect("a number")).collect()).collect();
         let done = format!("{}/{id}.txt", a[1]);
         if !a[2..].iter().any(|w| id.starts_with(w.as_str())) || std::path::Path::new(&done).exists() {
@@ -87,13 +88,24 @@ pub fn main() {
         }
         // FULL=1 iterates on the full grid throughout.
         let coarse = if std::env::var_os("FULL").is_some() { Coarse::Never } else { Coarse::Derived };
+        // TURNS=faces has the functions also change sign from cell to cell along each two of
+        // its sides (`linear::sampled`), which leaves a box's electrons only the images at its
+        // corners; or the ways themselves, `x`, `xy,xz,yz`. Such a solve keeps no breakpoint.
+        let turns: Vec<[bool; 3]> = match std::env::var("TURNS").as_deref() {
+            Ok("faces") => FACES.to_vec(),
+            Ok(ways) => ways.split(',').map(|w| {
+                assert!(!w.is_empty() && w.chars().all(|c| "xyz".contains(c)), "a way of turning is some of x, y and z");
+                ["x", "y", "z"].map(|k| w.contains(k))
+            }).collect(),
+            Err(_) => Vec::new(),
+        };
         let saved = std::path::PathBuf::from(format!("{}/{id}.part", a[1]));
         let settings = Settings {
             inverse: Inverse::WithoutRedundant(given("REDUNDANT", 1e-8)),
             grid_coulomb: Some(spec),
             coarse,
             periodic: (sides[0] > 0.0).then(|| Periodic::new(cell, 1.5)),
-            breakpoint: Some(saved.clone()),
+            breakpoint: turns.is_empty().then(|| saved.clone()),
             // ATOMS=1 starts from the free atoms' densities instead of the lone molecules'.
             // FIELDS=n has each molecule's field follow its electrons for the first n steps.
             answering: std::env::var("FIELDS").map_or(0, |f| f.parse().expect("a count")),
@@ -103,6 +115,7 @@ pub fn main() {
             // surface's boxes; tighter it gains nothing (`children/fewer-steps.md`).
             // SETTLED=1 or 0 says otherwise.
             finish: if std::env::var("SETTLED").map_or(tolerance >= 1e-6, |s| s != "0") { Finish::Settled } else { Finish::Visited },
+            turns,
             ..Settings::default()
         };
         // ENERGY=1 leaves the forces out.

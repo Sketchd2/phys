@@ -1010,6 +1010,7 @@ pub(super) fn overlap_kinetic(basis: &Basis, cell: &Cell) -> (Matrix, Matrix) {
         let (a, b) = (&sites[i], &sites[j]);
         let ab: [f64; 3] = std::array::from_fn(|e| a.centre[e] - b.centre[e] - t[e]);
         let ab2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+        let sign = cell.sign(t);
         let mut e = Expansion::default();
         for (ki, x) in a.primitives.iter().enumerate() {
             for y in b.primitives.iter().skip(if i == j { ki } else { 0 }) {
@@ -1020,7 +1021,7 @@ pub(super) fn overlap_kinetic(basis: &Basis, cell: &Cell) -> (Matrix, Matrix) {
                 // A block on one site is added to its transpose at the end, so
                 // what stands for itself goes in by halves.
                 let half = if i == j && std::ptr::eq(x, y) { 0.5 } else { 1.0 };
-                let norm = half * (std::f64::consts::PI / p).powf(1.5);
+                let norm = sign * half * (std::f64::consts::PI / p).powf(1.5);
                 e.fill(x.l, y.l, x.exponent, y.exponent, ab, false);
                 for (row, col, ca, cb) in component_pairs(x, y) {
                     let [ex, ey, ez]: [&[f64; 4]; 3] = std::array::from_fn(|k| &e.one[k][ca[k] * (y.l + 1) + cb[k]]);
@@ -1049,6 +1050,7 @@ pub(super) fn screened_attraction(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]]
         let of = &every[i * sites.len() + j];
         let ab: [f64; 3] = std::array::from_fn(|e| a.centre[e] - b.centre[e] - t[e]);
         let ab2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+        let sign = cell.sign(t);
         let near = near(&lattice, a, b, of, ab, ab2, 0);
         let (mut e, mut ask) = (Expansion::default(), Asking::new());
         for c in of.iter().filter(|c| !c.left_out && ab2 <= c.apart2) {
@@ -1058,7 +1060,7 @@ pub(super) fn screened_attraction(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]]
             if !ask.of(&lattice, c, x.l + y.l, centre, most_carried(&e, x, y, c.p), &near, None) {
                 continue;
             }
-            let half = if i == j && c.i == c.j { 0.5 } else { 1.0 };
+            let half = if i == j && c.i == c.j { 0.5 * sign } else { sign };
             for (row, col, ca, cb) in component_pairs(x, y) {
                 let [ex, ey, ez]: [&[f64]; 3] = std::array::from_fn(|k| { let at = e.row(ca[k], cb[k]); &e.e[k][at..at + ca[k] + cb[k] + 1] });
                 let mut sum = 0.0;
@@ -1155,6 +1157,7 @@ pub(super) fn gradient(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: 
             for t in images {
                 let ab: [f64; 3] = std::array::from_fn(|k| a.centre[k] - b.centre[k] - t[k]);
                 let ab2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+                let sign = cell.sign(*t);
                 let near = if attracts { near(&lattice, a, b, of, ab, ab2, 1) } else { Vec::new() };
                 // By the first centre, and by the products' own.
                 let (mut first, mut whole) = ([0.0; 3], [0.0; 3]);
@@ -1172,7 +1175,7 @@ pub(super) fn gradient(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: 
                         h.resize(entries(order), 0.0);
                     }
                     for (row, col, ca, cb) in component_pairs(x, y) {
-                        let (dd, ww) = (dp[row * b.size + col], wp[row * b.size + col]);
+                        let (dd, ww) = (sign * dp[row * b.size + col], sign * wp[row * b.size + col]);
                         if dd == 0.0 && ww == 0.0 {
                             continue;
                         }
@@ -1347,7 +1350,7 @@ mod tests {
             put(k, Shell::primitive(atoms[k], 0, 0.15));
             put(k, Shell::primitive(atoms[k], 1, 0.5));
         }
-        (Basis::new(shells), owner, Cell { lengths: [7.0, 8.5, 9.5] }, atoms, vec![8.0, 1.0, 1.5])
+        (Basis::new(shells), owner, Cell::of([7.0, 8.5, 9.5]), atoms, vec![8.0, 1.0, 1.5])
     }
 
     /// A symmetric matrix of numbers between -1 and 1.

@@ -6,6 +6,13 @@
 //! `M_mn = sum_T <m| M |n(T)>`, the matrices stay real and the size of the
 //! cell's basis, and the linear solver's algebra is unchanged.
 //!
+//! **Turned cells.** Functions that repeat from cell to cell are not all a crystal
+//! of such cells has: there are those that change sign from one to the next along one
+//! side, or two, or three ([`Cell::turned`]). They are as real, and each of the eight
+//! ways has the same matrices with a sign on every image. The density, a product of
+//! two functions, repeats whichever it is made of. What leaving them out costs, and how
+//! few make it good: `runs/e8f/hogg/cheaper.md`, the evening of 2026-12-27, and [`super::sampled`].
+//!
 //! Built so far: the cell, the images in reach of a shell pair, the overlap
 //! and kinetic matrices, and the box's integration grid (Stratmann's
 //! partition over atoms and their images). Exchange-correlation and the
@@ -21,6 +28,9 @@ use super::super::scf::{parallel_interleaved, shell_bound, Batches, NEGLIGIBLE};
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cell {
     pub lengths: [f64; 3],
+    /// Along which sides the functions change sign from a cell to the next. It is
+    /// theirs alone: atoms, potentials and densities repeat.
+    pub turned: [bool; 3],
 }
 
 /// Beyond this a primitive pair's overlap `exp(-mu R^2)` is below about
@@ -29,7 +39,23 @@ const NEGLIGIBLE_EXPONENT: f64 = 36.0;
 
 impl Cell {
     pub fn cubic(edge: f64) -> Cell {
-        Cell { lengths: [edge; 3] }
+        Cell::of([edge; 3])
+    }
+
+    /// The cell of these edges, its functions repeating.
+    pub fn of(lengths: [f64; 3]) -> Cell {
+        Cell { lengths, turned: [false; 3] }
+    }
+
+    /// This cell with its functions changing sign along the sides that are `true`.
+    pub fn turning(&self, turned: [bool; 3]) -> Cell {
+        Cell { turned, ..*self }
+    }
+
+    /// What a function's image is times in the cell `t` away, `t` a lattice vector.
+    pub fn sign(&self, t: [f64; 3]) -> f64 {
+        let odd = (0..3).filter(|&k| self.turned[k] && (t[k] / self.lengths[k]).round() as i64 % 2 != 0).count();
+        if odd % 2 == 0 { 1.0 } else { -1.0 }
     }
 
     /// The lattice vectors `T` with `|d + T| <= reach`, `d` the separation of
@@ -519,7 +545,8 @@ pub fn grid(cell: &Cell, atoms: &[([f64; 3], f64)], n_radial: usize, n_theta: us
 /// local potential's matrix accumulates onto `[c(i)][c(j)]`: the box's batches
 /// ([`box_batches`]) give the existing exchange-correlation code exactly that.
 /// The cell's own functions come first, in order, so in a box no image
-/// reaches this basis is the cell's.
+/// reaches this basis is the cell's. In a turned cell an image's coefficients
+/// carry its sign ([`Cell::sign`]), so whatever reads this basis need not know.
 pub struct BoxBasis {
     pub basis: Basis,
     pub cell_function: Vec<usize>,
@@ -560,6 +587,7 @@ pub fn box_basis(basis: &Basis, cell: &Cell, lo: [f64; 3], hi: [f64; 3]) -> BoxB
     let mut cell_function = Vec::new();
     for t in lattice {
         let tv = [t[0] as f64 * cell.lengths[0], t[1] as f64 * cell.lengths[1], t[2] as f64 * cell.lengths[2]];
+        let sign = cell.sign(tv);
         for (is, sh) in basis.shells.iter().enumerate() {
             let c = [sh.centre[0] + tv[0], sh.centre[1] + tv[1], sh.centre[2] + tv[2]];
             if to_box(c) > reach[is] {
@@ -567,6 +595,9 @@ pub fn box_basis(basis: &Basis, cell: &Cell, lo: [f64; 3], hi: [f64; 3]) -> BoxB
             }
             let mut moved = sh.clone();
             moved.centre = c;
+            if sign < 0.0 {
+                moved.coefficients.iter_mut().for_each(|c| *c = -*c);
+            }
             shells.push(moved);
             for k in 0..sh.size() {
                 cell_function.push(basis.offsets[is] + k);
@@ -761,6 +792,13 @@ pub fn xc_gradient(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)], owner:
 /// images they name.
 #[allow(clippy::too_many_arguments)]
 pub fn xc_gradient_on_grid(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)], owner: &[usize], g: &Grid, images: &Basis, batches: &Batches, f: super::super::functional::Functional, da: &Matrix, db: &Matrix, cutoff: f64) -> Vec<[f64; 3]> {
+    xc_gradient_of_ways(basis, cell, atoms, owner, g, &[(images, [da, db])], batches, f, cutoff)
+}
+
+/// [`xc_gradient_on_grid`] of a density with functions turning in more `ways` than one:
+/// each way's images and both spins' matrices, its weight in them.
+#[allow(clippy::too_many_arguments)]
+pub fn xc_gradient_of_ways(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)], owner: &[usize], g: &Grid, ways: &[(&Basis, [&Matrix; 2])], batches: &Batches, f: super::super::functional::Functional, cutoff: f64) -> Vec<[f64; 3]> {
     let mut fowner = vec![0usize; basis.size];
     for (is, sh) in basis.shells.iter().enumerate() {
         for k in 0..sh.size() {
@@ -769,5 +807,5 @@ pub fn xc_gradient_on_grid(basis: &Basis, cell: &Cell, atoms: &[([f64; 3], f64)]
     }
     let positions: Vec<[f64; 3]> = atoms.iter().map(|a| cell.wrap(a.0)).collect();
     let shares = Partition::new(cell, &positions);
-    super::super::gradient::xc_gradient_on(images, batches, g, atoms.len(), &fowner, f, da, db, cutoff, &shares)
+    super::super::gradient::xc_gradient_of_ways(ways, batches, g, atoms.len(), &fowner, f, cutoff, &shares)
 }

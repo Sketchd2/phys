@@ -55,15 +55,17 @@ impl Beside {
 }
 
 impl Served {
-    /// Everything asked of `engine`, for the density `l l^T`, `l` a row of `r` for each
-    /// of `n` functions; `grids` as [`POISSON`] and [`MATRIX`], with their points.
+    /// Everything asked of `engine`, for the density that is the sum of `l l^T` over the
+    /// `parts`, each between functions of its own (a box's ways of turning), `l` a row of
+    /// `r` for each of `n`; `grids` as [`POISSON`] and [`MATRIX`], with their points.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    pub(super) fn serve(self, engine: &dyn ForceEngine, basis: &Basis, n: usize, l: &[f64], r: usize, grids: [(&Batches, usize); 2]) {
+    pub(super) fn serve(self, engine: &dyn ForceEngine, n: usize, parts: &[(&Basis, Vec<f64>, usize)], grids: [(&Batches, usize); 2]) {
         let mut laps = Laps::new();
+        let ready = |grid: usize| parts.iter().map(|(basis, _, _)| engine.prepare_alone(basis, grids[grid].0, n)).collect::<Option<Vec<_>>>();
         // Both grids' lists are made at once, beside the first density.
         std::thread::scope(|scope| {
-            let matrix = scope.spawn(|| engine.prepare_alone(basis, grids[MATRIX].0, n));
-            let mut on = [engine.prepare_alone(basis, grids[POISSON].0, n), None];
+            let matrix = scope.spawn(|| ready(MATRIX));
+            let mut on = [ready(POISSON), None];
             laps.lap("engine: the Poisson grid sent", true);
             let mut matrix = Some(matrix);
             for grid in [POISSON, MATRIX] {
@@ -71,7 +73,13 @@ impl Served {
                     on[MATRIX] = matrix.take().expect("once").join().expect("the matrix grid's lists");
                     laps.lap("engine: the matrix grid sent, waited for", true);
                 }
-                let rho = on[grid].as_mut().and_then(|on| on.density_alone(l, r, grids[grid].1));
+                let rho = on[grid].as_mut().and_then(|on| {
+                    on.iter_mut().zip(parts).map(|(on, (_, l, r))| on.density_alone(l, *r, grids[grid].1)).reduce(|all, more| {
+                        let (mut all, more) = (all?, more?);
+                        all.iter_mut().zip(&more).for_each(|(x, y)| *x += y);
+                        Some(all)
+                    })?
+                });
                 laps.lap("engine: its density", true);
                 if rho.is_none() {
                     on[grid] = None;
@@ -83,7 +91,13 @@ impl Served {
                 let Some(mut on) = on[grid].take() else { continue };
                 let Ok(weights) = self.weights[grid].recv() else { return };
                 laps.lap("engine: waiting", true);
-                let _ = self.moved[grid].send(on.moving_by_density(l, r, &weights));
+                let moved = on.iter_mut().zip(parts).map(|(on, (_, l, r))| on.moving_by_density(l, *r, &weights)).reduce(|all, more| {
+                    let (mut all, more) = (all?, more?);
+                    all.0.iter_mut().zip(&more.0).for_each(|(x, y)| (0..3).for_each(|e| x[e] += y[e]));
+                    all.1.iter_mut().zip(&more.1).for_each(|(x, y)| x.iter_mut().zip(y).for_each(|(x, y)| *x += y));
+                    Some(all)
+                });
+                let _ = self.moved[grid].send(moved.flatten());
                 laps.lap(["engine: the Poisson grid's functions moving", "engine: the matrix grid's functions moving"][grid], true);
             }
         });

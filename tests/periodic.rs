@@ -429,7 +429,7 @@ fn the_box_partition_gradient_is_its_derivative() {
 fn a_share_is_the_whole_product() {
     use phys::electrons::grid::{stratmann_s, STRATMANN_RATIO};
     use phys::electrons::linear::periodic::share;
-    let cell = Cell { lengths: [11.754, 11.754, 13.1] };
+    let cell = Cell::of([11.754, 11.754, 13.1]);
     let mut atoms: Vec<[f64; 3]> = water_atoms([2.0, 3.0, 4.0]).iter().map(|a| cell.wrap(a.0)).collect();
     atoms.extend(water_atoms([3.5, 7.0, 1.5]).iter().map(|a| cell.wrap(a.0)));
     let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
@@ -490,7 +490,7 @@ fn a_share_is_the_whole_product() {
 /// is faster.
 #[test]
 fn the_image_search_is_the_full_search() {
-    let cell = Cell { lengths: [11.754, 11.754, 13.1] };
+    let cell = Cell::of([11.754, 11.754, 13.1]);
     let mut seed = 17u64;
     let mut next = || {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);

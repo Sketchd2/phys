@@ -343,17 +343,18 @@ impl Double {
         }
         // Numbers to a function at a point, and to a point.
         let wide = if gradient { 4 } else { 1 };
-        // Images of one shell share its primitives.
+        // Images of one shell share its primitives, each with its own sign.
+        let signs: Vec<f64> = basis.shells.iter().map(crate::matrix::sign).collect();
         let mut prims: Vec<[f64; 2]> = Vec::new();
         let mut seen = std::collections::HashMap::new();
-        let prim0: Vec<u32> = basis.shells.iter().map(|s| {
-            let key: Vec<u64> = s.exponents.iter().chain(&s.coefficients).map(|x| x.to_bits()).collect();
+        let prim0: Vec<u32> = basis.shells.iter().zip(&signs).map(|(s, by)| {
+            let key: Vec<u64> = s.exponents.iter().copied().chain(s.coefficients.iter().map(|c| by * c)).map(f64::to_bits).collect();
             *seen.entry(key).or_insert_with(|| {
-                prims.extend(s.exponents.iter().zip(&s.coefficients).map(|(a, c)| [*a, *c]));
+                prims.extend(s.exponents.iter().zip(&s.coefficients).map(|(a, c)| [*a, by * c]));
                 (prims.len() - s.exponents.len()) as u32
             })
         }).collect();
-        let centres: Vec<[f64; 4]> = basis.shells.iter().map(|s| [s.centre[0], s.centre[1], s.centre[2], 0.0]).collect();
+        let centres: Vec<[f64; 4]> = basis.shells.iter().zip(&signs).map(|(s, by)| [s.centre[0], s.centre[1], s.centre[2], *by]).collect();
         let (mut cells, mut images, mut places) = (Vec::<Cell>::new(), Vec::<u32>::new(), Vec::<[u32; 4]>::new());
         let (mut points, mut order, mut named, mut firsts) = (Vec::<[f64; 4]>::new(), Vec::<u32>::new(), Vec::<u32>::new(), Vec::<u32>::new());
         let mut chunks = Vec::new();

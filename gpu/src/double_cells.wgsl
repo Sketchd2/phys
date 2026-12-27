@@ -37,7 +37,8 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
     let at = points[placed.x + q].xyz;
     //START
     for (var g = 0u; g < c.images; g = g + 1u) {
-        let d = at - centres[images[c.image0 + g]].xyz;
+        let image = centres[images[c.image0 + g]];      // and its sign
+        let d = at - image.xyz;
         let r2 = d.x * d.x + d.y * d.y + d.z * d.z;
         // The radial part, and its slope over r.
         var rad = 0.0lf;
@@ -47,7 +48,7 @@ fn main(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
             let e = prims[c.prim0 + i];
             let x = e.x * r2;
             if (x <= //MOST) {
-                let v = e.y * exp_neg(x);
+                let v = image.w * e.y * exp_neg(x);
                 rad = rad + v;
                 //SLOPE
                 any = true;

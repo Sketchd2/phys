@@ -39,6 +39,7 @@ pub mod vdw_far;
 pub mod periodic;
 mod primitives;
 mod beside;
+pub mod sampled;
 pub mod shares;
 pub mod sparse;
 pub mod xc;
@@ -133,6 +134,10 @@ pub struct Settings {
     pub answering: usize,
     /// Where the solve ends.
     pub finish: Finish,
+    /// The ways the box's functions turn along its sides besides repeating
+    /// (`periodic::Cell::turned`), the density being the mean over them all
+    /// ([`sampled`]). None is the Gamma point.
+    pub turns: Vec<[bool; 3]>,
 }
 
 /// Where a solve on coarse grids ends (`Settings::finish`).
@@ -299,7 +304,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new() }
     }
 }
 
@@ -476,6 +481,9 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     }
     if settings.finish == Finish::Settled {
         xc += " settled";
+    }
+    if !settings.turns.is_empty() {
+        xc += &format!(" turning {:?}", settings.turns);
     }
     if settings.start == Start::Molecules {
         xc += " from molecules";
@@ -918,6 +926,10 @@ const COARSE_STEPS: usize = 30;
 /// and `smallest_overlap` as zero (the overlap is not diagonalised); `timing[4]`
 /// is the purification's time where the dense solver's is diagonalisation's.
 pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report) {
+    if !settings.turns.is_empty() {
+        let (solution, report, _) = sampled::solve(problem, max_iterations, tolerance, settings, false);
+        return (solution, report);
+    }
     let (solution, report, _) = solve_keeping(problem, max_iterations, tolerance, settings);
     (solution, report)
 }
@@ -927,6 +939,10 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
 /// the electrostatics the solve already has, where `gradient` by itself has to
 /// make them again.
 pub fn solve_with_gradient(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report, Vec<[f64; 3]>) {
+    if !settings.turns.is_empty() {
+        let (solution, report, g) = sampled::solve(problem, max_iterations, tolerance, settings, true);
+        return (solution, report, g.expect("asked for"));
+    }
     let (solution, mut report, kept) = solve_keeping(problem, max_iterations, tolerance, settings);
     let clock = std::time::Instant::now();
     let g = match (settings.periodic, kept) {
@@ -1355,6 +1371,7 @@ pub enum CoulombGradient {
 /// read). The local fit and the exact four-index Coulomb have no gradient yet.
 pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings, coulomb: CoulombGradient) -> Vec<[f64; 3]> {
     use super::gradient::{function_owners, gradient as dense_gradient, gradient_with_coulomb};
+    assert!(settings.turns.is_empty(), "the ways' own densities are the solve's alone: `solve_with_gradient`");
     if let Some(p) = settings.periodic {
         return box_gradient(problem, solution, settings, p, None);
     }
@@ -1454,7 +1471,7 @@ fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: 
         for (w, d) in w.a.iter_mut().zip(&d.a) {
             *w -= 0.5 * constant * d;
         }
-        let mut g = c.one_electron_gradient(basis, &owner, &d, &w);
+        let g = c.one_electron_gradient(basis, &owner, &d, &w);
         lap("one-electron");
         let xc = periodic::xc_gradient_on_grid(basis, &p.cell, &atoms, &owner, &grid, &images, &batches, problem.functional, &solution.density_alpha, &solution.density_beta, settings.density_cutoff);
         lap("exchange-correlation");
