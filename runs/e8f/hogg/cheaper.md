@@ -512,3 +512,10 @@ The errors are the runs' own. Not in them: what the small network misses of the 
 **What the small network misses of the large one moves it by half a kelvin**: 25 states of 8 waters (`u1e`, 80 arrangements each) asked of A3 as well, scatter 0.6 to 1.3 kT a box in the liquid:
 **391.3 +- 1.1 K** at 1 atm, 478.9 +- 1.4 at 10 bar, 10.1 kcal/mol, 0.979 g/cm3 at 300 K. What A3 misses of the electrons is still to come off: on the 12 boxes at 373 K kept back it is 0.7 +- 0.2 meV an
 atom (0.05 kcal/mol a water) too low, which by the heat of vaporisation is some 2 K off the boiling point.
+
+**Again from other teachers and other draws** (A4: 82 boxes; U2 taught by it, with the arrangements where U1 lost a molecule): 32 states of 27 waters, none lost. 392.3 +- 0.9 K, and
+**393.1 +- 1.1 K** with what it misses of A4 taken off (25 states of 8 waters); 481 K at 10 bar, 10.1 kcal/mol, 0.978 g/cm3 at 300 K. U1 had said 391.3. A4 scatters as A3 did (0.75, 1.17, 1.56, 0.50):
+more boxes than 40 to 80 no longer tell.
+
+**What is left is the electrons themselves.** 60 boxes drawn from U2's own runs (`final.txt`: ten each at 330 K 0.96, 420 K 0.88 and 0.97, five each at six hotter and thinner states) go to the PC before the rest
+of the 371, which are taken off: they were to teach more, and no more is learned.
