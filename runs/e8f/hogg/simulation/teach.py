@@ -63,7 +63,7 @@ def step(p,m,v,a,t,D,lr):
 m=jax.tree.map(jnp.zeros_like,p); v=m; a=p; t0=time.time(); per=sum(len(g[0])//BATCH for g in groups); tot=PASSES*per; s=0; lr0=float(os.environ.get("LR","3e-3"))
 def check(p,D):
     o=[]
-    for d in D: e,f,s=(np.array(y) for y in go(p,[jnp.array(q) for q in pack([d],2400*len(d[1])//24)])); o.append(((e[0]-d[2][0])/len(d[1])/EV*1000,np.sqrt(((f[0].reshape(-1)-d[2][2:])**2).mean())/EV*1000,3*18.01528/.602214076*len(d[1])/9/d[0]**3,(d[2][1]-s[0])/3/d[0]**3/1.4393e-5))
+    for d in D: e,f,s=(np.array(y) for y in go(p,[jnp.array(q) for q in pack([d],int(2600*(ST.RC/5)**3)*len(d[1])//24)])); o.append(((e[0]-d[2][0])/len(d[1])/EV*1000,np.sqrt(((f[0].reshape(-1)-d[2][2:])**2).mean())/EV*1000,3*18.01528/.602214076*len(d[1])/9/d[0]**3,(d[2][1]-s[0])/3/d[0]**3/1.4393e-5))
     return np.array(o)
 go=jax.jit(predict)
 for q in range(PASSES):

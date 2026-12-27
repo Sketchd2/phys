@@ -53,7 +53,11 @@ fn main() {
         loop {
             let before = finished();
             let mut run = std::process::Command::new(std::env::current_exe().expect("this program"));
-            let end = run.args(std::env::args_os().skip(1)).env("BOX_WATCHED", "1").status().expect("this program can be run again");
+            // Its input is a line to this process: it drops when this one is stopped, however that is done.
+            let mut child = run.args(std::env::args_os().skip(1)).env("BOX_WATCHED", "1").stdin(std::process::Stdio::piped()).spawn().expect("this program can be run again");
+            let line = child.stdin.take();
+            let end = child.wait().expect("the solver's end");
+            drop(line);
             if end.success() {
                 return;
             }
@@ -65,6 +69,14 @@ fn main() {
             std::thread::sleep(std::time::Duration::from_secs(20));
         }
     }
+    // Stopping the first process does not stop this one on Windows: a job taken off went on
+    // for an hour beside the next, both at a third of their speed (2026-12-27).
+    std::thread::spawn(|| {
+        let mut nothing = [0u8; 64];
+        while std::io::Read::read(&mut std::io::stdin(), &mut nothing).is_ok_and(|n| n > 0) {}
+        eprintln!("stopped from outside");
+        std::process::exit(3);
+    });
     let card = std::env::var("CARD").unwrap_or_default();
     // The short potentials of atoms' images.
     if card != "0" && std::env::var("IMAGES").map_or(true, |i| i != "0") {
