@@ -267,11 +267,11 @@ impl Vessel {
     }
 
     /// Half a step of the free ring, the bath's whole step, and the other half.
-    fn swing(&mut self, dt: f64, bath: f64) {
+    fn swing(&mut self, dt: f64, bath: Option<f64>) {
         let hot = K_B * self.kelvin * self.beads as f64;
         for k in 0..self.beads {
             let w = 2.0 * hot * (std::f64::consts::PI * k as f64 / self.beads as f64).sin();
-            let keep = (-dt * if k == 0 { bath } else { 2.0 * w }).exp();
+            let keep = bath.map_or(1.0, |bath| (-dt * if k == 0 { bath } else { 2.0 * w }).exp());
             let kick = (1.0 - keep * keep).sqrt();
             let (s, c) = (0.5 * w * dt).sin_cos();
             let slide = if k == 0 { 0.5 * dt } else { s / w };
@@ -284,6 +284,20 @@ impl Vessel {
                 }
             }
         }
+    }
+
+    /// What the ring's own motion keeps when no bath touches it: its speeds' and springs'
+    /// energy, every bead's own, and what is between molecules at the drawn beads for all of them.
+    pub fn kept(&self) -> f64 {
+        let hot = K_B * self.kelvin * self.beads as f64;
+        let mut out = self.beads as f64 * (self.own + self.between);
+        for k in 0..self.beads {
+            let w = 2.0 * hot * (std::f64::consts::PI * k as f64 / self.beads as f64).sin();
+            for ((x, v), m) in self.place[k].iter().zip(&self.speed[k]).zip(&self.masses) {
+                out += (0..3).map(|i| 0.5 * m * (v[i] * v[i] + w * w * x[i] * x[i])).sum::<f64>();
+            }
+        }
+        out
     }
 
     pub fn reading(&self) -> Reading {
@@ -312,6 +326,8 @@ pub struct Boxes<'a> {
     /// Seconds spent moving rings and asking about their own molecules, on what is between
     /// molecules, and of that on the network.
     pub spent: [f64; 3],
+    /// No bath at all, not even the ring's own waves': what is moved then keeps its energy.
+    pub still: bool,
 }
 
 impl<'a> Boxes<'a> {
@@ -355,7 +371,7 @@ impl<'a> Boxes<'a> {
 
     /// One step of everything between molecules, and the smaller ones inside it.
     pub fn step(&mut self) {
-        let (dt, inner, bath) = (self.pace.step * FS, self.pace.inner, self.pace.bath / FS);
+        let (dt, inner, bath) = (self.pace.step * FS, self.pace.inner, (!self.still).then_some(self.pace.bath / FS));
         let s = self.surface;
         let whole = dt * inner as f64;
         let clock = std::time::Instant::now();

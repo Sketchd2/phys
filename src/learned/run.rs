@@ -81,7 +81,7 @@ pub fn run(args: Vec<String>, card: Option<&dyn Fn(&Surface) -> std::boxed::Box<
     }
     let made = card.map(|c| c(&surface));
     let engine: &dyn Between = made.as_deref().unwrap_or(&surface.network);
-    let mut all = Boxes { surface: &surface, engine, boxes, pace: Pace::default(), spent: [0.0; 3] };
+    let mut all = Boxes { surface: &surface, engine, boxes, pace: Pace::default(), spent: [0.0; 3], still: false };
     let clock = Instant::now();
     // Until no push is over some 60 kcal/mol/A.
     all.begin(0.05, 2000);

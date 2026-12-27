@@ -129,7 +129,7 @@ fn a_ring_has_the_quantum_energy_of_springs() {
     // A spring's energy with p beads: kT times the sum over the ring's waves of w^2 / (w^2 + w_k^2).
     let exact: f64 = w.iter().map(|w| (0..p).map(|k| kt * w * w / (w * w + (2.0 * kt * p as f64 * (std::f64::consts::PI * k as f64 / p as f64).sin()).powi(2))).sum::<f64>()).sum::<f64>() + 3.0 * kt;
     let boxes = (0..64).map(|i| Vessel::new(&s, 1, 40.0, kelvin, 7, i)).collect();
-    let mut b = Boxes { surface: &s, engine: &Nothing, boxes, pace: Pace { bath: 0.05, ..Pace::default() }, spent: [0.0; 3] };
+    let mut b = Boxes { surface: &s, engine: &Nothing, boxes, pace: Pace { bath: 0.05, ..Pace::default() }, spent: [0.0; 3], still: false };
     b.begin(1e-3, 1);
     let (mut sum, mut warm, mut n) = (0.0, 0.0, 0.0);
     for i in 0..1000 {
@@ -172,7 +172,7 @@ fn boxes_press_as_whole_molecules_and_keep_their_energy() {
     };
     let h = 1e-4;
     let slope = (apart(h) - apart(-h)) / (2.0 * h);
-    let mut b = Boxes { surface: &s, engine: &s.network, boxes: vec![], pace: Pace { step: 0.05, inner: 2, bath: 0.0 }, spent: [0.0; 3] };
+    let mut b = Boxes { surface: &s, engine: &s.network, boxes: vec![], pace: Pace { step: 0.05, inner: 2, bath: 0.0 }, spent: [0.0; 3], still: false };
     // `begin` with nothing to ease still takes in the forces.
     b.boxes.push(std::mem::replace(&mut v, Vessel::new(&s, 1, 20.0, kelvin, 1, 0)));
     b.begin(0.0, 0);
@@ -194,4 +194,33 @@ fn boxes_press_as_whole_molecules_and_keep_their_energy() {
     println!("over {:.0} fs the energy of three hot waters wanders {worst:.2e} hartree of {:.2e} kinetic", 400.0 * b.covers(), 13.5 * kt);
     assert!(worst < 2e-3 * 13.5 * kt, "{worst}");
     assert!(FS > 41.0);
+}
+
+/// With no bath a whole ring keeps its energy, which it does only if what is asked of three drawn
+/// beads is given back to all of them as the slope of what was asked.
+#[test]
+fn a_ring_moved_by_a_few_of_its_beads_keeps_its_energy() {
+    let s = small();
+    let a = three(&s);
+    let kelvin = 400.0;
+    let wander = |step: f64| {
+        let v = Vessel::placed(&s, a.at.clone(), a.edge, kelvin, Stream::at(9, 1, 0, Purpose::Velocities));
+        assert_eq!((v.beads, v.seen), (24, 3));
+        let mut b = Boxes { surface: &s, engine: &s.network, boxes: vec![v], pace: Pace { step, inner: 4, bath: 0.0 }, spent: [0.0; 3], still: false };
+        b.begin(0.0, 0);
+        // A bath of nothing still has the ring's inner waves' own: this one is for those too.
+        b.still = true;
+        let first = b.boxes[0].kept();
+        let mut worst: f64 = 0.0;
+        for _ in 0..(20.0 / (4.0 * step)) as usize {
+            b.step();
+            worst = worst.max((b.boxes[0].kept() - first).abs());
+        }
+        worst / (13.5 * K_B * kelvin * 24.0 * 24.0)
+    };
+    let (coarse, fine) = (wander(0.2), wander(0.1));
+    println!("a ring of 24 wanders {coarse:.2e} of its heat at 0.2 fs and {fine:.2e} at 0.1");
+    assert!(fine < 2e-3, "{fine}");
+    // What wanders is the step's, and goes with its square.
+    assert!(fine < 0.35 * coarse, "{fine} for {coarse}");
 }

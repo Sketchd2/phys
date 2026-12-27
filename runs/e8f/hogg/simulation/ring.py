@@ -12,12 +12,14 @@ class Net:
     def __init__(s,path):
         s.m=torch.load(path,map_location="cpu",weights_only=False).float().eval(); [p.requires_grad_(False) for p in s.m.parameters()]; s.r=float(s.m.r_max); s.edges=0
         t=np.arange(-1,2); s.T=torch.tensor(np.array(np.meshgrid(t,t,t,indexing="ij")).reshape(3,-1).T,dtype=torch.float32)
-    def __call__(s,X,L):
+    def __call__(s,X,L,stretch=False):
         """(b,n,3) -> energies in kcal/mol and forces. All pairs and images are looked at: the boxes are small."""
         b,n,_=X.shape; x=torch.tensor(np.asarray(X),dtype=torch.float32); d=x[:,None]-x[:,:,None]; w=torch.round(d/L); d=d-L*w     # d[i,j]=x_j-x_i
         k=torch.nonzero(((d[:,:,:,None]+L*s.T)**2).sum(-1)<s.r**2); k=k[(k[:,1]!=k[:,2])|(k[:,3]!=13)]; u=s.T[k[:,3]]-w[k[:,0],k[:,1],k[:,2]]
         e=torch.stack([k[:,0]*n+k[:,1],k[:,0]*n+k[:,2]]); s.edges=e.shape[1]/(b*n); z=torch.zeros(n,2); z[::3,1]=1; z[1::3,0]=1; z[2::3,0]=1
         D=dict(positions=x.reshape(-1,3),node_attrs=z.repeat(b,1),edge_index=e,shifts=u*L,unit_shifts=u,cell=(torch.eye(3)*L).repeat(b,1),batch=torch.arange(b).repeat_interleave(n),ptr=torch.arange(b+1)*n,head=torch.zeros(b,dtype=torch.long))
+        if stretch:      # and the energy's slope against the logarithm of the edge, everything's place growing with it
+            o=s.m(D,compute_force=True,compute_stress=True); return o["energy"].detach().numpy().astype(float)*EV,o["forces"].detach().numpy().astype(float).reshape(b,n,3)*EV,np.trace(o["stress"].detach().numpy().astype(float),axis1=1,axis2=2)*L**3*EV
         o=s.m(D,compute_force=True); return o["energy"].detach().numpy().astype(float)*EV,o["forces"].detach().numpy().astype(float).reshape(b,n,3)*EV
 def edge(nw,rho): return (nw*18.01528/0.602214076/rho)**(1/3)
 def modes(P):
