@@ -330,6 +330,11 @@ starts afresh from it. Rehearsed on a repository made here: a good one, one that
 crashes, one that hangs, and one before it that dies having made it ready. What the
 runner says is also in `runs/pc/runner.log` on the results branch.
 
+**It keeps a backup** (the owner's request, 2026-12-28). `commit HASH` and `backup repository` write
+every branch with its whole history into one file on the PC, `DIRECTORY/backup/JOB.bundle`, read it back
+to see that it is whole, and list its branches in the job's results. `git clone JOB.bundle` opens it. It is
+made before `scripts/slim-history.sh` takes logs and density files out of the history.
+
 Twice on 2026-12-27 the machine did nothing for an hour because the launcher held a
 runner to be on trial for as long as it ran, and stopped it, silently, when it made the
 next one ready. The launcher now does nothing but run what is kept; the runner itself

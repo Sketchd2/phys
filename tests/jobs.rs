@@ -74,5 +74,19 @@ fn listed_jobs_are_done_and_their_results_come_back() {
     git(&work, &["push", "-q", "origin", "main"]);
     go(None);
     assert_eq!(back("004-again/made.txt"), "first w8 None");
+    // The whole repository in a file, every branch of it, and none of that on the results' branch.
+    write(&work.join("runs/pc/jobs/005-keep.job"), &format!("commit {first}\nbackup repository\n"));
+    git(&work, &["add", "-A"]);
+    git(&work, &["commit", "-qm", "a backup"]);
+    git(&work, &["push", "-q", "origin", "main"]);
+    go(None);
+    assert!(back("005-keep/outcome.txt").starts_with("done"), "{}", back("005-keep/log.txt"));
+    let branches = back("005-keep/branches.txt");
+    assert!(branches.contains(&format!("{aside} refs/heads/elsewhere")) && branches.contains(&format!("{} refs/heads/main", git(&work, &["rev-parse", "HEAD"]))) && branches.contains("refs/heads/back"), "{branches}");
+    let read = top.join("read");
+    git(&top, &["clone", "-q", "-b", "elsewhere", pc.join("backup/005-keep.bundle").to_str().expect("a path"), read.to_str().expect("a path")]);
+    assert_eq!(git(&read, &["rev-parse", "HEAD"]), aside);
+    assert_eq!(std::fs::read_dir(pc.join("backup")).expect("a directory").count(), 1, "what it was made by is left");
+    assert!(!git(&remote, &["ls-tree", "-r", "--name-only", "back"]).contains(".bundle"));
     std::fs::remove_dir_all(&top).ok();
 }

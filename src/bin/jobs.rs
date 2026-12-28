@@ -35,6 +35,11 @@
 //! and the job's outcome says so. What the runner says is in `runs/pc/runner.log` on the
 //! results branch too. A launcher built again by hand starts with itself.
 //!
+//! **It can keep the repository's whole history safe.** A job of two lines, `commit` and
+//! `backup repository`, writes every branch into one file, `DIRECTORY/backup/JOB.bundle`,
+//! makes a repository of that file to see that it can be, and puts the branches it then has
+//! in the job's `branches.txt`. `git clone JOB.bundle` reads it. Nothing of it is pushed.
+//!
 //! **What a job may be is decided here and not by the job.** A program from
 //! [`PROGRAMS`], settings from [`SETTINGS`], arguments that are plain relative paths and
 //! names, and a commit that the branch already contains; anything else is refused and
@@ -106,6 +111,8 @@ struct Job {
     program: String,
     /// Not a program to run but this one to be built again.
     rebuild: bool,
+    /// Nor is this: the repository is written to a file and kept.
+    backup: bool,
     settings: Vec<(String, String)>,
     arguments: Vec<String>,
 }
@@ -123,6 +130,7 @@ fn parse(text: &str) -> Result<Job, String> {
         match key {
             "commit" if value.len() == 40 && value.chars().all(|c| c.is_ascii_hexdigit()) => job.commit = value.into(),
             "rebuild" if value == "runner" => job.rebuild = true,
+            "backup" if value == "repository" => job.backup = true,
             "crate" if value == "gpu" => job.gpu = true,
             "program" if PROGRAMS.contains(&value) => job.program = value.into(),
             "env" => {
@@ -137,9 +145,9 @@ fn parse(text: &str) -> Result<Job, String> {
             _ => return Err(format!("not allowed: {line:?}")),
         }
     }
-    if job.rebuild {
-        let only = Job { commit: job.commit.clone(), rebuild: true, ..Job::default() };
-        return if job == only && !job.commit.is_empty() { Ok(job) } else { Err("a new runner is a commit and nothing else".into()) };
+    if job.rebuild || job.backup {
+        let only = Job { commit: job.commit.clone(), rebuild: job.rebuild, backup: !job.rebuild, ..Job::default() };
+        return if job == only && !job.commit.is_empty() { Ok(job) } else { Err("a new runner, or a backup, is a commit and nothing else".into()) };
     }
     if job.commit.is_empty() || job.program.is_empty() {
         return Err("a job needs a commit and a program".into());
@@ -337,6 +345,9 @@ impl Runner {
         if job.rebuild {
             return self.rebuild(name, &job.commit, every);
         }
+        if job.backup {
+            return self.backup(name, every);
+        }
         let log = |file: &str| std::fs::File::create(place.join(file)).map_err(|e| format!("{file}: {e}"));
         let at = if job.gpu { self.code.join("gpu") } else { self.code.clone() };
         let target = self.code.join("target");
@@ -389,6 +400,41 @@ impl Runner {
         std::fs::create_dir_all(&self.runners).and_then(|_| std::fs::copy(made, self.runners.join(&file))).map_err(|e| format!("the new runner: {e}"))?;
         std::fs::write(self.runners.join("next"), format!("{file}\n{name}\n{commit}\n")).map_err(|e| format!("the new runner: {e}"))?;
         Ok(End::HandOver)
+    }
+
+    /// Writes the whole repository to one file and sees that it can be read back.
+    fn backup(&self, name: &str, every: Duration) -> Result<End, String> {
+        let kept = self.runners.with_file_name("backup");
+        std::fs::create_dir_all(&kept).map_err(|e| format!("{}: {e}", kept.display()))?;
+        let (whole, again, file) = (kept.join("whole.git"), kept.join("again.git"), kept.join(format!("{name}.bundle")));
+        let clear = || [&whole, &again].into_iter().for_each(|d| drop(std::fs::remove_dir_all(d)));
+        clear(); // What a stop left half made.
+        let url = git(&self.code, &["remote", "get-url", "origin"])?;
+        let log = std::fs::File::create(self.place(name).join("log.txt")).map_err(|e| format!("log.txt: {e}"))?;
+        let path = |p: &Path| p.to_string_lossy().into_owned();
+        let (whole_, again_, file_) = (path(&whole), path(&again), path(&file));
+        for step in [
+            vec!["clone", "-q", "--mirror", &url, &whole_],
+            vec!["-C", &whole_, "bundle", "create", "-q", &file_, "--all"],
+            // Making a repository of it reads every part and its sum.
+            vec!["clone", "-q", "--mirror", &file_, &again_],
+            vec!["-C", &again_, "fsck", "--connectivity-only"],
+        ] {
+            let child = Command::new("git").args(&step).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log.try_clone().map_err(|e| e.to_string())?).spawn().map_err(|e| format!("git: {e}"))?;
+            match self.attend(name, child, every) {
+                End::Done => {}
+                other => {
+                    clear();
+                    return Ok(other);
+                }
+            }
+        }
+        let branches = git(&again, &["for-each-ref", "--format=%(objectname) %(refname)"])?;
+        std::fs::write(self.place(name).join("branches.txt"), format!("{branches}\n")).map_err(|e| format!("branches.txt: {e}"))?;
+        clear();
+        let size = std::fs::metadata(&file).map_err(|e| format!("{}: {e}", file.display()))?.len();
+        say(&format!("  {} branches in backup/{name}.bundle, {:.0} MB", branches.lines().count(), size as f64 / 1e6));
+        Ok(End::Done)
     }
 
     fn outcome(&self, name: &str, text: &str) -> Result<(), String> {
@@ -627,7 +673,11 @@ mod tests {
         assert!(parse("program surface_box\n").is_err(), "no commit");
         let commit = GOOD.lines().next().expect("a line");
         assert!(parse(&format!("{commit}\nrebuild runner\n")).expect("a new runner").rebuild);
-        assert!(!j.rebuild);
+        assert!(parse(&format!("{commit}\nbackup repository\n")).expect("a backup").backup);
+        assert!(!j.rebuild && !j.backup);
+        for bad in [format!("{GOOD}backup repository\n"), format!("{commit}\nbackup C:/x\n"), format!("{commit}\nbackup repository\nrebuild runner\n"), format!("{commit}\nbackup repository\narg OUT\n")] {
+            assert!(parse(&bad).is_err(), "{bad:?} was let through");
+        }
         for bad in [format!("{GOOD}rebuild runner\n"), format!("{commit}\nrebuild x\n"), "rebuild runner\n".into(), format!("{commit}\nrebuild runner\nenv TOL 1\n"), format!("{commit}\nrebuild runner\narg OUT\n")] {
             assert!(parse(&bad).is_err(), "{bad:?} was let through");
         }
