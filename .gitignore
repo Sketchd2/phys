@@ -23,3 +23,8 @@ runs/**/spill/
 # a species grown by the fleet keeps its state in its own directory, and the workers must be able to commit it
 !runs/e8f/species/**/grow-*.state
 __pycache__/
+
+# Taken out of the whole history on 2026-12-28 (scripts/slim-history.sh), 243 of its 289 MB: what a program
+# said while it ran, and densities that phys-density makes again from the grow-*.state beside them.
+*.log
+runs/**/density-*.txt
