@@ -164,3 +164,18 @@ r4n6: -614.9093334226 in 2 steps, 264 s
 r4n7: -614.9081832258 in 2 steps, 259 s
 r4n8: -614.8861557937 in 2 steps, 271 s
 r4n9: -614.9084329259 in 2 steps, 231 s
+r4n10: -614.9277113125 in 2 steps, 225 s
+r4w4: -614.9113381751 in 2 steps, 254 s
+r4w6: -614.9054247537 in 2 steps, 246 s
+r4w2: -614.8837758945 in 2 steps, 246 s
+14 of round-4.txt solved, 246 s each
+round 4: before it was taught them the network was off its 14 boxes by -1.12, scattered 2.89 meV an atom, forces 55 meV/A; 3 at two sizes push off -3991, 4515 bar
+round 4: taught 50 boxes
+21 boxes, 7 of them lone molecules; eased in 1 s
+0.1 ps of 2.4, 21 s, 403 to go; 353.6 ms a step of 2 fs
+0.2 ps of 2.4, 43 s, 386 to go; 357.6 ms a step of 2 fs
+0.4 ps of 2.4, 65 s, 367 to go; 359.5 ms a step of 2 fs
+0.5 ps of 2.4, 87 s, 347 to go; 361.0 ms a step of 2 fs
+0.6 ps of 2.4, 109 s, 326 to go; 362.6 ms a step of 2 fs
+0.7 ps of 2.4, 131 s, 305 to go; 363.1 ms a step of 2 fs
+0.8 ps of 2.4, 153 s, 284 to go; 363.8 ms a step of 2 fs
