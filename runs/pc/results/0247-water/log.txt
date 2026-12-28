@@ -220,3 +220,10 @@ r5n5: -614.9514204325 in 2 steps, 241 s
 r5n6: -614.9699049226 in 2 steps, 256 s
 r5n7: -614.8953962128 in 2 steps, 240 s
 r5n8: -614.9419074100 in 2 steps, 242 s
+r5n9: -614.8814711394 in 2 steps, 234 s
+r5n10: -614.8859485996 in 2 steps, 219 s
+r5w2: -614.8481597279 in 2 steps, 250 s
+r5w4: -614.9459685916 in 2 steps, 235 s
+r5w6: -614.9530524891 in 2 steps, 238 s
+14 of round-5.txt solved, 235 s each
+round 5: before it was taught them the network was off its 14 boxes by -0.96, scattered 3.33 meV an atom, forces 66 meV/A; 3 at two sizes push off -2806, 3038 bar
