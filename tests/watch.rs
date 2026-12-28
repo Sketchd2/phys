@@ -436,6 +436,47 @@ fn a_steered_world_is_its_inputs() {
     assert!(saved(&mut again) == steered, "the inputs do not reproduce the world");
 }
 
+/// A steered world whose viewer has gone can be opened again, and is one world
+/// throughout: one log of inputs that still makes it, and one camera in it.
+#[test]
+fn a_world_opened_a_second_time_goes_on_from_where_it_was() {
+    let build = || {
+        let (mut w, ..) = a_basin();
+        w.observers.clear();
+        w
+    };
+    let mut w = build();
+    let mut inputs = Vec::new();
+    for (rate, resolution) in [(0.5, 0.3), (2.0, 0.2)] {
+        let at = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = at.local_addr().unwrap().to_string();
+        // It takes three scenes and goes.
+        let viewer = std::thread::spawn(move || {
+            let (mut s, _) = at.accept().unwrap();
+            let mut taken = 0;
+            while taken < 3 {
+                if let FromWorld::Shown(x) = watch::from_world(&mut s).unwrap() {
+                    taken = x.number;
+                }
+                let ask = Ask { rate, resolution, taken, limit: 0.0, ..Default::default() };
+                watch::send(&mut s, &FromViewer::Ask(ask).encode()).unwrap();
+            }
+        });
+        w.open_to(&address, "steered", true).unwrap();
+        while w.is_watched() {
+            w.step_frame(1.0e6);
+        }
+        viewer.join().unwrap();
+        inputs.push(w.inputs().expect("it has been watched").entries.len());
+    }
+    assert!(inputs[0] > 1 && inputs[1] > inputs[0], "the log did not go on: {inputs:?}");
+    assert_eq!(w.observers.len(), 1, "one camera");
+    let (frames, log) = (w.stats.frames, w.inputs().unwrap().clone());
+    let mut again = build();
+    log.replay(&mut again, frames, 1.0e6);
+    assert!(saved(&mut again) == saved(&mut w), "the inputs of both do not reproduce the world");
+}
+
 /// **A thing seen from its own middle, and then from outside, arrives whole; and
 /// it is seen to move when it is advanced by hand.** A viewer's first scene is
 /// asked for from a node's very centre, where the angle it covers is not a

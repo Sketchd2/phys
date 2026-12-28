@@ -473,6 +473,15 @@ pub enum Watched {
     NotAsked,
     No,
     By(Box<Link>),
+    /// A viewer steered it and has gone. What it was given is still what the
+    /// world is a function of, and the next one to open it goes on from there.
+    Left(Box<Left>),
+}
+
+/// What a viewer leaves behind in a world it steered.
+pub struct Left {
+    log: InputLog,
+    eye: Option<usize>,
 }
 
 impl std::fmt::Debug for Watched {
@@ -481,6 +490,7 @@ impl std::fmt::Debug for Watched {
             Watched::NotAsked => "NotAsked",
             Watched::No => "No",
             Watched::By(_) => "By(..)",
+            Watched::Left(_) => "Left(..)",
         })
     }
 }
@@ -534,6 +544,19 @@ impl Link {
             last_step: None,
             frame_seconds: 0.0,
         })
+    }
+
+    fn left(mut self) -> (InputLog, Option<usize>) {
+        (std::mem::take(&mut self.log), self.eye)
+    }
+
+    /// What is left of it when its viewer has gone.
+    fn gone(self) -> Watched {
+        if !self.steerable {
+            return Watched::No;
+        }
+        let (log, eye) = self.left();
+        Watched::Left(Box::new(Left { log, eye }))
     }
 
     /// Wait until the frame about to be taken should be. Returns false when the
@@ -714,16 +737,25 @@ impl World {
     /// Let the viewer listening at `address` watch this world, or steer it.
     ///
     /// Only for a program that means it: a test is opened by `PHYS_WATCH` and is
-    /// never steered.
+    /// never steered. A world whose viewer has gone may be opened again: its
+    /// inputs go on in the one log, and the new camera takes the old one's place
+    /// rather than leaving an observer behind for every viewer there has been.
     pub fn open_to(&mut self, address: &str, name: &str, steerable: bool) -> std::io::Result<()> {
-        self.watch = Watched::By(Box::new(Link::open(self, self.tree.root, address, name, steerable)?));
+        let mut link = Link::open(self, self.tree.root, address, name, steerable)?;
+        match std::mem::take(&mut self.watch) {
+            Watched::By(was) => (link.log, link.eye) = was.left(),
+            Watched::Left(was) => (link.log, link.eye) = (was.log, was.eye),
+            Watched::NotAsked | Watched::No => {}
+        }
+        self.watch = Watched::By(Box::new(link));
         Ok(())
     }
 
-    /// The inputs a steered world has been given, if it has a viewer.
+    /// The inputs a steered world has been given, if it has or has had a viewer.
     pub fn inputs(&self) -> Option<&InputLog> {
         match &self.watch {
             Watched::By(link) => Some(&link.log),
+            Watched::Left(was) => Some(&was.log),
             _ => None,
         }
     }
@@ -737,7 +769,7 @@ impl World {
     /// them, and outside the part of it that is timed.
     #[inline]
     pub(crate) fn before_frame(&mut self, about: NodeIdx) {
-        if matches!(self.watch, Watched::No) {
+        if matches!(self.watch, Watched::No | Watched::Left(_)) {
             return;
         }
         self.meet_viewer(about);
@@ -758,9 +790,7 @@ impl World {
             };
         }
         if let Watched::By(mut link) = std::mem::replace(&mut self.watch, Watched::No) {
-            if link.before(self) {
-                self.watch = Watched::By(link);
-            }
+            self.watch = if link.before(self) { Watched::By(link) } else { link.gone() };
         }
     }
 
@@ -771,9 +801,7 @@ impl World {
             return;
         }
         if let Watched::By(mut link) = std::mem::replace(&mut self.watch, Watched::No) {
-            if link.after(self, seconds) {
-                self.watch = Watched::By(link);
-            }
+            self.watch = if link.after(self, seconds) { Watched::By(link) } else { link.gone() };
         }
     }
 }
