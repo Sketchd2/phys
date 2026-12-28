@@ -15371,3 +15371,572 @@ t14: -2075.6349285109 in 2 steps, 1390 s
   card in double, functions on a grid: 341 chunks of 371360 points, with slopes; given by 0.033 s, waited 13.697, read by 13.736; by its own clock functions 0.553, against the factor 12.998
   card in double, functions on a grid: 341 chunks of 371360 points, with slopes; given by 0.033 s, waited 36.403, read by 36.518; by its own clock functions 0.553, products 35.690
   density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
+  molecules' step: orbitals followed in 2 steps, whole matrices 1, 8.75 s
+    coarse step 1: commutator 5.7e-2, change 0.00e0; Coulomb 5.7 s, exchange-correlation 51.0 s, purification 9.3 s
+  density factor: rank 135 of 3699, remainder 6.0e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.016 s, waited 2.056, read by 2.081; by its own clock functions 0.172 s, products 1.610, from first to last 1.896
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.18 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.28 s, radial solves 0.02 s, images 0.36 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 9.0e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 1.065, read by 1.081; by its own clock functions 0.097 s, products 0.904, from first to last 1.070
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.012 s, waited 6.585, read by 6.620; by its own clock functions 0.080 s, products 6.453, from first to last 6.571
+  density factor: rank 135 of 3699, remainder 9.0e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 10 steps, whole matrices 0, 1.88 s
+    coarse step 2: commutator 1.7e-2, change -2.21e-1; Coulomb 2.8 s, exchange-correlation 8.1 s, purification 2.7 s
+  density factor: rank 135 of 3699, remainder 6.1e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.014 s, waited 1.983, read by 2.006; by its own clock functions 0.161 s, products 1.713, from first to last 1.990
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.18 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.20 s, radial solves 0.02 s, images 0.36 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 5.3e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 1.068, read by 1.083; by its own clock functions 0.097 s, products 0.906, from first to last 1.073
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.012 s, waited 6.586, read by 6.619; by its own clock functions 0.079 s, products 6.457, from first to last 6.573
+  density factor: rank 135 of 3699, remainder 5.3e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 11 steps, whole matrices 0, 2.11 s
+    coarse step 3: commutator 2.7e-2, change -2.15e-1; Coulomb 2.7 s, exchange-correlation 8.1 s, purification 3.0 s
+  density factor: rank 135 of 3699, remainder 8.9e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.016 s, waited 2.015, read by 2.042; by its own clock functions 0.162 s, products 1.745, from first to last 2.024
+  images: 364352 points, 239896512 pairs looked at, 0.29 s, 0.20 of them waiting for the card 31 times, 0.008 at most
+    Coulomb on 364352 points: density 2.24 s, radial solves 0.02 s, images 0.39 s, transform 0.02 s, smooth part 0.09 s
+  density factor: rank 135 of 3699, remainder 5.9e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.010 s, waited 1.068, read by 1.084; by its own clock functions 0.097 s, products 0.907, from first to last 1.072
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 6.588, read by 6.619; by its own clock functions 0.080 s, products 6.456, from first to last 6.574
+  density factor: rank 135 of 3699, remainder 5.9e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 10 steps, whole matrices 0, 1.87 s
+    coarse step 4: commutator 3.9e-3, change -2.34e-1; Coulomb 2.8 s, exchange-correlation 8.1 s, purification 2.9 s
+  density factor: rank 135 of 3699, remainder 6.4e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 6.4e-16 of the largest diagonal, used
+  card in double, functions on a grid: 256 chunks of 253952 points, with slopes; given by 0.027 s, waited 10.443, read by 10.474; by its own clock functions 0.424, against the factor 9.891
+  non-local, the density: 11.25 s
+  non-local,   231676 rows and 1565440 columns listed, q from 0.208: 0.13 s
+  card, the double sum, listed and sent: 0.059 s
+  card, the double sum, 5.03e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 3.919 s
+  card, the double sum, read back: 0.003 s
+  non-local,   the double sum, near: 3.99 s
+  non-local,   the double sum, far: 1.94 s
+  non-local,   the tail: 0.11 s
+  card, the kink's sums, listed and sent: 0.078 s
+  card, the kink's sums, 4.56e10 pairs of blocks in reach, counted: 0.008 s
+  card, the kink's sums, summed: 3.234 s
+  card, the kink's sums, read back: 0.004 s
+  non-local,   taking the kink off: 4.28 s
+  non-local, the sums: 10.47 s
+  images: 1803942 points, 389804416 pairs looked at, 1.68 s, 1.41 of them waiting for the card 49 times, 0.033 at most
+    Coulomb on 1803942 points: density 33.34 s, radial solves 0.14 s, images 1.94 s, transform 0.03 s, smooth part 0.39 s
+  card in double, functions on a grid: 256 chunks of 253952 points, with slopes; given by 0.041 s, waited 25.749, read by 25.873; by its own clock functions 0.423, products 25.222
+  non-local, the matrix: 37.53 s
+  card in double, functions on a grid: 369 chunks of 1811264 points; given by 0.045 s, waited 92.261, read by 92.390; by its own clock functions 1.364, products 90.680
+    Coulomb's matrix 115.79 s
+  density factor: rank 135 of 3699, remainder 1.0e-15 of the largest diagonal, used
+  the full grids' matrices, with dispersion's: 306.2 s
+  non-local correlation: 2.1990277951
+  density factor: rank 135 of 3699, remainder 1.0e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 6.4e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.015 s, waited 1.968, read by 1.992; by its own clock functions 0.155 s, products 1.518, from first to last 1.786
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.19 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.19 s, radial solves 0.02 s, images 0.36 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 1.0e-15 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 1.080, read by 1.095; by its own clock functions 0.097 s, products 0.918, from first to last 1.084
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 6.643, read by 6.676; by its own clock functions 0.080 s, products 6.511, from first to last 6.628
+  density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 9.0e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 5.3e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 5.9e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.0e-15 of the largest diagonal, used
+  molecules' step: orbitals followed in 20 steps, whole matrices 0, 3.12 s
+    coarse step 1: commutator 4.0e-3, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 4.6 s
+  density factor: rank 135 of 3699, remainder 7.3e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.021 s, waited 2.129, read by 2.159; by its own clock functions 0.203 s, products 1.774, from first to last 2.123
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.19 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.39 s, radial solves 0.02 s, images 0.36 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 5.5e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.012 s, waited 1.076, read by 1.092; by its own clock functions 0.097 s, products 0.916, from first to last 1.082
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.012 s, waited 6.641, read by 6.675; by its own clock functions 0.080 s, products 6.510, from first to last 6.627
+  density factor: rank 135 of 3699, remainder 5.5e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 18 steps, whole matrices 0, 2.71 s
+    coarse step 2: commutator 6.5e-3, change -4.50e-3; Coulomb 2.9 s, exchange-correlation 8.2 s, purification 4.1 s
+  density factor: rank 135 of 3699, remainder 5.8e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.021 s, waited 2.089, read by 2.119; by its own clock functions 0.175 s, products 1.795, from first to last 2.095
+  images: 364352 points, 239896512 pairs looked at, 0.30 s, 0.19 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.38 s, radial solves 0.02 s, images 0.41 s, transform 0.02 s, smooth part 0.11 s
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.013 s, waited 1.075, read by 1.094; by its own clock functions 0.097 s, products 0.916, from first to last 1.082
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.012 s, waited 6.640, read by 6.671; by its own clock functions 0.079 s, products 6.510, from first to last 6.626
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 18 steps, whole matrices 0, 2.72 s
+    coarse step 3: commutator 4.9e-3, change -6.54e-3; Coulomb 2.9 s, exchange-correlation 8.3 s, purification 4.1 s
+  density factor: rank 135 of 3699, remainder 6.5e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.017 s, waited 2.076, read by 2.102; by its own clock functions 0.174 s, products 1.780, from first to last 2.079
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.18 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.31 s, radial solves 0.02 s, images 0.36 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 6.0e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.010 s, waited 1.077, read by 1.092; by its own clock functions 0.097 s, products 0.916, from first to last 1.082
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 6.642, read by 6.674; by its own clock functions 0.080 s, products 6.510, from first to last 6.628
+  density factor: rank 135 of 3699, remainder 6.0e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 18 steps, whole matrices 0, 2.73 s
+    coarse step 4: commutator 1.7e-3, change -7.40e-3; Coulomb 2.8 s, exchange-correlation 8.2 s, purification 4.4 s
+  density factor: rank 135 of 3699, remainder 8.4e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.015 s, waited 2.088, read by 2.112; by its own clock functions 0.174 s, products 1.788, from first to last 2.088
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.19 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.31 s, radial solves 0.02 s, images 0.37 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 9.6e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.010 s, waited 1.079, read by 1.094; by its own clock functions 0.097 s, products 0.917, from first to last 1.083
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 6.640, read by 6.674; by its own clock functions 0.080 s, products 6.508, from first to last 6.625
+  density factor: rank 135 of 3699, remainder 9.6e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 16 steps, whole matrices 0, 2.50 s
+    coarse step 5: commutator 3.6e-4, change -7.48e-3; Coulomb 2.8 s, exchange-correlation 8.2 s, purification 3.8 s
+  full step 1: energy -2075.488957914391, commutator 4.0e-3, then 5 coarse steps to -7.4761e-3 from here; so far Coulomb 179.7 s, exchange-correlation 271.0 s, purification 56.5 s
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  card in double, functions on a grid: 256 chunks of 253952 points, with slopes; given by 0.058 s, waited 10.553, read by 10.615; by its own clock functions 0.427, against the factor 10.031
+  non-local, the density: 10.79 s
+  non-local,   231674 rows and 1563392 columns listed, q from 0.208: 0.12 s
+  card, the double sum, listed and sent: 0.060 s
+  card, the double sum, 5.02e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 3.945 s
+  card, the double sum, read back: 0.003 s
+  non-local,   the double sum, near: 4.02 s
+  non-local,   the double sum, far: 1.92 s
+  non-local,   the tail: 0.12 s
+  card, the kink's sums, listed and sent: 0.077 s
+  card, the kink's sums, 4.56e10 pairs of blocks in reach, counted: 0.008 s
+  card, the kink's sums, summed: 3.248 s
+  card, the kink's sums, read back: 0.004 s
+  non-local,   taking the kink off: 4.31 s
+  non-local, the sums: 10.50 s
+  card, a matrix: 84 chunks, 3.06e12 multiply-adds a whole matrix; given by 0.009 s, waited 8.938, read by 8.970; by its own clock functions 0.572 s, products 8.162, from first to last 8.761
+  non-local, the matrix: 9.12 s
+  images: 1803942 points, 389804416 pairs looked at, 0.82 s, 0.55 of them waiting for the card 49 times, 0.013 at most
+    Coulomb on 1803942 points: density 37.83 s, radial solves 0.14 s, images 1.08 s, transform 0.03 s, smooth part 0.39 s
+  card, a matrix: 495 chunks, 1.85e13 multiply-adds a whole matrix; given by 0.105 s, waited 14.698, read by 14.826; by its own clock functions 0.353 s, products 14.226, from first to last 14.748
+    Coulomb's matrix 14.96 s
+  density factor: rank 135 of 3699, remainder 7.1e-16 of the largest diagonal, used
+  card, a matrix: 352 chunks, 1.36e13 multiply-adds a whole matrix; given by 0.045 s, waited 20.626, read by 20.694; by its own clock functions 0.254 s, products 20.254, from first to last 20.632
+  the full grids' matrices, with dispersion's: 114.9 s
+  non-local correlation: 2.1925458438
+  density factor: rank 135 of 3699, remainder 7.1e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.017 s, waited 1.785, read by 1.812; by its own clock functions 0.155 s, products 1.527, from first to last 1.796
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.19 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.00 s, radial solves 0.02 s, images 0.37 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 7.1e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.010 s, waited 1.089, read by 1.104; by its own clock functions 0.097 s, products 0.927, from first to last 1.093
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.013 s, waited 6.661, read by 6.696; by its own clock functions 0.080 s, products 6.530, from first to last 6.648
+  density factor: rank 135 of 3699, remainder 5.9e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.0e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 5.5e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 6.0e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 9.6e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 7.1e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 18 steps, whole matrices 0, 2.89 s
+    coarse step 1: commutator 2.8e-4, change 0.00e0; Coulomb 0.0 s, exchange-correlation 0.0 s, purification 4.6 s
+  density factor: rank 135 of 3699, remainder 6.8e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.019 s, waited 2.165, read by 2.194; by its own clock functions 0.204 s, products 1.809, from first to last 2.156
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.19 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.40 s, radial solves 0.02 s, images 0.36 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 6.7e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 1.077, read by 1.093; by its own clock functions 0.097 s, products 0.915, from first to last 1.081
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 6.643, read by 6.676; by its own clock functions 0.080 s, products 6.512, from first to last 6.629
+  density factor: rank 135 of 3699, remainder 6.7e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 14 steps, whole matrices 0, 2.18 s
+    coarse step 2: commutator 8.9e-5, change -1.39e-5; Coulomb 2.9 s, exchange-correlation 8.2 s, purification 3.5 s
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.017 s, waited 2.046, read by 2.072; by its own clock functions 0.162 s, products 1.777, from first to last 2.056
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.19 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.27 s, radial solves 0.02 s, images 0.37 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 5.4e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.010 s, waited 1.080, read by 1.095; by its own clock functions 0.097 s, products 0.919, from first to last 1.084
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 6.641, read by 6.673; by its own clock functions 0.080 s, products 6.509, from first to last 6.626
+  density factor: rank 135 of 3699, remainder 5.4e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 12 steps, whole matrices 0, 1.98 s
+    coarse step 3: commutator 1.0e-4, change -1.38e-5; Coulomb 2.8 s, exchange-correlation 8.3 s, purification 3.6 s
+  density factor: rank 135 of 3699, remainder 4.8e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.025 s, waited 2.096, read by 2.130; by its own clock functions 0.174 s, products 1.807, from first to last 2.106
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.18 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.39 s, radial solves 0.02 s, images 0.36 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 4.8e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.010 s, waited 1.079, read by 1.094; by its own clock functions 0.097 s, products 0.918, from first to last 1.084
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.012 s, waited 6.640, read by 6.672; by its own clock functions 0.080 s, products 6.510, from first to last 6.626
+  density factor: rank 135 of 3699, remainder 4.8e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 11 steps, whole matrices 0, 1.85 s
+    coarse step 4: commutator 6.1e-5, change -1.43e-5; Coulomb 2.9 s, exchange-correlation 8.2 s, purification 3.2 s
+  density factor: rank 135 of 3699, remainder 7.5e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.016 s, waited 2.044, read by 2.070; by its own clock functions 0.161 s, products 1.775, from first to last 2.053
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.19 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.27 s, radial solves 0.02 s, images 0.36 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 6.0e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.010 s, waited 1.081, read by 1.096; by its own clock functions 0.097 s, products 0.918, from first to last 1.085
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.012 s, waited 6.643, read by 6.677; by its own clock functions 0.079 s, products 6.513, from first to last 6.629
+  density factor: rank 135 of 3699, remainder 6.0e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 11 steps, whole matrices 0, 1.86 s
+    coarse step 5: commutator 8.7e-6, change -1.43e-5; Coulomb 2.8 s, exchange-correlation 8.2 s, purification 3.2 s
+  density factor: rank 135 of 3699, remainder 6.6e-16 of the largest diagonal, used
+  card, densities: 184 chunks, 6.94e12 multiply-adds a whole matrix; given by 0.014 s, waited 2.054, read by 2.077; by its own clock functions 0.162 s, products 1.783, from first to last 2.061
+  images: 364352 points, 239896512 pairs looked at, 0.27 s, 0.19 of them waiting for the card 31 times, 0.007 at most
+    Coulomb on 364352 points: density 2.28 s, radial solves 0.02 s, images 0.36 s, transform 0.02 s, smooth part 0.08 s
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  card, densities: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.011 s, waited 1.081, read by 1.096; by its own clock functions 0.097 s, products 0.920, from first to last 1.086
+  card, a matrix: 118 chunks, 4.35e12 multiply-adds a whole matrix; given by 0.012 s, waited 6.645, read by 6.676; by its own clock functions 0.081 s, products 6.513, from first to last 6.631
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  molecules' step: orbitals followed in 11 steps, whole matrices 0, 1.85 s
+    coarse step 6: commutator 4.2e-6, change -1.43e-5; Coulomb 2.8 s, exchange-correlation 8.2 s, purification 3.2 s
+  full step 2: energy -2075.496232990456, commutator 2.8e-4, then 6 coarse steps to -1.4327e-5 from here; so far Coulomb 250.8 s, exchange-correlation 380.8 s, purification 81.0 s
+  forces, set-up: 0.0 s
+  density factor: rank 135 of 3699, remainder 6.0e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 6.0e-16 of the largest diagonal, used
+    electrostatic forces, engine: the Poisson grid sent: 16.66 s
+  card in double, functions on a grid: 256 chunks of 253952 points, with slopes; given by 0.044 s, waited 10.390, read by 10.437; by its own clock functions 0.424, against the factor 9.844
+  non-local, the density: 12.59 s
+  non-local,   231674 rows and 1563392 columns listed, q from 0.207: 0.12 s
+  card, the double sum, listed and sent: 0.064 s
+  card, the double sum, 5.02e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 4.047 s
+  card, the double sum, read back: 0.003 s
+  non-local,   the double sum, near: 4.13 s
+  non-local,   the double sum, far: 3.85 s
+  non-local,   the tail: 0.11 s
+  card, the kink's sums, listed and sent: 0.084 s
+  card, the kink's sums, 5.37e10 pairs of blocks in reach, counted: 0.012 s
+  card, the kink's sums, summed: 3.868 s
+  card, the kink's sums, read back: 0.004 s
+  non-local,   taking the kink off: 6.64 s
+  non-local, the sums: 14.87 s
+  density factor: rank 135 of 3699, remainder 6.0e-16 of the largest diagonal, used
+    electrostatic forces, engine: its density: 26.09 s
+    electrostatic forces, engine: the matrix grid sent, waited for: 0.00 s
+    electrostatic forces, the density on the Poisson grid by an engine: 42.98 s
+    electrostatic forces, the potential: 0.14 s
+  card in double, functions on a grid: 256 chunks of 253952 points, with slopes; given by 0.040 s, waited 13.166, read by 13.209; by its own clock functions 0.399, against the factor 9.773, moving 2.810, sums 0.059
+  non-local, the rest of the forces: 21.04 s
+  forces, non-local correlation: 56.3 s
+  card in double, functions on a grid: 369 chunks of 1811264 points; given by 0.048 s, waited 11.338, read by 11.397; by its own clock functions 1.365, against the factor 9.803
+    electrostatic forces, engine: its density: 24.50 s
+    electrostatic forces, the density on the matrix grid by an engine: 24.25 s
+  images with gradients: 1803942 points, 389804416 pairs looked at, 342999285 put back, 23.40 s, 7.50 of them waiting for the card 147 times, 0.090 at most
+    electrostatic forces, the images' sums by an engine: 25.75 s
+    electrostatic forces, the matrix grid's points: 5.68 s
+    electrostatic forces, its merging: 0.39 s
+    electrostatic forces, engine: waiting: 31.81 s
+  card in double, functions on a grid: 369 chunks of 1811264 points; given by 0.055 s, waited 21.055, read by 21.138; by its own clock functions 1.415, against the factor 9.959, moving 9.111, sums 0.245
+    electrostatic forces, engine: the matrix grid's functions moving: 21.26 s
+    electrostatic forces, its points' shares moving: 32.55 s
+    electrostatic forces, the sums over reciprocal vectors: 0.10 s
+    electrostatic forces, the chain back to the Poisson grid: 1.58 s
+    electrostatic forces, the Poisson grid's points: 0.20 s
+    electrostatic forces, engine: waiting: 13.18 s
+    electrostatic forces, its points' shares moving: 31.62 s
+    electrostatic forces, the matrix grid's functions moving, waited for: 0.02 s
+    electrostatic forces, engine: the Poisson grid's functions moving: 34.42 s
+    electrostatic forces, the Poisson grid's functions moving, waited for: 2.81 s
+    the matrix grid, thread-seconds: functions and density 0.0, images 0.0, reciprocal sums 63.2, functions moving 0.1
+    the Poisson grid, thread-seconds: functions and density 0.0, images 0.0, reciprocal sums 0.0, functions moving 1.4
+  forces, grid electrostatics: 168.4 s
+  forces, one-electron: 30.6 s
+  density factor: rank 135 of 3699, remainder 7.2e-16 of the largest diagonal, used
+  forces, exchange-correlation: 96.6 s
+t15: -2075.4962473178 in 2 steps, 1195 s
+  set-up: overlap and kinetic energy by 1.3 s
+  set-up: exchange-correlation grid by 9.0 s
+    electrostatics' tables: the Poisson grid by 24.32 s
+    electrostatics' tables: its batches by 32.14 s
+    electrostatics' tables: the matrix grid's batches by 38.18 s
+    electrostatics' tables: the overlap by 43.02 s
+    electrostatics' tables: the nuclei's Gaussians by 43.32 s
+  set-up: electrostatics by 76.2 s
+  card in double, functions on a grid: 375 chunks of 1765088 points; given by 0.040 s, waited 97.464, read by 97.587; by its own clock functions 1.905, products 95.214
+    nuclear attraction: analytic 53.68 s, on the grid 104.27 s
+  set-up: nuclear attraction by 234.2 s
+  overlap: 100 of 3699 directions left out below 1e-8; eigenvalues 7.40e-11 to 5.00e1, 44 within a factor of 2 of the threshold
+  set-up: the overlap's inverse factor by 251.9 s
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.99e-8 to 1.85e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.97e-8 to 1.86e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.99e-8 to 1.90e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.92e-8 to 1.93e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.96e-8 to 1.91e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 6.00e-8 to 1.90e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.99e-8 to 1.91e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.95e-8 to 1.89e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.91e-8 to 1.92e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.98e-8 to 1.91e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.95e-8 to 1.87e1, 0 within a factor of 2 of the threshold
+  overlap: 0 of 137 directions left out below 1e-8; eigenvalues 5.96e-8 to 1.86e1, 0 within a factor of 2 of the threshold
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 5.5e-13, the whole matrix's levels once, gap 0.325; 0.03 s
+    coarse step 1: commutator 7.7e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.1 s
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.3e-13, the whole matrix's levels once, gap 0.337; 0.03 s
+    coarse step 1: commutator 7.9e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.1 s
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 2.4e-13, the whole matrix's levels once, gap 0.336; 0.03 s
+    coarse step 1: commutator 7.8e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 5.8e-13, the whole matrix's levels once, gap 0.321; 0.03 s
+  density factor: rank 5 of 137, remainder 2.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 3.3e-13, the whole matrix's levels once, gap 0.346; 0.04 s
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+    coarse step 1: commutator 7.0e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.1 s
+    coarse step 1: commutator 8.4e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.1 s
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 7 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 6.9e-13, the whole matrix's levels once, gap 0.334; 0.03 s
+    coarse step 1: commutator 8.2e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.1 s
+  occupied space: 1 steps of 5 orbitals to 4.2e-13, the whole matrix's levels once, gap 0.320; 0.04 s
+  density factor: rank 5 of 137, remainder 5.9e-16 of the largest diagonal, used
+    coarse step 1: commutator 6.9e-1, change 0.00e0; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.1 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 7.5e-13, the whole matrix's levels once, gap 0.324; 0.04 s
+  occupied space: 1 steps of 5 orbitals to 4.5e-13, the whole matrix's levels once, gap 0.326; 0.04 s
+  occupied space: 1 steps of 5 orbitals to 3.8e-13, the whole matrix's levels once, gap 0.356; 0.03 s
+    coarse step 1: commutator 7.0e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+    coarse step 1: commutator 9.1e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+    coarse step 1: commutator 7.1e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.1 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  occupied space: 1 steps of 5 orbitals to 6.8e-13, the whole matrix's levels once, gap 0.343; 0.04 s
+    coarse step 1: commutator 8.2e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.1 s
+  occupied space: 1 steps of 5 orbitals to 3.9e-13, the whole matrix's levels once, gap 0.327; 0.03 s
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+    coarse step 1: commutator 7.1e-1, change 0.00e0; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.1 s
+  density factor: rank 5 of 137, remainder 1.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.1e-16 of the largest diagonal, used
+  occupied space: 21 steps of 5 orbitals to 7.5e-13; 0.01 s
+  occupied space: 22 steps of 5 orbitals to 9.4e-13; 0.01 s
+    coarse step 2: commutator 1.3e-1, change 1.52e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.4e-1, change 4.11e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.0e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 4.6e-13; 0.01 s
+    coarse step 2: commutator 1.4e-1, change 5.61e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.7e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 4.5e-13; 0.01 s
+    coarse step 2: commutator 1.4e-1, change 6.11e-2; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  occupied space: 23 steps of 5 orbitals to 7.0e-13; 0.01 s
+    coarse step 2: commutator 1.4e-1, change 9.32e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  occupied space: 21 steps of 5 orbitals to 9.0e-13; 0.01 s
+    coarse step 2: commutator 1.5e-1, change 1.27e-1; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 5.9e-13; 0.01 s
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.4e-1, change 6.39e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  occupied space: 23 steps of 5 orbitals to 6.3e-13; 0.01 s
+    coarse step 2: commutator 1.4e-1, change 2.19e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  occupied space: 23 steps of 5 orbitals to 7.6e-13; 0.01 s
+  density factor: rank 5 of 137, remainder 5.5e-16 of the largest diagonal, used
+    coarse step 2: commutator 1.4e-1, change 2.38e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  occupied space: 23 steps of 5 orbitals to 6.2e-13; 0.02 s
+    coarse step 2: commutator 1.4e-1, change 3.05e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 8.7e-13; 0.01 s
+    coarse step 2: commutator 1.4e-1, change 2.91e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.0e-16 of the largest diagonal, used
+  occupied space: 22 steps of 5 orbitals to 6.5e-13; 0.01 s
+    coarse step 2: commutator 1.5e-1, change 7.87e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  occupied space: 12 steps of 5 orbitals to 3.9e-13; 0.01 s
+    coarse step 3: commutator 3.0e-1, change 3.54e-1; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.2e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 9.6e-14; 0.01 s
+    coarse step 3: commutator 2.8e-1, change 3.35e-1; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.3e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 5.5e-13; 0.01 s
+    coarse step 3: commutator 2.8e-1, change 3.16e-1; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  occupied space: 13 steps of 5 orbitals to 7.4e-13; 0.01 s
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+    coarse step 3: commutator 2.9e-1, change 3.38e-1; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.3e-13; 0.01 s
+    coarse step 3: commutator 2.8e-1, change 3.54e-1; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.7e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 1.6e-13; 0.01 s
+    coarse step 3: commutator 2.9e-1, change 3.90e-1; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.7e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 8.6e-13; 0.01 s
+    coarse step 3: commutator 2.8e-1, change 3.04e-1; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 2.2e-13; 0.01 s
+  occupied space: 13 steps of 5 orbitals to 9.9e-13; 0.01 s
+    coarse step 3: commutator 3.0e-1, change 3.69e-1; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+    coarse step 3: commutator 3.0e-1, change 3.11e-1; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.8e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 2.0e-13; 0.01 s
+    coarse step 3: commutator 3.0e-1, change 3.03e-1; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.1e-16 of the largest diagonal, used
+  occupied space: 13 steps of 5 orbitals to 8.3e-13; 0.01 s
+  occupied space: 13 steps of 5 orbitals to 2.5e-13; 0.01 s
+    coarse step 3: commutator 3.0e-1, change 3.11e-1; Coulomb 0.3 s, exchange-correlation 0.6 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.0e-16 of the largest diagonal, used
+    coarse step 3: commutator 3.0e-1, change 3.48e-1; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.7e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 2.3e-13; 0.01 s
+    coarse step 4: commutator 1.3e-2, change -5.48e-2; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 2.9e-13; 0.01 s
+    coarse step 4: commutator 1.3e-2, change -3.43e-2; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 3.5e-13; 0.01 s
+    coarse step 4: commutator 1.2e-2, change -7.78e-2; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  occupied space: 11 steps of 5 orbitals to 2.5e-13; 0.01 s
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+    coarse step 4: commutator 1.3e-2, change -5.63e-3; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 1.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 8.6e-13; 0.01 s
+    coarse step 4: commutator 1.3e-2, change -3.81e-2; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.2e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 4.5e-13; 0.01 s
+    coarse step 4: commutator 1.4e-2, change 2.63e-2; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.6e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 8.5e-13; 0.01 s
+    coarse step 4: commutator 1.2e-2, change -7.35e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 4.7e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 2.5e-13; 0.01 s
+    coarse step 4: commutator 1.4e-2, change -3.28e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  occupied space: 10 steps of 5 orbitals to 6.7e-13; 0.00 s
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+    coarse step 4: commutator 1.2e-2, change -7.06e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.8e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 9.5e-13; 0.01 s
+    coarse step 4: commutator 1.3e-2, change -6.37e-2; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  occupied space: 11 steps of 5 orbitals to 2.8e-13; 0.01 s
+    coarse step 4: commutator 1.4e-2, change -1.77e-2; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 4.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 6.0e-13; 0.01 s
+    coarse step 4: commutator 1.2e-2, change -6.41e-2; Coulomb 0.4 s, exchange-correlation 0.6 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.6e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.4e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.1e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.5e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 2.9e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 9.1e-13; 0.01 s
+    coarse step 5: commutator 1.2e-3, change -7.86e-2; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.9e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+  density factor: rank 5 of 137, remainder 1.4e-16 of the largest diagonal, used
+  occupied space: 9 steps of 5 orbitals to 9.8e-13; 0.01 s
+    coarse step 5: commutator 1.0e-3, change -5.57e-2; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
+  density factor: rank 5 of 137, remainder 3.0e-16 of the largest diagonal, used
+  occupied space: 10 steps of 5 orbitals to 6.0e-13; 0.01 s
+    coarse step 5: commutator 1.2e-3, change -3.90e-2; Coulomb 0.3 s, exchange-correlation 0.5 s, purification 0.0 s
+  occupied space: 10 steps of 5 orbitals to 7.6e-13; 0.01 s
+  density factor: rank 5 of 137, remainder 3.3e-16 of the largest diagonal, used
+    coarse step 5: commutator 9.3e-4, change -6.57e-3; Coulomb 0.4 s, exchange-correlation 0.5 s, purification 0.0 s
