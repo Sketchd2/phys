@@ -568,3 +568,15 @@ back, and then it learns them by heart. What the large one has that it has not, 
 
 A start is luck, so several are to be taught and the best on the boxes kept back used. How the forces' miss changes with a learned number is had from the energy's slopes at places 0.003 A either way: 5e-5 of the
 true slope in single precision.
+
+**27-water boxes, solved one way** (`0230`, t00 to t08 so far): the engine's network (start 2, never shown one) is off them by -0.75 meV an atom in the mean, 0.51 scattered, forces 27 meV/A. One way of solving 27 waters is itself about 0.6 high
+(t00), so most of the mean is the boxes'.
+
+**The small network, taught in the engine** (`phys-teach small`, teacher start 2; 17,081 arrangements, 1,793 of them kept back; four cores here):
+
+| | energy off, scattered, meV an atom | forces, meV/A | minutes |
+|---|---|---|---|
+| Python, U1 | +0.11 1.10 | 42 | 26, less the asking |
+| **the engine's** | +0.04 0.83 | 40 | 14.5, of it 3.8 the asking |
+
+Half way it is worse than after five passes (114 meV/A at pass 10, while the steps are long) and comes back as they shorten.

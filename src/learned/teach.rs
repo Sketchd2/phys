@@ -1,8 +1,13 @@
-//! Teaching the large network ([`super::large`]) what the electrons said of some boxes.
+//! Teaching the networks: the large one ([`super::large`]) what the electrons said of some
+//! boxes, and the small one ([`super::network`]), which the runs are made on, what the large
+//! ones say of as many arrangements as are wanted.
 //!
 //! ```sh
-//! cargo run --release --bin phys-teach -- water.surface OUT.large SOLVED=BOXES.txt... [KEPT.txt]
+//! cargo run --release --bin phys-teach -- large water.surface OUT.large SOLVED=BOXES.txt... [KEPT.txt]
+//! cargo run --release --bin phys-teach -- small water.surface OUT.surface A.large,B.large ARRANGEMENTS.txt...
 //! ```
+//!
+//! # The large one
 //!
 //! `BOXES.txt` holds arrangements and `SOLVED/ID.txt` what `examples/surface_box.rs` made of
 //! each. What is known without the network is taken off first: every molecule's own energy
@@ -18,9 +23,17 @@
 //! **A molecule by itself is a lesson too**, and costs no solve: nothing is between it and
 //! anything, so the network's part is no energy and no force, whatever its shape. The shapes
 //! are the molecules of the boxes.
+//!
+//! # The small one
+//!
+//! It is asked for the large ones' mean, energy and forces, and for how the energy answers
+//! the edge, which is the pressure. Arrangements where the large ones know nothing (a
+//! molecule that is not whole, or two nearer than the surface's walls) are left out. One in
+//! ten is kept back and scored by how dense it is.
 
 use super::large::{Large, Shape, Solved};
-use super::{Arrangement, Surface};
+use super::network::{pairs, Network};
+use super::{shared, Answer, Arrangement, Surface};
 use crate::rng::{Purpose, Stream};
 use std::fmt::Write;
 
@@ -156,7 +169,7 @@ pub fn teach(surface: &Surface, boxes: &[Box], course: &Course, tell: &mut dyn F
     let unit = force * course.reach / 20.0;
     let count = boxes.iter().map(|b| b.solved.a.at.len()).sum::<usize>() as f64;
     let rest = boxes.iter().map(|b| b.solved.energy).sum::<f64>() / count;
-    let near = boxes.iter().map(|b| 2 * super::network::pairs(&b.solved.a, course.reach).len()).sum::<usize>() as f64 / count;
+    let near = boxes.iter().map(|b| 2 * pairs(&b.solved.a, course.reach).len()).sum::<usize>() as f64 / count;
     let mut net = Large::new(course.shape, course.reach, unit, near, rest, course.seed);
     let alone: Vec<Solved> = boxes.iter().flat_map(|b| b.solved.a.at.chunks_exact(atoms)).map(|x| Solved {
         a: Arrangement { edge: f64::INFINITY, kinds: surface.kinds(1), at: x.to_vec() },
@@ -164,10 +177,8 @@ pub fn teach(surface: &Surface, boxes: &[Box], course: &Course, tell: &mut dyn F
         forces: vec![[0.0; 3]; atoms],
     }).collect();
     let mut stream = Stream::at(course.seed, 1, 0, Purpose::Teaching);
-    let n = net.numbers.len();
-    // Adam's two running means, and the numbers' own.
-    let (mut m, mut v, mut kept) = (vec![0.0; n], vec![0.0; n], net.clone());
-    const MEANS: [f64; 3] = [0.9, 0.99, 0.998];
+    let mut kept = net.clone();
+    let mut way = Descent::new(&net.numbers, course.steps, course.pace);
     let mut order: Vec<usize> = Vec::new();
     for step in 1..=course.steps {
         let lone = course.alone > 0 && step % course.alone == 0;
@@ -175,25 +186,247 @@ pub fn teach(surface: &Surface, boxes: &[Box], course: &Course, tell: &mut dyn F
             &alone[(stream.uniform() * alone.len() as f64) as usize % alone.len()]
         } else {
             if order.is_empty() {
-                order = (0..boxes.len()).collect();
-                (1..order.len()).rev().for_each(|i| order.swap(i, (stream.uniform() * (i + 1) as f64) as usize % (i + 1)));
+                order = shuffled(boxes.len(), &mut stream);
             }
             &boxes[order.pop().expect("a box")].solved
         };
         let along = step as f64 / course.steps as f64;
         let length = course.lengths[(along >= course.turn) as usize];
         let (_, slope) = net.lesson::<f32>(solved, (course.reach / length).powi(2));
-        let pace = course.pace * 0.5 * (1.0 + (std::f64::consts::PI * along).cos()) + 1e-6;
-        let (first, second) = (1.0 - MEANS[0].powi(step as i32), 1.0 - MEANS[1].powi(step as i32));
-        for k in 0..n {
-            m[k] = MEANS[0] * m[k] + (1.0 - MEANS[0]) * slope[k];
-            v[k] = MEANS[1] * v[k] + (1.0 - MEANS[1]) * slope[k] * slope[k];
-            net.numbers[k] -= pace * (m[k] / first) / ((v[k] / second).sqrt() + 1e-6);
-            kept.numbers[k] = MEANS[2] * kept.numbers[k] + (1.0 - MEANS[2]) * net.numbers[k];
-        }
+        way.step(&mut net.numbers, &slope);
+        kept.numbers.copy_from_slice(&way.kept);
         tell(step, &kept);
     }
     kept
+}
+
+/// Adam's steps, falling to nothing along a cosine, and a running mean of where they went.
+struct Descent {
+    m: Vec<f64>,
+    v: Vec<f64>,
+    kept: Vec<f64>,
+    done: usize,
+    of: usize,
+    pace: f64,
+}
+
+impl Descent {
+    fn new(numbers: &[f64], steps: usize, pace: f64) -> Descent {
+        Descent { m: vec![0.0; numbers.len()], v: vec![0.0; numbers.len()], kept: numbers.to_vec(), done: 0, of: steps, pace }
+    }
+
+    fn step(&mut self, numbers: &mut [f64], slope: &[f64]) {
+        const MEANS: [f64; 3] = [0.9, 0.99, 0.998];
+        self.done += 1;
+        let pace = self.pace * 0.5 * (1.0 + (std::f64::consts::PI * self.done as f64 / self.of as f64).cos()) + 1e-6;
+        let (first, second) = (1.0 - MEANS[0].powi(self.done as i32), 1.0 - MEANS[1].powi(self.done as i32));
+        for ((x, g), ((m, v), kept)) in numbers.iter_mut().zip(slope).zip(self.m.iter_mut().zip(&mut self.v).zip(&mut self.kept)) {
+            *m = MEANS[0] * *m + (1.0 - MEANS[0]) * g;
+            *v = MEANS[1] * *v + (1.0 - MEANS[1]) * g * g;
+            *x -= pace * (*m / first) / ((*v / second).sqrt() + 1e-6);
+            *kept = MEANS[2] * *kept + (1.0 - MEANS[2]) * *x;
+        }
+    }
+}
+
+/// Everything under `n` once, in an order of its own.
+fn shuffled(n: usize, stream: &mut Stream) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..n).collect();
+    (1..n).rev().for_each(|i| order.swap(i, (stream.uniform() * (i + 1) as f64) as usize % (i + 1)));
+    order
+}
+
+/// How the small network is taught.
+#[derive(Debug, Clone, Copy)]
+pub struct Small {
+    pub radials: usize,
+    pub mixes: usize,
+    pub hidden: usize,
+    /// How often each arrangement is gone over, and how many are taken to a step.
+    pub passes: usize,
+    pub together: usize,
+    pub pace: f64,
+    /// The lengths by which the misses of the energy and of its answer to the edge, an atom,
+    /// are counted beside a force's, bohr.
+    pub lengths: [f64; 2],
+    /// Whether it goes on from the surface's own network.
+    pub on: bool,
+    pub seed: u64,
+}
+
+impl Small {
+    pub fn usual() -> Small {
+        Small { radials: 8, mixes: 12, hidden: 64, passes: 30, together: 8, pace: 3e-3, lengths: [0.058 / ANGSTROM, 0.71 / ANGSTROM], on: false, seed: 1 }
+    }
+}
+
+/// The large networks' mean answer.
+fn asked(nets: &[Large], a: &Arrangement) -> Answer {
+    let mut out = Answer { energy: 0.0, forces: vec![[0.0; 3]; a.at.len()], stretch: 0.0 };
+    nets.iter().for_each(|n| out.add(&n.answer(a)));
+    let over = 1.0 / nets.len() as f64;
+    out.energy *= over;
+    out.stretch *= over;
+    out.forces.iter_mut().flatten().for_each(|f| *f *= over);
+    out
+}
+
+/// Whether every molecule is whole and none nearer another than the walls allow, by a
+/// little: past that the large networks have been told nothing.
+fn sound(surface: &Surface, a: &Arrangement) -> bool {
+    const LITTLE: f64 = 0.15 / ANGSTROM;
+    let (atoms, kinds) = (surface.own.atoms, surface.elements.len());
+    let far = |x: &[f64; 3], y: &[f64; 3]| (0..3).map(|k| (x[k] - y[k]).powi(2)).sum::<f64>().sqrt();
+    a.at.chunks_exact(atoms).all(|m| m[1..].iter().all(|x| far(x, &m[0]) < surface.own.edges[1]))
+        && pairs(a, surface.walls.nearest.iter().fold(0.0, |m, x| x.max(m))).iter().all(|p| p.i / atoms == p.j / atoms || p.d.iter().map(|x| x * x).sum::<f64>().sqrt() > surface.walls.nearest[a.kinds[p.i] * kinds + a.kinds[p.j]] - LITTLE)
+}
+
+/// What a lesson teaches the small network: as [`Large::lesson`], with the answer to the
+/// edge too. All of the slope but the energy's own part is how `dE/dn` changes as the atoms
+/// move along the forces' misses and everything grows by that answer's.
+fn small_lesson(net: &Network, a: &Arrangement, want: &Answer, unit: f64, by: [f64; 2]) -> Vec<f64> {
+    let n = a.at.len() as f64;
+    let flat = |mut s: Network| s.numbers().into_iter().flat_map(|v| std::mem::take(v)).collect::<Vec<f64>>();
+    let (now, slope) = net.slopes(a);
+    let mut slope = flat(slope);
+    let off = 2.0 * by[0] * (now.energy - want.energy) / (n * n);
+    slope.iter_mut().for_each(|x| *x *= off);
+    let v: Vec<[f64; 3]> = now.forces.iter().zip(&want.forces).map(|(f, g)| std::array::from_fn(|x| -2.0 * (f[x] - g[x]) / (3.0 * n))).collect();
+    // Growing by `g` takes an atom `g x` and the edge `g L`.
+    let grow = 2.0 * by[1] * (now.stretch - want.stretch) / (n * n);
+    let most = v.iter().flatten().fold(0.0f64, |m, x| m.max(x.abs())).max(grow.abs() * net.reach);
+    if most > 0.0 {
+        let step = 1e-3 / most;
+        let moved = |t: f64| {
+            let g = 1.0 + t * grow;
+            Arrangement { edge: a.edge * g, kinds: a.kinds.clone(), at: a.at.iter().zip(&v).map(|(r, v)| std::array::from_fn(|x| (r[x] + t * v[x]) * g)).collect() }
+        };
+        let (there, back) = (flat(net.slopes(&moved(step)).1), flat(net.slopes(&moved(-step)).1));
+        slope.iter_mut().zip(there.iter().zip(&back)).for_each(|(s, (a, b))| *s += (a - b) / (2.0 * step));
+    }
+    let over = 1.0 / (unit * unit);
+    slope.iter_mut().for_each(|x| *x *= over);
+    slope
+}
+
+/// The surface with a small network taught what `nets` say of `arrangements`.
+pub fn teach_small(surface: &Surface, nets: &[Large], arrangements: Vec<Arrangement>, course: &Small) -> Surface {
+    let clock = std::time::Instant::now();
+    let all = arrangements.len();
+    let mut given: Vec<Arrangement> = shared(&arrangements, |a| sound(surface, a)).into_iter().zip(arrangements).filter(|x| x.0).map(|x| x.1).collect();
+    // Two molecules apart are two molecules apart: a molecule by itself is no energy.
+    let atoms = surface.own.atoms;
+    let lone: Vec<Arrangement> = given.iter().step_by(20).map(|a| Arrangement { edge: f64::INFINITY, kinds: surface.kinds(1), at: a.at[..atoms].to_vec() }).collect();
+    let mut want: Vec<Answer> = given.iter().map(|a| asked(nets, a)).collect();
+    println!("{} arrangements of {all} asked of {} networks, {} molecules by themselves; {:.0} s", given.len(), nets.len(), lone.len(), clock.elapsed().as_secs_f64());
+    want.extend(lone.iter().map(|_| Answer { energy: 0.0, forces: vec![[0.0; 3]; atoms], stretch: 0.0 }));
+    given.extend(lone);
+    let mut stream = Stream::at(course.seed, 2, 0, Purpose::Teaching);
+    let order = shuffled(given.len(), &mut stream);
+    let (held, taught) = order.split_at(order.len() / 10);
+    // The unit is what the forces come to.
+    let unit = (taught.iter().flat_map(|&i| want[i].forces.iter().flatten()).map(|f| f * f).sum::<f64>() / taught.iter().map(|&i| 3 * want[i].forces.len()).sum::<usize>() as f64).sqrt();
+    let mut out = surface.clone();
+    let kinds = surface.elements.len();
+    if !course.on {
+        let (c, m, h) = (kinds * course.radials, course.mixes, course.hidden);
+        let f = 4 * m * (m + 1) / 2;
+        let mut draw = |many: usize, size: f64| (0..many).map(|_| size * stream.normal()).collect::<Vec<f64>>();
+        let over = |n: usize| 1.0 / (n as f64).sqrt();
+        out.network = Network {
+            reach: nets[0].reach,
+            kinds,
+            radials: course.radials,
+            mixes: m,
+            hidden: h,
+            mix: draw(kinds * 4 * c * m, over(course.radials)),
+            mean: vec![0.0; kinds * f],
+            spread: vec![1.0; kinds * f],
+            first: draw(kinds * f * h, over(f)),
+            first_shift: vec![0.0; kinds * h],
+            second: draw(kinds * h * h, over(h)),
+            second_shift: vec![0.0; kinds * h],
+            last: vec![0.0; kinds * h],
+            rest: vec![0.0; kinds],
+        };
+        // What the layers are given is brought to the size of one, over some of what is taught.
+        let some: Vec<Arrangement> = taught.iter().step_by((taught.len() / 200).max(1)).map(|&i| given[i].clone()).collect();
+        let (mut sum, mut squares, mut many) = (vec![0.0; kinds * f], vec![0.0; kinds * f], vec![0.0; kinds]);
+        for (a, seen) in some.iter().zip(shared(&some, |a| out.network.seen(a))) {
+            for (k, v) in a.kinds.iter().zip(&seen) {
+                many[*k] += 1.0;
+                for (x, (s, q)) in v.iter().zip(sum[k * f..].iter_mut().zip(&mut squares[k * f..])) {
+                    *s += x;
+                    *q += x * x;
+                }
+            }
+        }
+        for i in 0..kinds * f {
+            let (m, n) = (sum[i] / many[i / f], many[i / f]);
+            out.network.mean[i] = m;
+            out.network.spread[i] = (squares[i] / n - m * m).max(0.0).sqrt() + 1e-3;
+        }
+    }
+    // What is learned is kept near the size of one: the last layer and each kind's own number
+    // are in shares of the energy those forces do over an angstrom.
+    let energy = unit / ANGSTROM;
+    let scale = |k: usize| match k {
+        5 => 1.5 * energy,
+        6 => 0.15 * energy,
+        _ => 1.0,
+    };
+    let take = |n: &mut Network| -> Vec<f64> { n.numbers().into_iter().enumerate().flat_map(|(k, v)| v.iter().map(move |x| x / scale(k)).collect::<Vec<_>>()).collect() };
+    let put = |n: &mut Network, from: &[f64]| {
+        let mut at = 0;
+        for (k, v) in n.numbers().into_iter().enumerate() {
+            v.iter_mut().zip(&from[at..]).for_each(|(x, y)| *x = y * scale(k));
+            at += v.len();
+        }
+    };
+    let sizes: Vec<f64> = out.network.numbers().into_iter().enumerate().flat_map(|(k, v)| std::iter::repeat_n(scale(k), v.len())).collect();
+    let mut numbers = take(&mut out.network);
+    let steps = course.passes * (taught.len() / course.together);
+    let mut way = Descent::new(&numbers, steps, course.pace);
+    let by = course.lengths.map(|l| 1.0 / (l * l));
+    let score = |net: &Network, from: f64, to: f64| -> Option<[f64; 4]> {
+        let grams = |a: &Arrangement| a.at.len() as f64 / atoms as f64 / a.edge.powi(3) * surface.masses.iter().sum::<f64>() / super::run::GRAM / super::run::CM.powi(3);
+        let of: Vec<usize> = held.iter().copied().filter(|&i| (from..to).contains(&grams(&given[i]))).collect();
+        if of.len() < 2 {
+            return None;
+        }
+        let got = shared(&of, |&i| net.answer(&given[i]));
+        let e: Vec<f64> = of.iter().zip(&got).map(|(&i, g)| (g.energy - want[i].energy) / given[i].at.len() as f64).collect();
+        let mean = e.iter().sum::<f64>() / e.len() as f64;
+        let f = of.iter().zip(&got).flat_map(|(&i, g)| g.forces.iter().flatten().zip(want[i].forces.iter().flatten())).map(|(x, y)| (x - y).powi(2)).sum::<f64>() / of.iter().map(|&i| 3 * given[i].at.len()).sum::<usize>() as f64;
+        Some([of.len() as f64, mean, (e.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (e.len() - 1) as f64).sqrt(), f.sqrt()])
+    };
+    let said = |s: [f64; 4]| format!("{} kept back, energy off {:+.2} scattered {:.2} meV an atom, forces {:.0} meV/A", s[0], s[1] * MEV, s[2] * MEV, s[3] * MEV / ANGSTROM);
+    for pass in 1..=course.passes {
+        let mut order = shuffled(taught.len(), &mut stream);
+        order.truncate(taught.len() / course.together * course.together);
+        for some in order.chunks_exact(course.together) {
+            let net = &out.network;
+            let slope = shared(some, |&i| small_lesson(net, &given[taught[i]], &want[taught[i]], unit, by)).into_iter().reduce(|mut a, b| {
+                a.iter_mut().zip(&b).for_each(|(x, y)| *x += y);
+                a
+            }).expect("a lesson");
+            let slope: Vec<f64> = slope.iter().zip(&sizes).map(|(g, s)| g * s / course.together as f64).collect();
+            way.step(&mut numbers, &slope);
+            put(&mut out.network, &numbers);
+        }
+        if pass % (course.passes / 6).max(1) == 0 || pass == course.passes {
+            let mut net = out.network.clone();
+            put(&mut net, &way.kept);
+            println!("pass {pass}, {:.0} s: {}", clock.elapsed().as_secs_f64(), score(&net, 0.0, f64::INFINITY).map_or(String::new(), said));
+        }
+    }
+    put(&mut out.network, &way.kept);
+    for w in [1e-9, 0.3, 0.7, 0.95, 9.0].windows(2) {
+        if let Some(s) = score(&out.network, w[0], w[1]) {
+            println!("  {:.1} to {:.2} g/cm3: {}", w[0], w[1], said(s));
+        }
+    }
+    out
 }
 
 /// How far a network is off some boxes: the mean and the scatter of the energy, hartree an
@@ -214,8 +447,19 @@ pub fn miss(net: &Large, boxes: &[&Box]) -> [f64; 3] {
 
 /// The program: see the module.
 pub fn run(args: Vec<String>) {
-    let [surface, out, rest @ ..] = &args[..] else { panic!("phys-teach SURFACE OUT SOLVED=BOXES.txt... [KEPT.txt]") };
+    let usage = "phys-teach large SURFACE OUT.large SOLVED=BOXES.txt... [KEPT.txt] | small SURFACE OUT.surface A.large,B.large ARRANGEMENTS.txt...";
+    let [what, surface, out, rest @ ..] = &args[..] else { panic!("{usage}") };
     let surface = Surface::read(&std::fs::read_to_string(surface).expect("the surface's file")).expect("a surface");
+    let set = |name: &str, or: f64| std::env::var(name).map_or(or, |v| v.parse().expect("a number"));
+    if what == "small" {
+        let nets: Vec<Large> = rest[0].split(',').map(|f| Large::read(&std::fs::read_to_string(f).expect("a large network's file")).expect("a large network")).collect();
+        let given = rest[1..].iter().flat_map(|f| arrangements(&surface, &std::fs::read_to_string(f).expect("arrangements")).expect("arrangements")).map(|x| x.1).collect();
+        let usual = Small::usual();
+        let course = Small { passes: set("PASSES", usual.passes as f64) as usize, on: set("ON", 0.0) != 0.0, seed: set("SEED", 1.0) as u64, pace: set("PACE", usual.pace), ..usual };
+        std::fs::write(out, teach_small(&surface, &nets, given, &course).written()).expect("the surface's file");
+        return;
+    }
+    assert_eq!(what, "large", "{usage}");
     let (mut all, mut kept) = (Vec::new(), Vec::new());
     for a in rest {
         match a.split_once('=') {
@@ -224,7 +468,6 @@ pub fn run(args: Vec<String>) {
         }
     }
     let (kept, taught): (Vec<Box>, Vec<Box>) = all.into_iter().partition(|b| kept.contains(&b.name));
-    let set = |name: &str, or: f64| std::env::var(name).map_or(or, |v| v.parse().expect("a number"));
     let mut course = Course::usual(surface.elements.len());
     course.steps = set("STEPS", course.steps as f64) as usize;
     course.seed = set("SEED", 1.0) as u64;
@@ -252,4 +495,92 @@ pub fn run(args: Vec<String>) {
         }
     });
     std::fs::write(out, net.written()).expect("the network's file");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn surface() -> Surface {
+        Surface::read(include_str!("../../tests/data/small.surface")).expect("a surface")
+    }
+
+    /// Two waters near each other in a box too small for the reach.
+    fn two(surface: &Surface) -> Arrangement {
+        Arrangement { edge: 9.0, kinds: surface.kinds(2), at: vec![[0.3, 0.1, 0.2], [2.1, 0.3, 0.0], [-0.2, 1.9, 0.4], [4.9, 4.2, 3.1], [5.2, 6.0, 3.3], [6.4, 3.7, 3.9]] }
+    }
+
+    #[test]
+    fn a_surface_is_read_as_it_was_written() {
+        let mut s = surface();
+        assert_eq!(Surface::read(&s.written()).expect("a surface"), s);
+        s.own.rest = Some(-76.4);
+        assert_eq!(Surface::read(&s.written()).expect("a surface"), s);
+    }
+
+    /// A small lesson's slope is the slope of the miss it teaches by, for each part of it.
+    #[test]
+    fn a_small_lesson_is_the_slope_of_the_miss() {
+        let s = surface();
+        let a = two(&s);
+        let n = a.at.len() as f64;
+        let mut want = s.network.answer(&a);
+        want.energy += 0.01;
+        want.stretch -= 0.05;
+        want.forces.iter_mut().flatten().enumerate().for_each(|(i, f)| *f += 0.003 * (i as f64).sin());
+        for by in [[0.0, 0.0], [20.0, 0.0], [0.0, 5.0]] {
+            let miss = |net: &Network| {
+                let g = net.answer(&a);
+                g.forces.iter().flatten().zip(want.forces.iter().flatten()).map(|(x, y)| (x - y).powi(2)).sum::<f64>() / (3.0 * n) + by[0] * ((g.energy - want.energy) / n).powi(2) + by[1] * ((g.stretch - want.stretch) / n).powi(2)
+            };
+            let slope = small_lesson(&s.network, &a, &want, 1.0, by);
+            let sizes: Vec<usize> = s.network.clone().numbers().iter().map(|v| v.len()).collect();
+            let (mut from, mut worst, mut largest) = (0, 0.0f64, 0.0f64);
+            for (k, many) in sizes.iter().enumerate() {
+                for i in (0..*many).step_by((many / 6).max(1)) {
+                    let at = |by: f64| {
+                        let mut net = s.network.clone();
+                        net.numbers()[k][i] += by;
+                        miss(&net)
+                    };
+                    let true_ = (at(1e-5) - at(-1e-5)) / 2e-5;
+                    worst = worst.max((slope[from + i] - true_).abs());
+                    largest = largest.max(true_.abs());
+                }
+                from += many;
+            }
+            println!("weights {by:?}: off by {worst:.1e} of {largest:.1e}");
+            assert!(largest > 1e-6 && worst < 1e-4 * largest, "{worst:.1e} of {largest:.1e}");
+        }
+    }
+
+    /// Adam's steps come to the bottom of a valley longer one way than the other, and what
+    /// is kept with them.
+    #[test]
+    fn the_descent_comes_to_the_bottom() {
+        let mut x = vec![3.0, -2.0];
+        let mut way = Descent::new(&x, 3000, 0.02);
+        for _ in 0..3000 {
+            let slope = [2.0 * (x[0] - 1.0), 200.0 * (x[1] + 0.5)];
+            way.step(&mut x, &slope);
+        }
+        assert!((way.kept[0] - 1.0).abs() < 1e-2 && (way.kept[1] + 0.5).abs() < 1e-2, "{:?}", way.kept);
+    }
+
+    /// A box's solve less what is known of it, and what is refused: a solve that did not
+    /// converge, and an arrangement that is not whole molecules.
+    #[test]
+    fn a_solve_is_counted_from_what_is_known() {
+        let mut s = surface();
+        s.own.rest = Some(-76.0);
+        let a = two(&s);
+        let got = less_known(&s, &a, 0.0, &[[0.0; 3]; 6]);
+        // The surface's own answer less its network's is what is known.
+        let mut f = [[0.0; 3]; 3];
+        let own: f64 = a.at.chunks_exact(3).map(|m| s.own.answer(m, &mut f)).sum();
+        assert!((got.energy + own + s.charges.answer(&a).energy - 152.0).abs() < 1e-12);
+        assert!(answer("box a edge 9 atoms 1\nenergy -1\nconverged false\n").is_err());
+        assert_eq!(answer("energy -1.5\nconverged true steps 2\ngradient 1 2 -3\n"), Ok((-1.5, vec![[-1.0, -2.0, 3.0]])));
+        assert!(arrangements(&s, "box a 9 3\n8 0 0 0\n8 1 0 0\n1 0 1 0\n").is_err());
+    }
 }

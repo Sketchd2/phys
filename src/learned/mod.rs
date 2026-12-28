@@ -165,7 +165,42 @@ impl Surface {
         out
     }
 
-    /// The file `runs/e8f/hogg/simulation/engine.py` writes: names, each with how many
+    /// The surface as [`Surface::read`] reads it.
+    pub fn written(&self) -> String {
+        use std::fmt::Write;
+        let (n, o, c, w) = (&self.network, &self.own, &self.charges, &self.walls);
+        let whole = |v: &[usize]| v.iter().map(|x| *x as f64).collect::<Vec<f64>>();
+        let mut out = String::from("surface 1\n");
+        let mut put = |name: &str, v: &[f64]| {
+            writeln!(out, "{name} {}", v.len()).expect("text");
+            v.iter().for_each(|x| write!(out, "{x} ").expect("text"));
+            out.push('\n');
+        };
+        put("elements", &self.elements.iter().map(|x| *x as f64).collect::<Vec<f64>>());
+        put("molecule", &whole(&self.molecule));
+        put("masses", &self.masses);
+        put("sizes", &whole(&[n.radials, n.mixes, n.hidden]));
+        put("reach", &[n.reach]);
+        for (name, v) in [("mix", &n.mix), ("mean", &n.mean), ("spread", &n.spread), ("first", &n.first), ("first-shift", &n.first_shift), ("second", &n.second), ("second-shift", &n.second_shift), ("last", &n.last), ("rest", &n.rest)] {
+            put(name, v);
+        }
+        put("shape", &o.shape.concat());
+        put("own-morse", &o.morse);
+        put("own-words", &whole(&o.words.concat()));
+        put("own-numbers", &o.numbers);
+        if let Some(rest) = o.rest {
+            put("own-rest", &[rest]);
+        }
+        put("own-edges", &o.edges);
+        put("charges", &c.each);
+        put("width", &[c.width]);
+        put("smear", &[c.smear]);
+        put("walls", &w.nearest);
+        put("wall-spring", &[w.spring]);
+        out
+    }
+
+    /// The file [`Surface::written`] makes: names, each with how many
     /// numbers follow and then the numbers.
     pub fn read(text: &str) -> Result<Surface, String> {
         let mut words = text.split_whitespace();

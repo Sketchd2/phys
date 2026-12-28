@@ -28,8 +28,8 @@ use std::time::Instant;
 
 const KCAL: f64 = 627.509474;
 /// Bohr in centimetres, grams in an electron's mass's worth of atomic units.
-const CM: f64 = 5.29177210903e-9;
-const GRAM: f64 = 6.02214076e23 * AMU;
+pub(super) const CM: f64 = 5.29177210903e-9;
+pub(super) const GRAM: f64 = 6.02214076e23 * AMU;
 
 struct State {
     kelvin: f64,

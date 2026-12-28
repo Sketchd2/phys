@@ -165,8 +165,9 @@ impl Network {
     }
 
     /// One atom's energy out of its density `c` (`[harmonic][channel]`), and the
-    /// energy's slope against each of those numbers, left in `back`.
-    fn atom(&self, kind: usize, c: &[f64], back: &mut [f64], w: &mut Work) -> f64 {
+    /// energy's slope against each of those numbers, left in `back`; and with `learn`, a
+    /// network of the same shape, its slope against each learned number, added there.
+    fn atom(&self, kind: usize, c: &[f64], back: &mut [f64], w: &mut Work, mut learn: Option<&mut Network>) -> f64 {
         let (k, m, h, f) = (self.kinds * self.radials, self.mixes, self.hidden, self.features());
         let mix = |l: usize| &self.mix[((kind * 4 + l) * k * m)..][..k * m];
         w.mixed.iter_mut().for_each(|x| *x = 0.0);
@@ -191,6 +192,7 @@ impl Network {
                 }
             }
         }
+        w.given.copy_from_slice(&w.feature);
         w.one.copy_from_slice(&self.first_shift[kind * h..][..h]);
         for (v, row) in w.feature.iter().zip(self.first[kind * f * h..][..f * h].chunks_exact(h)) {
             w.one.iter_mut().zip(row).for_each(|(o, x)| *o += v * x);
@@ -207,12 +209,28 @@ impl Network {
         for i in 0..h {
             let (v, d) = silu(w.two[i]);
             energy += (w.one[i] + v) * last[i];
+            if let Some(to) = &mut learn {
+                to.last[kind * h + i] += w.one[i] + v;
+            }
             w.two[i] = d * last[i];
         }
         // Backwards.
+        if let Some(to) = &mut learn {
+            to.rest[kind] += 1.0;
+            to.second_shift[kind * h..][..h].iter_mut().zip(&w.two).for_each(|(t, g)| *t += g);
+            for (v, row) in w.one.iter().zip(to.second[kind * h * h..][..h * h].chunks_exact_mut(h)) {
+                row.iter_mut().zip(&w.two).for_each(|(t, g)| *t += v * g);
+            }
+        }
         for i in 0..h {
             let row = &self.second[(kind * h + i) * h..][..h];
             w.one[i] = w.one_slope[i] * (last[i] + row.iter().zip(&w.two).map(|(a, b)| a * b).sum::<f64>());
+        }
+        if let Some(to) = &mut learn {
+            to.first_shift[kind * h..][..h].iter_mut().zip(&w.one).for_each(|(t, g)| *t += g);
+            for (v, row) in w.feature.iter().zip(to.first[kind * f * h..][..f * h].chunks_exact_mut(h)) {
+                row.iter_mut().zip(&w.one).for_each(|(t, g)| *t += v * g);
+            }
         }
         for (i, v) in w.feature.iter_mut().enumerate() {
             let row = &self.first[(kind * f + i) * h..][..h];
@@ -235,6 +253,11 @@ impl Network {
             let mix = mix(l);
             for q in FROM[l]..FROM[l + 1] {
                 let row = &w.mixed_back[q * m..][..m];
+                if let Some(to) = &mut learn {
+                    for (v, slopes) in c[q * k..][..k].iter().zip(to.mix[(kind * 4 + l) * k * m..][..k * m].chunks_exact_mut(m)) {
+                        slopes.iter_mut().zip(row).for_each(|(t, g)| *t += v * g);
+                    }
+                }
                 for (b, weights) in back[q * k..][..k].iter_mut().zip(mix.chunks_exact(m)) {
                     *b = row.iter().zip(weights).map(|(a, b)| a * b).sum();
                 }
@@ -245,6 +268,31 @@ impl Network {
 
     /// Energy, forces, and how the energy answers stretching the box with everything in it.
     pub fn answer(&self, a: &Arrangement) -> Answer {
+        self.gone_through(a, None, None)
+    }
+
+    /// [`Network::answer`], and the energy's slope by every learned number, as a network of
+    /// the same shape.
+    pub fn slopes(&self, a: &Arrangement) -> (Answer, Network) {
+        let mut slopes = Network { mix: vec![0.0; self.mix.len()], first: vec![0.0; self.first.len()], first_shift: vec![0.0; self.first_shift.len()], second: vec![0.0; self.second.len()], second_shift: vec![0.0; self.second_shift.len()], last: vec![0.0; self.last.len()], rest: vec![0.0; self.rest.len()], mean: Vec::new(), spread: Vec::new(), ..*self };
+        let answer = self.gone_through(a, Some(&mut slopes), None);
+        (answer, slopes)
+    }
+
+    /// What the layers are given for each atom before `mean` and `spread` are taken off.
+    pub fn seen(&self, a: &Arrangement) -> Vec<Vec<f64>> {
+        let mut out = Vec::new();
+        self.gone_through(a, None, Some(&mut out));
+        out.iter_mut().zip(a.kinds.iter()).for_each(|(v, k)| v.iter_mut().zip(self.mean[k * self.features()..].iter().zip(&self.spread[k * self.features()..])).for_each(|(v, (m, s))| *v = *v * s + m));
+        out
+    }
+
+    /// The learned numbers, a kind of them at a time, `mean` and `spread` not among them.
+    pub fn numbers(&mut self) -> [&mut Vec<f64>; 7] {
+        [&mut self.mix, &mut self.first, &mut self.first_shift, &mut self.second, &mut self.second_shift, &mut self.last, &mut self.rest]
+    }
+
+    fn gone_through(&self, a: &Arrangement, mut learn: Option<&mut Network>, mut seen: Option<&mut Vec<Vec<f64>>>) -> Answer {
         let (n, k, r) = (a.at.len(), self.kinds * self.radials, self.radials);
         let near = pairs(a, self.reach);
         let mut density = vec![0.0; n * LM * k];
@@ -272,7 +320,10 @@ impl Network {
         let mut w = Work::of(self);
         let mut energy = 0.0;
         for i in 0..n {
-            energy += self.atom(a.kinds[i], &density[i * LM * k..][..LM * k], &mut back[i * LM * k..][..LM * k], &mut w);
+            energy += self.atom(a.kinds[i], &density[i * LM * k..][..LM * k], &mut back[i * LM * k..][..LM * k], &mut w, learn.as_deref_mut());
+            if let Some(seen) = &mut seen {
+                seen.push(w.given.clone());
+            }
         }
         let mut forces = vec![[0.0; 3]; n];
         let mut stretch = 0.0;
@@ -310,6 +361,7 @@ struct Work {
     mixed: Vec<f64>,
     mixed_back: Vec<f64>,
     feature: Vec<f64>,
+    given: Vec<f64>,
     one: Vec<f64>,
     one_slope: Vec<f64>,
     two: Vec<f64>,
@@ -318,6 +370,6 @@ struct Work {
 impl Work {
     fn of(n: &Network) -> Work {
         let (m, h) = (LM * n.mixes, n.hidden);
-        Work { mixed: vec![0.0; m], mixed_back: vec![0.0; m], feature: vec![0.0; n.features()], one: vec![0.0; h], one_slope: vec![0.0; h], two: vec![0.0; h] }
+        Work { mixed: vec![0.0; m], mixed_back: vec![0.0; m], feature: vec![0.0; n.features()], given: vec![0.0; n.features()], one: vec![0.0; h], one_slope: vec![0.0; h], two: vec![0.0; h] }
     }
 }
