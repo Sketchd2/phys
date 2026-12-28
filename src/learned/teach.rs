@@ -22,7 +22,14 @@
 //!
 //! **A molecule by itself is a lesson too**, and costs no solve: nothing is between it and
 //! anything, so the network's part is no energy and no force, whatever its shape. The shapes
-//! are the molecules of the boxes.
+//! are the molecules of the boxes. It is added to a box's lesson and not a step of its own,
+//! for it is hardly ever missed, and a step whose slope is nothing spoils Adam's account.
+//!
+//! **Two sizes of one arrangement are a third lesson**: the same molecules turned the same
+//! way in boxes of two edges. A box that repeats grows without any atom's moving against
+//! another in it, so its forces do not say how hard it pushes, and the energies, counted a
+//! box at a time, say it too faintly: every network left to them pushed back too little in a
+//! dense liquid, by some 400 bar.
 //!
 //! # The small one
 //!
@@ -55,8 +62,12 @@ pub struct Course {
     /// and last, and when the one gives way to the other.
     pub lengths: [f64; 2],
     pub turn: f64,
-    /// One lesson in so many is a molecule by itself.
+    /// With one lesson in so many goes a molecule by itself, and two sizes of a box.
     pub alone: usize,
+    pub sizes: usize,
+    /// The length by which a miss of the energy's answer to the edge, an atom, is counted
+    /// beside a force's, bohr.
+    pub push: f64,
     pub seed: u64,
 }
 
@@ -70,7 +81,9 @@ impl Course {
             pace: 5e-3,
             lengths: [1.0 / ANGSTROM, 0.18 / ANGSTROM],
             turn: 0.7,
-            alone: 8,
+            alone: 1,
+            sizes: 2,
+            push: 0.71 / ANGSTROM,
             seed: 1,
         }
     }
@@ -84,7 +97,7 @@ pub struct Box {
 }
 
 /// The arrangements of a file of `box NAME EDGE ATOMS` and lines `Z x y z`, bohr.
-pub(super) fn arrangements(surface: &Surface, text: &str) -> Result<Vec<(String, Arrangement)>, String> {
+pub fn arrangements(surface: &Surface, text: &str) -> Result<Vec<(String, Arrangement)>, String> {
     let mut lines = text.lines().filter(|l| !l.trim().is_empty());
     let mut out = Vec::new();
     while let Some(head) = lines.next() {
@@ -176,28 +189,62 @@ pub fn teach(surface: &Surface, boxes: &[Box], course: &Course, tell: &mut dyn F
         energy: 0.0,
         forces: vec![[0.0; 3]; atoms],
     }).collect();
+    let two = sizes(boxes, atoms);
     let mut stream = Stream::at(course.seed, 1, 0, Purpose::Teaching);
     let mut kept = net.clone();
     let mut way = Descent::new(&net.numbers, course.steps, course.pace);
     let mut order: Vec<usize> = Vec::new();
     for step in 1..=course.steps {
-        let lone = course.alone > 0 && step % course.alone == 0;
-        let solved = if lone {
-            &alone[(stream.uniform() * alone.len() as f64) as usize % alone.len()]
-        } else {
-            if order.is_empty() {
-                order = shuffled(boxes.len(), &mut stream);
-            }
-            &boxes[order.pop().expect("a box")].solved
-        };
+        if order.is_empty() {
+            order = shuffled(boxes.len(), &mut stream);
+        }
+        let solved = &boxes[order.pop().expect("a box")].solved;
         let along = step as f64 / course.steps as f64;
         let length = course.lengths[(along >= course.turn) as usize];
-        let (_, slope) = net.lesson::<f32>(solved, (course.reach / length).powi(2));
+        let weight = |length: f64| (course.reach / length).powi(2);
+        let (_, mut slope) = net.lesson::<f32>(solved, weight(length));
+        let mut more = |by: Vec<f64>| slope.iter_mut().zip(by).for_each(|(a, b)| *a += b);
+        if course.alone > 0 && step % course.alone == 0 {
+            more(net.lesson::<f32>(&alone[(stream.uniform() * alone.len() as f64) as usize % alone.len()], weight(length)).1);
+        }
+        if course.sizes > 0 && step % course.sizes == 0 && !two.is_empty() {
+            let (a, b) = two[(stream.uniform() * two.len() as f64) as usize % two.len()];
+            more(net.sizes::<f32>(&boxes[a].solved, &boxes[b].solved, weight(course.push)).1);
+        }
         way.step(&mut net.numbers, &slope);
         kept.numbers.copy_from_slice(&way.kept);
         tell(step, &kept);
     }
     kept
+}
+
+/// Which boxes are one arrangement at two sizes, the smaller first: the same molecules turned
+/// the same way.
+fn sizes(boxes: &[Box], atoms: usize) -> Vec<(usize, usize)> {
+    let turned = |b: &Box| -> Vec<f64> { b.solved.a.at.chunks_exact(atoms).flat_map(|m| m[1..].iter().flat_map(|x| (0..3).map(|k| x[k] - m[0][k]))).collect() };
+    let all: Vec<Vec<f64>> = boxes.iter().map(turned).collect();
+    let edge = |i: usize| boxes[i].solved.a.edge;
+    let mut out = Vec::new();
+    for i in 0..boxes.len() {
+        for j in 0..boxes.len() {
+            if edge(j).is_finite() && edge(j) > 1.005 * edge(i) && all[i].len() == all[j].len() && all[i].iter().zip(&all[j]).all(|(a, b)| (a - b).abs() < 1e-5) {
+                out.push((i, j));
+            }
+        }
+    }
+    out
+}
+
+/// How far a network's push is off the electrons', between the two sizes of each pair: the
+/// mean and the root mean square, bar.
+pub fn push(net: &Large, boxes: &[Box], atoms: usize) -> Option<(usize, [f64; 2])> {
+    let off: Vec<f64> = sizes(boxes, atoms).into_iter().map(|(i, j)| {
+        let (a, b) = (&boxes[i].solved, &boxes[j].solved);
+        let grows = |e: f64, f: f64| (f - e) / (b.a.edge.powi(3) - a.a.edge.powi(3)) * crate::liquid::BAR_PER_HARTREE_PER_BOHR3;
+        grows(a.energy, b.energy) - grows(net.answer(&a.a).energy, net.answer(&b.a).energy)
+    }).collect();
+    let n = off.len() as f64;
+    (!off.is_empty()).then(|| (off.len(), [off.iter().sum::<f64>() / n, (off.iter().map(|x| x * x).sum::<f64>() / n).sqrt()]))
 }
 
 /// Adam's steps, falling to nothing along a cosine, and a running mean of where they went.
@@ -473,8 +520,10 @@ pub fn run(args: Vec<String>) {
     course.seed = set("SEED", 1.0) as u64;
     course.alone = set("ALONE", course.alone as f64) as usize;
     course.pace = set("PACE", course.pace);
+    course.sizes = set("SIZES", course.sizes as f64) as usize;
+    course.push = set("PUSH", course.push * ANGSTROM) / ANGSTROM;
     let taught: Vec<Box> = taught.into_iter().take(set("MOST", f64::INFINITY).min(1e9) as usize).collect();
-    println!("{} boxes taught, {} kept back; {} numbers", taught.len(), kept.len(), Large::size(course.shape));
+    println!("{} boxes taught, {} of them at two sizes, {} kept back; {} numbers", taught.len(), sizes(&taught, surface.own.atoms).len(), kept.len(), Large::size(course.shape));
     let clock = std::time::Instant::now();
     // The boxes kept back by the first letter of their names, as they were drawn.
     let mut sorts: Vec<char> = kept.iter().filter_map(|b| b.name.chars().next()).collect();
@@ -486,6 +535,9 @@ pub fn run(args: Vec<String>) {
             let of: Vec<&Box> = kept.iter().filter(|b| b.name.starts_with(*s)).collect();
             let [mean, scatter, force] = miss(net, &of);
             write!(line, "  {s} {:+.2} {:.2} {:.0}", mean * MEV, scatter * MEV, force * MEV / ANGSTROM).expect("text");
+        }
+        if let Some((n, [mean, rms])) = push(net, &kept, surface.own.atoms) {
+            write!(line, "; {n} at two sizes push off {mean:+.0}, {rms:.0} bar").expect("text");
         }
         line
     };
@@ -597,5 +649,16 @@ mod tests {
         };
         near(&s.network.answer(&open), &s.network.answer(&wide), 1e-12, "network");
         near(&s.charges.answer(&open), &s.charges.answer(&wide), 2e-6, "charges");
+    }
+
+    #[test]
+    fn two_sizes_of_a_box_are_found() {
+        let s = surface();
+        let a = two(&s);
+        // Its molecules carried apart whole, as the boxes at a second size were made.
+        let apart = |by: f64| Arrangement { edge: a.edge * by, at: a.at.chunks_exact(3).flat_map(|m| m.iter().map(|x| std::array::from_fn(|k| x[k] + (by - 1.0) * m[0][k])).collect::<Vec<[f64; 3]>>()).collect(), ..a.clone() };
+        let boxed = |a: Arrangement| Box { name: String::new(), solved: Solved { energy: 0.0, forces: vec![[0.0; 3]; 6], a } };
+        let other = Arrangement { at: a.at.iter().map(|x| [x[1], x[0], x[2]]).collect(), ..apart(1.1) };
+        assert_eq!(sizes(&[boxed(apart(1.04)), boxed(a.clone()), boxed(other), boxed(a.clone())], 3), [(1, 0), (3, 0)]);
     }
 }

@@ -479,6 +479,19 @@ impl Large {
         }
         (miss + weight * off * off, slope)
     }
+
+    /// What two sizes of one arrangement teach: how the energy answers the box's edge, which
+    /// in a box that repeats is no movement of its atoms and so in none of their forces. The
+    /// miss is the energy's difference over that of the edges' logarithms, an atom, and
+    /// `weight` as [`Large::lesson`]'s.
+    pub fn sizes<F: Real>(&self, small: &Solved, wide: &Solved, weight: f64) -> (f64, Vec<f64>) {
+        let made = Made::<F> { of: self, n: self.numbers.iter().map(|x| F::of(*x)).collect() };
+        let over = 1.0 / (self.unit * small.a.at.len() as f64 * (wide.a.edge / small.a.edge).ln());
+        let ((a, mut slope), (b, there)) = (made.slopes(&small.a, true), made.slopes(&wide.a, true));
+        let off = ((b.energy - a.energy) - (wide.energy - small.energy)) * over;
+        slope.iter_mut().zip(&there).for_each(|(a, b)| *a = 2.0 * weight * off * over * self.unit * (b - *a));
+        (weight * off * off, slope)
+    }
 }
 
 /// How far, in reaches, the furthest atom is moved to see how the slopes change
@@ -975,6 +988,32 @@ mod tests {
             // What the step leaves of the curve's bending: 4e-4 in this crowded box.
             assert!(largest > 1e-4 && worst < 1e-3 * largest, "{worst:.1e} of {largest:.1e}");
             assert!((off / size).sqrt() < 1e-2);
+        }
+    }
+
+    #[test]
+    fn two_sizes_teach_by_the_slope_of_their_miss() {
+        let (mut net, a, _) = given();
+        net.unit = 2.0;
+        let grown = |by: f64| Arrangement { edge: a.edge * by, at: a.at.iter().map(|x| x.map(|x| x * by)).collect(), ..a.clone() };
+        let (small, wide) = (grown(1.0), grown(1.0 + 1e-4));
+        // Told that nothing changes, what is missed is the energy's own answer to the edge.
+        let told = |a: &Arrangement| Solved { a: a.clone(), energy: 0.0, forces: Vec::new() };
+        let (miss, slope) = net.sizes::<f64>(&told(&small), &told(&wide), 3.0);
+        let want = 3.0 * (net.answer(&grown(1.0 + 5e-5)).stretch / 2.0 / a.at.len() as f64).powi(2);
+        assert!((miss / want - 1.0).abs() < 1e-3, "{miss} {want}");
+        let (small, wide) = (told(&small), told(&grown(1.05)));
+        let slope_ = net.sizes::<f64>(&small, &wide, 3.0).1;
+        assert_eq!(slope.len(), slope_.len());
+        let h = 1e-5;
+        for k in (0..net.numbers.len()).step_by(97) {
+            let at = |by: f64| {
+                let mut n = net.clone();
+                n.numbers[k] += by;
+                n.sizes::<f64>(&small, &wide, 3.0).0
+            };
+            let want = (at(h) - at(-h)) / (2.0 * h);
+            assert!((slope_[k] - want).abs() < 1e-6 * miss.max(1.0), "{} for {want}", slope_[k]);
         }
     }
 }

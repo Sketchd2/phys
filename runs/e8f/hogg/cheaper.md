@@ -597,3 +597,20 @@ goes straight into the heat of vaporisation. The networks above were taught with
 | **V1 (the engine's)** | **392.7 +- 0.8** | 480.5 +- 1.3 | 9.82 +- 0.04 | 1.004 | 0.958 | 1 of 32 |
 
 Neither has the last correction. The boiling point agrees; the liquid is 3% denser, far past the runs' errors, so it is what a small network misses, or its teacher, and the correction has to show which. Lost: `1000.0 1.0500 27 lost: after 3.33 ps a molecule came apart, where the surface was never ta`.
+
+**Ten 27-water boxes** (t00 to t09, solved one way), networks that never saw one, less the electrons, meV an atom and meV/A: C2 -0.33 +- 0.17, scatter 0.54, forces 25; A4 -0.74 +- 0.15, 0.49, 23. That is the one way's own 0.6 and
+no more: a network of 8-water boxes holds for 27.
+
+**The denser liquid is the networks', all of them.** V1 follows its teacher; what differs is the teachers. On the same arrangements at 260 K and 1.04 and 1.10 g/cm3 the pressure is, less A4's: start 2 -1600 and -2100 bar, C2
+-1200 and -1900. The electrons decide it without a new solve, for eight of the boxes kept back are solved at two sizes (`x00` to `x07`, `u000` to `u007`; pairs found by `simulation/sizes.py`). How far each network's push is
+off theirs between the two, bar:
+
+| | mean of 8 | root mean square | the 5 over 0.8 g/cm3 |
+|---|---|---|---|
+| engine's, start 2 | -217 | 399 | -403 +- 144 |
+| C2 | -274 | 483 | -440 +- 212 |
+| A4 | -282 | 554 | -432 +- 274 |
+| A3 | -243 | 559 | -379 +- 298 |
+
+Every one pushes back too little in the dense liquid. A box that repeats grows with none of its atoms moving against another, so its forces do not say, and the energies say it faintly. So **two sizes of one arrangement are
+now a lesson of their own** (29 pairs among the 119), and so is a lone molecule beside a box and not in its place: with a step of its own it left 39 meV/A where 28 was had without.
