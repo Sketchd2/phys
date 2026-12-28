@@ -179,3 +179,39 @@ round 4: taught 50 boxes
 0.6 ps of 2.4, 109 s, 326 to go; 362.6 ms a step of 2 fs
 0.7 ps of 2.4, 131 s, 305 to go; 363.1 ms a step of 2 fs
 0.8 ps of 2.4, 153 s, 284 to go; 363.8 ms a step of 2 fs
+1.0 ps of 2.4, 175 s, 263 to go; 365.3 ms a step of 2 fs
+1.1 ps of 2.4, 198 s, 241 to go; 365.7 ms a step of 2 fs
+1.2 ps of 2.4, 220 s, 220 to go; 365.9 ms a step of 2 fs
+1.3 ps of 2.4, 242 s, 198 to go; 366.2 ms a step of 2 fs
+1.4 ps of 2.4, 264 s, 176 to go; 366.4 ms a step of 2 fs
+1.6 ps of 2.4, 286 s, 154 to go; 366.6 ms a step of 2 fs
+1.7 ps of 2.4, 308 s, 132 to go; 366.8 ms a step of 2 fs
+1.8 ps of 2.4, 330 s, 110 to go; 367.0 ms a step of 2 fs
+1.9 ps of 2.4, 353 s, 88 to go; 367.2 ms a step of 2 fs
+2.0 ps of 2.4, 375 s, 66 to go; 367.3 ms a step of 2 fs
+2.2 ps of 2.4, 397 s, 44 to go; 367.5 ms a step of 2 fs
+2.3 ps of 2.4, 419 s, 22 to go; 367.7 ms a step of 2 fs
+2.4 ps of 2.4, 441 s, 0 to go; 367.8 ms a step of 2 fs
+a step: rings and their own molecules 2.85 ms, between molecules 364.74, of it the network 361.70
+260.0 0.8900 8 2.0 | -9.7560 0.2883 | -6365.0 269.4 | 0.9944
+260.0 1.0400 8 2.0 | -9.8140 0.2822 | -1300.1 762.4 | 0.9908
+330.0 0.7700 8 2.0 | -7.6543 0.2925 | -3439.3 735.7 | 0.9912
+330.0 1.0200 8 2.0 | -8.7072 0.2676 | -1724.9 86.9 | 0.9864
+420.0 0.7000 8 2.0 | -6.2468 0.3127 | -2635.9 320.8 | 0.9948
+420.0 0.8800 8 2.0 | -7.2157 0.3863 | -348.9 765.8 | 0.9907
+480.0 0.6500 8 2.0 | -6.7366 0.3375 | -1950.4 325.7 | 0.9954
+550.0 0.5500 8 2.0 | -5.9527 0.4061 | -1553.5 418.3 | 0.9885
+550.0 0.7500 8 2.0 | -7.5534 0.4454 | -1322.9 429.5 | 0.9966
+550.0 1.0000 8 2.0 | -7.9147 0.4229 | 4190.2 491.0 | 0.9933
+720.0 0.5000 8 2.0 | -4.7974 0.5665 | -110.0 346.7 | 0.9910
+1000.0 0.1000 8 2.0 | -0.9841 0.3683 | 386.2 32.5 | 0.9859
+1000.0 0.4500 8 2.0 | -2.6468 0.4385 | 1595.7 431.8 | 0.9895
+1000.0 1.0500 8 2.0 | -5.7104 0.3499 | 10982.7 1037.5 | 0.9798
+round 5: the arrangements are drawn
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+r5n0: -614.8363907201 in 2 steps, 166 s
+r5n1: -614.7875952299 in 2 steps, 199 s
+r5n2: -614.8444890394 in 2 steps, 258 s
+r5n3: -614.9473187368 in 2 steps, 245 s
