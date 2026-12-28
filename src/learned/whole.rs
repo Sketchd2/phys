@@ -20,10 +20,10 @@
 //!    the taught were: nearer than that it has been told nothing. One pair stays beside every box from here on.
 //!    The first round is drawn by what this network says of every two molecules in a box, added up;
 //!    of a crowd it has been told nothing, and asked of one it says nonsense.
-//! 3. **Rounds**, [`ROUNDS`] of [`BOXES`] boxes of eight molecules. Each round's arrangements are where the
+//! 3. **Rounds** of boxes of eight molecules ([`ROUNDS`]). Each round's arrangements are where the
 //!    surface as it stands takes the molecules, by the large network taught on all before. Where a surface knows nothing its
-//!    molecules come apart, and what they were like just before is what it most needs to be told. Three
-//!    of each round's are solved at a second size, for how hard they push ([`super::teach`]).
+//!    molecules come apart, and what they were like just before is what it most needs to be told. One in
+//!    four is solved at a second size, for how hard they push ([`super::teach`]).
 //!    What the network says of a round's boxes before it is taught them is its true miss, and is printed.
 //! 4. **The small network**, taught by the large one on what the large one's runs went
 //!    through, and then again with its own runs added.
@@ -46,11 +46,12 @@ use crate::rng::{Purpose, Stream};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
-/// Rounds of boxes, and boxes a round: forty in all taught water as well as eighty did.
-const ROUNDS: usize = 4;
-const BOXES: usize = 10;
-/// Of a round's boxes, those that are another one at a second size.
-const WIDER: usize = 3;
+/// The boxes of each round. The first are drawn on a surface that knows little and are unlike the
+/// liquid: they serve to draw better ones, and four rounds of ten taught half as well as
+/// forty boxes of a good surface.
+const ROUNDS: [usize; 6] = [6, 6, 10, 14, 14, 14];
+/// Of a round's boxes, one in so many is another one at a second size.
+const WIDER: usize = 4;
 /// Pairs of molecules solved in the open, how near their nearest atoms may be and how far, bohr (the
 /// size of any atom, and out of any atom's reach), and the most they may hold to be taught, hartree (40 kcal/mol, some
 /// 4 kT at the hottest the goal names).
@@ -58,7 +59,7 @@ const PAIRS: usize = 48;
 const NEAR: [f64; 2] = [2.0, 8.0];
 const STEEP: f64 = 0.064;
 /// Boxes for the last correction.
-const LAST: usize = 60;
+const LAST: usize = 36;
 /// Molecules in a box that is solved, and in one that is run.
 const FEW: usize = 8;
 const MANY: usize = 27;
@@ -345,17 +346,17 @@ pub fn run(args: Vec<String>) {
 
     // 3. Rounds.
     let mut all: Vec<Box> = Vec::new();
-    for round in 0..ROUNDS {
+    for (round, many) in ROUNDS.into_iter().enumerate() {
         let (list, net) = (format!("round-{round}.txt"), format!("round-{round}.large"));
         let before = Large::read(&w.read(&round.checked_sub(1).map_or("pairs.large".into(), |r| format!("round-{r}.large")))).expect("a large network");
         if !w.has(&list) {
             // Two by two costs ten times as much a step, and only where it ends is asked for.
             let (settle, ps) = if round == 0 { (0.2, 0.6) } else { (0.4, 2.0) };
-            let states: Vec<[f64; 5]> = spread(given.len(), BOXES, round).into_iter().map(|i| [given[i][0], given[i][1], FEW as f64, 1.0, ps]).collect();
+            let states: Vec<[f64; 5]> = spread(given.len(), many, round).into_iter().map(|i| [given[i][0], given[i][1], FEW as f64, 1.0, ps]).collect();
             let run = format!("round-{round}");
             let two = TwoByTwo { net: &before, atoms };
-            go(&own, if round == 0 { &two } else { &before }, &w.file(&run), &states, &How { seed: 100 + round as u64, lone: Some(1), settle: Some(settle), keep: 0.01, ..How::default() });
-            w.write(&list, &chosen(&w, &own, &run, round, atoms));
+            go(&own, if round == 0 { &two } else { &before }, &w.file(&run), &states, &How { seed: 100 + round as u64, lone: Some(1), settle: Some(settle), whole: true, keep: 0.01, ..How::default() });
+            w.write(&list, &chosen(&w, &own, &run, round, many, atoms));
             w.say(&format!("round {round}: the arrangements are drawn"));
         }
         w.solve(&list);
@@ -368,7 +369,7 @@ pub fn run(args: Vec<String>) {
         }
         all.extend(new);
         if !w.has(&net) {
-            let last = round + 1 == ROUNDS;
+            let last = round + 1 == ROUNDS.len();
             // Starts are luck: at the end three are taught, and the one is kept that does best on
             // boxes it was not shown.
             let (kept, shown): (Vec<Box>, Vec<Box>) = all.iter().cloned().partition(|b| last && judges(&all, round).contains(&b.name));
@@ -386,7 +387,7 @@ pub fn run(args: Vec<String>) {
             w.say(&format!("round {round}: taught {} boxes", shown.len()));
         }
     }
-    let large = Large::read(&w.read(&format!("round-{}.large", ROUNDS - 1))).expect("a large network");
+    let large = Large::read(&w.read(&format!("round-{}.large", ROUNDS.len() - 1))).expect("a large network");
 
     // 4. The small network, on what the large one's runs went through, and then on its own.
     let mut met: Vec<Arrangement> = Vec::new();
@@ -394,10 +395,10 @@ pub fn run(args: Vec<String>) {
         let (by, holes) = w.seen(&own, run);
         met.extend(by.into_iter().flat_map(|b| b.1).chain(holes).map(|x| x.1));
     };
-    for round in 0..ROUNDS {
+    for round in 0..ROUNDS.len() {
         take(&mut met, &format!("round-{round}"));
         // Every box as it was solved, too.
-        met.extend(all.iter().skip(round).step_by(ROUNDS).map(|b| b.solved.a.clone()));
+        met.extend(all.iter().skip(round).step_by(ROUNDS.len()).map(|b| b.solved.a.clone()));
     }
     if !w.has("first.surface") {
         w.write("first.surface", &teach_small(&own, std::slice::from_ref(&large), met.clone(), &Small { passes: 15, ..Small::usual() }).written());
@@ -458,14 +459,15 @@ pub fn run(args: Vec<String>) {
     }
     w.solve("last.txt");
     let path = |n: &str| w.file(n).to_string_lossy().into_owned();
-    super::free::run(vec![path(&format!("{name}.surface")), "1.013,10".into(), path(&name), "--".into(), path(&format!("round-{}.large", ROUNDS - 1)), path(&beads), "--".into(), format!("{}={}", path("solved"), path("last.txt")), path("last.conditions")]);
+    super::free::run(vec![path(&format!("{name}.surface")), "1.013,10".into(), path(&name), "--".into(), path(&format!("round-{}.large", ROUNDS.len() - 1)), path(&beads), "--".into(), format!("{}={}", path("solved"), path("last.txt")), path("last.conditions")]);
     w.say("done");
 }
 
 /// A round's arrangements: from each state's run the last that is whole, or, where a molecule
 /// came apart, how it was a tenth of a picosecond before; and the densest few again, wider.
-fn chosen(w: &Work, surface: &Surface, run: &str, round: usize, atoms: usize) -> String {
+fn chosen(w: &Work, surface: &Surface, run: &str, round: usize, many: usize, atoms: usize) -> String {
     let (by, holes) = w.seen(surface, run);
+    let wide = many / WIDER;
     let mut picks: Vec<Arrangement> = Vec::new();
     // Of a box that was lost its glances, the last first; those before it was all wrong are at their end.
     let mut lost: Vec<(&str, Vec<&Arrangement>)> = Vec::new();
@@ -482,18 +484,18 @@ fn chosen(w: &Work, surface: &Surface, run: &str, round: usize, atoms: usize) ->
     for part in [1.0, 0.5, 0.75, 0.25] {
         for (_, seen) in &by {
             let to = (part * seen.len() as f64) as usize;
-            if picks.len() < BOXES - WIDER {
+            if picks.len() < many - wide {
                 picks.extend(seen[..to].iter().rev().map(|x| &x.1).find(good).cloned());
             }
         }
     }
-    picks.truncate(BOXES - WIDER);
+    picks.truncate(many - wide);
     assert!(!picks.is_empty(), "no arrangement of {run} is whole");
     let mut out = String::new();
     picks.iter().enumerate().for_each(|(i, a)| put(&mut out, surface, &format!("r{round}n{i}"), a));
     let mut dense: Vec<usize> = (0..picks.len()).collect();
     dense.sort_by(|a, b| picks[*a].edge.total_cmp(&picks[*b].edge));
-    for (k, &i) in dense.iter().take(WIDER).enumerate() {
+    for (k, &i) in dense.iter().take(wide).enumerate() {
         put(&mut out, surface, &format!("r{round}w{i}"), &wider(&picks[i], atoms, [1.03, 1.06, 1.1][k % 3]));
     }
     out

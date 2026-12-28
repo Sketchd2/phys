@@ -59,6 +59,10 @@ pub struct How {
     pub lone: Option<usize>,
     /// Picoseconds before anything is read; a fifth of the longest run, if nothing is said.
     pub settle: Option<f64>,
+    /// Whether what is written is one of the ring's own beads, whose bonds swing as the nuclei's do, and not
+    /// of the few drawn through it that the runs ask about, whose bonds swing two thirds as far. A box
+    /// solved for a network to learn from teaches half as much again for it.
+    pub whole: bool,
     /// Whether every drawn bead of an arrangement is written, or one of them.
     pub beads: bool,
     /// Picoseconds from one written arrangement to the next.
@@ -67,7 +71,7 @@ pub struct How {
 
 impl Default for How {
     fn default() -> How {
-        How { seed: 1, lone: None, settle: None, beads: false, keep: 0.1 }
+        How { seed: 1, lone: None, settle: None, whole: false, beads: false, keep: 0.1 }
     }
 }
 
@@ -146,7 +150,7 @@ pub fn go(surface: &Surface, engine: &dyn Between, out: &std::path::Path, given:
                 seen.drain(..).enumerate().for_each(|(k, a)| put(&mut holes, &format!("h{:.0}n{n}s{i}g{k}", b.kelvin), &a));
             } else if !b.stopped && i % glance == 0 {
                 seen.truncate(glances - 1);
-                b.drawn().into_iter().next().into_iter().for_each(|a| seen.push_front(a));
+                if how.whole { b.ring() } else { b.drawn() }.into_iter().next().into_iter().for_each(|a| seen.push_front(a));
             }
         }
         if i > settling && i % every == 0 {
@@ -155,7 +159,7 @@ pub fn go(surface: &Surface, engine: &dyn Between, out: &std::path::Path, given:
         if i > settling && i % keep == 0 {
             for (s, out) in states.iter().zip(&mut kept) {
                 for b in s.boxes.clone().filter(|b| lost[*b].is_none()) {
-                    let beads = all.boxes[b].drawn();
+                    let beads = if how.whole { all.boxes[b].ring() } else { all.boxes[b].drawn() };
                     let one = i / keep % beads.len();
                     for (j, a) in beads.iter().enumerate().filter(|(j, _)| whole || *j == one) {
                         let bead = if whole { format!("q{j}") } else { String::new() };

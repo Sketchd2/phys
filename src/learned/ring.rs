@@ -195,6 +195,14 @@ impl Vessel {
             .collect()
     }
 
+    /// Every bead as an arrangement; none of a molecule alone.
+    pub fn ring(&self) -> Vec<Arrangement> {
+        if self.edge.is_infinite() || self.stopped {
+            return Vec::new();
+        }
+        self.whole().into_iter().map(|at| Arrangement { edge: self.edge, kinds: self.kinds.clone(), at }).collect()
+    }
+
     /// Every bead's place.
     pub fn whole(&self) -> Vec<Vec<[f64; 3]>> {
         (0..self.beads)

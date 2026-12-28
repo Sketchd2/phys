@@ -693,7 +693,12 @@ at the hottest state; with rigid ones the first network threw every bond about. 
 |---|---|---|
 | 1 | 11.7 meV an atom, 143 meV/A, push 18,800 bar | 3.6, 108, 3,900 |
 | 2 | 4.7, 86, 8,500 | 2.7, 65, 2,900 |
-| 3 | 2.5, 52, 1,900 | (running) |
+| 3 | 2.5, 52, 1,900 | 1.8, 84, 2,500 |
 
 **t20 of the 27-water boxes does not converge**: an ordinary box at 0.65 g/cm3 (no contact under 1.7 A, no bond over 1.06), whose gap closes to 0.005 hartree after the first coarse step. It was stopped after two hours. Not explained. The 200 and more
 boxes of 8 waters all converged.
+
+**Why forty boxes from nothing taught half as well.** The trial's own scores hid it, each network being judged on boxes of its own kind. Taught on 36 boxes of the four rounds, a network is off the 60 boxes of the last correction (`final.txt`, solved,
+shown to none) by 2.1 meV an atom and 61 meV/A; on the first 40 of `turned.txt`, 1.5 and **44**; on all 119, 0.9 and 24. The bonds tell the two apart: in `turned.txt` they swing by 0.071 A, in the rounds' boxes by 0.044, for the rounds wrote
+down the few beads the runs ask about, which are drawn through the ring and swing less than it. A network taught on the ring's own beads does better even where the bonds swing less. The rounds now write those (`How::whole`), and are
+6, 6, 10, 14, 14 and 14 boxes with 36 for the last correction, 100 in all as before.

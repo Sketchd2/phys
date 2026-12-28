@@ -1,4 +1,0 @@
-use phys::learned::{large::Large,teach::*,Surface};
-fn main(){ let a:Vec<String>=std::env::args().skip(1).collect(); let rd=|f:&str|std::fs::read_to_string(f).unwrap(); let k=27211.386; let kept=rd(&a[2]); let kept:Vec<&str>=kept.split_whitespace().collect();
- for p in &a[3..]{ let v:Vec<&str>=p.split(',').collect(); let mut s=Surface::read(&rd(v[0])).unwrap(); if v.len()>2 {let h:f64=v[2].parse().unwrap(); s.charges.each=vec![-2.*h,h,h];} let b:Vec<Box>=boxes(&s,a[0].as_ref(),a[1].as_ref()).unwrap().into_iter().filter(|b|kept.contains(&b.name.as_str())).collect(); let n=Large::read(&rd(v[1])).unwrap(); print!("{:30}",v[1].rsplit("scratchpad/").next().unwrap());
-  for c in ["s","u","x","y",""]{ let of:Vec<&Box>=b.iter().filter(|b|b.name.starts_with(c)).collect(); let m=miss(&n,&of); print!(" {}{} {:+.2} {:.2} {:.0};",if c=="" {"all"} else {c},of.len(),m[0]*k,m[1]*k,m[2]*k/0.529177);} let q=push(&n,&b,3).unwrap(); println!(" push {:+.0} {:.0}",q.1[0],q.1[1]); } }
