@@ -226,8 +226,13 @@ impl Virial {
     /// Two molecules at rest in shape, turned at random and moved classically. Inside the
     /// walls nothing was taught: closed.
     pub fn of(surface: &Surface, kelvins: impl Iterator<Item = f64>, draws: usize) -> Virial {
+        Virial::by(surface, surface.network.reach, &|a| surface.network.answer(a).energy, kelvins, draws)
+    }
+
+    /// The same with what is between molecules, but for the charges, said by another.
+    pub fn by(surface: &Surface, reach: f64, network: &(dyn Fn(&Arrangement) -> f64 + Sync), kelvins: impl Iterator<Item = f64>, draws: usize) -> Virial {
         let mut stream = Stream::at(1, 3, 0, Purpose::Teaching);
-        let far = 2.5 * surface.network.reach;
+        let far = 2.5 * reach;
         let (kinds, all, atoms) = (surface.kinds(2), surface.elements.len(), surface.own.atoms);
         let pairs: Vec<(f64, Arrangement)> = (0..draws)
             .map(|n| {
@@ -239,7 +244,7 @@ impl Virial {
             })
             .collect();
         let shut = |a: &Arrangement| (0..atoms).any(|i| (atoms..2 * atoms).any(|j| (0..3).map(|k| (a.at[i][k] - a.at[j][k]).powi(2)).sum::<f64>().sqrt() < surface.walls.nearest[kinds[i] * all + kinds[j]]));
-        let energy = |a: &Arrangement| surface.network.answer(a).energy + surface.charges.answer(a).energy;
+        let energy = |a: &Arrangement| network(a) + surface.charges.answer(a).energy;
         // The network's part of two molecules that do not see each other is not quite nothing.
         let apart = {
             let some: Vec<Arrangement> = pairs.iter().step_by((draws / 200).max(1)).map(|(_, a)| Arrangement { at: a.at.iter().enumerate().map(|(i, x)| if i < atoms { *x } else { [x[0] + 100.0 * far, x[1], x[2]] }).collect(), ..a.clone() }).collect();
@@ -252,6 +257,17 @@ impl Virial {
             let mean = pairs.iter().zip(&u).map(|((r, _), u)| r * r * (u.map_or(0.0, |u| (-(u * KCAL / (R * t)).clamp(-60.0, 500.0)).exp()) - 1.0)).sum::<f64>() / draws as f64;
             (t, -2.0 * std::f64::consts::PI * far * mean * super::run::CM.powi(3) / grams)
         }).collect())
+    }
+
+    /// Boyle's temperature, where two molecules' pull and push are even and the coefficient is
+    /// nothing, kelvin; and the volume that goes with it, `T dB/dT` there, cm3/g. By these two what one
+    /// fluid does is, roughly, what another does.
+    pub fn boyle(&self) -> Option<(f64, f64)> {
+        let w = self.0.windows(2).find(|w| w[0].1 < 0.0 && w[1].1 >= 0.0)?;
+        let ((a, p), (b, q)) = (w[0], w[1]);
+        let slope = (q - p) / (1.0 / b - 1.0 / a);
+        let t = 1.0 / (1.0 / a - p / slope);
+        Some((t, -slope / t))
     }
 
     /// Between the temperatures it was worked out at, along `1/T`.
@@ -629,6 +645,14 @@ mod tests {
             near(kernel((x, r, Of::Start), b, shape), whole(x, r, b) / r);
             near(kernel((x, r, Of::Push), b, shape), kernel(b, (x, r, Of::Push), shape));
         }
+    }
+
+    #[test]
+    fn boyles_temperature_is_where_the_coefficient_is_nothing() {
+        // Van der Waals's: b - c/T, nothing at c/b, and its volume b.
+        let v = Virial((1..60).map(|i| 100.0 * i as f64).map(|t| (t, B - C / t)).collect());
+        let (t, volume) = v.boyle().expect("a crossing");
+        assert!((t / (C / B) - 1.0).abs() < 1e-9 && (volume / B - 1.0).abs() < 1e-9, "{t} {volume}");
     }
 
     #[test]

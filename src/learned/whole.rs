@@ -8,11 +8,12 @@
 //! `SOLVER BOXES.txt OUT [ARGUMENT..] NAME..` answers for the electrons (`examples/surface_box.rs`, the
 //! graphics card's `box_on_card`, or `examples/stand_in.rs` to try this on); `gpu/examples/substance.rs` is this
 //! program and the card's solver in one. The directory `GIVEN` holds
-//! `start.surface`, whose elements and masses are used; `molecules.txt`, the
-//! shapes of a lone molecule to be solved; and `states.txt`, a line `KELVIN G/CM3` for each state to be run,
-//! from the coldest liquid to the hot gas.
+//! `start.surface`, whose elements, masses and shape at rest are used (`phys-teach start` makes it of a molecule
+//! `phys-grow` grew). It may hold `molecules.txt`, the shapes of a lone molecule to be solved, and
+//! `states.txt`, a line `KELVIN G/CM3` for each state to be run; where it does not, they are found.
 //!
-//! 1. **The molecule by itself**: `molecules.txt` solved, its own energy fitted; it is solved once more at rest,
+//! 1. **The molecule by itself**: its shapes (drawn about rest, and then twice more from a run of the molecule on
+//!    what was found so far) solved, its own energy fitted; it is solved once more at rest,
 //!    and its charges are those that make its dipole.
 //! 2. **Two by two**: [`PAIRS`] pairs of molecules, each in a shape its own energy lets it take at the hottest of the
 //!    states, turned and placed at random, solved. A first
@@ -20,6 +21,7 @@
 //!    the taught were: nearer than that it has been told nothing. One pair stays beside every box from here on.
 //!    The first round is drawn by what this network says of every two molecules in a box, added up;
 //!    of a crowd it has been told nothing, and asked of one it says nonsense.
+//!    The states are [`PATTERN`]'s, by Boyle's temperature and volume, which those pairs tell.
 //! 3. **Rounds** of boxes of eight molecules ([`ROUNDS`]). Each round's arrangements are where the
 //!    surface as it stands takes the molecules, by the large network taught on all before. Where a surface knows nothing its
 //!    molecules come apart, and what they were like just before is what it most needs to be told. One in
@@ -65,6 +67,20 @@ const LAST: usize = 36;
 /// Molecules in a box that is solved, and in one that is run.
 const FEW: usize = 8;
 const MANY: usize = 27;
+
+/// Shapes of the molecule solved: about rest, and then, twice, where it goes by what was found; and the temperature
+/// it goes there at, kelvin, hot for any liquid.
+const SHAPES: [usize; 2] = [200, 60];
+const HOT: f64 = 1000.0;
+/// The states, in shares of Boyle's temperature and by Boyle's volume (`free::Virial::boyle`): those that told all of
+/// water's (`cheaper.md`), from its liquid under its freezing point to six tenths of Boyle's temperature.
+const PATTERN: [(f64, f64); 32] = [
+    (0.152, 1.369), (0.152, 1.523), (0.152, 1.677), (0.152, 1.780), (0.152, 1.883), (0.193, 1.318), (0.193,
+    1.489), (0.193, 1.643), (0.193, 1.746), (0.193, 1.849), (0.245, 1.198), (0.245, 1.352), (0.245, 1.506),
+    (0.245, 1.660), (0.245, 1.814), (0.280, 1.113), (0.280, 1.301), (0.321, 0.941), (0.321, 1.113), (0.321,
+    1.284), (0.321, 1.506), (0.321, 1.712), (0.420, 0.205), (0.420, 0.599), (0.420, 0.856), (0.420, 1.113),
+    (0.584, 0.171), (0.584, 0.428), (0.584, 0.770), (0.584, 1.113), (0.584, 1.455), (0.584, 1.797),
+];
 
 const MEV: f64 = 27211.386;
 const ANGSTROM: f64 = 0.529177210903;
@@ -198,10 +214,45 @@ impl Between for Nothing {
     }
 }
 
+/// About how many atoms are within `reach` of one in a liquid, each atom taken to fill a sphere of two and a half
+/// times its covalent radius: 150 for water, which has 80 to 120. (30 taught as well as 80.)
+fn crowd(surface: &Surface, reach: f64) -> f64 {
+    let size = |k: usize| 2.5 * crate::chem::elements::Element(surface.elements[k] as u8).covalent_radius().expect("an element that bonds") * 1e10 / ANGSTROM;
+    let room: f64 = surface.molecule.iter().map(|&k| 4.0 / 3.0 * std::f64::consts::PI * size(k).powi(3)).sum::<f64>();
+    surface.own.atoms as f64 / room * 4.0 / 3.0 * std::f64::consts::PI * reach.powi(3)
+}
+
+/// Shapes about rest to be solved: each atom off by a random step, the first by little and the last by much, and a
+/// lighter one by more; none with a bond half as long again as at rest or three quarters of it.
+fn about(surface: &Surface) -> String {
+    let mut stream = Stream::at(1, 7, 0, Purpose::Teaching);
+    let (rest, n) = (&surface.own.shape, surface.own.atoms);
+    let bonds = surface.own.any.as_ref().map_or_else(|| (1..n).map(|j| (0, j)).collect(), |a| a.bonds());
+    let light = surface.masses.iter().copied().fold(f64::INFINITY, f64::min);
+    let far = |x: &[[f64; 3]], i: usize, j: usize| (0..3).map(|k| (x[i][k] - x[j][k]).powi(2)).sum::<f64>().sqrt();
+    let mut out = String::new();
+    for i in 0..SHAPES[0] {
+        // Bohr: a hydrogen's own swing on a bond is an eighth of one.
+        let size = 0.05 + 0.4 * i as f64 / SHAPES[0] as f64;
+        let at = loop {
+            let at: Vec<[f64; 3]> = rest.iter().zip(&surface.masses).map(|(x, m)| x.map(|x| x + size * (light / m).powf(0.25) * stream.normal())).collect();
+            let fine = super::any::pairs(n).into_iter().all(|(a, b)| {
+                let share = far(&at, a, b) / far(rest, a, b);
+                if bonds.contains(&(a, b)) { share > 0.76 && share < 1.42 } else { share > 0.6 }
+            });
+            if fine {
+                break at;
+            }
+        };
+        put(&mut out, surface, &format!("m{i:03}"), &Arrangement { edge: 0.0, kinds: surface.kinds(1), at });
+    }
+    out
+}
+
 /// `n` shapes a molecule by itself takes at a temperature: nuclei are never at rest, and a
 /// network that was shown them so throws every bond about when it is first run.
-fn shapes(surface: &Surface, kelvin: f64, n: usize) -> Vec<Vec<[f64; 3]>> {
-    let alone = (0..n).map(|i| Vessel::new(surface, 1, f64::INFINITY, kelvin, 2, i as u64)).collect();
+fn shapes(surface: &Surface, kelvin: f64, n: usize, seed: u64) -> Vec<Vec<[f64; 3]>> {
+    let alone = (0..n).map(|i| Vessel::new(surface, 1, f64::INFINITY, kelvin, seed, i as u64)).collect();
     let mut all = Boxes { surface, engine: &Nothing, boxes: alone, pace: Pace::default(), spent: [0.0; 3], still: false };
     all.begin(0.05, 2000);
     // Half a picosecond, which is some fifty of a light atom's own swings.
@@ -215,7 +266,7 @@ fn shapes(surface: &Surface, kelvin: f64, n: usize) -> Vec<Vec<[f64; 3]>> {
 fn pairs(surface: &Surface, kelvin: f64) -> String {
     let mut stream = Stream::at(1, 5, 0, Purpose::Teaching);
     let mut out = String::new();
-    let shapes = shapes(surface, kelvin, 2 * PAIRS);
+    let shapes = shapes(surface, kelvin, 2 * PAIRS, 2);
     for i in 0..PAIRS {
         let (one, other) = (turned(&shapes[2 * i], &mut stream), turned(&shapes[2 * i + 1], &mut stream));
         let d: [f64; 3] = std::array::from_fn(|_| stream.normal());
@@ -328,18 +379,42 @@ pub fn run(args: Vec<String>) {
     let w = Work { at: at.into(), results: results.into(), solver: solver.to_vec(), clock: std::time::Instant::now() };
     std::fs::create_dir_all(w.file("solved")).and_then(|_| std::fs::create_dir_all(&w.results)).expect("directories for the work and the results");
     for name in ["start.surface", "molecules.txt", "states.txt"].into_iter().filter(|n| !w.has(n)) {
-        w.write(name, &std::fs::read_to_string(Path::new(from).join(name)).unwrap_or_else(|e| panic!("{from}/{name}: {e}")));
+        match std::fs::read_to_string(Path::new(from).join(name)) {
+            Ok(text) => w.write(name, &text),
+            Err(e) => assert!(name != "start.surface", "{from}/{name}: {e}"),
+        }
     }
-    let mut given: Vec<[f64; 2]> = w.read("states.txt").lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).map(|l| {
-        let v: Vec<f64> = l.split_whitespace().take(2).map(|x| x.parse().expect("KELVIN G/CM3")).collect();
-        [v[0], v[1]]
-    }).collect();
-    given.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
 
     // 1. The molecule by itself.
     if !w.has("own.surface") {
+        let start = w.surface("start.surface");
+        if !w.has("molecules.txt") {
+            w.write("molecules.txt", &about(&start));
+        }
+        let fit = |lists: &[&str], to: &str| {
+            let of = |n: &str| w.file(n).to_string_lossy().into_owned();
+            let mut args = vec!["lone".to_string(), of("start.surface"), of(to)];
+            args.extend(lists.iter().map(|l| format!("{}={}", w.file("solved").display(), of(l))));
+            super::teach::run(args);
+        };
         w.solve("molecules.txt");
-        super::teach::run(["lone", &w.file("start.surface").to_string_lossy(), &w.file("own.surface").to_string_lossy(), &format!("{}={}", w.file("solved").display(), w.file("molecules.txt").display())].map(String::from).to_vec());
+        let mut lists = vec!["molecules.txt"];
+        if start.own.any.is_some() {
+            for (again, list) in [(0, "molecules-0.txt"), (1, "molecules-1.txt")] {
+                fit(&lists, "lone.surface");
+                if !w.has(list) {
+                    let own = w.surface("lone.surface");
+                    let mut out = String::new();
+                    for (i, at) in shapes(&own, HOT, SHAPES[1], 7 + again).into_iter().enumerate() {
+                        put(&mut out, &own, &format!("n{again}s{i:02}"), &Arrangement { edge: 0.0, kinds: own.kinds(1), at });
+                    }
+                    w.write(list, &out);
+                }
+                w.solve(list);
+                lists.push(list);
+            }
+        }
+        fit(&lists, "own.surface");
         w.say("the molecule's own energy is fitted");
     }
     let mut own = w.surface("own.surface");
@@ -355,7 +430,7 @@ pub fn run(args: Vec<String>) {
 
     // 2. Two by two.
     if !w.has("pairs.txt") {
-        w.write("pairs.txt", &pairs(&own, given.iter().fold(0.0, |t, g| g[0].max(t))));
+        w.write("pairs.txt", &pairs(&own, HOT));
     }
     w.solve("pairs.txt");
     let mut two = w.solved(&own, "pairs.txt");
@@ -365,17 +440,30 @@ pub fn run(args: Vec<String>) {
     own.walls.nearest = nearest(&own, two.iter().map(|b| &b.solved.a));
     w.say(&format!("{} of {tried} pairs are taught; none nearer than {:.2?} A by kinds", two.len(), own.walls.nearest.iter().map(|x| x * ANGSTROM).collect::<Vec<_>>()));
     if !w.has("pairs.large") {
-        // It is to be used on the states, so what an atom sees is counted by what it will see there.
+        // It is to be used on liquids, so what an atom sees is counted by what it will see there: as many as
+        // fill the room about it.
         let usual = Course::usual(own.elements.len());
-        let mean = given.iter().map(|g| g[1]).sum::<f64>() / given.len() as f64;
-        let each = own.masses.iter().sum::<f64>() / super::run::GRAM / atoms as f64;
-        let crowd = mean / each * super::run::CM.powi(3) * 4.0 / 3.0 * std::f64::consts::PI * usual.reach.powi(3);
+        let crowd = crowd(&own, usual.reach);
         let net = teach(&own, &two, &[], &Course { crowd: Some(crowd), sizes: 0, ..usual }, &mut |_, _| {});
         let off = miss(&net, &two.iter().collect::<Vec<_>>());
         w.write("pairs.large", &net.written());
         w.keep("pairs.large");
         w.say(&format!("a first network is taught them, and is off them by {:.2} meV an atom, forces {:.0} meV/A", off[1] * MEV, off[2] * MEV / ANGSTROM));
     }
+
+    if !w.has("states.txt") {
+        let net = Large::read(&w.read("pairs.large")).expect("a large network");
+        let kelvins = (0..60).map(|i| 50.0 * 400f64.powf(i as f64 / 59.0));
+        let (t, v) = super::free::Virial::by(&own, net.reach, &|a| net.answer(a).energy, kelvins, 20000).boyle().expect("a temperature where two molecules' pull and push are even");
+        w.say(&format!("Boyle's temperature is {t:.0} K, and his volume {v:.3} cm3/g"));
+        w.write("states.txt", &PATTERN.iter().map(|(a, b)| format!("{:.1} {:.4}\n", a * t, b / v)).collect::<String>());
+        w.keep("states.txt");
+    }
+    let mut given: Vec<[f64; 2]> = w.read("states.txt").lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).map(|l| {
+        let v: Vec<f64> = l.split_whitespace().take(2).map(|x| x.parse().expect("KELVIN G/CM3")).collect();
+        [v[0], v[1]]
+    }).collect();
+    given.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
 
     // 3. Rounds.
     let mut all: Vec<Box> = Vec::new();
@@ -642,5 +730,24 @@ mod tests {
         let named = |n: &str| Box { name: n.into(), solved: super::super::large::Solved { a: Arrangement { edge: 1.0, kinds: [].into(), at: vec![] }, energy: 0.0, forces: vec![] } };
         let all: Vec<Box> = ["r0n0", "r0n1", "r1n0", "r1n1", "r1n2", "r1w1", "r2n0", "r2n1", "r2n2", "r2w0"].map(named).into();
         assert_eq!(judges(&all, 2), ["r1n0", "r2n1"]);
+    }
+
+    #[test]
+    fn shapes_about_rest_are_the_molecule_still_and_spread() {
+        let ammonia = "position 0 0 0\n";
+        assert!(super::super::teach::begun(ammonia, "7 1 1 1").is_err());
+        let s = super::super::teach::begun(include_str!("../../grow-ammonia.state"), "7 1 1 1").expect("a molecule");
+        assert_eq!((s.elements.clone(), s.molecule.clone()), (vec![7, 1], vec![0, 1, 1, 1]));
+        assert_eq!(s.own.any.as_ref().expect("any").bonds(), [(0, 1), (0, 2), (0, 3)]);
+        // Written and read, it is itself.
+        assert_eq!(Surface::read(&s.written()).expect("a surface"), s);
+        let all = arrangements(&s, &about(&s)).expect("molecules");
+        assert_eq!(all.len(), SHAPES[0]);
+        let bond = |x: &[[f64; 3]]| (0..3).map(|k| (x[1][k] - x[0][k]).powi(2)).sum::<f64>().sqrt();
+        let rest = bond(&s.own.shape);
+        let (least, most) = all.iter().fold((9.0f64, 0.0f64), |(a, b), x| (a.min(bond(&x.1.at) / rest), b.max(bond(&x.1.at) / rest)));
+        assert!(least > 0.75 && least < 0.88 && most > 1.2 && most < 1.43, "{least} {most}");
+        let c = crowd(&s, 12.28);
+        assert!(c > 60.0 && c < 250.0, "{c}");
     }
 }

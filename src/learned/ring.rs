@@ -177,10 +177,9 @@ impl Vessel {
         self.place[0].iter().map(|x| x.map(|x| x / (self.beads as f64).sqrt())).collect()
     }
 
-    /// Whether every molecule is still one: no middle of a ring further from its molecule's
-    /// first atom than the longest bond the molecule's own energy is believed at.
+    /// Whether every molecule is still one, by the middles of its rings.
     pub fn holds(&self, s: &Surface) -> bool {
-        self.middles().chunks_exact(s.own.atoms).all(|x| x[1..].iter().all(|y| (0..3).map(|i| (y[i] - x[0][i]).powi(2)).sum::<f64>().sqrt() < s.own.edges[1]))
+self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
     }
 
     /// The beads the surface between molecules is asked for; none of a molecule alone.

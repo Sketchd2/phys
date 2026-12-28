@@ -338,8 +338,7 @@ fn asked(nets: &[Large], a: &Arrangement) -> Answer {
 pub fn sound(surface: &Surface, a: &Arrangement) -> bool {
     const LITTLE: f64 = 0.15 / ANGSTROM;
     let (atoms, kinds) = (surface.own.atoms, surface.elements.len());
-    let far = |x: &[f64; 3], y: &[f64; 3]| (0..3).map(|k| (x[k] - y[k]).powi(2)).sum::<f64>().sqrt();
-    a.at.chunks_exact(atoms).all(|m| m[1..].iter().all(|x| far(x, &m[0]) < surface.own.edges[1]))
+    a.at.chunks_exact(atoms).all(|m| surface.own.whole(m))
         && pairs(a, surface.walls.nearest.iter().fold(0.0, |m, x| x.max(m))).iter().all(|p| p.i / atoms == p.j / atoms || p.d.iter().map(|x| x * x).sum::<f64>().sqrt() > surface.walls.nearest[a.kinds[p.i] * kinds + a.kinds[p.j]] - LITTLE)
 }
 
@@ -507,25 +506,65 @@ pub fn miss(net: &Large, boxes: &[&Box]) -> [f64; 3] {
     [mean, scatter, (f / many as f64).sqrt()]
 }
 
+/// A surface to begin with: a grown molecule's elements, masses and shape at rest (`phys-grow`'s `.state` and
+/// `.atoms`), and nothing learned.
+pub fn begun(state: &str, atoms: &str) -> Result<Surface, String> {
+    let z: Vec<u32> = atoms.split_whitespace().map(|w| w.parse().map_err(|e| format!("{w}: {e}"))).collect::<Result<_, _>>()?;
+    let shape = crate::electrons::grow::Resume::from_text(state).ok_or("not a grown state")?.positions;
+    if z.len() != shape.len() || z.len() < 2 {
+        return Err(format!("{} atoms and {} places", z.len(), shape.len()));
+    }
+    let mut elements: Vec<u32> = Vec::new();
+    z.iter().for_each(|z| if !elements.contains(z) { elements.push(*z) });
+    let molecule: Vec<usize> = z.iter().map(|z| elements.iter().position(|e| e == z).expect("listed")).collect();
+    let masses = z.iter().map(|&z| crate::chem::elements::Element(z as u8).mass_kg().map(|m| m / 9.1093837139e-31).ok_or(format!("no mass for {z}"))).collect::<Result<Vec<f64>, _>>()?;
+    let bonds = super::own::bonds(&z, &shape);
+    let k = elements.len();
+    Ok(Surface {
+        own: super::own::Own::begun(&molecule, &bonds, &shape),
+        charges: super::charges::Charges { each: vec![0.0; z.len()], width: 1.2 / ANGSTROM, smear: 1.1 * ANGSTROM },
+        walls: super::Walls { nearest: vec![2.0; k * k], spring: 0.0446 },
+        // No learned number, of the smallest size there is.
+        network: Network { reach: 6.5 / ANGSTROM, kinds: k, radials: 1, mixes: 1, hidden: 1, mix: vec![0.0; 4 * k * k], mean: vec![0.0; 4 * k], spread: vec![1.0; 4 * k], first: vec![0.0; 4 * k], first_shift: vec![0.0; k], second: vec![0.0; k], second_shift: vec![0.0; k], last: vec![0.0; k], rest: vec![0.0; k] },
+        elements,
+        molecule,
+        masses,
+    })
+}
+
 /// The program: see the module.
 pub fn run(args: Vec<String>) {
-    let usage = "phys-teach lone START OUT.surface SOLVED=MOLECULES.txt | large SURFACE OUT.large SOLVED=BOXES.txt... [KEPT.txt] | small SURFACE OUT.surface A.large,B.large ARRANGEMENTS.txt...";
+    let usage = "phys-teach start GROWN.state GROWN.atoms OUT.surface | lone START OUT.surface SOLVED=MOLECULES.txt.. | large SURFACE OUT.large SOLVED=BOXES.txt... [KEPT.txt] | small SURFACE OUT.surface A.large,B.large ARRANGEMENTS.txt...";
     let [what, surface, out, rest @ ..] = &args[..] else { panic!("{usage}") };
+    if what == "start" {
+        let read = |f: &str| std::fs::read_to_string(f).unwrap_or_else(|e| panic!("{f}: {e}"));
+        let begun = begun(&read(surface), &read(out)).expect("a grown molecule");
+        std::fs::write(rest.first().expect("OUT.surface"), begun.written()).expect("the surface's file");
+        return;
+    }
     let surface = Surface::read(&std::fs::read_to_string(surface).expect("the surface's file")).expect("a surface");
     let set = |name: &str, or: f64| std::env::var(name).map_or(or, |v| v.parse().expect("a number"));
     if what == "lone" {
-        let (solved, list) = rest[0].split_once('=').expect("SOLVED=MOLECULES.txt");
         let mut solves = Vec::new();
-        for (name, a) in arrangements(&surface, &std::fs::read_to_string(list).expect("the molecules")).expect("molecules") {
-            match std::fs::read_to_string(format!("{solved}/{name}.txt")).map_err(|e| e.to_string()).and_then(|t| answer(&t)) {
-                Ok((energy, forces)) => solves.push(super::own::Lone { at: a.at, energy, forces }),
-                Err(why) => println!("{name}: {why}: left out"),
+        for (solved, list) in rest.iter().map(|r| r.split_once('=').expect("SOLVED=MOLECULES.txt")) {
+            for (name, a) in arrangements(&surface, &std::fs::read_to_string(list).expect("the molecules")).expect("molecules") {
+                match std::fs::read_to_string(format!("{solved}/{name}.txt")).map_err(|e| e.to_string()).and_then(|t| answer(&t)) {
+                    Ok((energy, forces)) => solves.push(super::own::Lone { at: a.at, energy, forces }),
+                    Err(why) => println!("{name}: {why}: left out"),
+                }
             }
         }
         let clock = std::time::Instant::now();
-        let (own, (e, f, n)) = super::own::Own::fit(&solves).expect("a fit");
         let kcal = MEV / 43.364115;
-        println!("{} solves, {:.0} s: {} numbers, wells of width {:.3} about {:.4} bohr; {n} held out: {:.4} kcal/mol, {:.3} kcal/mol/A; believed from {:.3} to {:.3} A; at rest {:.9}", solves.len(), clock.elapsed().as_secs_f64(), own.numbers.len(), own.morse[0], own.morse[1], e * kcal, f * kcal / ANGSTROM, own.edges[0] * ANGSTROM, own.edges[1] * ANGSTROM, own.rest.expect("counted"));
+        let (own, (e, f, n)) = match &surface.own.any {
+            Some(a) => super::own::Own::fit_any(&surface.molecule, &a.bonds(), &solves),
+            None => super::own::Own::fit(&solves),
+        }.expect("a fit");
+        let how = match &own.any {
+            Some(a) => format!("{} numbers to the power {}, width {:.2} by the lengths at rest; pairs believed over {:.2?} A and bonds under {:.2?}", a.numbers.len(), a.words.top, a.width[0] * a.rest[0], a.short.iter().map(|x| x * ANGSTROM).collect::<Vec<_>>(), a.long.iter().filter(|x| x.is_finite()).map(|x| x * ANGSTROM).collect::<Vec<_>>()),
+            None => format!("{} numbers, wells of width {:.3} about {:.4} bohr; believed from {:.3} to {:.3} A", own.numbers.len(), own.morse[0], own.morse[1], own.edges[0] * ANGSTROM, own.edges[1] * ANGSTROM),
+        };
+        println!("{} solves, {:.0} s: {how}; {n} held out: {:.4} kcal/mol, {:.3} kcal/mol/A; at rest {:.9}", solves.len(), clock.elapsed().as_secs_f64(), e * kcal, f * kcal / ANGSTROM, own.rest.expect("counted"));
         std::fs::write(out, Surface { own, ..surface }.written()).expect("the surface's file");
         return;
     }

@@ -18,6 +18,7 @@
 //!
 //! Atomic units throughout: bohr, hartree, electron masses.
 
+pub mod any;
 pub mod charges;
 pub mod free;
 pub mod large;
@@ -193,13 +194,30 @@ impl Surface {
             put(name, v);
         }
         put("shape", &o.shape.concat());
-        put("own-morse", &o.morse);
-        put("own-words", &whole(&o.words.concat()));
-        put("own-numbers", &o.numbers);
+        match &o.any {
+            // The words are made again from the bonds, which are the pairs that have a longest.
+            Some(a) => {
+                put("any-top", &[a.words.top as f64]);
+                put("any-class", &whole(&a.class));
+                put("any-rest", &a.rest);
+                put("any-width", &a.width);
+                put("any-short", &a.short);
+                put("any-long", &a.long.iter().map(|x| if x.is_finite() { *x } else { 0.0 }).collect::<Vec<f64>>());
+                put("any-spring", &[a.spring]);
+                put("any-numbers", &a.numbers);
+            }
+            None => {
+                put("own-morse", &o.morse);
+                put("own-words", &whole(&o.words.concat()));
+                put("own-numbers", &o.numbers);
+            }
+        }
         if let Some(rest) = o.rest {
             put("own-rest", &[rest]);
         }
-        put("own-edges", &o.edges);
+        if o.any.is_none() {
+            put("own-edges", &o.edges);
+        }
         put("charges", &c.each);
         put("width", &[c.width]);
         put("smear", &[c.smear]);
@@ -257,17 +275,30 @@ impl Surface {
             rest: take("rest", Some(kinds))?,
         };
         let shape = take("shape", Some(3 * atoms))?;
-        let own = Own {
-            atoms,
-            shape: shape.chunks(3).map(|c| [c[0], c[1], c[2]]).collect(),
-            morse: take("own-morse", Some(3))?.try_into().expect("three"),
-            words: take("own-words", None)?.chunks(3).map(|c| [c[0] as usize, c[1] as usize, c[2] as usize]).collect(),
-            numbers: take("own-numbers", None)?,
-            rest: take("own-rest", Some(1)).ok().map(|x| x[0]),
-            edges: take("own-edges", Some(3))?.try_into().expect("three"),
+        let own = match take("any-top", Some(1)) {
+            Ok(top) => {
+                let class: Vec<usize> = take("any-class", Some(atoms * (atoms - 1) / 2))?.iter().map(|&x| x as usize).collect();
+                let of = class.iter().max().ok_or("an atom by itself")? + 1;
+                let long: Vec<f64> = take("any-long", Some(of))?.into_iter().map(|x| if x > 0.0 { x } else { f64::INFINITY }).collect();
+                let bonds: Vec<(usize, usize)> = any::pairs(atoms).into_iter().zip(&class).filter(|(_, c)| long[**c].is_finite()).map(|x| x.0).collect();
+                let words = any::Words::new(atoms, &any::exchanges(&molecule, &bonds), top[0] as usize);
+                let numbers = take("any-numbers", Some(words.numbers))?;
+                let any = any::Any { atoms, class, rest: take("any-rest", Some(of))?, width: take("any-width", Some(of))?, short: take("any-short", Some(of))?, long, spring: take("any-spring", Some(1))?[0], words, numbers };
+                Own { atoms, shape: shape.chunks(3).map(|c| [c[0], c[1], c[2]]).collect(), morse: [0.0; 3], words: Vec::new(), numbers: Vec::new(), rest: take("own-rest", Some(1)).ok().map(|x| x[0]), edges: [0.0; 3], any: Some(any) }
+            }
+            Err(_) => Own {
+                atoms,
+                shape: shape.chunks(3).map(|c| [c[0], c[1], c[2]]).collect(),
+                morse: take("own-morse", Some(3))?.try_into().expect("three"),
+                words: take("own-words", None)?.chunks(3).map(|c| [c[0] as usize, c[1] as usize, c[2] as usize]).collect(),
+                numbers: take("own-numbers", None)?,
+                rest: take("own-rest", Some(1)).ok().map(|x| x[0]),
+                edges: take("own-edges", Some(3))?.try_into().expect("three"),
+                any: None,
+            },
         };
-        if atoms != 3 || own.words.len() != own.numbers.len() {
-            return Err("a molecule's own energy is known for two like atoms on a third".into());
+        if own.any.is_none() && (atoms != 3 || own.words.len() != own.numbers.len()) {
+            return Err("a molecule's own energy in this form is for two like atoms on a third".into());
         }
         let charges = Charges { each: take("charges", Some(atoms))?, width: take("width", Some(1))?[0], smear: take("smear", Some(1))?[0] };
         let walls = Walls { nearest: take("walls", Some(kinds * kinds))?, spring: take("wall-spring", Some(1))?[0] };
