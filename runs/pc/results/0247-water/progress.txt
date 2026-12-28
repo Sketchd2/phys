@@ -1,0 +1,6 @@
+  0.000 h  its charges are [-0.6283, 0.3141, 0.3141]
+  0.000 h  43 of 48 pairs are taught; none nearer than [2.00, 1.40, 1.40, 1.20] A by kinds
+  0.132 h  2 of round-1.txt solved, 237 s each
+  0.132 h  round 1: before it was taught them the network was off its 6 boxes by +5.63, scattered 3.87 meV an atom, forces 106 meV/A; 1 at two sizes push off -2117, 2117 bar
+  0.186 h  round 1: taught 12 boxes
+  0.270 h  round 2: the arrangements are drawn
