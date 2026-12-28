@@ -718,3 +718,22 @@ down the few beads the runs ask about, which are drawn through the ring and swin
 **All push back too little there**, Y1 too, right as it was to 27 bar in the mean up to 0.89 g/cm3: its pairs were thinner. By water's own compressibility 400 to 500 bar is 2% of the density, so V2's 1.003 g/cm3 at 314 K is more like **0.98 to 0.99** on
 vdW-DF2 (0.992 measured). That is the mean's part alone; what the misses share with the pressure from one arrangement to the next is left out, and it is not small for U2, whose energies scatter by more than kT a box: that is
 why U2, pushing as V2 does on these, is 3% thinner in its own runs. The twelve pairs are to be taught.
+
+**From nothing, with all of that put right** (stand-in again; its own answer is V2's; `simulation/trial/whole`). The last network, taught 56 boxes, is off the 60 boxes solved by the electrons by 1.5 meV an atom and 42 meV/A, as well as forty of
+the best earlier boxes teach. Then:
+
+| | the stand-in's own | from nothing, as it was run | and corrected by 36 |
+|---|---|---|---|
+| boils at 1 atm | 392.2 +- 1.1 | 391.2 +- 0.9 | **392.0 +- 1.2** |
+| at 10 bar | 479.4 +- 1.9 | 476.3 +- 1.5 | 476.8 +- 1.7 |
+| heat of vaporisation, 391 K | 9.94 +- 0.03 | 10.03 +- 0.05 | 10.13 +- 0.09 |
+| g/cm3, 313 K | 1.003 +- 0.004 | 1.036 +- 0.003 | **1.006 +- 0.009** |
+| 372 K | 0.968 +- 0.002 | 0.990 +- 0.003 | 0.976 +- 0.006 |
+
+Here the last correction did mend the density, by 3%, for its misses scatter by a third of kT a box and not by kT.
+
+**Close encounters.** Six states of 32 lost a molecule at the first try, at 420 K and 1.06 g/cm3 or at 1000 K: those looked at each by two hydrogens of different molecules passing 1.2 A, the wall, which stands where the nearest pair in the open stood. The
+liquid does come to 1.25 A there, so the wall is not to be moved in. The small network is now also taught one arrangement in ten with a molecule carried up to its neighbours: one state lost, and none when that one was taught too.
+
+**The PC is slow since the evening of the 28th**: the same box in the same steps takes 167 s and 88 for its forces where it took 125 and 60 on the 27th (`g02` and `f02`: steps alike, edges within a third of a per cent); what the card does in 27-water boxes takes 1.45 times
+as long, what the processor does alone as long as before. The solver's code is the same. Between jobs the card is cool and idle. The runner now writes down its heat, clock and power every 20 minutes.
