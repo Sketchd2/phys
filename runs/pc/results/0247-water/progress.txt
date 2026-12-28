@@ -26,3 +26,5 @@
   4.804 h  every state is run on it, eight molecules each
   5.105 h  small-0 is taught 20012 arrangements
   5.271 h  small-0: every state is run, 0 lost
+  7.607 h  36 of last.txt solved, 231 s each
+  7.627 h  done

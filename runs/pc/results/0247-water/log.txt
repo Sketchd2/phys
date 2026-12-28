@@ -455,3 +455,95 @@ l27: -614.9575650407 in 2 steps, 262 s
 l28: -614.8830954510 in 2 steps, 160 s
 l29: -614.9000573739 in 2 steps, 193 s
 l30: -614.9155752192 in 2 steps, 210 s
+l31: -614.9343354333 in 2 steps, 223 s
+l32: -614.8650669895 in 2 steps, 153 s
+l33: -614.8837133051 in 2 steps, 180 s
+l34: -614.8976836167 in 2 steps, 203 s
+l35: -614.9301073246 in 2 steps, 222 s
+36 of last.txt solved, 231 s each
+32 states, 0 more were lost
+  1000 K 0.100: the free energy moves +0.001 +- 0.002 kcal/mol a molecule; 80 arrangements
+  1000 K 0.250: the free energy moves +0.000 +- 0.004 kcal/mol a molecule; 80 arrangements
+  1000 K 0.450: the free energy moves +0.012 +- 0.002 kcal/mol a molecule; 80 arrangements
+  1000 K 0.650: the free energy moves +0.000 +- 0.005 kcal/mol a molecule; 80 arrangements
+  1000 K 0.850: the free energy moves -0.011 +- 0.011 kcal/mol a molecule; 80 arrangements
+  1000 K 1.050: the free energy moves -0.010 +- 0.007 kcal/mol a molecule; 80 arrangements
+   260 K 0.800: the free energy moves -0.019 +- 0.005 kcal/mol a molecule; 80 arrangements
+   260 K 0.890: the free energy moves +0.003 +- 0.006 kcal/mol a molecule; 80 arrangements
+   260 K 0.980: the free energy moves -0.021 +- 0.006 kcal/mol a molecule; 80 arrangements
+   260 K 1.040: the free energy moves -0.003 +- 0.004 kcal/mol a molecule; 80 arrangements
+   260 K 1.100: the free energy moves -0.157 +- 0.082 kcal/mol a molecule; 80 arrangements
+   330 K 0.770: the free energy moves -0.006 +- 0.005 kcal/mol a molecule; 80 arrangements
+   330 K 0.870: the free energy moves -0.017 +- 0.006 kcal/mol a molecule; 80 arrangements
+   330 K 0.960: the free energy moves -0.015 +- 0.004 kcal/mol a molecule; 80 arrangements
+   330 K 1.020: the free energy moves -0.005 +- 0.007 kcal/mol a molecule; 80 arrangements
+   330 K 1.080: the free energy moves -0.032 +- 0.006 kcal/mol a molecule; 80 arrangements
+   420 K 0.700: the free energy moves -0.004 +- 0.009 kcal/mol a molecule; 80 arrangements
+   420 K 0.790: the free energy moves -0.010 +- 0.005 kcal/mol a molecule; 80 arrangements
+   420 K 0.880: the free energy moves +0.009 +- 0.006 kcal/mol a molecule; 80 arrangements
+   420 K 0.970: the free energy moves +0.002 +- 0.011 kcal/mol a molecule; 80 arrangements
+   420 K 1.060: the free energy moves -0.008 +- 0.008 kcal/mol a molecule; 80 arrangements
+   480 K 0.650: the free energy moves -0.014 +- 0.004 kcal/mol a molecule; 80 arrangements
+   480 K 0.760: the free energy moves +0.003 +- 0.003 kcal/mol a molecule; 80 arrangements
+   550 K 0.550: the free energy moves -0.012 +- 0.003 kcal/mol a molecule; 80 arrangements
+   550 K 0.650: the free energy moves +0.001 +- 0.005 kcal/mol a molecule; 80 arrangements
+   550 K 0.750: the free energy moves -0.012 +- 0.006 kcal/mol a molecule; 80 arrangements
+   550 K 0.880: the free energy moves -0.014 +- 0.007 kcal/mol a molecule; 80 arrangements
+   550 K 1.000: the free energy moves -0.008 +- 0.005 kcal/mol a molecule; 80 arrangements
+   720 K 0.120: the free energy moves -0.007 +- 0.003 kcal/mol a molecule; 80 arrangements
+   720 K 0.350: the free energy moves -0.005 +- 0.002 kcal/mol a molecule; 80 arrangements
+   720 K 0.500: the free energy moves +0.008 +- 0.007 kcal/mol a molecule; 80 arrangements
+   720 K 0.650: the free energy moves -0.003 +- 0.008 kcal/mol a molecule; 80 arrangements
+electrons less the large networks: scatter 0.17 kT a box; shared with what the small one misses -0.017
+  1000 K 0.100: the free energy moves +0.052 +- 0.030 kcal/mol a molecule
+  1000 K 0.250: the free energy moves +0.034 +- 0.030 kcal/mol a molecule
+  1000 K 0.450: the free energy moves -0.032 +- 0.030 kcal/mol a molecule
+  1000 K 0.650: the free energy moves +0.145 +- 0.030 kcal/mol a molecule
+  1000 K 0.850: the free energy moves +0.077 +- 0.043 kcal/mol a molecule
+  1000 K 1.050: the free energy moves -0.359 +- 0.043 kcal/mol a molecule
+   260 K 0.800: the free energy moves -0.039 +- 0.011 kcal/mol a molecule
+   260 K 0.890: the free energy moves +0.024 +- 0.011 kcal/mol a molecule
+   260 K 0.980: the free energy moves +0.091 +- 0.011 kcal/mol a molecule
+   260 K 1.040: the free energy moves -0.082 +- 0.011 kcal/mol a molecule
+   260 K 1.100: the free energy moves -0.121 +- 0.011 kcal/mol a molecule
+   330 K 0.770: the free energy moves +0.025 +- 0.014 kcal/mol a molecule
+   330 K 0.870: the free energy moves +0.038 +- 0.014 kcal/mol a molecule
+   330 K 0.960: the free energy moves -0.052 +- 0.014 kcal/mol a molecule
+   330 K 1.020: the free energy moves +0.464 +- 0.014 kcal/mol a molecule
+   330 K 1.080: the free energy moves -0.054 +- 0.014 kcal/mol a molecule
+   420 K 0.700: the free energy moves +0.051 +- 0.018 kcal/mol a molecule
+   420 K 0.790: the free energy moves +0.041 +- 0.018 kcal/mol a molecule
+   420 K 0.880: the free energy moves +0.023 +- 0.018 kcal/mol a molecule
+   420 K 0.970: the free energy moves +0.156 +- 0.018 kcal/mol a molecule
+   420 K 1.060: the free energy moves +0.039 +- 0.018 kcal/mol a molecule
+   480 K 0.650: the free energy moves -0.132 +- 0.020 kcal/mol a molecule
+   480 K 0.760: the free energy moves +0.061 +- 0.020 kcal/mol a molecule
+   550 K 0.550: the free energy moves -0.042 +- 0.023 kcal/mol a molecule
+   550 K 0.650: the free energy moves +0.090 +- 0.023 kcal/mol a molecule
+   550 K 0.750: the free energy moves -0.064 +- 0.023 kcal/mol a molecule
+   550 K 0.880: the free energy moves +0.060 +- 0.023 kcal/mol a molecule
+   550 K 1.000: the free energy moves -0.150 +- 0.023 kcal/mol a molecule
+   720 K 0.120: the free energy moves +0.076 +- 0.031 kcal/mol a molecule
+   720 K 0.350: the free energy moves +0.131 +- 0.031 kcal/mol a molecule
+   720 K 0.500: the free energy moves +0.108 +- 0.031 kcal/mol a molecule
+   720 K 0.650: the free energy moves +0.110 +- 0.031 kcal/mol a molecule
+the second virial coefficient at 1000 K: -29.5 cm3/mol, at 400 K -434
+as it was run:
+  boils at 1.013 bar at, K: 391.9 +- 0.8
+  boils at 10 bar at, K: 478.5 +- 1.3
+  heat of vaporisation at 392 K, kcal/mol: 9.89 +- 0.10
+  liquid at 314 K and 1.013 bar, g/cm3: 0.987 +- 0.004
+  liquid at 372 K and 1.013 bar, g/cm3: 0.961 +- 0.003
+on the large networks' surface:
+  boils at 1.013 bar at, K: 392.3 +- 1.0
+  boils at 10 bar at, K: 478.8 +- 1.6
+  heat of vaporisation at 392 K, kcal/mol: 9.91 +- 0.12
+  liquid at 314 K and 1.013 bar, g/cm3: 0.987 +- 0.002
+  liquid at 372 K and 1.013 bar, g/cm3: 0.961 +- 0.003
+on the electrons':
+  boils at 1.013 bar at, K: 406.3 +- 1.1
+  boils at 10 bar at, K: 522.3 +- 5.2
+  heat of vaporisation at 392 K, kcal/mol: 25.36 +- 1.77
+  liquid at 314 K and 1.013 bar, g/cm3: not found
+  liquid at 372 K and 1.013 bar, g/cm3: 0.936 +- 0.006
+done
