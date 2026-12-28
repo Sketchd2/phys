@@ -649,7 +649,7 @@ way of the engine's large network: **393.7 +- 1.3 K** (by A4 391.7, by C2 392.4)
 surface has one density, and V2's is nearly that surface. A density is in how the free energy's move changes with density: 700 bar is 0.03 kcal/mol over a tenth of a g/cm3, and U2's moves are uncertain by 0.01 to 0.02 each, so the fit
 draws them flat; the error it states takes the fit's own shape for granted and is too small. The boiling point asks for the free energy itself and is not touched by this.
 
-So the density has to be settled by the push. `push.txt`: 12 dense arrangements from V2's runs (260 K 0.98, 330 K 0.96 and 1.05, 420 K 0.97), each also with its molecules carried 1.03 apart, for the electrons (`runs/pc/next/0243-push.txt`, an hour
+So the density has to be settled by the push. `push.txt`: 12 dense arrangements from V2's runs (260 K 0.98, 330 K 0.96 and 1.05, 420 K 0.97), each also with its molecules carried 1.03 apart, for the electrons (`runs/pc/jobs/0242-push.job`, an hour
 and a quarter, after the history is cleaned).
 
 **A molecule by itself, in the engine** (`phys-teach lone START OUT SOLVED=MOLECULES.txt`, `Own::fit`), in place of `lone.py`: under a second on the 252 solves, 0.0017 kcal/mol and 0.029 kcal/mol/A on those held out, and never more than 0.0036 kcal/mol from
@@ -678,6 +678,6 @@ from the charges, the walls and the molecules' own energy alone; the small netwo
 | 373 to 376 K | 0.968 | 1.008 | 0.952 +- 0.010 |
 
 So the way is right within its errors, and the last correction is needed: without it the answer is 4 K high. What is weakest is the dense liquid (at 420 K and 1.06 g/cm3 the sixty move the free energy by 0.4 kcal/mol). No state was lost. All but
-the solves took 1.7 hours of the four cores here; with 252 lone molecules (20 min), 40 boxes (2.1 h) and 60 (3.1 h) that is **some 7 hours**, to be timed on the PC (`runs/pc/next/0242-water.txt`).
+the solves took 1.7 hours of the four cores here; with 252 lone molecules (20 min), 40 boxes (2.1 h) and 60 (3.1 h) that is **some 7 hours**, to be timed on the PC (`runs/pc/next/0243-water.txt`).
 
 **Still set by hand for water**, in `runs/substances/water`: the 32 states, the walls, the lone molecule's charges and the shapes it is solved in; and the form of its own energy, for three atoms. Another substance needs these found.
