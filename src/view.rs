@@ -595,6 +595,27 @@ pub struct Place {
     pub turn: Quat,
 }
 
+/// How a node goes, through space rather than through what holds it: against the
+/// root, which stands still, in the frame node's axes as they are at the instant.
+///
+/// What a viewer needs to say where a thing was when the light it is seen by left
+/// it. Not to be had from two scenes: a place in a galaxy is good to 16 km, which
+/// over a frame is as fast as light.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Going {
+    /// m/s, of its centre.
+    pub vel: Vec3,
+    /// rad/s.
+    pub turning: Vec3,
+}
+
+impl Going {
+    /// How a point `from` its centre goes, if it is fixed to it.
+    pub fn at(&self, from: Vec3) -> Vec3 {
+        self.vel + self.turning.cross(from)
+    }
+}
+
 /// What a node *describes* rather than holds as bodies.
 ///
 /// "Everything is a node or a body", and some nodes carry the description their
@@ -813,6 +834,10 @@ pub struct NodeView {
     pub stride: u32,
     /// Only where the request asked ([`ViewRequest::placed`]).
     pub place: Option<Place>,
+    /// With a place, and `None` for what is fixed to a parent that is in the
+    /// scene too: it goes as that does (`Going::at`), as all of a planet's ground
+    /// does.
+    pub going: Option<Going>,
     /// Only where the request asked, the node describes something, and what it
     /// describes is news. `None` otherwise: a client keeps what it was told.
     pub described: Option<Described>,
@@ -830,6 +855,7 @@ impl Default for NodeView {
             first: 0,
             stride: 1,
             place: None,
+            going: None,
             described: None,
         }
     }
@@ -1423,7 +1449,7 @@ pub fn encode(s: &Scene) -> Vec<u8> {
             Detail::Explicit(_) => 1,
             Detail::Recipe(_) => 2,
         };
-        w.u8(kind | (v.place.is_some() as u8) << 2 | (v.described.is_some() as u8) << 3);
+        w.u8(kind | (v.place.is_some() as u8) << 2 | (v.described.is_some() as u8) << 3 | (v.going.is_some() as u8) << 4);
         match &v.detail {
             Detail::Unchanged => {}
             Detail::Explicit(b) => {
@@ -1447,6 +1473,9 @@ pub fn encode(s: &Scene) -> Vec<u8> {
         if let Some(p) = &v.place {
             w.vec3(p.at);
             w.quat(p.turn);
+        }
+        if let Some(g) = &v.going {
+            put_f32s(&mut w, &[g.vel, g.turning].map(|v| [v.x as f32, v.y as f32, v.z as f32]).concat());
         }
         if let Some(d) = &v.described {
             put_described(&mut w, d);
@@ -1520,7 +1549,7 @@ pub fn decode(bytes: &[u8]) -> Result<Scene> {
         ];
         let scale = f32::from_bits(r.u32()?);
         let angular_size = f32::from_bits(r.u32()?);
-        let follows = r.tag("detail", 1 << 4)?;
+        let follows = r.tag("detail", 1 << 5)?;
         let detail = match follows & 3 {
             0 => Detail::Unchanged,
             3 => return Err(crate::wire::WireError::BadTag { what: "detail", tag: 3 }),
@@ -1546,8 +1575,14 @@ pub fn decode(bytes: &[u8]) -> Result<Scene> {
         };
         let (first, stride) = if follows & 3 != 0 { (r.u32()?, r.u32()?) } else { (0, 1) };
         let place = if follows & 4 != 0 { Some(Place { at: r.vec3()?, turn: r.quat()? }) } else { None };
+        let going = if follows & 16 != 0 {
+            let [a, b, c, d, e, f] = get_f32s::<6>(&mut r)?.map(|x| x as f64);
+            Some(Going { vel: Vec3 { x: a, y: b, z: c }, turning: Vec3 { x: d, y: e, z: f } })
+        } else {
+            None
+        };
         let described = if follows & 8 != 0 { Some(get_described(&mut r)?) } else { None };
-        nodes.push(NodeView { facts, facts_included, offset, scale, angular_size, detail, first, stride, place, described });
+        nodes.push(NodeView { facts, facts_included, offset, scale, angular_size, detail, first, stride, place, going, described });
     }
 
     let n = r.seq("dropped", KEY_BYTES)?;
@@ -1835,6 +1870,8 @@ impl crate::engine::World {
         let budgets = share_bodies(self, &found, req.max_bodies);
 
         scene.nodes.reserve(found.len());
+        let into = self.tree.facing(idx).conjugate();
+        let here: std::collections::HashSet<NodeIdx> = if req.placed { found.iter().map(|c| c.idx).collect() } else { Default::default() };
         for (c, want) in found.iter().zip(budgets) {
             let n = &self.tree.nodes[c.idx.get()];
             let facts = self.facts_of(c.idx);
@@ -1886,6 +1923,10 @@ impl crate::engine::World {
                 first: first as u32,
                 stride,
                 place: req.placed.then_some(Place { at: c.offset, turn: c.turn }),
+                going: (req.placed && !(n.motion.velocity == Vec3::ZERO && n.motion.spin_rate == Vec3::ZERO && here.contains(&n.parent))).then(|| Going {
+                    vel: into.rotate(self.tree.velocity_from(self.tree.root, c.idx)),
+                    turning: into.rotate(self.tree.angular_velocity(c.idx)),
+                }),
                 described,
             });
         }
