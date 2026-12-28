@@ -5917,6 +5917,33 @@ and everything a reading takes from them. *Finishing it:* the past put into one 
 with the observer, as `Known::then` does here, and a test with a formula like those of
 `program/tests/light.rs`. The viewer does not use either call.
 
+**What is seen through clear things**, put on the plan by the owner on 28 December, who
+had asked that the viewer *"draw stuff behind translucent things, as that is still
+'visible'"*. Liquid does (`docs/VIEWING.md`, "What was decided in the building"): water from both sides of its
+surface, and drops. What is left, none of it done:
+
+1. **Clear solids: ice and glass.** Drawn as solid. One crystal of ice is clear and snow
+   is white, of the same substance: which it is comes of how light scatters at the edges
+   of its grains and bubbles. *What it needs:* the optics law below, for how much each
+   substance bends and takes light; and the size and spacing of what scatters in it, which
+   the engine has where a layout was derived (`Recipe::Granular`) and has not for bubbles.
+   *What it is checked by:* a stone behind a pane of one crystal is seen, and behind the
+   same depth of fine grains is not. Drawing it is the lesser part: a drop is a ball, and
+   a box or a slab wants the way through it worked out as well.
+2. **Light bent on its way into water and through a drop.** It bends only as seen from
+   under the surface. From over it the bed of a lake is drawn straight on, where it should
+   look three quarters as deep from right above and shallower still aslant; and what is
+   behind a drop is not turned over by it. *What it is checked by:* Snell's law, as
+   `program/tests/under.rs` holds the view from below to it.
+3. **What the bend would bring onto the screen from off it.** From under water, what is
+   over it is taken from the picture already drawn straight on, so a thing that is not in
+   that is not seen, though the air is. It is a limit of 2 as well, as soon as light bends
+   there.
+
+For 2 and 3 the general answer is the one the item above needs for mass, each ray followed
+along the way it goes, with a surface as one more thing that turns it: what is built for
+the one should serve the other. *Not measured:* what following rays costs.
+
 **An optics law**, moved here from the chemistry (it was item 10 there) —
 the owner's answer is that the law to use is whichever gives the most accurate
 result per material and surface, computed thoroughly once and stored as that

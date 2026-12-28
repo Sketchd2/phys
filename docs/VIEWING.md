@@ -608,7 +608,8 @@ few tens of metres off.
 **A drop of clear liquid shows what is behind it**: it has a surface that mirrors, and
 takes what light so much of it takes.
 
-What these leave out:
+What these leave out, all of it on the plan (`PLAY.md` §7, "What is seen through clear
+things"):
 
 - **Ice and glass are drawn as solid.** Whether a lump of ice is clear or white is how
   its grains and bubbles scatter light, and the engine has no law for that yet: it is the
