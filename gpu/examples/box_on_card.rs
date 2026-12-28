@@ -46,7 +46,7 @@ fn finished() -> usize {
     std::fs::read_dir(out).map_or(0, |d| d.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "txt")).count())
 }
 
-fn main() {
+pub fn main() {
     choices();
     if std::env::var_os("BOX_WATCHED").is_none() {
         let mut bad = 0;

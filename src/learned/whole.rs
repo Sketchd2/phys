@@ -2,11 +2,12 @@
 //! learned of it, what is run on that, and what is read off the runs.
 //!
 //! ```sh
-//! cargo run --release --bin phys-substance -- DIRECTORY SOLVER [ARGUMENT..]
+//! cargo run --release --bin phys-substance -- GIVEN WORK RESULTS SOLVER [ARGUMENT..]
 //! ```
 //!
 //! `SOLVER BOXES.txt OUT [ARGUMENT..] NAME..` answers for the electrons (`examples/surface_box.rs`, the
-//! graphics card's `box_on_card`, or `examples/stand_in.rs` to try this on). `DIRECTORY` holds beforehand
+//! graphics card's `box_on_card`, or `examples/stand_in.rs` to try this on); `gpu/examples/substance.rs` is this
+//! program and the card's solver in one. The directory `GIVEN` holds
 //! `start.surface`, whose elements, masses, charges and walls are used; `molecules.txt`, the
 //! shapes of a lone molecule to be solved; and `states.txt`, a line `KELVIN G/CM3` for each state to be run,
 //! from the coldest liquid to the hot gas.
@@ -25,8 +26,9 @@
 //! 5. **The last correction**: [`LAST`] boxes from the small network's runs, solved; and the
 //!    properties ([`super::free`]).
 //!
-//! Each stage is left in the directory and not done twice, so the same command goes on where
-//! it was stopped. `progress.txt` has the hours each took.
+//! Each stage is left in the directory `WORK`, some hundred megabytes, and not done twice, so the same
+//! command goes on where it was stopped. What is worth keeping goes to `RESULTS` as it is made: what was solved,
+//! the networks, the states, and `progress.txt` with the hours each stage took.
 
 use super::large::Large;
 use super::run::{go, How};
@@ -60,6 +62,7 @@ impl Between for Nothing {
 
 struct Work {
     at: PathBuf,
+    results: PathBuf,
     solver: Vec<String>,
     clock: std::time::Instant,
 }
@@ -72,7 +75,13 @@ impl Work {
     fn say(&self, line: &str) {
         println!("{line}");
         let line = format!("{:7.3} h  {line}\n", self.clock.elapsed().as_secs_f64() / 3600.0);
-        std::fs::OpenOptions::new().create(true).append(true).open(self.file("progress.txt")).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes())).expect("the progress");
+        std::fs::OpenOptions::new().create(true).append(true).open(self.results.join("progress.txt")).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes())).expect("the progress");
+    }
+
+    /// Copies a stage's file to the results; one of a directory's under that one's name.
+    fn keep(&self, name: &str) {
+        let to = self.results.join(name);
+        std::fs::create_dir_all(to.parent().expect("a directory")).and_then(|_| std::fs::copy(self.file(name), &to)).unwrap_or_else(|e| panic!("{name}: {e}"));
     }
 
     fn read(&self, name: &str) -> String {
@@ -99,6 +108,8 @@ impl Work {
         let clock = std::time::Instant::now();
         let end = std::process::Command::new(&self.solver[0]).arg(self.file(list)).arg(self.file("solved")).args(&self.solver[1..]).args(&left).status().unwrap_or_else(|e| panic!("{}: {e}", self.solver[0]));
         assert!(end.success(), "the solver ended badly: {end}");
+        self.keep(list);
+        left.iter().filter(|n| self.has(&format!("solved/{n}.txt"))).for_each(|n| self.keep(&format!("solved/{n}.txt")));
         self.say(&format!("{} of {list} solved, {:.0} s each", left.len(), clock.elapsed().as_secs_f64() / left.len() as f64));
     }
 
@@ -139,6 +150,13 @@ fn wider(a: &Arrangement, atoms: usize, by: f64) -> Arrangement {
     Arrangement { edge: a.edge * by, at, ..a.clone() }
 }
 
+/// The boxes to judge by: every other one of the last two rounds that is not also there at a
+/// second size. The first round's say little, for its surface took the molecules where they never are.
+fn judges(all: &[Box], round: usize) -> Vec<String> {
+    let late = |n: &str| (round.saturating_sub(1)..=round).any(|r| n.starts_with(&format!("r{r}n")));
+    all.iter().map(|b| &b.name).filter(|n| late(n) && !all.iter().any(|b| b.name == n.replace('n', "w"))).step_by(2).cloned().collect()
+}
+
 /// `n` of `of`, spread evenly over them and beginning elsewhere each `round`.
 fn spread(of: usize, n: usize, round: usize) -> Vec<usize> {
     // The golden ratio's fractions fall between those before them.
@@ -148,10 +166,13 @@ fn spread(of: usize, n: usize, round: usize) -> Vec<usize> {
 
 /// The program: see the module.
 pub fn run(args: Vec<String>) {
-    let [at, solver @ ..] = &args[..] else { panic!("phys-substance DIRECTORY SOLVER [ARGUMENT..]") };
-    assert!(!solver.is_empty(), "phys-substance DIRECTORY SOLVER [ARGUMENT..]");
-    let w = Work { at: at.into(), solver: solver.to_vec(), clock: std::time::Instant::now() };
-    std::fs::create_dir_all(w.file("solved")).expect("a directory for what is solved");
+    let [from, at, results, solver @ ..] = &args[..] else { panic!("phys-substance GIVEN WORK RESULTS SOLVER [ARGUMENT..]") };
+    assert!(!solver.is_empty(), "phys-substance GIVEN WORK RESULTS SOLVER [ARGUMENT..]");
+    let w = Work { at: at.into(), results: results.into(), solver: solver.to_vec(), clock: std::time::Instant::now() };
+    std::fs::create_dir_all(w.file("solved")).and_then(|_| std::fs::create_dir_all(&w.results)).expect("directories for the work and the results");
+    for name in ["start.surface", "molecules.txt", "states.txt"].into_iter().filter(|n| !w.has(n)) {
+        w.write(name, &std::fs::read_to_string(Path::new(from).join(name)).unwrap_or_else(|e| panic!("{from}/{name}: {e}")));
+    }
     let mut given: Vec<[f64; 2]> = w.read("states.txt").lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).map(|l| {
         let v: Vec<f64> = l.split_whitespace().take(2).map(|x| x.parse().expect("KELVIN G/CM3")).collect();
         [v[0], v[1]]
@@ -190,9 +211,9 @@ pub fn run(args: Vec<String>) {
         all.extend(new);
         if !w.has(&net) {
             let last = round + 1 == ROUNDS;
-            // Starts are luck: at the end three are taught, and the one is kept that does best on boxes it was not shown.
-            let (kept, shown): (Vec<_>, Vec<_>) = all.iter().cloned().enumerate().partition(|(i, _)| last && i % 7 == 3);
-            let (kept, shown): (Vec<Box>, Vec<Box>) = (kept.into_iter().map(|x| x.1).collect(), shown.into_iter().map(|x| x.1).collect());
+            // Starts are luck: at the end three are taught, and the one is kept that does best on
+            // boxes it was not shown.
+            let (kept, shown): (Vec<Box>, Vec<Box>) = all.iter().cloned().partition(|b| last && judges(&all, round).contains(&b.name));
             let course = Course { steps: if last { Course::usual(1).steps } else { 3400 }, ..Course::usual(own.elements.len()) };
             let best = (1..=if last { 3 } else { 1 }).map(|seed| {
                 let net = teach(&own, &shown, &Course { seed, ..course }, &mut |_, _| {});
@@ -203,6 +224,7 @@ pub fn run(args: Vec<String>) {
                 (off[2], net)
             }).min_by(|a, b| a.0.total_cmp(&b.0)).expect("a start").1;
             w.write(&net, &best.written());
+            w.keep(&net);
             w.say(&format!("round {round}: taught {} boxes", shown.len()));
         }
     }
@@ -239,12 +261,14 @@ pub fn run(args: Vec<String>) {
             let from = if again == 0 { own.clone() } else { w.surface(&format!("small-{}.surface", again - 1)) };
             let course = Small { on: again > 0, pace: if again > 0 { 1e-3 } else { Small::usual().pace }, passes: if again > 0 { 10 } else { Small::usual().passes }, ..Small::usual() };
             w.write(&file, &teach_small(&from, std::slice::from_ref(&large), met.clone(), &course).written());
+            w.keep(&file);
             w.say(&format!("{name} is taught {} arrangements", met.len()));
         }
         let s = w.surface(&file);
         if !w.has(&format!("{name}/states.txt")) {
             go(&s, &s.network, &w.file(&name), &every(MANY, 1.0, 10.0), &How { seed: 300 + again, ..How::default() });
         }
+        w.keep(&format!("{name}/states.txt"));
         let lost = super::free::states(&w.read(&format!("{name}/states.txt"))).expect("states").1;
         w.say(&format!("{name}: every state is run, {lost} lost"));
         if lost == 0 {
@@ -271,6 +295,7 @@ pub fn run(args: Vec<String>) {
             writeln!(conditions, "l{i:02} {state} {}", a.0).expect("text");
         }
         w.write("last.conditions", &conditions);
+        w.keep("last.conditions");
         w.write("last.txt", &out);
     }
     w.solve("last.txt");
@@ -338,5 +363,12 @@ mod tests {
             }
         }
         assert!((b.at[3][0] - b.at[0][0] - 5.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn what_judges_has_no_twin_among_the_taught() {
+        let named = |n: &str| Box { name: n.into(), solved: super::super::large::Solved { a: Arrangement { edge: 1.0, kinds: [].into(), at: vec![] }, energy: 0.0, forces: vec![] } };
+        let all: Vec<Box> = ["r0n0", "r0n1", "r1n0", "r1n1", "r1n2", "r1w1", "r2n0", "r2n1", "r2n2", "r2w0"].map(named).into();
+        assert_eq!(judges(&all, 2), ["r1n0", "r2n1"]);
     }
 }

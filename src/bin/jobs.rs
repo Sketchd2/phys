@@ -52,7 +52,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// The examples a job may name.
-const PROGRAMS: [&str; 7] = ["learned", "surface_box", "pair_partners", "force_time", "coarse_first", "box_on_card", "box_vdw"];
+const PROGRAMS: [&str; 8] = ["substance", "learned", "surface_box", "pair_partners", "force_time", "coarse_first", "box_on_card", "box_vdw"];
 /// The settings a job may give them.
 const SETTINGS: [&str; 14] = ["SEED", "SETTLE", "LONE", "FAR", "TOL", "ENERGY", "GRID", "GRIDS", "FULL", "SINGLE", "CARD", "ALONE", "ONLY", "PHYS_PROFILE"];
 /// How often what is there so far is pushed while a job runs.
