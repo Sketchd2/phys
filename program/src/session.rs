@@ -68,6 +68,9 @@ pub struct Session {
     /// What was in the middle of the last picture.
     middle: Option<Hit>,
     nearest: f64,
+    room: f64,
+    /// How far under water the camera is, if it is, m.
+    under: Option<f64>,
     pub speed: f64,
     /// Bytes of the last scene.
     pub bytes: usize,
@@ -94,6 +97,8 @@ impl Session {
             resolved: HashSet::new(),
             middle: None,
             nearest: 1.0,
+            room: 1.0,
+            under: None,
             speed: 0.0,
             bytes: 0,
         }
@@ -195,7 +200,7 @@ impl Session {
         // camera brought from before waits where it is.
         if let Some(c) = self.camera.as_mut().filter(|_| self.known.frame().is_some()) {
             let sky = c.up(&self.known);
-            let unit = self.nearest.max(1e-7);
+            let unit = self.room.max(1e-7);
             let hurry = if hands.hurry > 0.0 { hands.hurry } else { 1.0 };
             self.speed = unit * 0.9 * hurry;
             let way = v3(hands.fly[0], hands.fly[1], hands.fly[2]);
@@ -230,7 +235,8 @@ impl Session {
                 self.pivot = None;
             }
             if hands.wheel != 0.0 {
-                let to = self.middle.map(|h| h.distance).unwrap_or(unit).min(60.0 * unit);
+                // Never less than there is room for: water is gone into.
+                let to = self.middle.map(|h| h.distance).unwrap_or(unit).clamp(unit, 60.0 * unit);
                 c.fly(v3(0.0, 0.0, to * (1.0 - 0.82f64.powf(hands.wheel))));
             }
             c.step(&self.known, dt);
@@ -246,7 +252,12 @@ impl Session {
         self.ask.rate = self.rate;
         self.ask.taken = self.known.number;
         if let Some(c) = &self.camera {
-            self.ask.eye = Eye { anchor: c.anchor, at: c.at, look: c.forward() };
+            // The world has its ground where the sea stands, and it is drawn at the
+            // bottom of that: to be told as much of it as is seen from here, say how
+            // high over what is drawn this is.
+            let up = c.up(&self.known).unwrap_or(Vec3::ZERO);
+            let bed = c.pose(&self.known).map_or(0.0, |pose| crate::picture::bed_below(&self.known, pose.at));
+            self.ask.eye = Eye { anchor: c.anchor, at: c.at + up.scale(bed), look: c.forward() };
         } else if let Some(e) = self.hello.observers.first() {
             self.ask.eye = *e;
         } else {
@@ -312,7 +323,9 @@ impl Session {
         // an endless speed is no speed.
         if p.nearest.is_finite() {
             self.nearest = p.nearest;
+            self.room = p.room;
         }
+        self.under = p.under.map(|u| u.over);
         self.bring_out();
         p
     }
@@ -404,6 +417,9 @@ impl Session {
         if let Some(m) = &self.middle {
             let ago = if self.by_light { format!(", as it was {} ago", duration(m.distance / phys::units::C)) } else { String::new() };
             bottom.push((Tone::Bright, format!("{}, {} away{ago}", self.describe(m.thing, m.water), length(m.distance))));
+        }
+        if let Some(d) = self.under {
+            bottom.push(plain(format!("{} under the surface", length(d))));
         }
         bottom.push(quiet(format!("nearest thing {}   speed {}/s", length(self.nearest), length(self.speed))));
         if help {

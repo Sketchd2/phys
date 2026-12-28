@@ -18,6 +18,22 @@ struct Globals {
     sky: vec4f,
     // where a sea has a sheet of water in place of it: four planes each
     holes: array<vec4f, 64>,
+    // The water the camera is in (`picture::Under`): which way its surface is and
+    // how far; what it takes, and its index; what it scatters; what is left here of
+    // the light on it, and how much further than straight down that has come; its bed
+    // and how deep that is; its waves and their slope
+    water: vec4f,
+    absorbs: vec4f,
+    scatters: vec4f,
+    left: vec4f,
+    bed: vec4f,
+    wave: vec4f,
+    // The air over it: which way down is and how far the middle of the world; its
+    // bottom, how far over that its water stands, how high it goes, and the phase of the
+    // waves; and what it scatters
+    air: vec4f,
+    air_shape: vec4f,
+    air_scatters: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -475,7 +491,7 @@ fn puff_vs(@builtin(vertex_index) k: u32, b: PuffIn) -> PuffAt {
     var o: PuffAt;
     let least = select(1.0, 2.2, b.shape.z > 0.0) * g.lens.w;
     // A crowd has no edge: it thins away over twice the size it is said to be.
-    let ratio = max(min(b.shape.x * select(1.0, 2.0, b.shape.z > 0.0), 0.999), least);
+    let ratio = max(min(b.shape.x * select(1.0, 2.0, b.shape.z > 0.0), 0.999), select(least, 1.1 * g.lens.w, b.shape.z < 0.0));
     let p = card(k, b.dir.xyz, ratio, ratio / sqrt(1.0 - ratio * ratio));
     o.ray = p;
     o.clip = hold(p);
@@ -498,6 +514,21 @@ fn puff_fs(i: PuffAt) -> @location(0) vec4f {
         discard;
     }
     let body = max(1.0 - miss * miss, 0.0);
+    if (i.shape.z < 0.0) {
+        // A drop: its surface, and through it.
+        let ray = dot(d, i.dir.xyz);
+        let half = i.shape.x * sqrt(body);
+        let into = d * max(ray - half, 0.0);
+        let n = normalize(into - i.dir.xyz);
+        let index = i.colour.w;
+        let r0 = pow((index - 1.0) / (index + 1.0), 2.0);
+        let turned = r0 + (1.0 - r0) * pow(1.0 - clamp(-dot(d, n), 0.0, 1.0), 5.0);
+        let l = g.light.xyz;
+        let glint = pow(max(dot(n, normalize(l - d)), 0.0), 900.0) * 8.0;
+        let hidden = 1.0 - exp(-i.shape.y * sqrt(body));
+        let sun = max(dot(n, l), 0.0) + g.colour.w;
+        return vec4f((g.sky.rgb + g.colour.rgb * glint) * turned + i.colour.rgb * g.colour.rgb * sun * hidden * (1.0 - turned), turned + hidden * (1.0 - turned));
+    }
     if (i.shape.z > 0.0) {
         return vec4f(i.colour.rgb * body * body * body, 0.0);
     }
@@ -546,39 +577,31 @@ fn slant(c: f32) -> f32 {
     return 1.0 / (max(c, 0.0) + 0.15 * pow(93.885 - z, -1.253));
 }
 
-@fragment
-fn air_fs(i: AirAt) -> @location(0) vec4f {
-    let d = normalize(i.ray);
-    let base = i.shape.x;
-    let over = i.shape.y;
-    let h = i.shape.z;
-    let rise = -dot(d, i.dir.xyz);
-    let outward = i.dir.w;
-    let at = vec2i(i.clip.xy);
-    let nearest = max(textureLoad(depth, at, 0), textureLoad(wet, at, 0));
-    var end = 1e30;
-    if (nearest > 0.0) {
-        end = g.lens.z / nearest / max(d.z, 1e-6);
-    }
+// What the air along a ray sends this way, and how much it lets by of what is
+// behind it. `down` is the way to the middle of the world, `outward` how far that
+// is, `over` how high over the bottom of the air the ray begins.
+fn air_along(down: vec3f, outward: f32, base: f32, over: f32, h: f32, scatters: vec3f, d: vec3f, far: f32) -> vec4f {
+    let clear = vec4f(0, 0, 0, 1);
+    let rise = -dot(d, down);
     // In and out of the top of it.
     let top = base + 12.0 * h;
     let c = (over - 12.0 * h) * (outward + top);
     let b = outward * rise;
     let miss = outward * sqrt(max(1.0 - rise * rise, 0.0));
     if (miss > top) {
-        discard;
+        return clear;
     }
     let s = sqrt((top - miss) * (top + miss));
     var start = 0.0;
     if (c > 0.0) {
         if (b > 0.0) {
-            discard;
+            return clear;
         }
         start = -b - s;
     }
-    end = min(end, -b + s);
+    let end = min(far, -b + s);
     if (end <= start) {
-        discard;
+        return clear;
     }
     // Steps that crowd where the ray is lowest are not worth it at this many.
     let n = 32.0;
@@ -587,7 +610,6 @@ fn air_fs(i: AirAt) -> @location(0) vec4f {
     let l = g.light.xyz;
     let mu = dot(d, l);
     let phase = 0.1875 * (1.0 + mu * mu);
-    let near = min(end - start, 30.0 * h);
     var t = start;
     for (var k = 0.0; k < n; k += 1.0) {
         // Finer near the camera, and even from far off.
@@ -600,18 +622,140 @@ fn air_fs(i: AirAt) -> @location(0) vec4f {
         t += step;
         let up = over + q * (2.0 * outward * rise + q) / (outward + sqrt(outward * outward + q * (2.0 * outward * rise + q)));
         let dens = exp(-max(up, 0.0) / h);
-        let part = i.scatters.rgb * dens * step;
+        let part = scatters * dens * step;
         let r = base + max(up, 0.0);
-        let sunward = (dot(-i.dir.xyz, l) * outward + q * mu) / r;
+        let sunward = (dot(-down, l) * outward + q * mu) / r;
         // In the world's own shadow, below its edge as seen from up there.
         let edge = -sqrt(max(1.0 - (base / r) * (base / r), 0.0));
         let day = smoothstep(edge - 0.01, edge + 0.01, sunward);
-        let way = exp(-i.scatters.rgb * dens * h * slant(sunward));
+        let way = exp(-scatters * dens * h * slant(sunward));
         let gone = exp(-part);
         seen += through * (1.0 - gone) * way * day * phase * SKY;
         through *= gone;
     }
     return vec4f(seen * g.colour.rgb, dot(through, vec3f(0.3333)));
+}
+
+@fragment
+fn air_fs(i: AirAt) -> @location(0) vec4f {
+    let d = normalize(i.ray);
+    let at = vec2i(i.clip.xy);
+    let nearest = max(textureLoad(depth, at, 0), textureLoad(wet, at, 0));
+    var end = 1e30;
+    if (nearest > 0.0) {
+        end = g.lens.z / nearest / max(d.z, 1e-6);
+    }
+    return air_along(i.dir.xyz, i.dir.w, i.shape.x, i.shape.y, i.shape.z, i.scatters.rgb, d, end);
+}
+
+// ---------------------------------------------------------------------------
+// under water
+// ---------------------------------------------------------------------------
+
+@vertex
+fn under_vs(@builtin(vertex_index) k: u32) -> @builtin(position) vec4f {
+    return vec4f(CORNER[k], 0.5, 1.0);
+}
+
+// `(1 - e^-x) / x`
+fn share(x: vec3f) -> vec3f {
+    return select((1.0 - exp(-x)) / x, 1.0 - 0.5 * x, abs(x) < vec3f(1e-3));
+}
+
+// How much light there is from above to go round, straight on.
+fn daylight() -> f32 {
+    return max(dot(g.water.xyz, g.light.xyz), 0.0) + g.colour.w;
+}
+
+// What water sends this way along `path` metres of it, from a place with `left` of
+// the light and `rise` the way up of the ray. What is higher has more light on it.
+fn cloud(path: f32, left: vec3f, rise: f32) -> vec3f {
+    let e = g.absorbs.rgb + g.scatters.rgb;
+    let x = (e - e * g.left.w * rise) * path;
+    return 0.5 * g.scatters.rgb * g.colour.rgb * daylight() * left * path * share(x);
+}
+
+// Everything, looked at from inside water whose surface is flat as far as can be
+// seen: what is in it, and up through the surface, what is over it.
+@fragment
+fn under_fs(@builtin(position) clip: vec4f) -> @location(0) vec4f {
+    let px = vec2i(clip.xy);
+    let d = normalize(vec3f((2.0 * clip.x / g.size.x - 1.0) / g.lens.x, (1.0 - 2.0 * clip.y / g.size.y) / g.lens.y, 1.0));
+    let up = g.water.xyz;
+    let over = g.water.w;
+    let index = g.absorbs.w;
+    let e = g.absorbs.rgb + g.scatters.rgb;
+    // How much of the light is gone for each metre further down.
+    let sunk = e * g.left.w;
+    let rise = dot(d, up);
+    let solid = textureLoad(depth, px, 0);
+    let stop = select(1e12, g.lens.z / max(solid, 1e-37) / max(d.z, 1e-6), solid > 0.0);
+    var out = 1e12;
+    if (rise > 1e-7) {
+        out = over / rise;
+    }
+    if (stop <= out) {
+        // As dark as it is wet, as from above.
+        var c = textureLoad(behind, px, 0).rgb;
+        let turned = 1.0 - 1.0 / (index * index) * 0.92;
+        c *= (1.0 - turned) / (1.0 - turned * clamp(c, vec3f(0), vec3f(0.95)));
+        let there = g.left.rgb * exp(min(sunk * rise * stop, vec3f(50.0)));
+        return vec4f(c * there * exp(-e * stop) + cloud(stop, g.left.rgb, rise), 1.0);
+    }
+    if (rise <= 1e-7) {
+        return vec4f(cloud(1e9, g.left.rgb, rise), 1.0);
+    }
+    // The surface, from under it.
+    let p = d * out;
+    var n = up;
+    let k = length(g.wave.xyz);
+    if (k > 0.0) {
+        let wide = g.lens.w * out * k / max(rise, 0.05);
+        n = normalize(n - g.wave.xyz / k * g.wave.w * cos(dot(g.wave.xyz, p) + g.air_shape.w) * exp(-wide * wide));
+    }
+    let ci = max(dot(d, n), 1e-4);
+    let s2 = index * index * (1.0 - ci * ci);
+    // What it mirrors: the water under it, and the bed at the bottom of that.
+    let top = vec3f(1.0);
+    let fall = g.bed.w / max(ci, 0.02);
+    var mirror = cloud(fall, top, -ci) + g.bed.rgb * g.colour.rgb * daylight() * exp(-(e / max(ci, 0.02) + sunk) * g.bed.w);
+    var c = mirror;
+    if (s2 < 1.0) {
+        let co = sqrt(1.0 - s2);
+        let bent = normalize(d * index + n * (co - index * ci));
+        let rs = (index * ci - co) / (index * ci + co);
+        let rp = (ci - index * co) / (ci + index * co);
+        let turned = 0.5 * (rs * rs + rp * rp);
+        // What is there in the way the ray goes on, if that is on the screen: as
+        // far off as what is straight on, or as far as can be.
+        // What is off it is not known, and is taken to be the dark there is where
+        // there is nothing (`Renderer::draw`).
+        var beyond = vec3f(0.0012, 0.0014, 0.002);
+        var end = 1e30;
+        let guess = select(1e12, max(stop - out, 0.0), solid > 0.0);
+        let q = p + bent * guess;
+        if (q.z > 0.0) {
+            let to = vec2f(q.x, q.y) / q.z * g.lens.xy;
+            if (max(abs(to.x), abs(to.y)) < 1.0) {
+                let at = vec2i((vec2f(to.x, -to.y) * 0.5 + 0.5) * g.size.xy);
+                let there = textureLoad(depth, at, 0);
+                let way = normalize(vec3f(to / g.lens.xy, 1.0));
+                let far = g.lens.z / max(there, 1e-37) / way.z;
+                if (there == 0.0) {
+                    beyond = textureLoad(behind, at, 0).rgb;
+                } else if (far * dot(way, up) > over) {
+                    beyond = textureLoad(behind, at, 0).rgb;
+                    end = max(far - out, 0.0);
+                }
+            }
+        }
+        if (g.air_shape.z > 0.0) {
+            let a = air_along(g.air.xyz, g.air.w, g.air_shape.x, max(g.air_shape.y, 0.0), g.air_shape.z, g.air_scatters.rgb, bent, end);
+            beyond = beyond * a.w + a.rgb;
+        }
+        c = mix(beyond, mirror, turned);
+    }
+    return vec4f(c * exp(-e * out) + cloud(out, g.left.rgb, rise), 1.0);
 }
 
 // ---------------------------------------------------------------------------

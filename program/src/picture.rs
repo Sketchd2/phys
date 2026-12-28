@@ -129,6 +129,32 @@ pub struct Sea {
     pub pad: f32,
 }
 
+/// What share of the way to something solid a surface that can be gone through
+/// counts as being off, however near it is.
+pub const PASSING: f64 = 0.05;
+
+/// Water, from inside it. Its surface is flat as far as can be seen through it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Under {
+    /// Which way its surface is, and how far over the camera, m.
+    pub up: [f32; 3],
+    pub over: f64,
+    /// How far down its bed is from the surface, m, and what that is like.
+    pub deep: f64,
+    pub bed: [f32; 3],
+    pub absorbs: [f32; 3],
+    pub scatters: [f32; 3],
+    pub index: f32,
+    /// Waves, as a [`Sea`] has them: slope, phase over the camera, and which way.
+    pub slope: f32,
+    pub phase: f32,
+    pub wave: [f32; 3],
+    /// What is left here of the light that fell on the surface, by bands, and how
+    /// much further than straight down it has come.
+    pub left: [f32; 3],
+    pub slant: f32,
+}
+
 /// Where a sheet of water is what there is of a sea: the four planes through the
 /// planet's centre that bound the piece of ground it is on, each a normal and how
 /// far the camera is inside it, m.
@@ -180,6 +206,12 @@ pub struct Picture {
     pub light: Option<Light>,
     /// Metres from the camera to the nearest surface of anything.
     pub nearest: f64,
+    /// How far there is to go, which is what the camera's speed is by: to the
+    /// nearest thing that would stop it, and past the surface of water or a haze
+    /// a share of that, [`PASSING`], or nobody would ever be through one.
+    pub room: f64,
+    /// The water the camera is in, if it is in any.
+    pub under: Option<Under>,
     /// Which way is up, in the card's axes; zero where nothing says.
     pub up: [f32; 3],
     pub fov: f64,
@@ -202,6 +234,8 @@ pub struct Hit {
     pub at: Vec3,
     /// A water surface, rather than the thing's own.
     pub water: bool,
+    /// Metres along the ray to the first thing that cannot be gone through.
+    pub solid: f64,
 }
 
 /// What a viewer may choose about a picture.
@@ -327,7 +361,7 @@ struct Shades(Vec<Shade>);
 impl Shades {
     /// Every solid ball in the scene that covers more than a few pixels: a world,
     /// as far out as all of its ground reaches, and what is drawn as one whole.
-    fn of(known: &Known, eye: &Eye, choose: &Choices) -> Shades {
+    fn of(known: &Known, eye: &Eye, optics: &dyn Optics, choose: &Choices) -> Shades {
         // How far in the ground of each world goes, as told.
         let mut worlds: std::collections::HashMap<PathKey, f64> = std::collections::HashMap::new();
         for (&key, h) in known.iter() {
@@ -335,7 +369,7 @@ impl Shades {
                 let low = g.heights.iter().cloned().fold(0.0f32, f32::min) as f64;
                 let over = if g.face == WHOLE_BALL { 0.0 } else { known.get(h.facts.parent).and_then(|p| Some(sits((p, p.ground()?), h, g))).unwrap_or(0.0).min(0.0) };
                 // The deepest a coarse cell's bed is drawn (`bed_under`).
-                let inside = g.sphere + low + over - bed_under(known, key, f64::INFINITY);
+                let inside = g.sphere + low + over - sea_over(known, ball_of(known, key));
                 let r = worlds.entry(ball_of(known, key)).or_insert(f64::INFINITY);
                 *r = r.min(inside);
             }
@@ -346,7 +380,7 @@ impl Shades {
                 let r = match worlds.get(key) {
                     // Drawn in flat pieces, whose middles are under the round.
                     Some(r) => r * (1.0 - 1e-3),
-                    None if h.described.is_none() && h.specks.is_empty() && !is_gas(&stuff_of(known, h, 0.0)) => h.facts.radius * (1.0 - 1e-6),
+                    None if h.described.is_none() && h.specks.is_empty() && !is_gas(&stuff_of(known, h, 0.0)) && Look::clear(h.facts.radius, &stuff_of(known, h, 0.0), optics).is_none() => h.facts.radius * (1.0 - 1e-6),
                     None => return None,
                 };
                 let to = eye.see(h.place.at);
@@ -407,14 +441,14 @@ fn is_gas(s: &Stuff) -> bool {
 
 /// Work out everything there is to draw.
 pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Choices) -> Picture {
-    let mut out = Picture { fov: choose.fov, instant: known.instant, nearest: f64::INFINITY, ..Default::default() };
+    let mut out = Picture { fov: choose.fov, instant: known.instant, nearest: f64::INFINITY, room: f64::INFINITY, ..Default::default() };
     let Some(pose) = camera.pose(known) else { return out };
     let eye = Eye { at: pose.at, into: pose.turn.conjugate() };
     if let (Some(up), Some(anchor)) = (camera.up(known), known.get(camera.anchor)) {
         out.up = f3(eye.dir(anchor.place.turn.rotate(up)));
     }
 
-    let shades = Shades::of(known, &eye, choose);
+    let shades = Shades::of(known, &eye, optics, choose);
 
     // What shines, and how brightly here: watts a square metre.
     let mut shining: Vec<(f64, Vec3, f64, f64)> = Vec::new();
@@ -434,7 +468,9 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
             Some(Described::Ground(g)) => {
                 ground(&mut out, known, key, h, g, &eye, optics, choose, &shades);
                 if g.face == WHOLE_BALL {
-                    out.nearest = out.nearest.min((d - g.sphere).abs().max(1e-9));
+                    // From the ground right under it, wherever that is drawn.
+                    let under = h.place.turn.conjugate().rotate(eye.at - h.place.at).unit();
+                    out.solid((d - g.sphere - ground_at(known, key, under).0).abs().max(1e-9));
                 }
             }
             Some(Described::Sheet(s)) => {
@@ -457,19 +493,8 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                 let radius = s.radius + cell.map(|c| c.eta as f64).unwrap_or(0.0);
                 let d = from.norm().max(1e-300);
                 let m = optics.medium(&Stuff { density: s.density, ..stuff_of(known, h, h.facts.temperature) });
-                let (mut wave, mut slope, mut phase) = (Vec3::ZERO, 0.0, 0.0);
-                if let Some(c) = cell {
-                    let heading = v3(c.heading[0] as f64, c.heading[1] as f64, c.heading[2] as f64);
-                    if let Some(t) = phys::ocean::Train::of(c.waves as f64, heading, s.depth, s.g, s.tension, s.density) {
-                        // Where a wave is, is a fact about the sea and not about
-                        // the camera: its phase straight under the eye, from the
-                        // planet's own axes.
-                        let under = here.scale(radius);
-                        wave = eye.dir(planet.place.turn.rotate(t.heading)).scale(t.k);
-                        slope = t.amplitude * t.k;
-                        phase = (t.phase(under, planet.when.unwrap_or(known.instant))).rem_euclid(std::f64::consts::TAU);
-                    }
-                }
+                let (wave, slope, phase) = cell.and_then(|c| waves_of(s, c, planet, here, radius, known.instant)).unwrap_or((Vec3::ZERO, 0.0, 0.0));
+                let wave = eye.dir(wave);
                 out.nearest = out.nearest.min((d - radius).abs().max(1e-9));
                 let first = out.holes.len();
                 for g in sheets_of(known, h.facts.parent).into_iter().take(HOLES - first) {
@@ -542,14 +567,18 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
 
         // The node itself, where there is nothing in it to show instead — or
         // where there is and it cannot be seen for the glare.
-        let medium = optics.medium(&stuff);
-        let thick = r * (0..3).map(|k| medium.absorbs[k] + medium.scatters[k]).fold(f64::INFINITY, f64::min);
-        let solid = !gas || (warm && thick > 30.0);
+        let thick = thickness(&stuff, r, optics);
+        let solid = !gas || is_opaque(h, &stuff, r, optics);
         let whole = !ground && (h.specks.is_empty() || (gas && solid && d > r));
         if whole {
             if solid {
-                let s = optics.surface(&stuff);
-                push_ball(&mut out, to, r, &s, glow(hot), gas);
+                match Look::clear(r, &stuff, optics).filter(|_| !gas) {
+                    Some(l) => {
+                        out.nearest = out.nearest.min((d - r).max(0.1 * r));
+                        puff(&mut points, &mut out, to, r, l, true);
+                    }
+                    None => push_ball(&mut out, to, r, &optics.surface(&stuff), glow(hot), gas),
+                }
             } else {
                 puff(&mut points, &mut out, to, r, Look::of(thick, h.facts.mass, &stuff, warm, optics, BodyKind::Super as u8), true);
             }
@@ -588,10 +617,10 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                         return false;
                     }
                     let d = at.norm();
-                    if d - reach < out.nearest {
+                    let l = looks.within(c.first, c.last);
+                    if d - reach < out.nearest || l.solid > 0 && d - reach < out.room {
                         return true;
                     }
-                    let l = looks.within(c.first, c.last);
                     if at.z < -reach && l.solid == 0 || edges.miss(at, reach + most + hem * d) && (l.solid == 0 || edges.dark(at, reach)) {
                         return false;
                     }
@@ -610,8 +639,10 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
             let at = eye.see(h.out(v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r), v3(s.vel[0] as f64, s.vel[1] as f64, s.vel[2] as f64).scale(r)));
             let size = s.radius as f64 * r;
             let reach = size.max(s.half.iter().map(|x| *x as f64).sum::<f64>() * r);
+            let look = looks.each[i];
             if at.z < -reach {
-                out.nearest = out.nearest.min((at.norm() - reach).max(1e-9 * reach));
+                let off = (at.norm() - reach).max(1e-9 * reach);
+                if look == Look::Solid { out.solid(off) } else { out.nearest = out.nearest.min(off) }
                 return false;
             }
             let hidden = shades.hide(at, 3.0 * reach);
@@ -632,7 +663,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
             if !s.is_ball() {
                 let half = s.half.map(|x| x as f64 * r);
                 let thin = half.iter().cloned().fold(f64::INFINITY, f64::min);
-                out.nearest = out.nearest.min((at.norm() - reach).max(0.1 * thin));
+                out.solid((at.norm() - reach).max(0.1 * thin));
                 if aside && !choose.whole {
                     return false;
                 }
@@ -656,10 +687,15 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                 if s.rod { &mut out.bars } else { &mut out.boxes }.push(x);
                 return false;
             }
-            out.nearest = out.nearest.min((at.norm() - size).max(1e-3 * size));
-            match looks.each[i] {
+            let off = (at.norm() - size).max(1e-3 * size);
+            match look {
+                Look::Solid => out.solid(off),
+                // Inside a haze there is as much way to go as there is of it.
+                _ => out.nearest = out.nearest.min(off.max(0.1 * size)),
+            }
+            match look {
                 Look::Light { .. } if aside && !choose.whole => {}
-                Look::Haze { .. } if aside && !choose.whole => {}
+                Look::Haze { .. } | Look::Clear { .. } if aside && !choose.whole => {}
                 Look::Solid if aside && !choose.whole && edges.dark(at, reach) => {}
                 Look::Solid => push_ball(&mut out, at, size, &own(&mut of_its_own), heat, false),
                 // Out of sight is no part of what the eye opens to.
@@ -682,16 +718,38 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
         }
     }
     out.exposure = (1.0 / (1.0 + 3.0 * glare)).max(1e-9) as f32;
-    light(&mut out, &eye, shining, choose);
-    out.middle = pick(known, &pose, v3(0.0, 0.0, -1.0));
+    out.under = under(known, &eye, optics);
+    light(&mut out, shining, choose);
+    out.middle = pick_past(known, &pose, v3(0.0, 0.0, -1.0), Some(optics));
     if !out.nearest.is_finite() {
         out.nearest = known.frame().and_then(|f| known.get(f)).map(|h| h.facts.radius).unwrap_or(1.0);
     }
     // Heights over ground are told by the ground.
-    if let Some(m) = &out.middle {
+    if let Some(m) = out.middle {
         out.nearest = out.nearest.min(m.distance);
+        out.room = out.room.min(m.solid);
     }
+    out.room = if out.room.is_finite() { out.nearest.max(PASSING * out.room).min(out.room) } else { out.nearest };
     out
+}
+
+impl Picture {
+    /// There is something so far off that cannot be gone through.
+    fn solid(&mut self, off: f64) {
+        self.nearest = self.nearest.min(off);
+        self.room = self.room.min(off);
+    }
+}
+
+/// Optical depths in the radius of a ball of gas, in the band that goes furthest.
+fn thickness(stuff: &Stuff, r: f64, optics: &dyn Optics) -> f64 {
+    let m = optics.medium(stuff);
+    r * (0..3).map(|k| m.absorbs[k] + m.scatters[k]).fold(f64::INFINITY, f64::min)
+}
+
+/// Whether that much of a gas has a surface to look at, as a star has.
+fn is_opaque(h: &Held, stuff: &Stuff, r: f64, optics: &dyn Optics) -> bool {
+    is_warmth(h) && thickness(stuff, r, optics) > 30.0
 }
 
 /// Whether one node is what another is in, at any remove.
@@ -733,7 +791,7 @@ fn push_ball(out: &mut Picture, to: Vec3, r: f64, s: &Surface, heat: Rgb, gas: b
     if to.z < -r {
         return;
     }
-    out.nearest = out.nearest.min((d - r).abs().max(1e-6 * r));
+    out.solid((d - r).abs().max(1e-6 * r));
     let u = to.scale(1.0 / d);
     out.balls.push(Ball {
         dir: f3(u),
@@ -760,9 +818,24 @@ pub enum Look {
     Light { power: f64, colour: Rgb },
     /// How deep it is through the middle, and its colour.
     Haze { depth: f64, colour: Rgb },
+    /// A liquid light goes through: a surface, and what is behind it. As deep
+    /// through the middle, and how much it bends light.
+    Clear { depth: f64, colour: Rgb, index: f64 },
 }
 
 impl Look {
+    /// Of a piece of a liquid `size` in radius, if light goes through that much.
+    fn clear(size: f64, stuff: &Stuff, optics: &dyn Optics) -> Option<Look> {
+        let of = |wet: bool| stuff.pools.iter().filter(|p| matches!(p.1, Phase::Liquid | Phase::Dissolved) == wet).map(|p| p.2).sum::<f64>();
+        if of(true) <= 0.95 * (of(true) + of(false)) || !optics.is_clear(stuff, 2.0 * size) {
+            return None;
+        }
+        let m = optics.medium(stuff);
+        let all: Rgb = std::array::from_fn(|k| m.absorbs[k] + m.scatters[k]);
+        let colour = std::array::from_fn(|k| 0.5 * m.scatters[k] / all[k].max(1e-300));
+        Some(Look::Clear { depth: 2.0 * size * all.iter().sum::<f64>() / 3.0, colour, index: m.index })
+    }
+
     /// Of something thin, or a light.
     fn of(thick: f64, mass: f64, stuff: &Stuff, warm: bool, optics: &dyn Optics, kind: u8) -> Look {
         let starry = kind == BodyKind::Star as u8 || kind == BodyKind::Super as u8 && !warm;
@@ -842,7 +915,8 @@ impl Looks {
             let add = |sum: &mut Sum, w: f64, c: Rgb| (0..3).for_each(|k| sum.colour[k] += w * c[k]);
             match look {
                 Look::Nothing => {}
-                Look::Solid => sum.solid += 1,
+                // Never drawn as one with others, either.
+                Look::Solid | Look::Clear { .. } => sum.solid += 1,
                 Look::Light { power, colour } => {
                     sum.lights += 1;
                     sum.power += power;
@@ -892,7 +966,7 @@ fn look_of(s: &Speck, r: f64, stuff: &Stuff, warm: bool, gas: bool, optics: &dyn
         // moon is not a gas for there being nothing round it.
         || if stuff.pools.is_empty() { is_gas(&here) } else { gas };
     if !floats {
-        return Look::Solid;
+        return if s.substance == u32::MAX { Look::clear(size, &here, optics).unwrap_or(Look::Solid) } else { Look::Solid };
     }
     let m = optics.medium(&here);
     let thick = size * (0..3).map(|k| m.absorbs[k] + m.scatters[k]).fold(f64::INFINITY, f64::min);
@@ -909,6 +983,8 @@ fn puff(points: &mut Vec<Point>, out: &mut Picture, to: Vec3, r: f64, look: Look
     match look {
         Look::Light { power, colour } => points.push(Point { flux: power / (d * d), puff: Puff { point: 1.0, ..p }, colour, many: 1.0, seen }),
         Look::Haze { depth, colour } => out.puffs.push(Puff { depth: depth as f32, colour: rgb(colour), ..p }),
+        // The shader tells one by the sign.
+        Look::Clear { depth, colour, index } => out.puffs.push(Puff { point: -1.0, depth: depth as f32, colour: rgb(colour), pad2: index as f32, ..p }),
         Look::Nothing | Look::Solid => {}
     }
 }
@@ -1024,16 +1100,28 @@ fn points_of_light(out: &mut Picture, points: Vec<Point>, choose: &Choices) {
 
 /// What it is all lit by: the brightest thing in the sky, if it is bright
 /// enough here to see by, or the viewer's lamp.
-fn light(out: &mut Picture, eye: &Eye, mut shining: Vec<(f64, Vec3, f64, f64)>, choose: &Choices) {
-    let _ = eye;
+fn light(out: &mut Picture, mut shining: Vec<(f64, Vec3, f64, f64)>, choose: &Choices) {
     shining.sort_by(|a, b| b.0.total_cmp(&a.0));
     let sun = shining.first().filter(|s| s.0 > 1e-3 * SUNLIGHT).copied();
+    // Water takes some of it on the way down, and the eye opens to what is left.
+    let mut here = 1.0;
+    if let (Some(u), Some((_, to, ..))) = (&mut out.under, sun) {
+        let sine = 1.0 - (to.unit().dot(v3(u.up[0] as f64, u.up[1] as f64, u.up[2] as f64)).max(0.0)).powi(2);
+        let slant = 1.0 / (1.0 - sine / (u.index as f64).powi(2)).max(0.05).sqrt();
+        let left = [0, 1, 2].map(|k| (-(u.absorbs[k] + u.scatters[k]) as f64 * slant * u.over).exp());
+        here = left.iter().cloned().fold(0.0, f64::max);
+        (u.slant, u.left) = (slant as f32, rgb(left));
+    }
     let lamp = match choose.lamp {
         Lamp::On => true,
         Lamp::Off => false,
-        Lamp::IfDark => sun.is_none(),
+        Lamp::IfDark => sun.is_none_or(|s| s.0 * here < 1e-3 * SUNLIGHT),
     };
     if lamp {
+        if let Some(u) = &mut out.under {
+            // It goes with the camera, and no water is taken to be before it.
+            (u.slant, u.left) = (0.0, [1.0; 3]);
+        }
         // Over the left shoulder, and from above where there is an above.
         let up = v3(out.up[0] as f64, out.up[1] as f64, out.up[2] as f64);
         let from = if up.norm() > 0.5 { v3(-0.85, 0.0, -0.1) + up.scale(0.65) } else { v3(-0.45, 0.70, -0.55) };
@@ -1041,6 +1129,7 @@ fn light(out: &mut Picture, eye: &Eye, mut shining: Vec<(f64, Vec3, f64, f64)>, 
     } else if let Some((_, to, t, _)) = sun {
         let c = glow(t);
         let top = c.iter().cloned().fold(0.0, f64::max).max(1e-300);
+        out.exposure /= here as f32;
         // The eye is taken to be used to it: what it lights here is as bright
         // as what the Sun lights.
         out.light = Some(Light { dir: f3(to.unit()), dist: to.norm() as f32, colour: rgb(c.map(|x| x / top)), lamp: false });
@@ -1048,18 +1137,58 @@ fn light(out: &mut Picture, eye: &Eye, mut shining: Vec<(f64, Vec3, f64, f64)>, 
 }
 
 /// How far under its sphere a piece of ground is drawn, m: at the bottom of the
-/// sea, on a world that has one, wherever a cell is wider than the sea is deep.
+/// sea, on a world that has one.
 ///
 /// The engine's ground carries no seabed yet — it is the sphere the sea stands
 /// at (`ocean`, "The seabed is flat for now") — while the sea says how deep it
-/// is. Finer ground than that is where somebody went, and is as it is said.
-fn bed_under(known: &Known, key: PathKey, cell: f64) -> f64 {
-    let ball = ball_of(known, key);
-    let depth = known.iter().find_map(|(_, h)| match &h.described {
-        Some(Described::Sea(s)) if h.facts.parent == ball => Some(s.depth),
-        _ => None,
-    });
-    depth.filter(|d| cell > *d).unwrap_or(0.0)
+/// is. The two at one height take turns to be seen, from one dot of the screen to
+/// the next. What is drawn as it is told is ground that something has been said of:
+/// it has relief, or water over it that is told by a sheet, and is cut finer than
+/// the sea is deep; or it is a piece of such ground, or holds some.
+fn bed_under(known: &Known, key: PathKey) -> f64 {
+    known.beds.get_or_init(|| beds_of(known)).get(&key).copied().unwrap_or(0.0)
+}
+
+fn beds_of(known: &Known) -> std::collections::HashMap<PathKey, f64> {
+    let depths: Vec<(PathKey, f64)> = known.iter().filter_map(|(_, h)| if let Some(Described::Sea(s)) = &h.described { Some((h.facts.parent, s.depth)) } else { None }).collect();
+    if depths.is_empty() {
+        return Default::default();
+    }
+    let sheets: std::collections::HashSet<PathKey> = known.iter().filter(|(_, h)| matches!(h.described, Some(Described::Sheet(_)))).map(|(_, h)| h.facts.parent).collect();
+    let grounds: Vec<(PathKey, &GroundView, f64)> = known
+        .iter()
+        .filter_map(|(k, h)| {
+            let g = h.ground()?;
+            let ball = ball_of(known, *k);
+            Some((*k, g, depths.iter().find(|d| d.0 == ball)?.1))
+        })
+        .collect();
+    let fine = |g: &GroundView, depth: f64| g.side / g.cells.max(1) as f64 <= depth;
+    let said: std::collections::HashSet<PathKey> = grounds.iter().filter(|(k, g, depth)| fine(g, *depth) && (sheets.contains(k) || g.heights.iter().any(|x| *x != 0.0))).map(|g| g.0).collect();
+    let mut stands = said.clone();
+    for (key, ..) in &grounds {
+        // Everything on the way up from ground that is said, and everything on the
+        // way down to a piece of it.
+        let (mut way, mut at) = (vec![*key], *key);
+        let mut found = said.contains(key);
+        while let Some(p) = known.get(at).map(|h| h.facts.parent).filter(|p| *p != at && known.get(*p).is_some_and(|x| x.ground().is_some())) {
+            if said.contains(&p) {
+                stands.extend(way.iter());
+            }
+            if found {
+                stands.insert(p);
+            }
+            found |= said.contains(&p);
+            way.push(p);
+            at = p;
+        }
+    }
+    grounds.iter().map(|(k, g, depth)| (*k, if fine(g, *depth) && stands.contains(k) { 0.0 } else { *depth })).collect()
+}
+
+/// How deep the sea of a world is, if it has one.
+fn sea_over(known: &Known, ball: PathKey) -> f64 {
+    known.iter().find_map(|(_, h)| if let Some(Described::Sea(s)) = &h.described { (h.facts.parent == ball).then_some(s.depth) } else { None }).unwrap_or(0.0)
 }
 
 /// The world a piece of ground is a piece of.
@@ -1157,10 +1286,10 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
     let turn = |v: Vec3| eye.dir(place.turn.rotate(frame.rotate(v)));
     let of_planet = |p: Vec3| centre + frame.conjugate().rotate(place.turn.conjugate().rotate(p - place.at));
     let from = of_planet(eye.at);
-    let over = (from.norm() - g.sphere).max(1e-3);
+    let bed = bed_under(known, key);
+    let over = (from.norm() - (g.sphere - bed)).max(1e-3);
     let here = from.unit();
-    let bed = bed_under(known, key, g.side / g.cells.max(1) as f64);
-    let bed_beside = bed_under(known, key, g.side);
+    let bed_beside = bed_under(known, h.facts.parent);
     // The ground beside this piece, over the sphere this piece is drawn on.
     let beside = match known.get(h.facts.parent).and_then(|p| Some((p, p.ground()?))) {
         Some((p, pg)) if h.facts.parent != key && !pg.heights.is_empty() => lowest_round(pg, h.facts.slot as usize) - bed_beside - sits((p, pg), h, g),
@@ -1218,7 +1347,7 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
                     let finer = known.child_in(key, c).and_then(|k| Some((k, known.get(k)?)));
                     finer.and_then(|(k, x)| Some((k, x, x.ground()?))).map_or(-bed, |(k, x, f)| {
                         let low = f.heights.iter().cloned().reduce(f32::min).unwrap_or(0.0) as f64;
-                        low + sits((h, g), x, f) - bed_under(known, k, f.side / f.cells.max(1) as f64)
+                        low + sits((h, g), x, f) - bed_under(known, k)
                     })
                 } else {
                     beside
@@ -1366,7 +1495,7 @@ impl<'a> Level<'a> {
     pub fn shown(known: &Known, under: PathKey, s: &'a SheetView) -> Option<Level<'a>> {
         let mut level = Level::of(s);
         let Some(g) = known.get(under).and_then(|h| h.ground()) else { return Some(level) };
-        if bed_under(known, under, g.side / g.cells.max(1) as f64) > 0.0 {
+        if bed_under(known, under) > 0.0 {
             return None;
         }
         let has_water = |k: PathKey| known.iter().any(|(_, h)| h.facts.parent == k && matches!(h.described, Some(Described::Sheet(_))));
@@ -1424,6 +1553,74 @@ impl<'a> Level<'a> {
     }
 }
 
+/// The water the camera is in: under a sheet, or in a sea.
+fn under(known: &Known, eye: &Eye, optics: &dyn Optics) -> Option<Under> {
+    let of = |h: &Held, density: f64, up: Vec3, over: f64, deep: f64, ground: Option<&Held>| {
+        let m = optics.medium(&Stuff { density, ..stuff_of(known, h, h.facts.temperature) });
+        Under {
+            up: f3(eye.dir(up)),
+            over,
+            deep,
+            bed: ground.map(|g| rgb(optics.surface(&stuff_of(known, g, g.facts.temperature)).albedo)).unwrap_or([0.0; 3]),
+            absorbs: rgb(m.absorbs),
+            scatters: rgb(m.scatters),
+            index: m.index as f32,
+            slope: 0.0,
+            phase: 0.0,
+            wave: [0.0; 3],
+            left: [1.0; 3],
+            slant: 1.0,
+        }
+    };
+    for (_, h) in known.iter() {
+        let Some(ground) = known.get(h.facts.parent) else { continue };
+        match &h.described {
+            Some(Described::Sheet(s)) => {
+                let at = ground.place.turn.conjugate().rotate(eye.at - ground.place.at) - s.corner;
+                let (i, j) = ((at.dot(s.u) / s.dx).round(), (at.dot(s.v) / s.dx).round());
+                if !(i >= 0.0 && j >= 0.0 && i < s.nx as f64 && j < s.ny as f64) {
+                    continue;
+                }
+                let k = j as usize * s.nx as usize + i as usize;
+                let z = at.dot(s.up);
+                let Some(level) = Level::shown(known, h.facts.parent, s) else { continue };
+                if level.wet[k] && z < level.height[k] && z > s.bed[k] as f64 {
+                    let water = stuff_of(known, h, 0.0).pools.iter().find(|p| p.1 == Phase::Liquid).map(|p| p.0.density).unwrap_or(1000.0);
+                    return Some(of(h, water, ground.place.turn.rotate(s.up), level.height[k] - z, s.depth[k] as f64, Some(ground)));
+                }
+            }
+            Some(Described::Sea(s)) => {
+                let from = eye.at - ground.place.at;
+                let (d, up) = (from.norm(), from.unit());
+                let here = ground.place.turn.conjugate().rotate(up);
+                let cell = s.cells.iter().max_by(|a, b| dot(a.up, here).total_cmp(&dot(b.up, here)));
+                let radius = s.radius + cell.map(|c| c.eta as f64).unwrap_or(0.0);
+                if d >= radius || d < radius - s.depth || sheets_of(known, h.facts.parent).iter().any(|g| sides_of(g).iter().all(|n| n.dot(here) > 0.0)) {
+                    continue;
+                }
+                let mut out = of(h, s.density, up, radius - d, s.depth, Some(ground));
+                if let Some((wave, slope, phase)) = cell.and_then(|c| waves_of(s, c, ground, here, radius, known.instant)) {
+                    (out.wave, out.slope, out.phase) = (f3(eye.dir(wave)), slope as f32, phase as f32);
+                }
+                return Some(out);
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The waves on a sea under or over a place: the way they go by how many there are,
+/// their slope, and their phase there. Where a wave is, is a fact about the sea and
+/// not about the camera: its phase straight under the eye, from the planet's own
+/// axes.
+fn waves_of(s: &phys::view::SeaView, c: &phys::view::SeaCell, planet: &Held, here: Vec3, radius: f64, now: f64) -> Option<(Vec3, f64, f64)> {
+    let heading = v3(c.heading[0] as f64, c.heading[1] as f64, c.heading[2] as f64);
+    let t = phys::ocean::Train::of(c.waves as f64, heading, s.depth, s.g, s.tension, s.density)?;
+    let phase = t.phase(here.scale(radius), planet.when.unwrap_or(now)).rem_euclid(std::f64::consts::TAU);
+    Some((planet.place.turn.rotate(t.heading).scale(t.k), t.amplitude * t.k, phase))
+}
+
 fn sheet(out: &mut Picture, stuff: &Stuff, under: Place, level: &Level, eye: &Eye, optics: &dyn Optics) {
     let s = level.sheet;
     let (nx, ny) = (s.nx as usize, s.ny as usize);
@@ -1473,9 +1670,8 @@ fn sheet(out: &mut Picture, stuff: &Stuff, under: Place, level: &Level, eye: &Ey
 fn ground_at(known: &Known, ball: PathKey, dir: Vec3) -> (f64, PathKey) {
     let (mut key, mut height) = (ball, 0.0);
     loop {
-        let Some((h, g)) = known.get(key).and_then(|h| Some((h, h.ground()?))) else { break };
-        height = -bed_under(known, key, g.side / g.cells.max(1) as f64);
-        let _ = h;
+        let Some(g) = known.get(key).and_then(|h| h.ground()) else { break };
+        height = -bed_under(known, key);
         let Some(c) = rule_of(g).cell_of_direction(dir) else { break };
         if let Some(x) = g.heights.get(c) {
             height += *x as f64;
@@ -1486,6 +1682,12 @@ fn ground_at(known: &Known, ball: PathKey, dir: Vec3) -> (f64, PathKey) {
         }
     }
     (height, key)
+}
+
+/// How far under where the world has it the ground straight below a place is drawn.
+pub fn bed_below(known: &Known, at: Vec3) -> f64 {
+    let world = known.iter().filter(|(_, h)| h.ground().is_some_and(|g| g.face == WHOLE_BALL)).find(|(_, h)| (at - h.place.at).norm() < 1.5 * h.facts.radius);
+    world.map_or(0.0, |(k, h)| bed_under(known, ground_at(known, *k, h.place.turn.conjugate().rotate(at - h.place.at).unit()).1))
 }
 
 /// How far up a ray from outside meets a ball, if it does. `to` is the ball's
@@ -1508,13 +1710,32 @@ fn meets(to: Vec3, r: f64, ray: Vec3) -> Option<f64> {
     }
 }
 
+/// What a ray may meet.
+#[derive(Clone, Copy, PartialEq)]
+enum Sort {
+    Solid,
+    Water,
+    Haze,
+}
+
 /// What a ray from the camera meets first. `ray` is in the camera's own axes.
 pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
+    pick_past(known, pose, ray, None)
+}
+
+/// The same, and what is solid behind it: a drop is not, if `optics` sees through it.
+fn pick_past(known: &Known, pose: &Place, ray: Vec3, optics: Option<&dyn Optics>) -> Option<Hit> {
     let ray = pose.turn.rotate(ray.unit());
     let mut best: Option<Hit> = None;
-    let mut offer = |thing: Thing, t: f64, water: bool| {
-        if t > 0.0 && t.is_finite() && best.is_none_or(|b| t < b.distance) {
-            best = Some(Hit { thing, distance: t, at: pose.at + ray.scale(t), water });
+    let mut solid = f64::INFINITY;
+    let mut offer = |thing: Thing, t: f64, is: Sort| {
+        if t > 0.0 && t.is_finite() {
+            if is == Sort::Solid {
+                solid = solid.min(t);
+            }
+            if best.is_none_or(|b| t < b.distance) {
+                best = Some(Hit { thing, distance: t, at: pose.at + ray.scale(t), water: is == Sort::Water, solid: t });
+            }
         }
     };
     for (&key, h) in known.iter() {
@@ -1529,7 +1750,11 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
                 let mut top = 0.0;
                 let mut found = None;
                 for _ in 0..6 {
-                    let Some(t) = meets(to, g.sphere + top, ray) else { break };
+                    // Lower than was thought, and gone over.
+                    let Some(t) = meets(to, g.sphere + top, ray) else {
+                        found = None;
+                        break;
+                    };
                     let (height, piece) = ground_at(known, key, into.rotate(ray.scale(t) - to));
                     found = Some((t, piece));
                     if (height - top).abs() < 1e-6 * t {
@@ -1538,7 +1763,7 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
                     top = height;
                 }
                 if let Some((t, piece)) = found {
-                    offer(Thing { node: piece, slot: None }, t, false);
+                    offer(Thing { node: piece, slot: None }, t, Sort::Solid);
                 }
             }
             Some(Described::Ground(_)) | Some(Described::Air(_)) => {}
@@ -1546,7 +1771,7 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
                 if let Some((t, p)) = known.get(h.facts.parent).and_then(|p| Some((meets(p.place.at - pose.at, s.radius, ray)?, p))) {
                     let at = p.place.turn.conjugate().rotate(pose.at + ray.scale(t) - p.place.at);
                     if !sheets_of(known, h.facts.parent).iter().any(|g| sides_of(g).iter().all(|n| n.dot(at) > 0.0)) {
-                        offer(me, t, true);
+                        offer(me, t, Sort::Water);
                     }
                 }
                 continue;
@@ -1573,7 +1798,7 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
                         break;
                     }
                     if (level.height[k] - z).abs() < 1e-4 * s.dx {
-                        offer(me, t, true);
+                        offer(me, t, Sort::Water);
                         break;
                     }
                     z = level.height[k];
@@ -1583,7 +1808,9 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
             None if h.specks.is_empty() => {
                 if to.norm() > r {
                     if let Some(t) = meets(to, r, ray) {
-                        offer(me, t, false);
+                        let stuff = stuff_of(known, h, if is_warmth(h) { h.facts.temperature } else { 0.0 });
+                        let through = optics.is_some_and(|o| if is_gas(&stuff) { !is_opaque(h, &stuff, r, o) } else { Look::clear(r, &stuff, o).is_some() });
+                        offer(me, t, if through { Sort::Haze } else { Sort::Solid });
                     }
                 }
                 continue;
@@ -1595,9 +1822,10 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
         let (o, d) = (into.rotate(Vec3::ZERO - to), into.rotate(ray));
         let dt = h.carry(known.instant);
         let crowd = h.crowd();
+        let passed = crowd.looks.borrow().clone();
         let out = |p: Vec3, v: Vec3| if h.sight.is_some() { into.rotate(h.out(p, v) - pose.at) } else { p - o };
         crowd.walk(|met| {
-            let k = match met {
+            let (at, k) = match met {
                 Met::Group(c) => {
                     let p = (c.at + c.vel.scale(dt as f64)).scale(r);
                     let to = out(p, c.vel.scale(r));
@@ -1606,9 +1834,11 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
                     let along = to.dot(d);
                     return along > -reach && (to - d.scale(along)).norm() <= 2.0 * reach + 0.004 * (along.abs() + reach);
                 }
-                Met::One(i) => crowd.order[i] as usize,
+                Met::One(i) => (i, crowd.order[i] as usize),
             };
             let s = &h.specks[k];
+            // What is seen through can be gone through.
+            let is = if passed.as_ref().is_some_and(|l| l.each.get(at).is_some_and(|l| *l != Look::Solid)) { Sort::Haze } else { Sort::Solid };
             let slot = h.slot_of(k);
             if known.child_in(key, slot).is_some() {
                 return false;
@@ -1622,7 +1852,7 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
             if s.is_ball() {
                 let miss = (to - d.scale(along)).norm();
                 if along > 0.0 && miss < size + grace && to.norm() > size {
-                    offer(it, meets(to, size, d).unwrap_or(along), false);
+                    offer(it, meets(to, size, d).unwrap_or(along), is);
                 }
                 return false;
             }
@@ -1640,12 +1870,12 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
                 far = far.min(a.max(b));
             }
             if near <= far && near > 0.0 {
-                offer(it, near, false);
+                offer(it, near, is);
             }
             false
         });
     }
-    best
+    best.map(|b| Hit { solid, ..b })
 }
 
 /// How hard a thing pulls at a distance, m/s^2, for the words on the screen.

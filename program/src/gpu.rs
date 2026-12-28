@@ -2,14 +2,15 @@
 //!
 //! Five passes: what is solid, with its depth; the water over it, which reads
 //! both; what is seen through; the air in front of all of it; and that onto the
-//! screen with the words on top. The picture is drawn finer than the screen and
+//! screen with the words on top. From under water the order is another: see
+//! `Renderer::draw`. The picture is drawn finer than the screen and
 //! brought down, which is what smooths its edges.
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
 use crate::hud::Words;
-use crate::picture::{Air, Ball, Corner, Picture, Puff, Sea, Solid, WetCorner};
+use crate::picture::{Air, Ball, Corner, Picture, Puff, Sea, Solid, Under, WetCorner};
 
 const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -24,6 +25,15 @@ struct Globals {
     size: [f32; 4],
     sky: [f32; 4],
     holes: [[[f32; 4]; 4]; crate::picture::HOLES],
+    water: [f32; 4],
+    absorbs: [f32; 4],
+    scatters: [f32; 4],
+    left: [f32; 4],
+    bed: [f32; 4],
+    wave: [f32; 4],
+    air: [f32; 4],
+    air_shape: [f32; 4],
+    air_scatters: [f32; 4],
 }
 
 /// A card that was found, and the way to talk to it.
@@ -150,6 +160,7 @@ pub struct Renderer {
     sea: wgpu::RenderPipeline,
     puff: wgpu::RenderPipeline,
     air: wgpu::RenderPipeline,
+    under: wgpu::RenderPipeline,
     tone: wgpu::RenderPipeline,
     tone_reads: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
@@ -310,6 +321,7 @@ impl Renderer {
             sea: pipeline("sea", &reading, "sea_vs", "sea_fs", &[4, 4, 4, 4, 4], Instance, true, HDR, None),
             puff: pipeline("puffs", &reading, "puff_vs", "puff_fs", &[4, 4, 4], Instance, false, HDR, Some(over)),
             air: pipeline("air", &reading, "air_vs", "air_fs", &[4, 4, 4], Instance, false, HDR, Some(haze)),
+            under: pipeline("under water", &reading, "under_vs", "under_fs", &[], Vertex, false, HDR, None),
             tone: pipeline("tone", &toning, "flat_vs", "tone_fs", &[], Vertex, false, format, None),
             globals,
             globals_group,
@@ -420,6 +432,7 @@ impl Renderer {
             size: [w as f32, h as f32, (p.instant % 1e6) as f32, self.ruled as u32 as f32],
             sky: [sky[0] * lit[0], sky[1] * lit[1], sky[2] * lit[2], 0.0],
             holes: std::array::from_fn(|k| p.holes.get(k).copied().unwrap_or_default()),
+            ..p.under.map(|u| under_water(&u, p.airs.first())).unwrap_or(bytemuck::Zeroable::zeroed())
         };
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
         queue.write_buffer(&self.screen, 0, bytemuck::cast_slice(&[width as f32, height as f32, self.encode as u32 as f32, p.exposure]));
@@ -472,15 +485,32 @@ impl Renderer {
             each(rp, &self.bars, &r[2], 144);
             mesh(rp, &self.ground, &r[3], &r[4]);
         });
+        // From under water everything else is behind it, the lights and hazes over it
+        // too; its own shader has the air.
+        if p.under.is_some() {
+            pass(&mut enc, &t.hdr_view, keep, None, &|rp| {
+                rp.set_bind_group(0, &self.globals_group, &[]);
+                rp.set_bind_group(1, &t.for_water, &[]);
+                each(rp, &self.puff, &r[8], 6);
+            });
+        }
         enc.copy_texture_to_texture(t.hdr.as_image_copy(), t.behind.as_image_copy(), wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
         pass(&mut enc, &t.hdr_view, keep, Some(&t.wet), &|rp| {
             rp.set_bind_group(0, &self.globals_group, &[]);
             rp.set_bind_group(1, &t.for_water, &[]);
-            mesh(rp, &self.sheet, &r[5], &r[6]);
-            each(rp, &self.sea, &r[7], 6);
+            if p.under.is_none() {
+                mesh(rp, &self.sheet, &r[5], &r[6]);
+                each(rp, &self.sea, &r[7], 6);
+            }
         });
         pass(&mut enc, &t.hdr_view, keep, None, &|rp| {
             rp.set_bind_group(0, &self.globals_group, &[]);
+            if p.under.is_some() {
+                rp.set_bind_group(1, &t.for_water, &[]);
+                rp.set_pipeline(&self.under);
+                rp.draw(0..6, 0..1);
+                return;
+            }
             rp.set_bind_group(1, &t.for_rest, &[]);
             each(rp, &self.puff, &r[8], 6);
             each(rp, &self.air, &r[9], 6);
@@ -501,6 +531,23 @@ impl Renderer {
             rp.draw(0..6, 0..1);
         });
         queue.submit([enc.finish()]);
+    }
+}
+
+/// What the shader is told of the water the camera is in, and the air over that.
+fn under_water(u: &Under, air: Option<&Air>) -> Globals {
+    let four = |v: [f32; 3], w: f32| [v[0], v[1], v[2], w];
+    Globals {
+        water: four(u.up, u.over as f32),
+        absorbs: four(u.absorbs, u.index),
+        scatters: four(u.scatters, 0.0),
+        left: four(u.left, u.slant),
+        bed: four(u.bed, u.deep as f32),
+        wave: four(u.wave, u.slope),
+        air: air.map_or([0.0; 4], |a| four(a.dir, a.dist + u.over as f32)),
+        air_shape: air.map_or([0.0, 0.0, 0.0, u.phase], |a| [a.base, a.over + u.over as f32, a.height, u.phase]),
+        air_scatters: air.map_or([0.0; 4], |a| four(a.scatters, 0.0)),
+        ..bytemuck::Zeroable::zeroed()
     }
 }
 

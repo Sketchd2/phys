@@ -340,6 +340,8 @@ Those are looking straight down. Looking along the ground it depends on which wa
 255 m one look at the horizon saved 1% of the corners and the next, a quarter of the
 way round, 92%.
 
+Behind a drop of water nothing is left out: it is seen through.
+
 Hills and walls hide nothing yet but by the card's own depth test, and nor does a
 body that is not a node of its own.
 
@@ -579,9 +581,43 @@ planes that bound that ground, or it would stand over sand the tide had left.
 sheet, and one 235 km across is flat where the world is round: 2.1 km deep at its
 corners.
 
-**The sea's bed is drawn as deep as the sea says it is**, where a cell is wider
-than the sea is deep. The engine's ground and its sea are at the same height for
-now (`src/ocean.rs`), and drawn so they flicker through each other.
+**The ground under a sea is drawn at the bottom of it.** The engine's ground and its
+sea are at the same height for now (`src/ocean.rs`, "The seabed is flat for now"), and
+drawn so the two take turns from dot to dot: grey patches on the water, which looked
+like waves or clouds and were neither. The first version put only the coarse ground at
+the bottom, so the patches came as the camera did. Now all of it is, by as much as the
+sea says it is deep, but for ground something has been said of: that has relief, or a
+sheet of water over it, or is a piece of such ground or holds some. The world is asked
+for its ground by how far the camera is from where that is drawn, so over 2.8 km of
+water it is not asked for blades of grass.
+
+**Water can be gone into.** The camera's speed is by how far there is to go, which is
+to the nearest thing that would stop it. It was to the nearest thing of any kind, so it
+came to nothing at the surface of the sea and nobody was ever through it. A surface
+that can be gone through, of water or a drop or a haze, now never counts as nearer than
+a twentieth of the way to something solid (`picture::PASSING`).
+
+**Under water, all of it is seen by way of the water** (`picture::Under`, `under_fs`).
+What is in it fades by what the water takes, more in the red, and has only the light that
+is left at its depth. Looking up, all that is over the water is in a cone 97 degrees
+across, where Snell's law puts it, and outside that the surface is a mirror. The eye
+opens to what light there is, and where that is under a thousandth of the sunlight, the
+viewer's lamp comes on: on this Earth, from about 200 m down. The bottom shows from a
+few tens of metres off.
+
+**A drop of clear liquid shows what is behind it**: it has a surface that mirrors, and
+takes what light so much of it takes.
+
+What these leave out:
+
+- **Ice and glass are drawn as solid.** Whether a lump of ice is clear or white is how
+  its grains and bubbles scatter light, and the engine has no law for that yet: it is the
+  optics law's to say (`program/src/optics.rs`).
+- **Light bends at the surface only from under it.** Looking down into water, or
+  through a drop, what is behind is seen straight on.
+- **From under water, what is over it is taken from the picture already drawn**, so a
+  thing that is off the screen going straight, and would be on it by the bend, is not
+  seen. Air and its colour are worked out along the bent ray and have no such edge.
 
 **Detail is sent again when it can be had finer.** What a viewer holds is
 remembered by how many times the node has been solved and how thinly it was sent.
@@ -633,8 +669,15 @@ off-screen and asks of the pixels what the decoded scene says should be there:
 - the lake and the beach: every column a neighbourhood deep in water changes when
   the water is taken out of the picture, and no dry one does;
 - the beach: a blue sky that is black without its air;
+- the lake: in its deepest the camera is said to be under water, and as far as it is;
 - the planet: loose with gaps first, then a round whole disc of the size its
   radius makes it, and orange, which is Planck's law at 1740 K.
+
+`program/tests/under.rs` is about water from both sides: no dot of the Earth's ground
+shows through its sea from 9 km up to 20 m, and it fills the screen from 66 m over the
+bottom; flying down goes in, to the bottom and out again, and so does the wheel; a light
+over the water is seen from under it where Snell's law says; and a stone is seen behind
+a drop of water and not behind the same of ice.
 
 `tests/watch.rs` runs a world watched and unwatched and compares the saves byte for
 byte, and `tests/view.rs` and `tests/viewing.rs` hold the seam.

@@ -176,6 +176,9 @@ pub struct Known {
     pub frame_seconds: f64,
     /// Where the camera is, where this is what one sees and not what there is.
     pub(crate) stand: Option<(PathKey, Place)>,
+    /// How far under its sphere each piece of ground is drawn, once asked for
+    /// (`picture::bed_under`).
+    pub(crate) beds: OnceCell<HashMap<PathKey, f64>>,
 }
 
 /// A decoded scene and what came with it, ready to be taken in.
@@ -223,6 +226,7 @@ impl Known {
     /// Take a scene in.
     pub fn take(&mut self, a: Arrival) {
         let Arrival { number, frame_seconds, scene, .. } = a;
+        self.beds.take();
         for k in &scene.dropped {
             self.nodes.remove(k);
         }

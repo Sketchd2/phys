@@ -423,6 +423,7 @@ impl Known {
             number: self.number,
             frame_seconds: self.frame_seconds,
             stand: Some((anchor, camera)),
+            beds: Default::default(),
         };
         let mut left: HashMap<PathKey, Left> = HashMap::new();
         for (&key, h) in self.iter() {

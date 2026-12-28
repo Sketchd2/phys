@@ -135,7 +135,27 @@ fn a_lake_is_seen_where_its_water_stands_and_nowhere_else() {
     let [wet, seen, dry, wrong] = where_the_water_shows(&mut s, &mut screen());
     assert!(wet > 500 && dry > 300, "the lake covers part of the patch: {wet} wet, {dry} dry");
     assert_eq!((seen, wrong), (wet, 0), "water that does not show, or is not there");
+    from_in_it(&mut s);
     nothing_is_missed(&mut s);
+}
+
+/// In the deepest of a sheet the camera is under water, and as far as there is; over it
+/// and under its bed it is in none.
+fn from_in_it(s: &mut Session) {
+    let (place, sheet) = over_the_sheet(s);
+    let k = (0..sheet.depth.len()).max_by(|a, b| sheet.depth[*a].total_cmp(&sheet.depth[*b])).unwrap();
+    let deep = sheet.depth[k] as f64;
+    let (i, j) = (k % sheet.nx as usize, k / sheet.nx as usize);
+    for up in [0.1, 0.6, 1.5, -0.5] {
+        let to = bed(place, &sheet, i, j, up * deep);
+        let c = s.camera.as_mut().unwrap();
+        c.at = place.turn.conjugate().rotate(to - place.at);
+        let under = picture(s).under;
+        assert_eq!(under.is_some(), (0.0..1.0).contains(&up), "{up} of the way up {deep} m");
+        if let Some(u) = under {
+            assert!((u.over / ((1.0 - up) * deep) - 1.0).abs() < 0.05, "{} m under at {up} of {deep}", u.over);
+        }
+    }
 }
 
 /// From the other side of the world the beach and the moon over it are not worked
