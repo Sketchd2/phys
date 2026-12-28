@@ -737,3 +737,5 @@ liquid does come to 1.25 A there, so the wall is not to be moved in. The small n
 
 **The PC is slow since the evening of the 28th**: the same box in the same steps takes 167 s and 88 for its forces where it took 125 and 60 on the 27th (`g02` and `f02`: steps alike, edges within a third of a per cent); what the card does in 27-water boxes takes 1.45 times
 as long, what the processor does alone as long as before. The solver's code is the same. Between jobs the card is cool and idle. The runner now writes down its heat, clock and power every 20 minutes.
+**Why it is slow:** at 01:43 the card was 100% busy at 1,200 of its 2,145 MHz, 45 of 170 W, 55 C, and gave idleness as what held it back. It stays in a low-power state under this load, now and then and not always: of the third round's boxes some take
+185 s and some 240.
