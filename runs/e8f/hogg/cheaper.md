@@ -580,3 +580,11 @@ true slope in single precision.
 | **the engine's** | +0.04 0.83 | 40 | 14.5, of it 3.8 the asking |
 
 Half way it is worse than after five passes (114 meV/A at pass 10, while the steps are long) and comes back as they shorten.
+
+**Reading the properties, in the engine** (`phys-properties`, `src/learned/free.rs`): the free energy's fit, the second virial coefficient, and what is read off. On U2's 32 states it says **393.0 +- 0.9 K** at 1 atm, 481.1 +- 1.6 at
+10 bar, in 1.3 s; Python said 392.3 +- 0.9 and 481. Temperatures and densities are shares of what the runs span, so no length in it is water's. It is tested on van der Waals's fluid, whose boiling point is worked out beside it
+from the whole equation: 284.7 K for 284.5 at 3 bar, 338.9 for 338.6 at 10.
+
+**A fault found by it: the molecule by itself was never shown.** With no box's edge the list of neighbours came to infinity times nothing and was empty, so every such lesson in `phys-teach`, large and small, was of atoms that
+see nobody. Put right (`nothing_repeats_in_the_open`). What it left: start 2 says 0.2 meV an atom of a lone molecule where it should say nothing, the engine's small network 0.2, U2 0.5, which is 0.04 kcal/mol a molecule and
+goes straight into the heat of vaporisation. The networks above were taught with the fault.

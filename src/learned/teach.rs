@@ -84,7 +84,7 @@ pub struct Box {
 }
 
 /// The arrangements of a file of `box NAME EDGE ATOMS` and lines `Z x y z`, bohr.
-fn arrangements(surface: &Surface, text: &str) -> Result<Vec<(String, Arrangement)>, String> {
+pub(super) fn arrangements(surface: &Surface, text: &str) -> Result<Vec<(String, Arrangement)>, String> {
     let mut lines = text.lines().filter(|l| !l.trim().is_empty());
     let mut out = Vec::new();
     while let Some(head) = lines.next() {
@@ -582,5 +582,20 @@ mod tests {
         assert!(answer("box a edge 9 atoms 1\nenergy -1\nconverged false\n").is_err());
         assert_eq!(answer("energy -1.5\nconverged true steps 2\ngradient 1 2 -3\n"), Ok((-1.5, vec![[-1.0, -2.0, 3.0]])));
         assert!(arrangements(&s, "box a 9 3\n8 0 0 0\n8 1 0 0\n1 0 1 0\n").is_err());
+    }
+
+    /// In the open is in a box wide enough, for the network's part and the charges'.
+    #[test]
+    fn nothing_repeats_in_the_open() {
+        let s = surface();
+        let open = Arrangement { edge: f64::INFINITY, ..two(&s) };
+        let wide = Arrangement { edge: 160.0, ..open.clone() };
+        assert!(!pairs(&open, 9.0).is_empty() && pairs(&open, 9.0).len() == pairs(&wide, 9.0).len());
+        let near = |a: &Answer, b: &Answer, by: f64, what: &str| {
+            assert!(a.energy.abs() > 1e-6 && (a.energy - b.energy).abs() < by && (a.stretch - b.stretch).abs() < by, "{what}: {} {}, {} {}", a.energy, b.energy, a.stretch, b.stretch);
+            a.forces.iter().flatten().zip(b.forces.iter().flatten()).for_each(|(x, y)| assert!((x - y).abs() < by, "{what}: {x} {y}"));
+        };
+        near(&s.network.answer(&open), &s.network.answer(&wide), 1e-12, "network");
+        near(&s.charges.answer(&open), &s.charges.answer(&wide), 2e-6, "charges");
     }
 }

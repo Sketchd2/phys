@@ -57,6 +57,10 @@ pub(super) fn pairs(a: &Arrangement, reach: f64) -> Vec<Pair> {
     // One axis at a time: the images of this separation that could be near enough.
     let near = |d: f64, out: &mut Vec<f64>| {
         out.clear();
+        if l.is_infinite() {
+            out.extend(Some(d).filter(|x| x.abs() < reach));
+            return;
+        }
         let d = d - l * (d / l).round();
         out.extend((-span..=span).map(|k| d + l * k as f64).filter(|x| x.abs() < reach));
     };

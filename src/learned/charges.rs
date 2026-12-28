@@ -30,6 +30,9 @@ pub struct Charges {
 
 impl Charges {
     pub fn answer(&self, a: &Arrangement) -> Answer {
+        if a.edge.is_infinite() {
+            return self.open(a);
+        }
         let mut out = self.smooth(a);
         let m = self.each.len();
         let wide = 1.0 / (2f64.sqrt() * self.width);
@@ -50,6 +53,27 @@ impl Charges {
         }
         // Each charge met itself in the smooth part.
         out.energy -= a.at.iter().enumerate().map(|(i, _)| self.each[i % m].powi(2)).sum::<f64>() * wide / PI.sqrt();
+        out
+    }
+
+    /// Nothing repeats: every two of them, once.
+    fn open(&self, a: &Arrangement) -> Answer {
+        let m = self.each.len();
+        let mut out = Answer { energy: 0.0, forces: vec![[0.0; 3]; a.at.len()], stretch: 0.0 };
+        for i in 0..a.at.len() {
+            for j in (i / m + 1) * m..a.at.len() {
+                let d: [f64; 3] = std::array::from_fn(|x| a.at[j][x] - a.at[i][x]);
+                let r = d.iter().map(|x| x * x).sum::<f64>().sqrt();
+                let (e, slope) = erf_over_r(r, 1.0 / self.smear);
+                let q = self.each[i % m] * self.each[j % m];
+                out.energy += q * e;
+                out.stretch += q * slope * r;
+                for x in 0..3 {
+                    out.forces[i][x] += q * slope * d[x] / r;
+                    out.forces[j][x] -= q * slope * d[x] / r;
+                }
+            }
+        }
         out
     }
 

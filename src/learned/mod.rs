@@ -19,6 +19,7 @@
 //! Atomic units throughout: bohr, hartree, electron masses.
 
 pub mod charges;
+pub mod free;
 pub mod large;
 pub mod network;
 pub mod own;
