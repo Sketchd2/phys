@@ -1,0 +1,10 @@
+# To be listed as runs/pc/jobs/0240-push.job once the history has been cleaned, with COMMIT a commit of the new history.
+commit COMMIT
+crate gpu
+program box_on_card
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/push.txt
+arg OUT
+arg partner/df2
+arg with/TURNS/faces
+arg f

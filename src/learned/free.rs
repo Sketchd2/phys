@@ -2,7 +2,8 @@
 //! and pressure, and the boiling point, the densities and the heat of vaporisation taken from it.
 //!
 //! ```sh
-//! cargo run --release --bin phys-properties -- water.surface 1.013,10 RUNS.. [-- A.large RUNS_OF_EVERY_BEAD..]
+//! cargo run --release --bin phys-properties -- water.surface 1.013,10 RUNS.. [-- A.large RUNS_OF_EVERY_BEAD..
+//!     [-- SOLVED=BOXES.txt CONDITIONS]]
 //! ```
 //!
 //! # One function
@@ -23,6 +24,14 @@
 //! After `--` come large networks and runs made with `BEADS=1`. On their arrangements `D` is the
 //! large ones' energy less the small one's, meant over a ring's beads; the free energy moves
 //! by `<D> - var(D) / 2kT`, and that is one more smooth function, added to the first.
+//!
+//! # What the large ones miss
+//!
+//! Last come boxes drawn from the small network's own runs and solved: `BOXES.txt` holds them, `SOLVED`
+//! what the electrons said and `CONDITIONS` a line `NAME KELVIN-DENSITY` each. With `D` the large ones less the small and
+//! `E` the electrons less the large, the free energy moves further by `<E> - (var E + 2 cov(D, E)) / 2kT`. A state has
+//! only a few boxes, so its mean is its own and the variances are all the boxes' together, each about
+//! its state's mean.
 
 use super::large::Large;
 use super::{shared, Arrangement, Surface};
@@ -432,11 +441,61 @@ fn misses(surface: &Surface, nets: &[Large], directory: &str) -> Result<Vec<[f64
     Ok(out)
 }
 
+/// What the electrons move the free energy by beyond the large networks, at each state some of
+/// the boxes are of: from each box's state, the large ones' energy less the small one's and
+/// the electrons' less the large ones', both in `kT` a box. `molecules` are in a box.
+fn beyond(boxes: &[([f64; 2], f64, f64)], molecules: f64) -> Vec<[f64; 4]> {
+    let mut by: Vec<([f64; 2], Vec<(f64, f64)>)> = Vec::new();
+    for (s, d, e) in boxes {
+        match by.iter_mut().find(|b| b.0 == *s) {
+            Some(b) => b.1.push((*d, *e)),
+            None => by.push((*s, vec![(*d, *e)])),
+        }
+    }
+    let mean = |v: &[(f64, f64)]| {
+        let n = v.len() as f64;
+        (v.iter().map(|x| x.0).sum::<f64>() / n, v.iter().map(|x| x.1).sum::<f64>() / n)
+    };
+    let left = (boxes.len() - by.len()).max(1) as f64;
+    let (mut var, mut both) = (0.0, 0.0);
+    for (_, v) in &by {
+        let (d, e) = mean(v);
+        var += v.iter().map(|x| (x.1 - e).powi(2)).sum::<f64>() / left;
+        both += v.iter().map(|x| (x.0 - d) * (x.1 - e)).sum::<f64>() / left;
+    }
+    println!("electrons less the large networks: scatter {:.2} kT a box; shared with what the small one misses {both:+.3}", var.sqrt());
+    by.iter().map(|(s, v)| [s[0], s[1], (mean(v).1 - 0.5 * var - both) / molecules, (var / v.len() as f64).sqrt() / molecules]).collect()
+}
+
+/// The electrons' boxes with their states, for [`beyond`].
+fn solves(surface: &Surface, nets: &[Large], boxes: &str, conditions: &str) -> Result<Vec<[f64; 4]>, String> {
+    let (solved, list) = boxes.split_once('=').ok_or("SOLVED=BOXES.txt")?;
+    let text = std::fs::read_to_string(conditions).map_err(|e| format!("{conditions}: {e}"))?;
+    let mut out = Vec::new();
+    let mut molecules = None;
+    for b in super::teach::boxes(surface, list.as_ref(), solved.as_ref())? {
+        let state = text.lines().find_map(|l| l.split_whitespace().next().filter(|n| *n == b.name).and(l.split_whitespace().nth(1))).ok_or(format!("{}: no state", b.name))?;
+        let (t, r) = state.split_once('-').and_then(|(t, r)| Some((t.parse::<f64>().ok()?, r.parse::<f64>().ok()?))).ok_or(format!("{}: not a state: {state}", b.name))?;
+        let n = b.solved.a.at.len() / surface.own.atoms;
+        if *molecules.get_or_insert(n) != n {
+            return Err(format!("{}: boxes of one size only", b.name));
+        }
+        let large = nets.iter().map(|n| n.answer(&b.solved.a).energy).sum::<f64>() / nets.len() as f64;
+        let kt = KCAL / (R * t);
+        out.push(([t, r], (large - surface.network.answer(&b.solved.a).energy) * kt, (b.solved.energy - large) * kt));
+    }
+    let moves = beyond(&out, molecules.ok_or("no solved box")? as f64);
+    for m in &moves {
+        println!("  {:4.0} K {:.3}: the free energy moves {:+.3} +- {:.3} kcal/mol a molecule", m[0], m[1], m[2] * R * m[0], m[3] * R * m[0]);
+    }
+    Ok(moves)
+}
+
 /// The program: see the module.
 pub fn run(args: Vec<String>) {
-    let usage = "phys-properties SURFACE BAR,BAR.. RUNS.. [-- A.large,B.large RUNS_OF_EVERY_BEAD..]";
-    let cut = args.iter().position(|a| a == "--").unwrap_or(args.len());
-    let ([surface, bars, runs @ ..], more) = (&args[..cut], args.get(cut + 1..).unwrap_or(&[])) else { panic!("{usage}") };
+    let usage = "phys-properties SURFACE BAR,BAR.. RUNS.. [-- A.large,B.large RUNS_OF_EVERY_BEAD.. [-- SOLVED=BOXES.txt CONDITIONS]]";
+    let parts: Vec<&[String]> = args.split(|a| a == "--").collect();
+    let [surface, bars, runs @ ..] = parts[0] else { panic!("{usage}") };
     let read = |f: &str| std::fs::read_to_string(f).unwrap_or_else(|e| panic!("{f}: {e}"));
     let surface = Surface::read(&read(surface)).expect("a surface");
     let bars: Vec<f64> = bars.split(',').map(|b| b.parse().expect("bar")).collect();
@@ -451,24 +510,28 @@ pub fn run(args: Vec<String>) {
     let (cold, hot) = all.iter().fold((f64::INFINITY, 0.0f64), |(a, b), s| (a.min(s.kelvin), b.max(s.kelvin)));
     let virial = Virial::of(&surface, (0..=30).map(|i| 1.0 / ((1.0 - i as f64 / 30.0) / cold + i as f64 / 30.0 / hot)), 20000);
     let molar = surface.masses.iter().sum::<f64>() / super::run::GRAM * 6.02214076e23;
-    let mut moves = Vec::new();
-    if let [nets, dirs @ ..] = more {
+    // What each step moves the free energy by, one upon another.
+    let mut moves: Vec<(&str, Vec<[f64; 4]>)> = Vec::new();
+    if let Some([nets, dirs @ ..]) = parts.get(1) {
         let nets: Vec<Large> = nets.split(',').map(|f| Large::read(&read(f)).expect("a large network")).collect();
-        dirs.iter().for_each(|d| moves.extend(misses(&surface, &nets, d).expect("runs of every bead")));
+        moves.push(("on the large networks' surface", dirs.iter().flat_map(|d| misses(&surface, &nets, d).expect("runs of every bead")).collect()));
+        if let Some(solved) = parts.get(2) {
+            let [boxes, conditions] = solved else { panic!("{usage}") };
+            moves.push(("on the electrons'", solves(&surface, &nets, boxes, conditions).expect("solved boxes")));
+        }
     }
     let free = Free::new(&all, virial.clone(), molar, None);
     println!("the second virial coefficient at {hot:.0} K: {:.1} cm3/mol, at {:.0} K {:.0}", virial.at(hot) * molar, 0.4 * hot, virial.at(0.4 * hot) * molar);
     // Drawn again within the runs' errors, for the errors of what is read off.
     let mut stream = Stream::at(1, 4, 0, Purpose::Teaching);
-    let mut again = |moved: bool| -> Free {
+    let mut again = |steps: usize| -> Free {
         let some: Vec<State> = all.iter().map(|s| State { energy: [s.energy[0] + s.energy[1] * stream.normal(), s.energy[1]], pressure: [s.pressure[0] + s.pressure[1] * stream.normal(), s.pressure[1]], ..*s }).collect();
-        let f = Free::new(&some, virial.clone(), molar, Some(free.parts[0].shape));
-        if moved { f.moved(&moves.iter().map(|m| [m[0], m[1], m[2] + m[3] * stream.normal(), m[3]]).collect::<Vec<_>>()) } else { f }
+        moves[..steps].iter().fold(Free::new(&some, virial.clone(), molar, Some(free.parts[0].shape)), |f, (_, by)| f.moved(&by.iter().map(|m| [m[0], m[1], m[2] + m[3] * stream.normal(), m[3]]).collect::<Vec<_>>()))
     };
-    for moved in [false, true].into_iter().filter(|m| !m || !moves.is_empty()) {
-        println!("{}:", if moved { "on the large networks' surface" } else { "as it was run" });
-        let f = if moved { free.moved(&moves) } else { free.clone() };
-        let drawn: Vec<Free> = (0..20).map(|_| again(moved)).collect();
+    for steps in 0..=moves.len() {
+        println!("{}:", if steps == 0 { "as it was run" } else { moves[steps - 1].0 });
+        let f = moves[..steps].iter().fold(free.clone(), |f, (_, by)| f.moved(by));
+        let drawn: Vec<Free> = (0..20).map(|_| again(steps)).collect();
         let say = |what: String, of: &(dyn Fn(&Free) -> Option<f64> + Sync), digits: usize| {
             let got: Vec<f64> = shared(&drawn, of).into_iter().flatten().collect();
             let m = got.iter().sum::<f64>() / got.len().max(1) as f64;
@@ -481,7 +544,7 @@ pub fn run(args: Vec<String>) {
         for &p in &bars {
             say(format!("boils at {p} bar at, K:"), &|f| f.boils(p), 1);
         }
-        if let Some(t) = f.boils(bars[0]) {
+        if let Some(t) = free.boils(bars[0]) {
             say(format!("heat of vaporisation at {t:.0} K, kcal/mol:"), &|f| f.vaporising(t, bars[0]), 2);
             for t in [0.8 * t, 0.95 * t] {
                 say(format!("liquid at {t:.0} K and {} bar, g/cm3:", bars[0]), &|f| f.density(t, bars[0]), 3);
@@ -572,5 +635,25 @@ mod tests {
     fn states_are_read_and_the_lost_counted() {
         let (s, lost) = states("# kelvin\n1000.0 0.1000 27 10.0 | -0.8150 0.0609 | 402.9 7.5 | 0.9928\n400.0 0.9 27 lost: after 2 ps\n").expect("states");
         assert_eq!((s.len(), lost, s[0].energy, s[0].pressure), (1, 1, [-0.815, 0.0609], [402.9, 7.5]));
+    }
+
+    /// Two steps of misses that are drawn from Gaussians known beforehand come to the free
+    /// energy's own move, `m - v/2` of the sum, less the first step's.
+    #[test]
+    fn the_electrons_move_is_what_the_first_step_left() {
+        let mut stream = Stream::at(9, 9, 9, Purpose::Teaching);
+        let (a, b, shared) = (0.7, 0.5, 0.4);
+        let boxes: Vec<_> = (0..40000).map(|i| {
+            let (x, y) = (stream.normal(), stream.normal());
+            let s = i % 2;
+            ([300.0 + 100.0 * s as f64, 0.5], 3.0 * s as f64 + a * x, 1.0 + s as f64 + b * (shared * x + (1.0f64 - shared * shared).sqrt() * y))
+        }).collect();
+        for m in beyond(&boxes, 8.0) {
+            let mean = 1.0 + (m[0] - 300.0) / 100.0;
+            let whole = a * a + b * b + 2.0 * a * b * shared;
+            let want = (mean - 0.5 * (whole - a * a)) / 8.0;
+            assert!((m[2] - want).abs() < 4.0 * b / 20000f64.sqrt() / 8.0 + 1e-3, "{m:?} for {want}");
+            assert!((m[3] - b / 20000f64.sqrt() / 8.0).abs() < 1e-5);
+        }
     }
 }
