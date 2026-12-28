@@ -293,6 +293,18 @@ impl Runner {
         }
     }
 
+    /// Says how the graphics card is: how hot, how fast of how fast it could be, its power, how busy, and what
+    /// holds it back (NVIDIA's own bits). Asked before a job builds, it says whether anything
+    /// else is using it. On the night of 2026-12-28 every box took half as long again and nothing told why.
+    fn card(&self) {
+        const ASKED: &str = "--query-gpu=temperature.gpu,clocks.sm,clocks.max.sm,power.draw,power.limit,utilization.gpu,memory.used,clocks_throttle_reasons.active";
+        let Ok(out) = Command::new("nvidia-smi").args([ASKED, "--format=csv,noheader,nounits"]).output() else { return };
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        if let [hot, now, most, power, limit, busy, held, why] = text.lines().next().unwrap_or_default().split(',').map(str::trim).collect::<Vec<_>>()[..] {
+            say(&format!("  the card: {hot} C, {now} of {most} MHz, {power} of {limit} W, {busy}% busy, {held} MB held, held back by {why}"));
+        }
+    }
+
     /// Waits for `child`, pushing what there is now and then, and stops it if its
     /// job is taken off the branch or the machine runs out of memory.
     fn attend(&self, name: &str, mut child: Child, every: Duration) -> End {
@@ -322,6 +334,7 @@ impl Runner {
             }
             if pushed.elapsed() >= PUSH_EVERY {
                 pushed = Instant::now();
+                self.card();
                 self.show_log(name);
                 if let Err(e) = self.push(&format!("{name}: so far")) {
                     say(&format!("  {e}"));
@@ -483,6 +496,7 @@ impl Runner {
         self.settle_trial()?;
         let Some(name) = listed.into_iter().find(|n| !self.place(n).join("outcome.txt").exists()) else { return Ok(false) };
         say(&format!("{name}"));
+        self.card();
         let place = self.place(&name);
         std::fs::create_dir_all(&place).map_err(|e| format!("{}: {e}", place.display()))?;
         let clock = Instant::now();
