@@ -468,8 +468,9 @@ New-NetFirewallRule -DisplayName "phys-view" -Direction Inbound -Protocol TCP -L
 Scenes and not pictures go over the line, so the camera is as quick as it is at
 home, and a slow line shows fewer frames of the world without holding it up. At
 their most the lake and the beach send 50 to 60 kB a frame, about 1 MB/s at twenty
-frames a second, and the Earth and the galaxy under a tenth of that. `-` asks for
-fewer.
+frames a second. The Earth and the galaxy send under a tenth of that from where they
+open, and more on the way in: 45 kB a frame by the Earth's ground, and 105 kB deep in
+the galaxy, the most measured. `-` asks for fewer.
 
 The port is 7118 unless another is named (`10.0.0.2:9000`, both ends). `listen
 --serve` does the same for anything run there with `PHYS_WATCH=127.0.0.1:7117`.
