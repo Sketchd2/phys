@@ -1,5 +1,5 @@
-# The rest of the 27-water boxes, t21 on (the owner, 28 December); 0230 was stopped at t20, which did not converge. Stopped again at t21, which does the same: wait for claude/t20.
-commit COMMIT
+# The rest of the 27-water boxes the owner asked for, t21 to t31.
+commit 0cd6168e460d84a6d56641dbfe3e4c535c892dfc
 crate gpu
 program box_on_card
 env PHYS_PROFILE 1

@@ -1,0 +1,11 @@
+# t20, which did not converge, and t17, which did (-2075.4851316969), with the mended coarse steps, on the card.
+commit 0cd6168e460d84a6d56641dbfe3e4c535c892dfc
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/twentyseven.txt
+arg OUT
+arg partner/df2
+arg t20
+arg t17
