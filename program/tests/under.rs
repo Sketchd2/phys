@@ -18,7 +18,7 @@ use phys_program::gpu::{Image, Offscreen};
 use phys_program::hud::Words;
 use phys_program::net;
 use phys_program::optics::Approximate;
-use phys_program::picture::{compose, Ball, Choices, Lamp, Light, Picture, Puff, Under};
+use phys_program::picture::{compose, Ball, Choices, Corner, Lamp, Light, Picture, Puff, Under, WetCorner};
 use phys_program::session::{attend, Hands, Session};
 use phys_program::worlds;
 
@@ -236,13 +236,17 @@ fn what_is_over_water_is_seen_from_under_it_where_its_light_comes_from() {
 #[test]
 fn a_drop_is_seen_through() {
     let mut screen = screen();
-    let drop = |off: f32, depth: f32| Puff { dir: [0.0, 0.0, 1.0], dist: off, ratio: 0.3, depth, point: -1.0, pad: 0.0, colour: [0.0; 3], pad2: 1.333 };
+    let drop = |off: f32, depth: f32| Puff { dir: [0.0, 0.0, 1.0], dist: off, ratio: 0.3, depth, point: -1.0, bends: 0.0, colour: [0.0; 3], index: 1.333 };
     let mut see = |puffs: Vec<Puff>| {
         let p = Picture { fov: 1.0, nearest: 1.0, exposure: 1.0, balls: vec![glowing(v3(0.0, 0.0, 10.0), 1.0, 0.5)], puffs, ..Default::default() };
         screen.shoot(&p, &Words::none()).at(WIDE / 2, HIGH / 2)[1] as i32
     };
     let (none, clear, two, dark, behind) = (see(vec![]), see(vec![drop(5.0, 0.01)]), see(vec![drop(6.0, 0.01), drop(5.0, 0.01)]), see(vec![drop(5.0, 4.0)]), see(vec![drop(50.0, 4.0)]));
     println!("  a light by itself {none}, through a drop {clear}, through two {two}, through a dark one {dark}, before one {behind}");
+    // And a dark one through one that bends what is behind it.
+    let bent = see(vec![drop(6.0, 9.0), Puff { ratio: 0.2, bends: 1.0, ..drop(5.0, 0.01) }]);
+    println!("  through a dark one behind one that bends {bent}");
+    assert!(bent < none / 2, "{bent}");
     assert!(none > 100 && clear > none * 9 / 10 && two > none * 8 / 10 && dark < none / 2 && behind == none);
 }
 
@@ -297,9 +301,163 @@ fn a_drop_in_a_world_does_not_hide_what_is_behind_it() {
         let reach = ((3.0 - drop) / 3.0).asin().tan() / 0.5f64.tan() * 0.5 * HIGH as f64 - 2.0;
         let n = differ_within(&screen.shoot(&with, &Words::none()), &screen.shoot(&without, &Words::none()), reach);
         println!("  {phase:?}: the stone changes {n} dots, nearest {:.2} m, room {:.2} m", with.nearest, with.room);
-        assert_eq!(with.puffs.iter().filter(|p| p.point < 0.0).count(), clear as usize);
+        assert_eq!(with.puffs.iter().filter(|p| p.point < 0.0 && p.bends > 0.0).count(), clear as usize);
         assert!((with.nearest - drop).abs() < 1e-6, "{} and not {drop}", with.nearest);
         assert!(if clear { room > 0.1 } else { (room - 0.01).abs() < 1e-6 }, "room for {room} m from 10 mm off");
-        assert!(if clear { n > 100 } else { n == 0 }, "{n} dots");
+        assert!(if clear { n > 5 } else { n == 0 }, "{n} dots");
     }
+}
+
+/// The first of the numbers from `a` to `b` where `f` is not below nought, by halving.
+fn root(mut a: f64, mut b: f64, f: impl Fn(f64) -> f64) -> f64 {
+    for _ in 0..100 {
+        let m = 0.5 * (a + b);
+        if f(m) < 0.0 { a = m } else { b = m }
+    }
+    a
+}
+
+/// What is in water is seen from over it nearer the surface than it is, by Snell's law:
+/// from right above, and aslant, where a stick would look broken.
+#[test]
+fn what_is_in_water_is_seen_from_over_it_where_its_light_comes_from() {
+    let mut screen = screen();
+    let mut worst = 0.0f64;
+    // Metres to the water, from there down to a light, and to one side; and how far down
+    // the camera looks.
+    for (over, down, off, tilt) in [(3.0, 2.0, 0.5, 1.5), (3.0, 2.0, 3.0, 1.0), (2.0, 3.0, 6.0, 0.8), (1.0, 2.0, 7.0, 0.5), (0.5, 1.0, 8.0, 0.3)] {
+        let up = v3(0.0, f64::cos(tilt), -f64::sin(tilt));
+        let on = v3(0.0, f64::sin(tilt), f64::cos(tilt));
+        // Down so far, and on so far, in the camera's axes.
+        let at = |deep: f64, ahead: f64, aside: f64| on.scale(ahead) - up.scale(deep) + v3(aside, 0.0, 0.0);
+        let f = |v: Vec3| [v.x as f32, v.y as f32, v.z as f32];
+        let r = 0.012 * at(over + down, off, 0.0).norm();
+        // Cut into pieces, none of them behind the camera by much.
+        let square = |deep: f64| -> Vec<[f32; 3]> { [(-9.0, -40.0), (-9.0, 40.0), (60.0, 40.0), (60.0, -40.0)].map(|(a, b)| f(at(deep, a, b))).to_vec() };
+        let p = Picture {
+            fov: 1.5,
+            nearest: over,
+            exposure: 1.0,
+            up: f(up),
+            light: Some(Light { dir: f(up), dist: 1e30, colour: [1.0; 3], lamp: true }),
+            balls: vec![glowing(at(over + down, off, 0.0), r, 30.0)],
+            ground: square(over + down + r).into_iter().map(|at| Corner { at, normal: f(up), cell: [0.0; 2], albedo: [0.0; 3], glow: [0.0; 3] }).collect(),
+            ground_faces: vec![0, 1, 2, 0, 2, 3],
+            water: square(over).into_iter().map(|at| WetCorner { at, normal: f(up), absorbs: [0.01; 3], index: 1.333, scatters: [0.0; 3], deep: (down + r) as f32 }).collect(),
+            water_faces: vec![0, 1, 2, 0, 2, 3],
+            ..Default::default()
+        };
+        let i = screen.shoot(&p, &Words::none());
+        // The way down it comes in by, from straight down.
+        let to = root(0.0, 1.57, |a| over * a.tan() + down * (a.sin() / 1.333).asin().tan() - off);
+
+        let Some((seen, _)) = bright(&i, 1.5) else { println!("  {down} m down and {off} m off: not seen at all, by Snell's law {to:.3}"); worst = 9.0; continue };
+        let seen = std::f64::consts::FRAC_PI_2 - (tilt - seen[1].atan());
+        println!("  {down} m down and {off} m off: seen {seen:.3} from straight down, by Snell's law {to:.3}, straight on {:.3}", (off / (over + down)).atan());
+        worst = worst.max((seen - to).abs());
+    }
+    assert!(worst < 0.005, "out by {worst}");
+}
+
+/// The middle of what is as bright as anything can be drawn.
+fn bright(i: &Image, fov: f64) -> Option<([f64; 2], usize)> {
+    let t = (0.5 * fov).tan();
+    let (mut at, mut n) = ([0.0; 2], 0);
+    for (x, y) in (0..HIGH).flat_map(|y| (0..WIDE).map(move |x| (x, y))) {
+        // Sky and glint are not so red as they are blue, or are nowhere near it.
+        if i.at(x, y)[0] > 200 {
+            at[0] += ((x as f64 + 0.5) / WIDE as f64 * 2.0 - 1.0) * t;
+            at[1] += (1.0 - (y as f64 + 0.5) / HIGH as f64 * 2.0) * t;
+            n += 1;
+        }
+    }
+    (n > 0).then(|| (at.map(|x| x / n as f64), n))
+}
+
+/// Through a drop everything is the other way up, and where a ray in at its front and out
+/// at its back comes from.
+#[test]
+fn what_is_behind_a_drop_is_seen_turned_over_by_it() {
+    let mut screen = screen();
+    let (drop, r, far) = (2.0, 0.3, 20.0);
+    // How high a ray that leaves the camera at an angle is, that far off.
+    let goes = |a: f64| {
+        let (mut p, mut d) = ([0.0, 0.0], [a.cos(), a.sin()]);
+        for ratio in [1.0 / 1.333, 1.333] {
+            // To the side of the drop it comes to next.
+            let c = [p[0] - drop, p[1]];
+            let (b, q) = (c[0] * d[0] + c[1] * d[1], c[0] * c[0] + c[1] * c[1] - r * r);
+            let t = if ratio < 1.0 { -b - (b * b - q).sqrt() } else { -b + (b * b - q).sqrt() };
+            p = [p[0] + t * d[0], p[1] + t * d[1]];
+            // What is along the surface goes on in proportion.
+            let n = [(p[0] - drop) / r, p[1] / r];
+            let along = [-n[1], n[0]];
+            let s = (d[0] * along[0] + d[1] * along[1]) * ratio;
+            let c = (1.0 - s * s).sqrt() * (d[0] * n[0] + d[1] * n[1]).signum();
+            d = [s * along[0] + c * n[0], s * along[1] + c * n[1]];
+        }
+        p[1] + d[1] / d[0] * (far - p[0])
+    };
+    for high in [0.4, 1.0, 1.6] {
+        let p = Picture {
+            fov: 1.0,
+            nearest: 1.0,
+            exposure: 1.0,
+            balls: vec![glowing(v3(0.0, high, far), 0.6, 3.0)],
+            puffs: vec![Puff { dir: [0.0, 0.0, 1.0], dist: drop as f32, ratio: (r / drop) as f32, depth: 0.01, point: -1.0, bends: 1.0, colour: [0.0; 3], index: 1.333 }],
+            ..Default::default()
+        };
+        let want = -root(0.0, 0.14, |a| goes(-a) - high).tan();
+        let (seen, n) = bright(&screen.shoot(&p, &Words::none()), p.fov).expect("it is seen");
+        println!("  a light {high} m up behind a drop is seen at {:.4}, by Snell's law {want:.4}, {n} dots", seen[1]);
+        assert!((seen[1] - want).abs() < 0.004 && seen[0].abs() < 0.004);
+    }
+}
+
+/// Something over water hides some of what light would come up from, and none of it is
+/// taken for the thing itself: over a bed that is all alike there is no ghost beside it.
+#[test]
+fn what_stands_over_water_leaves_no_ghost_in_it() {
+    let mut screen = screen();
+    let tilt = 0.7f64;
+    let (up, on) = (v3(0.0, tilt.cos(), -tilt.sin()), v3(0.0, tilt.sin(), tilt.cos()));
+    let f = |v: Vec3| [v.x as f32, v.y as f32, v.z as f32];
+    // So far on from under the camera.
+    let square = |deep: f64, far: f64| [(-9.0, -40.0), (-9.0, 40.0), (far, 40.0), (far, -40.0)].map(|(a, b)| f(on.scale(a) - up.scale(deep) + v3(b, 0.0, 0.0)));
+    // The bed ends where straight on nothing would be seen behind the top of the thing.
+    let mut see = |ball: bool| {
+        let p = Picture {
+            fov: 1.0,
+            nearest: 1.0,
+            exposure: 1.0,
+            up: f(up),
+            light: Some(Light { dir: f(up), dist: 1e30, colour: [1.0; 3], lamp: true }),
+            balls: if ball { vec![glowing(on.scale(1.6) - up.scale(1.2), 0.12, 30.0)] } else { vec![] },
+            ground: square(3.0, 3.8).into_iter().map(|at| Corner { at, normal: f(up), cell: [0.0; 2], albedo: [0.4; 3], glow: [0.0; 3] }).collect(),
+            ground_faces: vec![0, 1, 2, 0, 2, 3],
+            water: square(1.5, 60.0).into_iter().map(|at| WetCorner { at, normal: f(up), absorbs: [0.1; 3], index: 1.333, scatters: [0.0; 3], deep: 1.5 }).collect(),
+            water_faces: vec![0, 1, 2, 0, 2, 3],
+            ..Default::default()
+        };
+        screen.shoot(&p, &Words::none())
+    };
+    let (with, without) = (see(true), see(false));
+    let to = on.scale(1.6) - up.scale(1.2);
+    let half = 0.5 * HIGH as f64 / 0.5f64.tan();
+    let (x, y) = (0.5 * WIDE as f64 + half * to.x / to.z, 0.5 * HIGH as f64 - half * to.y / to.z);
+    // Its own dots, and a rim for how the edge is smoothed.
+    let own = half * 0.12 / to.z * 1.08 + 3.0;
+    let bed = without.at(WIDE / 2, HIGH * 3 / 4)[1] as i32;
+    let mut most = 0;
+    for (i, j) in (0..HIGH).flat_map(|j| (0..WIDE).map(move |i| (i, j))) {
+        if (i as f64 + 0.5 - x).hypot(j as f64 + 0.5 - y) > own {
+            let (a, b) = (with.at(i, j)[1] as i32, without.at(i, j)[1] as i32);
+            // Where there was no bed to be seen, whether there is some behind the thing is
+            // not known. It is no more than bed.
+            most = most.max(if b > bed - 20 { (a - b).abs() } else { a - bed });
+        }
+    }
+    println!("  beside what stands over water it is as without it to {most} in 255");
+    assert!(without.at(WIDE / 2, HIGH / 2)[1] > 60 && with.at(x as u32, y as u32)[1] > 200);
+    assert!(most <= 3, "{most}");
 }

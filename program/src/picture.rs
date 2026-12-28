@@ -59,10 +59,13 @@ pub struct Puff {
     pub depth: f32,
     /// Whether it is a point of light, drawn the brighter for being smaller
     /// than a pixel can show.
+    /// Less than none: a drop of clear liquid.
     pub point: f32,
-    pub pad: f32,
+    /// Whether what is behind a drop is seen by way of it, bent.
+    pub bends: f32,
     pub colour: [f32; 3],
-    pub pad2: f32,
+    /// How much a drop bends light.
+    pub index: f32,
 }
 
 /// A box or a round bar: its three half-axes and its middle, metres.
@@ -126,8 +129,12 @@ pub struct Sea {
     pub wave: [f32; 3],
     pub holes: f32,
     pub scatters: [f32; 3],
-    pub pad: f32,
+    /// How deep it is, m.
+    pub deep: f32,
 }
+
+/// How many drops at most show what is behind them bent.
+pub const BENT_DROPS: usize = 16;
 
 /// What share of the way to something solid a surface that can be gone through
 /// counts as being off, however near it is.
@@ -516,7 +523,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                     wave: f3(wave),
                     holes: (out.holes.len() - first) as f32,
                     scatters: rgb(m.scatters),
-                    pad: 0.0,
+                    deep: s.depth as f32,
                 });
                 continue;
             }
@@ -707,6 +714,13 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
 
     points_of_light(&mut out, points, choose);
     out.puffs.sort_by(|a, b| b.dist.total_cmp(&a.dist));
+    // The picture so far is copied for each drop that bends what is behind it, so it is
+    // done for the largest, where it can be seen. The rest are seen straight through.
+    let mut drops: Vec<usize> = (0..out.puffs.len()).filter(|i| out.puffs[*i].point < 0.0 && out.puffs[*i].ratio as f64 > 4.0 * choose.pixel).collect();
+    drops.sort_by(|a, b| out.puffs[*b].ratio.total_cmp(&out.puffs[*a].ratio));
+    for i in drops.into_iter().take(BENT_DROPS) {
+        out.puffs[i].bends = 1.0;
+    }
 
     // How bright the screen is of what glows on it, by how much of it that is.
     let screen = 1.6 * choose.fov * choose.fov;
@@ -979,12 +993,12 @@ fn puff(points: &mut Vec<Point>, out: &mut Picture, to: Vec3, r: f64, look: Look
     if to.z < -r || !(r > 0.0) {
         return;
     }
-    let p = Puff { dir: f3(to.scale(1.0 / d)), dist: d as f32, ratio: (r / d) as f32, depth: 0.0, point: 0.0, pad: 0.0, colour: [0.0; 3], pad2: 0.0 };
+    let p = Puff { dir: f3(to.scale(1.0 / d)), dist: d as f32, ratio: (r / d) as f32, depth: 0.0, point: 0.0, bends: 0.0, colour: [0.0; 3], index: 0.0 };
     match look {
         Look::Light { power, colour } => points.push(Point { flux: power / (d * d), puff: Puff { point: 1.0, ..p }, colour, many: 1.0, seen }),
         Look::Haze { depth, colour } => out.puffs.push(Puff { depth: depth as f32, colour: rgb(colour), ..p }),
         // The shader tells one by the sign.
-        Look::Clear { depth, colour, index } => out.puffs.push(Puff { point: -1.0, depth: depth as f32, colour: rgb(colour), pad2: index as f32, ..p }),
+        Look::Clear { depth, colour, index } => out.puffs.push(Puff { point: -1.0, depth: depth as f32, colour: rgb(colour), index: index as f32, ..p }),
         Look::Nothing | Look::Solid => {}
     }
 }
@@ -1031,7 +1045,7 @@ fn merge(points: &mut Vec<Point>, out: &mut Picture, c: &Cell, l: &Sum, at: Vec3
     if one_way(c.furthest) > TOGETHER * drawn(c.least) {
         return false;
     }
-    let mut p = Puff { dir: f3(at.scale(1.0 / d)), dist: d as f32, ratio: 0.0, depth: 0.0, point: light as u8 as f32, pad: 0.0, colour: [0.0; 3], pad2: 0.0 };
+    let mut p = Puff { dir: f3(at.scale(1.0 / d)), dist: d as f32, ratio: 0.0, depth: 0.0, point: light as u8 as f32, bends: 0.0, colour: [0.0; 3], index: 0.0 };
     let size = c.square.sqrt();
     if light {
         p.ratio = (size * r / d) as f32;

@@ -485,16 +485,32 @@ impl Renderer {
             each(rp, &self.bars, &r[2], 144);
             mesh(rp, &self.ground, &r[3], &r[4]);
         });
+        let copy = |enc: &mut wgpu::CommandEncoder| enc.copy_texture_to_texture(t.hdr.as_image_copy(), t.behind.as_image_copy(), wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        // From the furthest, stopping for each drop that has to see what is so far drawn.
+        let puffs = |enc: &mut wgpu::CommandEncoder, reads: &wgpu::BindGroup| {
+            let mut from = 0;
+            while from < p.puffs.len() {
+                let bends = p.puffs[from].bends > 0.0;
+                let to = if bends { from + 1 } else { p.puffs[from..].iter().position(|x| x.bends > 0.0).map_or(p.puffs.len(), |n| from + n) };
+                if bends {
+                    copy(enc);
+                }
+                pass(enc, &t.hdr_view, keep, None, &|rp| {
+                    rp.set_bind_group(0, &self.globals_group, &[]);
+                    rp.set_bind_group(1, reads, &[]);
+                    rp.set_pipeline(&self.puff);
+                    rp.set_vertex_buffer(0, r[8].buffer.slice(..));
+                    rp.draw(0..6, from as u32..to as u32);
+                });
+                from = to;
+            }
+        };
         // From under water everything else is behind it, the lights and hazes over it
         // too; its own shader has the air.
         if p.under.is_some() {
-            pass(&mut enc, &t.hdr_view, keep, None, &|rp| {
-                rp.set_bind_group(0, &self.globals_group, &[]);
-                rp.set_bind_group(1, &t.for_water, &[]);
-                each(rp, &self.puff, &r[8], 6);
-            });
+            puffs(&mut enc, &t.for_water);
         }
-        enc.copy_texture_to_texture(t.hdr.as_image_copy(), t.behind.as_image_copy(), wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        copy(&mut enc);
         pass(&mut enc, &t.hdr_view, keep, Some(&t.wet), &|rp| {
             rp.set_bind_group(0, &self.globals_group, &[]);
             rp.set_bind_group(1, &t.for_water, &[]);
@@ -503,6 +519,9 @@ impl Renderer {
                 each(rp, &self.sea, &r[7], 6);
             }
         });
+        if p.under.is_none() {
+            puffs(&mut enc, &t.for_rest);
+        }
         pass(&mut enc, &t.hdr_view, keep, None, &|rp| {
             rp.set_bind_group(0, &self.globals_group, &[]);
             if p.under.is_some() {
@@ -512,7 +531,6 @@ impl Renderer {
                 return;
             }
             rp.set_bind_group(1, &t.for_rest, &[]);
-            each(rp, &self.puff, &r[8], 6);
             each(rp, &self.air, &r[9], 6);
         });
         let tone = device.create_bind_group(&wgpu::BindGroupDescriptor {

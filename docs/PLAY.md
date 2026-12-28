@@ -5930,17 +5930,17 @@ surface, and drops. What is left, none of it done:
    *What it is checked by:* a stone behind a pane of one crystal is seen, and behind the
    same depth of fine grains is not. Drawing it is the lesser part: a drop is a ball, and
    a box or a slab wants the way through it worked out as well.
-2. **Light bent on its way into water and through a drop.** It bends only as seen from
-   under the surface. From over it the bed of a lake is drawn straight on, where it should
-   look three quarters as deep from right above and shallower still aslant; and what is
-   behind a drop is not turned over by it. *What it is checked by:* Snell's law, as
-   `program/tests/under.rs` holds the view from below to it.
-3. **What the bend would bring onto the screen from off it.** From under water, what is
-   over it is taken from the picture already drawn straight on, so a thing that is not in
-   that is not seen, though the air is. It is a limit of 2 as well, as soon as light bends
-   there.
+2. **What the bend would bring onto the screen from off it.** Light is bent both ways by a
+   water surface and by drops, by Snell's law, and each ray is followed over the picture
+   already drawn straight on. What is not in that is not seen: off the edge of the screen,
+   and behind something nearer. Most of what a real drop shows is off the screen.
 
-For 2 and 3 the general answer is the one the item above needs for mass, each ray followed
+*Already built, asked for by the owner on 28 December:* the bend on the way into water and
+through a drop, which was the second item here. What was written of it was wrong in one
+thing: into water light was bent already, by a rule of thumb that was out by up to 0.16
+radians.
+
+For 2 the general answer is the one the item above needs for mass, each ray followed
 along the way it goes, with a surface as one more thing that turns it: what is built for
 the one should serve the other. *Not measured:* what following rays costs.
 

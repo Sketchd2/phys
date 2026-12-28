@@ -605,8 +605,20 @@ opens to what light there is, and where that is under a thousandth of the sunlig
 viewer's lamp comes on: on this Earth, from about 200 m down. The bottom shows from a
 few tens of metres off.
 
-**A drop of clear liquid shows what is behind it**: it has a surface that mirrors, and
-takes what light so much of it takes.
+**Light bends going into water too** (`follow`, `through`). From each dot of the surface
+the ray is turned by Snell's law and followed over the picture of what is solid until it
+goes behind something, which is what it shows: so a bed looks nearer than it is, and a
+stick standing in the water looks broken. The first version moved what was straight behind
+aside by a rule of thumb. That turned it too far, by up to 0.16 radians, and lost a light
+seen at a glancing angle altogether. Now it is seen to within 0.002 of where the law says.
+
+**A drop of clear liquid shows what is behind it**, turned over, as a drop does: each ray
+goes in at the front by the same law, across, and out at the back. Each of those has to see
+what was drawn before it, so the picture is copied for each, and it is done for the 16
+largest (`BENT_DROPS`). The rest are seen straight through.
+
+What it costs is not known on a real card. On the processor that stands in for one here, a
+picture 1200 by 750 nearly all of water took about 180 ms, where the rule of thumb took 47.
 
 What these leave out, all of it on the plan (`PLAY.md` §7, "What is seen through clear
 things"):
@@ -614,8 +626,11 @@ things"):
 - **Ice and glass are drawn as solid.** Whether a lump of ice is clear or white is how
   its grains and bubbles scatter light, and the engine has no law for that yet: it is the
   optics law's to say (`program/src/optics.rs`).
-- **Light bends at the surface only from under it.** Looking down into water, or
-  through a drop, what is behind is seen straight on.
+- **What the picture does not hold cannot be bent into it.** The rays are followed over
+  what is drawn straight on. Where one leaves the screen, as at the bottom of it when
+  looking into water and round most of a drop, it shows the last there was; where it goes
+  behind something nearer, what is beside that. A haze or another drop behind a drop is
+  shown where it would be if it were far off.
 - **From under water, what is over it is taken from the picture already drawn**, so a
   thing that is off the screen going straight, and would be on it by the bend, is not
   seen. Air and its colour are worked out along the bent ray and have no such edge.
@@ -677,8 +692,9 @@ off-screen and asks of the pixels what the decoded scene says should be there:
 `program/tests/under.rs` is about water from both sides: no dot of the Earth's ground
 shows through its sea from 9 km up to 20 m, and it fills the screen from 66 m over the
 bottom; flying down goes in, to the bottom and out again, and so does the wheel; a light
-over the water is seen from under it where Snell's law says; and a stone is seen behind
-a drop of water and not behind the same of ice.
+over the water is seen from under it where Snell's law says; and a light in the water is seen from over it where the law says, and by way
+of a drop where a ray in and out of it comes from; what stands over water leaves no ghost
+in it; and a stone is seen behind a drop of water and not behind the same of ice.
 
 `tests/watch.rs` runs a world watched and unwatched and compares the saves byte for
 byte, and `tests/view.rs` and `tests/viewing.rs` hold the seam.

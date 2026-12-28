@@ -316,8 +316,111 @@ fn ground_fs(i: GroundAt) -> @location(0) vec4f {
 // water
 // ---------------------------------------------------------------------------
 
-// What is seen of a water surface at `p` (metres), over what is behind it.
-fn through(at: vec2f, p: vec3f, normal: vec3f, absorbs: vec3f, scatters: vec3f, index: f32) -> vec3f {
+// Where a place is on the screen, in its pixels.
+fn pixel_of(p: vec3f) -> vec2f {
+    return (vec2f(p.x, -p.y) * vec2f(g.lens.x, g.lens.y) / p.z * 0.5 + 0.5) * g.size.xy;
+}
+
+// How far off the surface drawn there is, straight on; or nothing's.
+fn drawn(at: vec2f) -> f32 {
+    let px = clamp(vec2i(at), vec2i(0), vec2i(g.size.xy) - 1);
+    return g.lens.z / max(max(textureLoad(depth, px, 0), textureLoad(wet, px, 0)), 1e-37);
+}
+
+struct Struck {
+    // the pixel what it meets is drawn in, and how far along the ray that is
+    at: vec2f,
+    far: f32,
+    // 1 where it does meet it, a half where that was hidden by something nearer and
+    // `at` is beside it, and 0 where it went off the screen, or out of sight
+    // behind something nearer, or `reach` without meeting anything
+    met: f32,
+};
+
+// Follow a ray from `p` along `r` over the picture there is, until it goes behind
+// what is drawn. By equal steps on the screen, `most` of them, which are not equal
+// ones in space.
+fn follow(p: vec3f, r: vec3f, reach: f32, most: f32) -> Struck {
+    var l = reach;
+    // Not past the camera.
+    if (r.z < 0.0) {
+        l = min(l, 0.98 * p.z / -r.z);
+    }
+    let z1 = p.z + l * r.z;
+    let a = pixel_of(p);
+    let b = pixel_of(p + r * l);
+    // And no further than the edge of the screen.
+    let edge = (select(vec2f(0.5), g.size.xy - 0.5, b > a) - a) / select(b - a, vec2f(1e-9), abs(b - a) < vec2f(1e-9));
+    let last = clamp(min(edge.x, edge.y), 0.0, 1.0);
+    let n = clamp(ceil(length(b - a) * last), 1.0, most);
+    var before = 0.0;
+    var out: Struck;
+    out.at = a;
+    out.far = 0.0;
+    out.met = 0.0;
+    var clear = true;
+    var lost = 0.0;
+    for (var k = 1.0; k <= n; k += 1.0) {
+        let s = last * k / n;
+        let t = l * s * p.z / (z1 * (1.0 - s) + p.z * s);
+        let at = mix(a, b, s);
+        let there = drawn(at);
+        if (p.z + t * r.z < there) {
+            clear = true;
+            before = s;
+            out.at = at;
+            out.far = t;
+            continue;
+        }
+        if (clear) {
+            // Behind it since the step before. Where, by halving.
+            var x = before;
+            var y = s;
+            for (var h = 0; h < 8; h++) {
+                let m = 0.5 * (x + y);
+                let tm = l * m * p.z / (z1 * (1.0 - m) + p.z * m);
+                if (p.z + tm * r.z < drawn(mix(a, b, m))) { x = m; } else { y = m; }
+            }
+            let ty = l * y * p.z / (z1 * (1.0 - y) + p.z * y);
+            let tx = l * x * p.z / (z1 * (1.0 - x) + p.z * x);
+            let into = mix(a, b, y);
+            let z = p.z + ty * r.z;
+            // Past the edge of something in front of it is not into it. How thick that is
+            // cannot be told from the front, and is taken as a share of how far off.
+            let on = normalize(b - a + vec2f(1e-9));
+            // Of what is there, and not from it to what is past its edge.
+            let next = drawn(into + on);
+            let fall = min(abs(drawn(into + 2.0 * on) - next), abs(next - drawn(into)));
+            let slope = select(fall, 0.0, fall > z);
+            let past = min(y + 1.0 / max(length(b - a), 1e-6), 1.0);
+            let step = abs(l * past * p.z / (z1 * (1.0 - past) + p.z * past) - tx) * abs(r.z);
+            let gap = z - drawn(into);
+            // What runs on through there is as near on the other side of it.
+            let other = drawn(mix(a, b, x)) - (p.z + tx * r.z);
+            if (gap < 0.015 * z + step || (gap < slope + step && other < 2.0 * slope + step)) {
+                out.at = into;
+                out.far = ty;
+                out.met = 1.0;
+                return out;
+            }
+            clear = false;
+            lost = z;
+        }
+        if (there > lost) {
+            // Out from behind that, and by now behind what is further off: it went into
+            // it out of sight, and this is the nearest to there that is seen.
+            out.at = at;
+            out.far = t;
+            out.met = 0.5;
+            return out;
+        }
+    }
+    return out;
+}
+
+// What is seen of a water surface at `p` (metres), over what is behind it, `deep`
+// metres down where it is known.
+fn through(at: vec2f, p: vec3f, normal: vec3f, absorbs: vec3f, scatters: vec3f, index: f32, deep: f32) -> vec3f {
     let unit = max(p.z, 1e-30);
     let q = p / unit;
     let d = normalize(q);
@@ -325,35 +428,33 @@ fn through(at: vec2f, p: vec3f, normal: vec3f, absorbs: vec3f, scatters: vec3f, 
     if (dot(n, d) > 0.0) {
         n = -n;
     }
-    let px = vec2i(at);
-    let under = textureLoad(depth, px, 0);
-    // How much water the ray goes through before it meets something: to where
-    // the ground is, along a ray bent down by the surface.
-    var path = 1e9;
-    if (under > 0.0) {
-        path = max(g.lens.z / under - p.z, 0.0) / max(d.z, 1e-3);
-    }
+    // Light by way of the surface goes on steeper than it came.
     let bent = refract(d, n, 1.0 / index);
-    let steep = max(dot(-n, d), 0.02);
-    path *= steep / max(dot(-n, bent), 0.02);
-    // The ground is seen a little aside from where it is, by what the ray turns.
-    let aside = (bent - d) * path;
-    let to = px + vec2i(vec2f(aside.x, -aside.y) / max(p.z, 1e-30) * 0.5 * g.size.xy * g.lens.xy);
-    let limit = vec2i(g.size.xy) - 1;
-    let seen = clamp(to, vec2i(0), limit);
-    var bed = textureLoad(behind, seen, 0).rgb;
-    if (textureLoad(depth, seen, 0) > g.lens.z / unit) {
-        bed = textureLoad(behind, px, 0).rgb;
+    // As far as any of it would be left.
+    let takes = absorbs + scatters;
+    let lost = 12.0 / max(min(takes.x, min(takes.y, takes.z)), 1e-12);
+    // Nor far under the bed, which may be deeper further on.
+    let down = deep / max(dot(-n, bent), 0.02);
+    let hit = follow(p, bent, min(lost, 4.0 * down), 32.0);
+    var path = hit.far;
+    var bed = textureLoad(behind, clamp(vec2i(hit.at), vec2i(0), vec2i(g.size.xy) - 1), 0).rgb;
+    if (hit.met < 1.0) {
+        // Off the screen, or behind something. The bed is as deep as it is said to be, and
+        // like the last that was seen of it.
+        path = select(max(path, down), down, hit.met > 0.0);
+        if (textureLoad(depth, clamp(vec2i(hit.at), vec2i(0), vec2i(g.size.xy) - 1), 0) == 0.0) {
+            path = 1e9;
+        }
     }
     // What is wet is darker: about half of what a bed sends up through a surface
     // is turned back down to it, and it takes its share again.
     let turned = 1.0 - 1.0 / (index * index) * 0.92;
     bed *= (1.0 - turned) / (1.0 - turned * clamp(bed, vec3f(0), vec3f(0.95)));
-    let kept = exp(-(absorbs + scatters) * path);
+    let kept = exp(-takes * path);
     let far = min(g.light.w / unit, 1e12);
     let l = normalize(g.light.xyz * far - q);
     let sun = max(dot(n, l), 0.0) + g.colour.w;
-    let cloudy = 0.5 * scatters / (absorbs + scatters) * g.colour.rgb * sun;
+    let cloudy = 0.5 * scatters / takes * g.colour.rgb * sun;
     let r0 = pow((index - 1.0) / (index + 1.0), 2.0);
     let fresnel = r0 + (1.0 - r0) * pow(1.0 - max(dot(-d, n), 0.0), 5.0);
     let h = normalize(l - d);
@@ -395,7 +496,7 @@ fn sheet_fs(i: WetAt) -> @location(0) vec4f {
     if (textureLoad(depth, vec2i(i.clip.xy), 0) > g.lens.z / i.p.z) {
         discard;
     }
-    return vec4f(through(i.clip.xy, i.p, i.n, i.absorbs.rgb, i.scatters.rgb, i.absorbs.w), film);
+    return vec4f(through(i.clip.xy, i.p, i.n, i.absorbs.rgb, i.scatters.rgb, i.absorbs.w, i.scatters.w), film);
 }
 
 struct SeaIn {
@@ -463,7 +564,7 @@ fn sea_fs(i: SeaAt) -> Out {
         n = normalize(n - i.wave.xyz / k * slope);
     }
     var o: Out;
-    o.colour = vec4f(through(i.clip.xy, p, n, i.absorbs.rgb, i.scatters.rgb, i.shape.y), 1.0);
+    o.colour = vec4f(through(i.clip.xy, p, n, i.absorbs.rgb, i.scatters.rgb, i.shape.y, i.scatters.w), 1.0);
     o.depth = me;
     return o;
 }
@@ -527,6 +628,21 @@ fn puff_fs(i: PuffAt) -> @location(0) vec4f {
         let glint = pow(max(dot(n, normalize(l - d)), 0.0), 900.0) * 8.0;
         let hidden = 1.0 - exp(-i.shape.y * sqrt(body));
         let sun = max(dot(n, l), 0.0) + g.colour.w;
+        if (i.shape.w > 0.0) {
+            // In at the front, across, and out at the back.
+            let inside = refract(d, n, 1.0 / index);
+            let chord = -2.0 * i.shape.x * dot(inside, n);
+            let back = into + inside * chord;
+            let m = normalize(back - i.dir.xyz);
+            let onward = refract(inside, -m, index);
+            let hit = follow(back * i.dir.w, onward, 1e6 * i.dir.w, 256.0);
+            let seen = textureLoad(behind, clamp(vec2i(hit.at), vec2i(0), vec2i(g.size.xy) - 1), 0).rgb;
+            let lost = 1.0 - exp(-i.shape.y * chord / (2.0 * i.shape.x));
+            let lit_up = i.colour.rgb * g.colour.rgb * sun * lost;
+            // As much is turned back going out as coming in.
+            let on = (seen * (1.0 - lost) * (1.0 - turned) + lit_up) * (1.0 - turned);
+            return vec4f((g.sky.rgb + g.colour.rgb * glint) * turned + on, 1.0);
+        }
         return vec4f((g.sky.rgb + g.colour.rgb * glint) * turned + i.colour.rgb * g.colour.rgb * sun * hidden * (1.0 - turned), turned + hidden * (1.0 - turned));
     }
     if (i.shape.z > 0.0) {
