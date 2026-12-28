@@ -90,7 +90,7 @@ pub(super) fn pairs(a: &Arrangement, reach: f64) -> Vec<Pair> {
 }
 
 /// The harmonics at a direction and their slopes as functions of the three numbers.
-fn harmonics(u: [f64; 3]) -> ([f64; LM], [[f64; 3]; LM]) {
+pub(super) fn harmonics(u: [f64; 3]) -> ([f64; LM], [[f64; 3]; LM]) {
     let [x, y, z] = u;
     let a = 3f64.sqrt();
     let b = 15f64.sqrt();

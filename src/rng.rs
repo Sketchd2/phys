@@ -50,6 +50,8 @@ pub enum Purpose {
     PhotonEmission = 0x0A,
     Structure = 0x0B,
     Spin = 0x0C,
+    /// A network's numbers before it is taught, and the order of its lessons.
+    Teaching = 0x0D,
 }
 
 /// A reproducible draw sequence. Constructed from an address, not from entropy.

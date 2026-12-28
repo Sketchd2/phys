@@ -10,7 +10,7 @@ def write(out,p,rc,l,e0,shape,width=1.2,edges=(0.72,1.45,400.0),walls=(2.3,1.35,
     from lone import R0,A,T0
     n,m,h=p["mix"].shape[2]//2,p["mix"].shape[3],p["a"].shape[2]; c=np.array(l.c).copy(); c[l.W.index((0,0,0))]-=e0
     v=[("elements",[8,1]),("molecule",[0,1,1]),("masses",np.array(truth.MASS)*AMU),("sizes",[n,m,h]),("reach",[rc/B]),("mix",p["mix"]),("mean",p["mu"]),("spread",p["sd"]),("first",p["a"]),("first-shift",p["d"]),("second",p["b"]),("second-shift",p["e"]),
-       ("last",np.array(p["c"],float)*10/HA),("rest",np.array(p["e0"],float)/HA),("shape",np.array(shape)/B),("own-morse",[A*B,R0/B,np.cos(T0)]),("own-words",l.W),("own-numbers",c/HA),("own-edges",[edges[0]/B,edges[1]/B,edges[2]*B*B/HA]),("charges",[-2*Q0,Q0,Q0]),("width",[width/B]),("smear",[truth.ETA*B]),("walls",np.array(walls)/B),("wall-spring",[stiff*B*B/HA])]
+       ("last",np.array(p["c"],float)*10/HA),("rest",np.array(p["e0"],float)/HA),("shape",np.array(shape)/B),("own-morse",[A*B,R0/B,np.cos(T0)]),("own-words",l.W),("own-numbers",c/HA),("own-rest",[e0/HA]),("own-edges",[edges[0]/B,edges[1]/B,edges[2]*B*B/HA]),("charges",[-2*Q0,Q0,Q0]),("width",[width/B]),("smear",[truth.ETA*B]),("walls",np.array(walls)/B),("wall-spring",[stiff*B*B/HA])]
     with open(out,"w") as f:
         f.write("surface 1\n")
         for k,x in v: x=np.asarray(x).reshape(-1); f.write(f"{k} {len(x)}\n"+" ".join("%.9g"%y if x.dtype==np.float32 else repr(float(y)) for y in x)+"\n")

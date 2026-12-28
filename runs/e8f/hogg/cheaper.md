@@ -550,3 +550,21 @@ The sixty boxes from the small network's own runs, solved four ways (`02292`, 3 
 
 The two roads agree within their errors, so the surface learned is the functional's own to about a kelvin, and **the 19 K left over are mostly vdW-DF2's**. Not in the errors: images at the boxes' corners (0.1 to 0.2 meV an atom, half
 a kelvin up), the basis cut at 0.1, and 27 molecules for the many. From 373 to 392 is 5%; the heat of vaporisation is 4% too large, the same fault seen twice.
+
+## Teaching in the engine
+
+The owner's word (28 December): the networks are taught in the engine. **The small network cannot be taught by the electrons alone**: 119 turned boxes leave it 1.2 to 1.6 meV an atom and 53 to 80 meV/A off those kept
+back, and then it learns them by heart. What the large one has that it has not, taken from it a piece at a time (half the usual course, forces meV/A on s, u, x, y): products of two densities where it has three
+51, 27, 36, 40; numbers sent to the neighbours and no arrows 41, 25, 34, 36; both kept 33, 19, 27, 26. So both are in the engine's own (`src/learned/large.rs`), in fewer kinds of product than MACE has.
+
+`phys-teach` on the 119, by the four cores here, energy's mean, its scatter (meV an atom) and the forces (meV/A) on the 35 kept back:
+
+| | s | u | x | y | minutes |
+|---|---|---|---|---|---|
+| MACE, 82 boxes (C2) | -0.3 0.85 27 | 0.1 0.69 15 | -0.1 1.00 22 | 0.2 0.65 21 | 30 |
+| **the engine's, start 2** | -0.2 0.79 28 | 0.3 0.61 17 | 0.1 0.92 23 | 0.0 0.36 22 | **3 to 4** |
+| start 3 | -0.8 1.02 34 | 0.3 0.92 22 | 0.1 1.06 27 | -0.4 0.72 29 | |
+| start 1 | -1.1 0.91 40 | 0.1 1.28 23 | -0.1 1.48 30 | -0.5 0.76 29 | |
+
+A start is luck, so several are to be taught and the best on the boxes kept back used. How the forces' miss changes with a learned number is had from the energy's slopes at places 0.003 A either way: 5e-5 of the
+true slope in single precision.

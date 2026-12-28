@@ -19,10 +19,12 @@
 //! Atomic units throughout: bohr, hartree, electron masses.
 
 pub mod charges;
+pub mod large;
 pub mod network;
 pub mod own;
 pub mod ring;
 pub mod run;
+pub mod teach;
 
 use charges::Charges;
 use network::Network;
@@ -218,6 +220,7 @@ impl Surface {
             morse: take("own-morse", Some(3))?.try_into().expect("three"),
             words: take("own-words", None)?.chunks(3).map(|c| [c[0] as usize, c[1] as usize, c[2] as usize]).collect(),
             numbers: take("own-numbers", None)?,
+            rest: take("own-rest", Some(1)).ok().map(|x| x[0]),
             edges: take("own-edges", Some(3))?.try_into().expect("three"),
         };
         if atoms != 3 || own.words.len() != own.numbers.len() {

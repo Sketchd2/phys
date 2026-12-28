@@ -216,3 +216,7 @@ path = "src/bin/shortfall.rs"
 [[bin]]
 name = "phys-learned"
 path = "src/bin/learned.rs"
+
+[[bin]]
+name = "phys-teach"
+path = "src/bin/teach.rs"

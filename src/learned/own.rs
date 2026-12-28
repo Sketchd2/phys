@@ -19,6 +19,9 @@ pub struct Own {
     /// Powers of one bond, of the other (no more than the first) and of the angle.
     pub words: Vec<[usize; 3]>,
     pub numbers: Vec<f64>,
+    /// The electrons' whole energy of the molecule at rest, which solved boxes are counted
+    /// from; nothing in a file that was not written to be taught from.
+    pub rest: Option<f64>,
     /// The shortest and longest bond believed, and the spring's strength past them.
     pub edges: [f64; 3],
 }
