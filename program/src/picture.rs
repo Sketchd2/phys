@@ -759,6 +759,25 @@ fn sides_of(g: &GroundView) -> [Vec3; 4] {
     ]
 }
 
+/// How far a piece of ground sits over where its sphere would have it, m, by
+/// the piece it is a cell of: a cell of a bowl is at the bottom of the bowl.
+fn sits(above: (&Held, &GroundView), h: &Held, g: &GroundView) -> f64 {
+    let (up, ug) = above;
+    let at = ug.centre + rule_of(ug).frame().rotate(up.place.turn.conjugate().rotate(h.place.at - up.place.at));
+    at.norm() - g.centre.norm()
+}
+
+/// The lowest of a cell and those round it, m over the sphere.
+fn lowest_round(g: &GroundView, slot: usize) -> f64 {
+    let n = g.cells as usize;
+    if g.heights.is_empty() || slot >= n * n {
+        return 0.0;
+    }
+    let (i, j) = (slot % n, slot / n);
+    let round = (j.saturating_sub(1)..=(j + 1).min(n - 1)).flat_map(|b| (i.saturating_sub(1)..=(i + 1).min(n - 1)).map(move |a| b * n + a));
+    round.filter_map(|k| g.heights.get(k)).cloned().fold(f32::INFINITY, f32::min) as f64
+}
+
 /// The cells of a piece of ground, drawn as the surface through their tops.
 #[allow(clippy::too_many_arguments)]
 fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundView, eye: &Eye, optics: &dyn Optics, choose: &Choices) {
@@ -777,6 +796,11 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
     let here = from.unit();
     let bed = bed_under(known, key, g.side / g.cells.max(1) as f64);
     let bed_beside = bed_under(known, key, g.side);
+    // The ground beside this piece, over the sphere this piece is drawn on.
+    let beside = match known.get(h.facts.parent).and_then(|p| Some((p, p.ground()?))) {
+        Some((p, pg)) if h.facts.parent != key && !pg.heights.is_empty() => lowest_round(pg, h.facts.slot as usize) - bed_beside - sits((p, pg), h, g),
+        _ => -bed_beside,
+    };
     let highest = g.heights.iter().cloned().fold(0.0f32, f32::max) as f64;
     // How far round the ball can be seen.
     let horizon = (g.sphere / (g.sphere + over)).acos() + (2.0 * highest / g.sphere).sqrt();
@@ -817,20 +841,17 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
                 let k = ((2.0 * hw / flat).ceil().max(1.0) as usize).min(if cells > 1 { 24 } else { 96 });
                 // Where finer ground stands in this cell's place, the sides of the
                 // hole it stands in, down past the lowest of it.
-                let sunk = if hole {
-                    let finer = known.child_in(key, c).and_then(|k| Some((k, known.get(k)?.ground()?)));
-                    let low = finer.map_or(0.0, |(k, g)| {
-                        g.heights.iter().cloned().fold(0.0f32, f32::min) as f64 - bed_under(known, k, g.side / g.cells.max(1) as f64) + bed
-                    });
-                    if low >= 0.0 {
-                        continue;
-                    }
-                    Some(-1.3 * low)
+                let floor = if hole {
+                    let finer = known.child_in(key, c).and_then(|k| Some((k, known.get(k)?)));
+                    finer.and_then(|(k, x)| Some((k, x, x.ground()?))).map_or(-bed, |(k, x, f)| {
+                        let low = f.heights.iter().cloned().reduce(f32::min).unwrap_or(0.0) as f64;
+                        low + sits((h, g), x, f) - bed_under(known, k, f.side / f.cells.max(1) as f64)
+                    })
                 } else {
-                    None
+                    beside
                 };
-                // How far this surface stands over the coarser ground beside it,
-                // at each corner.
+                // How far this surface stands over the finer ground in the hole,
+                // or the coarser ground beside it, at each corner.
                 let mut over_it: Vec<f64> = Vec::new();
                 let first = out.ground.len() as u32;
                 let edge = |x: usize| x as f64 / k as f64;
@@ -842,7 +863,7 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
                         let ex = (right - dir.scale(right.dot(dir))).unit();
                         let ey = (forth - dir.scale(forth.dot(dir))).unit();
                         let n = (dir - ex.scale(gx / step) - ey.scale(gy / step)).unit();
-                        over_it.push(up - bed + bed_beside);
+                        over_it.push(up - bed - floor);
                         out.ground.push(Corner {
                             at: f3(put(dir.scale(g.sphere + up - bed))),
                             normal: f3(turn(n)),
@@ -873,7 +894,7 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
                             v.cell = [i as f32 + 0.5, j as f32 + 0.5];
                             out.ground.push(v);
                             let n = turn(mid);
-                            let drop = sunk.unwrap_or(over_it[along(q) as usize].max(0.0) + little);
+                            let drop = over_it[along(q) as usize].max(0.0) + little;
                             v.at = f3(v3(v.at[0] as f64, v.at[1] as f64, v.at[2] as f64) - n.scale(drop));
                             out.ground.push(v);
                         }
