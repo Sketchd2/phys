@@ -106,3 +106,5 @@
 15:00:08 UTC   stopped 2 left running from before
 15:00:08 UTC   stopped after 4709 s taken off the branch
 15:00:13 UTC 0246-runner
+15:00:17 UTC   building a new runner at 64d9d821
+15:02:05 UTC   done after 112 s built; handing over to it
