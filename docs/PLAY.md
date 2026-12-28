@@ -5764,6 +5764,74 @@ three scenarios are drawn through one path from decoded bytes and asserted on by
 their pixels in `program/tests/watched.rs`. What is left of the phase is the
 optics law below, and the frame rate it must hold, which is still not stated.
 
+**What the viewer found in the engine, put on the plan by the owner on 28
+December 2026.** None of it was caused by the viewer; watching is what showed
+it. Each is written with what was measured, what finishing takes, and which part
+is the owner's to decide. They are items of this phase, because a picture of any
+of these is a picture of something that is not there.
+
+1. **A ground patch advanced by hand flies apart.** In `tests/beach.rs`
+   (`waves_flow_through_a_channel_carved_in_the_sand`) `advance_node(patch, 0.05)`
+   leaves the sand pieces at 899 m/s after two steps, 90 m away after three and
+   1.6e79 m away by the eleventh, and reports the whole 0.05 s as covered. The
+   test passes because its water never reads the pieces. `step_frame` does not
+   show it, because ground at rest is carried and not integrated. The cause is
+   **not measured**. *Finishing it:* find which solver runs away and why it
+   reports the span as covered, then a test that the pieces stay where the
+   recipe puts them.
+2. **Matter stated without its own gravity is heated by it at the first sum.**
+   `Matter::neutral` states a gravitational binding of zero. The first time a
+   planet's detail is summed, which includes a save, the binding is measured,
+   the total is conserved, and the heat pays for the difference:
+
+   ```text
+                            before     after one save   binding found
+     Earth, sea on it       290 K      40,220 K         -1.488e32 J
+     Earth, dry, disturbed  290 K      40,265 K         -1.488e32 J
+     Earth, dry, untouched  290 K         290 K         (the early return)
+     moon, dry, disturbed   250 K       2,053 K         -8.252e28 J
+     Earth, sea, -1.488e32 J stated to begin with: 290 K -> 278 K
+   ```
+
+   So a stated binding removes the jump, but for what the drawing's own
+   potential differs by, which is the open entry in `BACKLOG.md` ("A body leaves
+   the sampler with a temperature and an energy that disagree") and wants the
+   same decision. *The owner's:* whether a planet's binding is derived from its
+   mass and radius when its matter is stated, and which account wins when a
+   drawing disagrees. The viewer keeps its Earth's moon a body to avoid it.
+3. **The sampler enlarges a drawing to relieve a deficit that enlarging makes
+   worse.** `sampler.rs`, step 3: while `U + B - phi <= 0` the positions are
+   scaled by 1.5, up to 32 times. `phi` is negative and goes to zero as the
+   drawing grows, so each turn takes from the budget it means to fill. The
+   "Rocky planet" of `phys::scenario` is drawn with half its 2000 pieces beyond
+   1.5e5 of its radii and one at 1.4e6, moving at 6.7e8 m/s, which is 2.2 times
+   the speed of light; 1.5^32 is 4.3e5. It happens at 1000 pieces and above and
+   not at 512 and below, on every seed tried; without the stated binding, or
+   with a uniform profile, the drawing is sound. *The owner's:* what a drawing
+   does when its matter's energy cannot hold it, since making it bigger is not
+   an answer. *Finishing it:* that, and a test over every scenario that nothing
+   is drawn far outside its node or faster than light. Then the planet goes
+   among the viewer's worlds.
+4. **The ball in `a_ball_loose_in_a_box` is drawn far from itself.** Its eight
+   pieces reach 2.5e4 m from a ball 0.4 m in radius, at 1.3e13 m/s, so the
+   viewer shows a box with no proper ball in it. The test reads the node's
+   motion and not its pieces, so it passes. The same ball stated by itself is
+   drawn inside 0.36 m, so it comes of how the scene is put together. Whether it
+   is item 3's loop is **not measured**; `SampleReport::relaxations` will say.
+5. **The lake, a year on**, is Phase 6's item 9 and stays there. Measured again
+   while watching it: 8.58 kg of water lying flat for the first ten minutes,
+   25.8 kg after a year. The owner's word on 28 December is to leave it for now.
+6. **Four tests fail for want of what they are run with**, apart from the three
+   under Phase 6. `zz_scan` and `zz_wallcheck` panic unless their environment
+   variables are set. On the software graphics driver,
+   `the_gpu_solve_is_the_reference_and_is_repeatable` gives an energy that does
+   not repeat, and `ions_bind_a_water_molecule_with_about_the_right_energy`
+   stops at a wgpu validation error; both did so before this work. Not tried on
+   the owner's card. They belong to the electron work.
+
+*Found the same way and already fixed:* ground at rest on a turning planet was
+being stepped as if it were moving (`tests/turning.rs`).
+
 **An optics law**, moved here from the chemistry (it was item 10 there) —
 the owner's answer is that the law to use is whichever gives the most accurate
 result per material and surface, computed thoroughly once and stored as that
