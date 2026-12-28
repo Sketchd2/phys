@@ -629,3 +629,15 @@ What came of it (start 2; the energy's scatter, meV an atom, and the forces, meV
 
 As with the energies, what is counted before the forces are learned keeps them from being learned. The fifth row is the usual course now. It asks for the same arrangement at two sizes: of the 40 boxes a new substance starts
 from, some have to be pairs.
+
+**The whole way again with both faults put right** (V2, taught by start 2 of the usual course, `networks/Y1.large`: 0.75 meV an atom and 31 meV/A on what it was not shown, where V1 had 0.83 and 40; 15.4 minutes):
+
+| | boils at 1 atm | 10 bar | heat of vaporisation, 392 K | density, 314 K | 373 K | states lost |
+|---|---|---|---|---|---|---|
+| V1 | 392.7 +- 0.8 | 480.5 +- 1.3 | 9.82 +- 0.04 | 1.004 | 0.958 | 1 of 32 |
+| **V2** | **392.2 +- 1.1** | 479.4 +- 1.9 | 9.94 +- 0.03 | 1.003 | 0.968 | none |
+| measured, for judging | 373.1 | 453.0 | | 0.992 | 0.958 | |
+
+The density has not gone back to U2's 0.971. V2's teacher is the only one whose push has been held against the electrons' and found right, so it is U2, by way of A4, that was too thin, and **the 0.974 to 0.977 g/cm3 at 300 K given above for vdW-DF2 is
+to be doubted**; the boiling point is not, being the same to a kelvin on all four roads. What is not shown: the pairs kept back reach 0.89 g/cm3, and the push at 1.0 and over rests on those that were taught.
+The last correction, on the electrons, has not been made for V2.
