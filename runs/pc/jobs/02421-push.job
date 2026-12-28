@@ -1,0 +1,11 @@
+# Twelve dense arrangements at two sizes: how hard water pushes back at 1 g/cm3, by the electrons. (0242 named none of them.)
+commit 74e67df01e6ed5f66bb1bf116ad0a4367d833f14
+crate gpu
+program box_on_card
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/push.txt
+arg OUT
+arg partner/df2
+arg with/TURNS/faces
+arg g
+arg h
