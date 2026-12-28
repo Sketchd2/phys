@@ -24,3 +24,5 @@
   4.674 h  round 5: taught 56 boxes
   4.785 h  the small network is taught 12012 arrangements
   4.804 h  every state is run on it, eight molecules each
+  5.105 h  small-0 is taught 20012 arrangements
+  5.271 h  small-0: every state is run, 0 lost
