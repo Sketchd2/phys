@@ -62,7 +62,8 @@ pub struct Course {
     /// and last, and when the one gives way to the other.
     pub lengths: [f64; 2],
     pub turn: f64,
-    /// With one lesson in so many goes a molecule by itself, and two sizes of a box.
+    /// With one lesson in so many goes a molecule by itself, and, once the energy counts, two
+    /// sizes of a box.
     pub alone: usize,
     pub sizes: usize,
     /// The length by which a miss of the energy's answer to the edge, an atom, is counted
@@ -82,7 +83,7 @@ impl Course {
             lengths: [1.0 / ANGSTROM, 0.18 / ANGSTROM],
             turn: 0.7,
             alone: 1,
-            sizes: 2,
+            sizes: 1,
             push: 0.71 / ANGSTROM,
             seed: 1,
         }
@@ -207,7 +208,7 @@ pub fn teach(surface: &Surface, boxes: &[Box], course: &Course, tell: &mut dyn F
         if course.alone > 0 && step % course.alone == 0 {
             more(net.lesson::<f32>(&alone[(stream.uniform() * alone.len() as f64) as usize % alone.len()], weight(length)).1);
         }
-        if course.sizes > 0 && step % course.sizes == 0 && !two.is_empty() {
+        if along >= course.turn && course.sizes > 0 && step % course.sizes == 0 && !two.is_empty() {
             let (a, b) = two[(stream.uniform() * two.len() as f64) as usize % two.len()];
             more(net.sizes::<f32>(&boxes[a].solved, &boxes[b].solved, weight(course.push)).1);
         }

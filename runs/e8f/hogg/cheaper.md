@@ -614,3 +614,18 @@ off theirs between the two, bar:
 
 Every one pushes back too little in the dense liquid. A box that repeats grows with none of its atoms moving against another, so its forces do not say, and the energies say it faintly. So **two sizes of one arrangement are
 now a lesson of their own** (29 pairs among the 119), and so is a lone molecule beside a box and not in its place: with a step of its own it left 39 meV/A where 28 was had without.
+
+What came of it (start 2; the energy's scatter, meV an atom, and the forces, meV/A, on s, u, x, y; the push off the electrons' on the 8 pairs kept back, mean and root mean square, bar):
+
+| | s | u | x | y | push |
+|---|---|---|---|---|---|
+| no such lesson, no lone molecule | 0.79 28 | 0.61 17 | 0.92 23 | 0.36 22 | -217, 399 |
+| a lone molecule beside each box | 1.02 31 | 0.69 19 | 0.89 26 | 0.65 26 | -205, 422 |
+| and two sizes, from the start, at every other | 1.02 45 | 0.49 26 | 0.66 36 | 0.95 34 | +93, 365 |
+| from the start, at every one, four times the weight | 1.90 65 | 1.32 42 | 1.36 54 | 2.57 49 | -46, 561 |
+| **from seven tenths on, at every one** | 1.01 31 | 0.75 19 | 0.93 26 | 0.69 26 | **-27, 183** |
+| the same at four times the weight | 1.11 32 | 0.83 20 | 1.08 26 | 0.89 27 | +1, 282 |
+| start 3, as the fifth row | 1.09 34 | 0.90 21 | 0.99 27 | 0.99 26 | +102, 260 |
+
+As with the energies, what is counted before the forces are learned keeps them from being learned. The fifth row is the usual course now. It asks for the same arrangement at two sizes: of the 40 boxes a new substance starts
+from, some have to be pairs.
