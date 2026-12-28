@@ -678,7 +678,7 @@ from the charges, the walls and the molecules' own energy alone; the small netwo
 | 373 to 376 K | 0.968 | 1.008 | 0.952 +- 0.010 |
 
 So the way is right within its errors, and the last correction is needed: without it the answer is 4 K high. What is weakest is the dense liquid (at 420 K and 1.06 g/cm3 the sixty move the free energy by 0.4 kcal/mol). No state was lost. All but
-the solves took 1.7 hours of the four cores here; with 252 lone molecules (20 min), 40 boxes (2.1 h) and 60 (3.1 h) that is **some 7 hours**, to be timed on the PC (`runs/pc/jobs/0243-water.job`).
+the solves took 1.7 hours of the four cores here; with 252 lone molecules (20 min), 40 boxes (2.1 h) and 60 (3.1 h) that is **some 7 hours**, to be timed on the PC (`runs/pc/next/0245-water.txt`).
 
 **Still set by hand for water**, in `runs/substances/water`: the 32 states, the walls, the lone molecule's charges and the shapes it is solved in; and the form of its own energy, for three atoms. Another substance needs these found.
 
