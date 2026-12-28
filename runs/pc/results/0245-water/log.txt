@@ -305,3 +305,49 @@ p36: -153.6968170583 in 2 steps, 10 s
 p37: -153.6677851486 in 2 steps, 11 s
 p38: -153.7105926310 in 2 steps, 10 s
 p39: -153.6985652538 in 2 steps, 11 s
+p40: -153.7188768941 in 2 steps, 10 s
+p41: -153.7040509832 in 2 steps, 11 s
+p42: -153.7117911867 in 2 steps, 11 s
+p43: -153.7128339236 in 2 steps, 10 s
+p44: -153.7035059543 in 2 steps, 11 s
+p45: -153.6957649188 in 2 steps, 11 s
+p46: -153.6883856672 in 2 steps, 10 s
+p47: -153.7081931382 in 2 steps, 10 s
+48 of pairs.txt solved, 11 s each
+43 of 48 pairs are taught; none nearer than [2.00, 1.40, 1.40, 1.20] A by kinds
+a first network is taught them, and is off them by 1.00 meV an atom, forces 13 meV/A
+12 boxes, 6 of them lone molecules; eased in 1 s
+0.0 ps of 0.8, 9 s, 163 to go; 429.5 ms a step of 2 fs
+0.1 ps of 0.8, 17 s, 154 to go; 429.0 ms a step of 2 fs
+0.1 ps of 0.8, 26 s, 147 to go; 431.3 ms a step of 2 fs
+0.2 ps of 0.8, 34 s, 138 to go; 430.3 ms a step of 2 fs
+0.2 ps of 0.8, 43 s, 129 to go; 429.4 ms a step of 2 fs
+0.2 ps of 0.8, 51 s, 120 to go; 429.1 ms a step of 2 fs
+0.3 ps of 0.8, 60 s, 111 to go; 428.5 ms a step of 2 fs
+0.3 ps of 0.8, 69 s, 103 to go; 428.5 ms a step of 2 fs
+0.4 ps of 0.8, 77 s, 94 to go; 428.5 ms a step of 2 fs
+0.4 ps of 0.8, 86 s, 86 to go; 428.9 ms a step of 2 fs
+0.4 ps of 0.8, 95 s, 77 to go; 429.6 ms a step of 2 fs
+0.5 ps of 0.8, 103 s, 69 to go; 429.3 ms a step of 2 fs
+0.5 ps of 0.8, 112 s, 60 to go; 428.9 ms a step of 2 fs
+0.6 ps of 0.8, 120 s, 51 to go; 428.9 ms a step of 2 fs
+0.6 ps of 0.8, 128 s, 43 to go; 427.8 ms a step of 2 fs
+0.6 ps of 0.8, 136 s, 34 to go; 425.9 ms a step of 2 fs
+0.7 ps of 0.8, 144 s, 25 to go; 424.4 ms a step of 2 fs
+0.7 ps of 0.8, 152 s, 17 to go; 423.1 ms a step of 2 fs
+0.8 ps of 0.8, 160 s, 8 to go; 421.8 ms a step of 2 fs
+0.8 ps of 0.8, 168 s, 0 to go; 420.7 ms a step of 2 fs
+a step: rings and their own molecules 2.33 ms, between molecules 418.23, of it the network 416.62
+260.0 0.9800 8 0.6 | -9.2475 0.4550 | -8310.5 1054.5 | 0.9954
+330.0 1.0200 8 0.6 | -8.2464 0.1937 | -9114.4 530.2 | 0.9945
+420.0 0.9700 8 lost: after 0.58 ps a molecule came apart, where the surface was never taught
+550.0 0.6500 8 0.6 | -4.1270 0.4681 | -5370.5 503.4 | 0.9870
+720.0 0.5000 8 0.6 | -4.6771 0.5892 | -312.7 284.2 | 0.9874
+1000.0 0.6500 8 0.6 | -4.1625 1.1056 | 1018.2 1260.3 | 1.0103
+round 0: the arrangements are drawn
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+r0n0: -614.9338983569 in 2 steps, 263 s
+r0n1: -614.8908853486 in 2 steps, 221 s
+r0n2: -614.9366546315 in 2 steps, 257 s
