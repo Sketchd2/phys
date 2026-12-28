@@ -507,17 +507,10 @@ pub fn run(args: Vec<String>) {
     let set = |name: &str, or: f64| std::env::var(name).map_or(or, |v| v.parse().expect("a number"));
     if what == "lone" {
         let (solved, list) = rest[0].split_once('=').expect("SOLVED=MOLECULES.txt");
-        let (mut solves, mut dipoles) = (Vec::new(), Vec::new());
+        let mut solves = Vec::new();
         for (name, a) in arrangements(&surface, &std::fs::read_to_string(list).expect("the molecules")).expect("molecules") {
-            let text = std::fs::read_to_string(format!("{solved}/{name}.txt")).map_err(|e| e.to_string());
-            match text.as_ref().map_err(String::clone).and_then(|t| answer(t)) {
-                Ok((energy, forces)) => {
-                    let said = text.iter().flat_map(|t| t.lines()).find_map(|l| l.strip_prefix("dipole "));
-                    if let Some(d) = said.and_then(|l| l.split_whitespace().map(|x| x.parse().ok()).collect::<Option<Vec<f64>>>()?.try_into().ok()) {
-                        dipoles.push((a.at.clone(), d, energy));
-                    }
-                    solves.push(super::own::Lone { at: a.at, energy, forces });
-                }
+            match std::fs::read_to_string(format!("{solved}/{name}.txt")).map_err(|e| e.to_string()).and_then(|t| answer(&t)) {
+                Ok((energy, forces)) => solves.push(super::own::Lone { at: a.at, energy, forces }),
                 Err(why) => println!("{name}: {why}: left out"),
             }
         }
@@ -525,16 +518,7 @@ pub fn run(args: Vec<String>) {
         let (own, (e, f, n)) = super::own::Own::fit(&solves).expect("a fit");
         let kcal = MEV / 43.364115;
         println!("{} solves, {:.0} s: {} numbers, wells of width {:.3} about {:.4} bohr; {n} held out: {:.4} kcal/mol, {:.3} kcal/mol/A; believed from {:.3} to {:.3} A; at rest {:.9}", solves.len(), clock.elapsed().as_secs_f64(), own.numbers.len(), own.morse[0], own.morse[1], e * kcal, f * kcal / ANGSTROM, own.edges[0] * ANGSTROM, own.edges[1] * ANGSTROM, own.rest.expect("counted"));
-        // The charges are the dipoles', where there are any: the nearer rest, the more they count,
-        // by the 5 kcal/mol or so that nuclei never at rest have in a few bonds.
-        let mut charges = surface.charges.clone();
-        let low = own.rest.expect("counted");
-        dipoles.iter_mut().for_each(|d: &mut (Vec<[f64; 3]>, [f64; 3], f64)| d.2 = 1.0 / (1.0 + (d.2 - low) * kcal / 5.0).powi(2));
-        if let Some((each, off)) = super::charges::from_dipoles(&surface.molecule, &dipoles) {
-            println!("charges by {} dipoles, missed by {:.1}% of them: {each:.4?}; they were {:.4?}", dipoles.len(), 100.0 * off, charges.each);
-            charges.each = each;
-        }
-        std::fs::write(out, Surface { own, charges, ..surface }.written()).expect("the surface's file");
+        std::fs::write(out, Surface { own, ..surface }.written()).expect("the surface's file");
         return;
     }
     if what == "small" {

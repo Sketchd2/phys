@@ -12,8 +12,8 @@
 //! shapes of a lone molecule to be solved; and `states.txt`, a line `KELVIN G/CM3` for each state to be run,
 //! from the coldest liquid to the hot gas.
 //!
-//! 1. **The molecule by itself**: `molecules.txt` solved, its own energy fitted, and its charges found from
-//!    its dipoles.
+//! 1. **The molecule by itself**: `molecules.txt` solved, its own energy fitted; it is solved once more at rest,
+//!    and its charges are those that make its dipole.
 //! 2. **Rounds**, [`ROUNDS`] of [`BOXES`] boxes of eight molecules. Each round's arrangements are where the
 //!    surface as it stands takes the molecules: the first round has only the charges, the walls and the molecules' own
 //!    energy, and each later one the large network taught on all boxes before. Where a surface knows nothing its
@@ -140,6 +140,20 @@ impl Work {
     }
 }
 
+/// The charges that make the dipole a molecule at rest was found to have. One dipole tells them
+/// only where few kinds of atom share it, and what it does not tell is refused. (Taken from
+/// every shape solved, bent and stretched, they came out a tenth too small for water at
+/// rest, which is what pulls from afar.)
+fn charged(surface: &Surface, solved: &str) -> Result<Vec<f64>, String> {
+    let d: Vec<f64> = solved.lines().find_map(|l| l.strip_prefix("dipole ")).ok_or("the solver says no dipole")?.split_whitespace().map(|x| x.parse().map_err(|e| format!("{x}: {e}"))).collect::<Result<_, _>>()?;
+    let d: [f64; 3] = d.try_into().map_err(|_| "a dipole is three numbers")?;
+    let (each, off) = super::charges::from_dipoles(&surface.molecule, &[(surface.own.shape.clone(), d, 1.0)]).ok_or("one dipole does not tell this molecule's charges")?;
+    if off > 0.01 {
+        return Err(format!("the dipole is missed by {:.0}% with one charge to a kind of atom", 100.0 * off));
+    }
+    Ok(each)
+}
+
 fn put(out: &mut String, surface: &Surface, name: &str, a: &Arrangement) {
     writeln!(out, "box {name} {:.10} {}", a.edge, a.at.len()).expect("text");
     a.at.iter().zip(a.kinds.iter()).for_each(|(x, k)| writeln!(out, "{} {:.8} {:.8} {:.8}", surface.elements[*k], x[0], x[1], x[2]).expect("text"));
@@ -186,7 +200,15 @@ pub fn run(args: Vec<String>) {
         super::teach::run(["lone", &w.file("start.surface").to_string_lossy(), &w.file("own.surface").to_string_lossy(), &format!("{}={}", w.file("solved").display(), w.file("molecules.txt").display())].map(String::from).to_vec());
         w.say("the molecule's own energy is fitted");
     }
-    let own = w.surface("own.surface");
+    let mut own = w.surface("own.surface");
+    if !w.has("rest.txt") {
+        let mut out = String::new();
+        put(&mut out, &own, "rest", &Arrangement { edge: 0.0, kinds: own.kinds(1), at: own.own.shape.clone() });
+        w.write("rest.txt", &out);
+    }
+    w.solve("rest.txt");
+    own.charges.each = charged(&own, &w.read("solved/rest.txt")).unwrap_or_else(|e| panic!("the charges: {e}"));
+    w.say(&format!("its charges are {:.4?}", own.charges.each));
     let atoms = own.own.atoms;
 
     // 2. Rounds.
@@ -364,6 +386,17 @@ mod tests {
             }
         }
         assert!((b.at[3][0] - b.at[0][0] - 5.5).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_charges_are_the_dipoles() {
+        let s = Surface::read(include_str!("../../tests/data/small.surface")).expect("a surface");
+        let d: [f64; 3] = std::array::from_fn(|k| s.own.shape.iter().zip([-0.8, 0.4, 0.4]).map(|(r, q)| r[k] * q).sum());
+        let got = charged(&s, &format!("energy -76\ndipole {} {} {}\n", d[0], d[1], d[2])).expect("charges");
+        assert!(got.iter().zip([-0.8, 0.4, 0.4]).all(|(a, b)| (a - b).abs() < 1e-3), "{got:?}");
+        // Off the molecule's own axis no charge to a kind makes it.
+        assert!(charged(&s, &format!("dipole {} {} {}\n", d[0], d[1], d[2] + 1.0)).is_err());
+        assert!(charged(&s, "energy -76\n").is_err());
     }
 
     #[test]
