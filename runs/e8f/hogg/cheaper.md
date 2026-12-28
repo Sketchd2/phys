@@ -739,3 +739,16 @@ liquid does come to 1.25 A there, so the wall is not to be moved in. The small n
 as long, what the processor does alone as long as before. The solver's code is the same. Between jobs the card is cool and idle. The runner now writes down its heat, clock and power every 20 minutes.
 **Why it is slow:** at 01:43 the card was 100% busy at 1,200 of its 2,145 MHz, 45 of 170 W, 55 C, and gave idleness as what held it back. It stays in a low-power state under this load, now and then and not always: of the third round's boxes some take
 185 s and some 240.
+
+## Another molecule: ammonia
+
+The owner asked for another molecule on the PC (29 December). `runs/substances/ammonia` holds one file, made by `phys-teach start` from the molecule `phys-grow` grew: its elements, masses and shape at rest. Everything else is found.
+
+- **The own energy of any few atoms** (`src/learned/any.rs`): a polynomial in Morse's variable of every pair of atoms, the same however like atoms are exchanged; the exchanges are those the bonds allow. On water's 252 solves 0.0013 kcal/mol held out where
+  the form made for water has 0.0016, never more than 0.0022 from it under 30 kcal/mol, 1.7 us an answer. Ammonia: 320 solves, 348 numbers to the seventh power, 0.0054 kcal/mol and 0.055 kcal/mol/A held out. For half a dozen atoms; past that the words are too many.
+- **Its shapes:** 200 about rest, then twice 60 from a run of the molecule on what was found so far.
+- **Its charges** by its dipole at rest: 0.2635 on a hydrogen, some 1.45 D (1.47 measured).
+- **Its states:** water's 32 in shares of Boyle's temperature and volume, by the pairs' network (water 1,713 K and 1.712 cm3/g; ammonia 858 K and 2.815). That puts ammonia's densest at 0.67 g/cm3, where its liquid has about 0.7, and its coldest far under its freezing point. So
+  after the second and fourth rounds **the liquid is looked at** (`whole::scouted`): boxes that yield find how dense it is, and it boils near where a molecule holds as many `kT` as water's does (Trouton). Tried on water from a scale 20 and 35% off: 404 K and 1.00 g/cm3, for
+  392 and 0.95.
+- On the processor here: 320 molecules in an hour, 48 pairs in half of one, the first round drawn with none lost.

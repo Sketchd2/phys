@@ -21,7 +21,9 @@
 //!    the taught were: nearer than that it has been told nothing. One pair stays beside every box from here on.
 //!    The first round is drawn by what this network says of every two molecules in a box, added up;
 //!    of a crowd it has been told nothing, and asked of one it says nonsense.
-//!    The states are [`PATTERN`]'s, by Boyle's temperature and volume, which those pairs tell.
+//!    The states are [`PATTERN`]'s, by Boyle's temperature and volume, which those pairs tell. That is near enough
+//!    to begin with; after the rounds of [`SCOUTS`] a short run on the large network finds about where the liquid
+//!    boils and how dense it is there, and the pattern is laid by those.
 //! 3. **Rounds** of boxes of eight molecules ([`ROUNDS`]). Each round's arrangements are where the
 //!    surface as it stands takes the molecules, by the large network taught on all before. Where a surface knows nothing its
 //!    molecules come apart, and what they were like just before is what it most needs to be told. One in
@@ -72,6 +74,11 @@ const MANY: usize = 27;
 /// it goes there at, kelvin, hot for any liquid.
 const SHAPES: [usize; 2] = [200, 60];
 const HOT: f64 = 1000.0;
+/// Where on that pattern water boils at one atmosphere: the share of Boyle's temperature, and the density there by his
+/// volume, as [`scouted`] finds it (1.00 g/cm3, for the liquid's 0.95).
+const BOILS: (f64, f64) = (0.2288, 1.72);
+/// The rounds (from nought) after which the states are looked for again.
+const SCOUTS: [usize; 2] = [1, 3];
 /// The states, in shares of Boyle's temperature and by Boyle's volume (`free::Virial::boyle`): those that told all of
 /// water's (`cheaper.md`), from its liquid under its freezing point to six tenths of Boyle's temperature.
 const PATTERN: [(f64, f64); 32] = [
@@ -212,6 +219,66 @@ impl Between for Nothing {
     fn answers(&self, a: &[Arrangement]) -> Vec<Answer> {
         a.iter().map(|a| Answer { energy: 0.0, forces: vec![[0.0; 3]; a.at.len()], stretch: 0.0 }).collect()
     }
+}
+
+/// The states of `states.txt`, the coldest and thinnest first.
+fn states(w: &Work) -> Vec<[f64; 2]> {
+    let mut given: Vec<[f64; 2]> = w.read("states.txt").lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).map(|l| {
+        let v: Vec<f64> = l.split_whitespace().take(2).map(|x| x.parse().expect("KELVIN G/CM3")).collect();
+        [v[0], v[1]]
+    }).collect();
+    given.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    given
+}
+
+/// The pattern by a Boyle's temperature, kelvin, and his volume, cm3/g.
+fn laid(t: f64, v: f64) -> String {
+    PATTERN.iter().map(|(a, b)| format!("{:.1} {:.4}\n", a * t, b / v)).collect()
+}
+
+/// About where the liquid boils at one atmosphere and how dense it is there, kelvin and g/cm3. Boxes that yield
+/// ([`Vessel::yielding`]) find how dense it is at a few temperatures and what a molecule holds there, and it boils near where
+/// that is as many times its warmth as water's is: Trouton found that of all liquids to within a seventh or so.
+/// It is for laying the states by and for nothing that is kept.
+pub fn scouted(own: &Surface, net: &Large, scale: (f64, f64), seed: u64) -> Option<(f64, f64)> {
+    /// What a molecule of water holds in its liquid at 392 K, in shares of `kT`, by this same way.
+    const HOLDS: f64 = 12.3;
+    const COPIES: usize = 2;
+    let grams = own.masses.iter().sum::<f64>() / super::run::GRAM;
+    let kelvins: Vec<f64> = [0.13, 0.18, 0.24, 0.31].iter().map(|t| t * scale.0).collect();
+    let edge = (FEW as f64 * grams * scale.1 / BOILS.1).cbrt() / super::run::CM;
+    let boxes = kelvins.iter().flat_map(|t| [*t; COPIES]).enumerate().map(|(i, t)| Vessel::new(own, FEW, edge, t, seed, i as u64)).collect();
+    let mut all = Boxes { surface: own, engine: net, boxes, pace: Pace::default(), spent: [0.0; 3], still: false };
+    all.begin(0.05, 200);
+    // What nothing but the bath would hold in the molecules' own swings is not asked: only what is between them is read.
+    let steps = |ps: f64| (1000.0 * ps / all.covers()) as usize;
+    let (settle, whole) = (steps(0.8), steps(2.0));
+    let mut read = vec![(0.0, 0.0, 0usize); kelvins.len()];
+    for step in 0..whole {
+        all.step();
+        for (i, b) in all.boxes.iter_mut().enumerate() {
+            if !b.stopped && !b.holds(own) {
+                b.stopped = true;
+            }
+            if b.stopped {
+                continue;
+            }
+            b.yielding(own.own.atoms);
+            if step >= settle {
+                let r = &mut read[i / COPIES];
+                r.0 += b.reading().between / FEW as f64;
+                r.1 += FEW as f64 * grams / (b.edge * super::run::CM).powi(3);
+                r.2 += 1;
+            }
+        }
+    }
+    let found: Vec<(f64, f64, f64)> = kelvins.iter().zip(&read).filter(|(_, r)| r.2 > 0).map(|(t, r)| (*t, -r.0 / r.2 as f64 / (crate::liquid::K_B * t), r.1 / r.2 as f64)).collect();
+    found.iter().for_each(|(t, h, d)| println!("  at {t:.0} K it is {d:.3} g/cm3, and a molecule holds {h:.1} kT"));
+    // It holds less the hotter it is; between the two on either side, or by the last two where it is past them.
+    let at = found.windows(2).find(|w| w[1].1 <= HOLDS).or(found.windows(2).last())?;
+    let ((a, p, d), (b, q, e)) = (at[0], at[1]);
+    let share = ((HOLDS - p) / (q - p)).clamp(-1.0, 2.0);
+    (p > q && d > 0.0).then(|| (a + share * (b - a), d + share * (e - d)))
 }
 
 /// About how many atoms are within `reach` of one in a liquid, each atom taken to fill a sphere of two and a half
@@ -456,14 +523,11 @@ pub fn run(args: Vec<String>) {
         let kelvins = (0..60).map(|i| 50.0 * 400f64.powf(i as f64 / 59.0));
         let (t, v) = super::free::Virial::by(&own, net.reach, &|a| net.answer(a).energy, kelvins, 20000).boyle().expect("a temperature where two molecules' pull and push are even");
         w.say(&format!("Boyle's temperature is {t:.0} K, and his volume {v:.3} cm3/g"));
-        w.write("states.txt", &PATTERN.iter().map(|(a, b)| format!("{:.1} {:.4}\n", a * t, b / v)).collect::<String>());
+        w.write("states.txt", &laid(t, v));
+        w.write("scale.txt", &format!("{t} {v}\n"));
         w.keep("states.txt");
     }
-    let mut given: Vec<[f64; 2]> = w.read("states.txt").lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).map(|l| {
-        let v: Vec<f64> = l.split_whitespace().take(2).map(|x| x.parse().expect("KELVIN G/CM3")).collect();
-        [v[0], v[1]]
-    }).collect();
-    given.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    let mut given = states(&w);
 
     // 3. Rounds.
     let mut all: Vec<Box> = Vec::new();
@@ -506,6 +570,28 @@ pub fn run(args: Vec<String>) {
             w.write(&net, &best.written());
             w.keep(&net);
             w.say(&format!("round {round}: taught {} boxes", shown.len()));
+        }
+        // Where the states were found and not given, they are looked for again.
+        if SCOUTS.contains(&round) && w.has("scale.txt") {
+            let to = format!("scout-{round}");
+            if !w.has(&format!("{to}.txt")) {
+                let net = Large::read(&w.read(&net)).expect("a large network");
+                let text = w.read("scale.txt");
+                let v: Vec<f64> = text.split_whitespace().map(|x| x.parse().expect("a scale")).collect();
+                let found = scouted(&own, &net, (v[0], v[1]), 500 + round as u64);
+                match found {
+                    Some((boils, dense)) => {
+                        let (t, v) = (boils / BOILS.0, BOILS.1 / dense);
+                        w.say(&format!("a look at the liquid: it boils near {boils:.0} K, at {dense:.3} g/cm3; the states are laid by that"));
+                        w.write("states.txt", &laid(t, v));
+                        w.write("scale.txt", &format!("{t} {v}\n"));
+                        w.keep("states.txt");
+                    }
+                    None => w.say("a look at the liquid did not find where it boils; the states stay"),
+                }
+                w.write(&format!("{to}.txt"), &format!("{found:?}\n"));
+            }
+            given = states(&w);
         }
     }
     let large = Large::read(&w.read(&format!("round-{}.large", ROUNDS.len() - 1))).expect("a large network");
@@ -723,6 +809,24 @@ mod tests {
             assert_eq!(moved.len(), 1);
             (0..3).for_each(|k| assert!((b.at[3 * moved[0] + 1][k] - b.at[3 * moved[0]][k] - s.own.shape[1][k] + s.own.shape[0][k]).abs() < 1e-9));
         }
+    }
+
+    /// A box that nothing holds together grows, whole molecules and all, and a crushed one more at a step.
+    #[test]
+    fn a_box_yields_to_what_pushes_it() {
+        let s = Surface::read(include_str!("../../tests/data/small.surface")).expect("a surface");
+        let mut all = Boxes { surface: &s, engine: &Nothing, boxes: vec![Vessel::new(&s, FEW, 14.0, 900.0, 3, 0)], pace: Pace::default(), spent: [0.0; 3], still: false };
+        all.begin(0.05, 50);
+        let was = all.boxes[0].middles();
+        for _ in 0..20 {
+            all.step();
+            all.boxes[0].yielding(3);
+        }
+        let b = &all.boxes[0];
+        assert!(b.edge > 14.05 && b.edge < 14.0 * 1.004f64.powi(20), "{}", b.edge);
+        assert!(b.holds(&s));
+        let bond = |x: &[[f64; 3]]| (0..3).map(|k| (x[4][k] - x[3][k]).powi(2)).sum::<f64>().sqrt();
+        assert!((bond(&b.middles()) - bond(&was)).abs() < 0.5);
     }
 
     #[test]

@@ -194,6 +194,21 @@ self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
             .collect()
     }
 
+    /// Lets the box grow, or shrink, by a little of what it is pushed out, or in, for each step: every molecule
+    /// carried whole. It finds the density at which it pushes with nothing, roughly and quickly; its
+    /// swings about that are not the liquid's own.
+    pub fn yielding(&mut self, atoms: usize) {
+        // Ten thousand bar is about what a liquid gives a twentieth of its room to, whichever it is.
+        const HARD: f64 = 1e4 / crate::liquid::BAR_PER_HARTREE_PER_BOHR3;
+        let by = 1.0 + (self.reading().pressure / HARD * 0.007).clamp(-0.004, 0.004);
+        self.edge *= by;
+        let root = (self.beads as f64).sqrt();
+        for m in self.place[0].chunks_exact_mut(atoms) {
+            let middle: [f64; 3] = std::array::from_fn(|k| m.iter().map(|x| x[k]).sum::<f64>() / atoms as f64 / root);
+            m.iter_mut().for_each(|x| (0..3).for_each(|k| x[k] += (by - 1.0) * middle[k] * root));
+        }
+    }
+
     /// Every bead as an arrangement; none of a molecule alone.
     pub fn ring(&self) -> Vec<Arrangement> {
         if self.edge.is_infinite() || self.stopped {
