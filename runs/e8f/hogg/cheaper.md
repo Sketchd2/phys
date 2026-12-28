@@ -536,3 +536,17 @@ seen once more, by a third road; they are being solved again (`02292`). A result
 
 **The first six of the sixty** (`02292`), solved four ways as they should be: electrons less A4 -0.08 +- 0.05 meV an atom, scatter 0.13, forces 21 meV/A; less C2 +0.2 +- 0.3, scatter 0.8, 17. And with C2 in A4's
 place for what the small network misses, 392.4 +- 1.0 K for A4's 393.1.
+
+## Water on vdW-DF2 boils at 392 K
+
+The sixty boxes from the small network's own runs, solved four ways (`02292`, 3 h on the PC, all converged). Electrons less network, meV an atom, and the free energy moved by it on top of the small network's miss
+(`simulation/electrons.py`: means by state, the variance and what the two misses share from all sixty):
+
+| by way of | mean | scatter, kT a box | boils at 1 atm | 10 bar | heat of vaporisation, 373 K | density, 300 K |
+|---|---|---|---|---|---|---|
+| A4 (82 boxes, taught on from the old ones) | +0.36 +- 0.12 | 0.54 | **391.7 +- 1.2 K** | 479.7 +- 2.1 | 10.04 +- 0.08 | 0.974 |
+| C2 (82 boxes, from nothing) | +0.16 +- 0.10 | 0.40 | **392.4 +- 1.2 K** | 480.1 +- 1.9 | 10.09 +- 0.06 | 0.977 |
+| measured, for judging | | | 373.1 | 453.0 | 9.72 | 0.997 |
+
+The two roads agree within their errors, so the surface learned is the functional's own to about a kelvin, and **the 19 K left over are mostly vdW-DF2's**. Not in the errors: images at the boxes' corners (0.1 to 0.2 meV an atom, half
+a kelvin up), the basis cut at 0.1, and 27 molecules for the many. From 373 to 392 is 5%; the heat of vaporisation is 4% too large, the same fault seen twice.
