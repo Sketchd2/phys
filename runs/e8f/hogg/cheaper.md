@@ -751,4 +751,4 @@ The owner asked for another molecule on the PC (29 December). `runs/substances/a
 - **Its states:** water's 32 in shares of Boyle's temperature and volume, by the pairs' network (water 1,713 K and 1.712 cm3/g; ammonia 858 K and 2.815). That puts ammonia's densest at 0.67 g/cm3, where its liquid has about 0.7, and its coldest far under its freezing point. So
   after the second and fourth rounds **the liquid is looked at** (`whole::scouted`): boxes that yield find how dense it is, and it boils near where a molecule holds as many `kT` as water's does (Trouton). Tried on water from a scale 20 and 35% off: 404 K and 1.00 g/cm3, for
   392 and 0.95.
-- On the processor here: 320 molecules in an hour, 48 pairs in half of one, the first round drawn with none lost.
+- On the processor here: 320 molecules in an hour, 48 pairs in half of one, the first round drawn with none lost, and its first box solved four ways in 2 visits and 15 coarse steps, 1.3 times a water box's time (1,360 functions for 1,096).
