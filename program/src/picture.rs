@@ -212,6 +212,29 @@ pub struct Choices {
     pub fov: f64,
     /// Radians a pixel covers.
     pub pixel: f64,
+    /// How wide the screen is against its height: what is to either side of it is
+    /// not worked out, and nor is what is behind something. Zero for everything
+    /// in front, hidden or not.
+    pub wide: f64,
+}
+
+/// What is on the screen: the sines and cosines of half its width and height.
+struct Edges {
+    across: Option<(f64, f64)>,
+    up: (f64, f64),
+}
+
+impl Edges {
+    fn of(choose: &Choices) -> Edges {
+        let t = (0.5 * choose.fov).tan();
+        Edges { across: (choose.wide > 0.0).then(|| (choose.wide * t).atan().sin_cos()), up: t.atan().sin_cos() }
+    }
+
+    /// Whether none of a ball at `at`, `reach` metres in radius, can be seen.
+    fn miss(&self, at: Vec3, reach: f64) -> bool {
+        let Some((s, c)) = self.across else { return false };
+        at.z * s - at.x.abs() * c < -reach || at.z * self.up.0 - at.y.abs() * self.up.1 < -reach
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -261,6 +284,68 @@ impl Eye {
     }
 }
 
+/// A ball nothing shows through, for what is behind it.
+struct Shade {
+    dir: Vec3,
+    /// Half the angle it covers, and how far off its edge is.
+    half: f64,
+    edge: f64,
+}
+
+/// The balls worth looking behind, widest first.
+struct Shades(Vec<Shade>);
+
+impl Shades {
+    /// Every solid ball in the scene that covers more than a few pixels: a world,
+    /// as far out as all of its ground reaches, and what is drawn as one whole.
+    fn of(known: &Known, eye: &Eye, choose: &Choices) -> Shades {
+        if !(choose.wide > 0.0) {
+            return Shades(Vec::new());
+        }
+        // How far in the ground of each world goes, as told.
+        let mut worlds: std::collections::HashMap<PathKey, f64> = std::collections::HashMap::new();
+        for (&key, h) in known.iter() {
+            if let Some(g) = h.ground() {
+                let low = g.heights.iter().cloned().fold(0.0f32, f32::min) as f64;
+                let over = if g.face == WHOLE_BALL { 0.0 } else { known.get(h.facts.parent).and_then(|p| Some(sits((p, p.ground()?), h, g))).unwrap_or(0.0).min(0.0) };
+                // The deepest a coarse cell's bed is drawn (`bed_under`).
+                let inside = g.sphere + low + over - bed_under(known, key, f64::INFINITY);
+                let r = worlds.entry(ball_of(known, key)).or_insert(f64::INFINITY);
+                *r = r.min(inside);
+            }
+        }
+        let mut out: Vec<Shade> = known
+            .iter()
+            .filter_map(|(key, h)| {
+                let r = match worlds.get(key) {
+                    // Drawn in flat pieces, whose middles are under the round.
+                    Some(r) => r * (1.0 - 1e-3),
+                    None if h.described.is_none() && h.specks.is_empty() && !is_gas(&stuff_of(known, h, 0.0)) => h.facts.radius * (1.0 - 1e-6),
+                    None => return None,
+                };
+                let to = eye.see(h.place.at);
+                let d = to.norm();
+                (d > r && r / d > 4.0 * choose.pixel).then(|| {
+                    let edge = ((d - r) * (d + r)).sqrt();
+                    Shade { dir: to.scale(1.0 / d), half: r.atan2(edge), edge }
+                })
+            })
+            .collect();
+        out.sort_by(|a, b| b.half.total_cmp(&a.half));
+        out.truncate(8);
+        Shades(out)
+    }
+
+    /// Whether all of a ball at `at`, `reach` metres in radius, is behind one.
+    fn hide(&self, at: Vec3, reach: f64) -> bool {
+        if self.0.is_empty() {
+            return false;
+        }
+        let d = at.norm();
+        self.0.iter().any(|s| d - reach > s.edge && (at.dot(s.dir) / d).clamp(-1.0, 1.0).acos() + (reach / d).min(1.0).asin() < s.half)
+    }
+}
+
 /// What a node is made of, for the optics.
 fn stuff_of<'a>(known: &'a Known, h: &Held, temperature: f64) -> Stuff<'a> {
     let r = h.facts.radius.max(1e-300);
@@ -303,6 +388,8 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
         out.up = f3(eye.dir(anchor.place.turn.rotate(up)));
     }
 
+    let shades = Shades::of(known, &eye, choose);
+
     // What shines, and how brightly here: watts a square metre.
     let mut shining: Vec<(f64, Vec3, f64, f64)> = Vec::new();
     let mut points: Vec<(f64, Puff, Rgb)> = Vec::new();
@@ -313,13 +400,18 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
         let r = h.facts.radius;
         match &h.described {
             Some(Described::Ground(g)) => {
-                ground(&mut out, known, key, h, g, &eye, optics, choose);
+                ground(&mut out, known, key, h, g, &eye, optics, choose, &shades);
                 if g.face == WHOLE_BALL {
                     out.nearest = out.nearest.min((d - g.sphere).abs().max(1e-9));
                 }
             }
             Some(Described::Sheet(s)) => {
                 if let Some(under) = known.get(h.facts.parent) {
+                    let middle = eye.see(under.place.at + under.place.turn.rotate(s.corner + s.u.scale(0.5 * s.nx as f64 * s.dx) + s.v.scale(0.5 * s.ny as f64 * s.dx)));
+                    let tall = s.bed.iter().zip(&s.depth).filter(|(b, _)| b.is_finite()).map(|(b, d)| (b.abs() + d.abs()) as f64).fold(0.0, f64::max);
+                    if shades.hide(middle, (s.nx + s.ny) as f64 * s.dx + tall) {
+                        continue;
+                    }
                     let Some(level) = Level::shown(known, h.facts.parent, s) else { continue };
                     sheet(&mut out, &stuff_of(known, h, h.facts.temperature), under.place, &level, &eye, optics);
                 }
@@ -410,6 +502,12 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
             shining.push((h.facts.luminosity / (4.0 * std::f64::consts::PI * d * d), to, hot, r));
         }
 
+        // Light it still sends elsewhere, and nothing here. Haze is drawn wider
+        // than it is.
+        if h.specks.is_empty() && shades.hide(to, 3.0 * r) {
+            continue;
+        }
+
         // The node itself, where there is nothing in it to show instead — or
         // where there is and it cannot be seen for the glare.
         let medium = optics.medium(&stuff);
@@ -448,6 +546,9 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                 out.nearest = out.nearest.min((at.norm() - reach).max(1e-9 * reach));
                 continue;
             }
+            if shades.hide(at, 3.0 * reach) {
+                continue;
+            }
             let own = |of_its_own: &mut std::collections::HashMap<u32, Surface>| -> Surface {
                 if s.substance == u32::MAX {
                     return whole_surface;
@@ -484,7 +585,14 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
             }
             out.nearest = out.nearest.min((at.norm() - size).max(1e-3 * size));
             let kind = s.kind;
-            let floats = kind == BodyKind::GasParcel as u8 || kind == BodyKind::Super as u8 || kind == BodyKind::Star as u8 || gas;
+            let floats = kind == BodyKind::GasParcel as u8 || kind == BodyKind::Super as u8 || kind == BodyKind::Star as u8
+                || if stuff.pools.is_empty() {
+                    // Nobody has said what any of it is, so each is what it is
+                    // itself: a moon is not a gas for there being nothing round it.
+                    is_gas(&Stuff { density: s.mass as f64 / (4.0 / 3.0 * std::f64::consts::PI * size.powi(3)).max(1e-300), temperature: if warm { s.temperature as f64 } else { 0.0 }, ..Default::default() })
+                } else {
+                    gas
+                };
             if floats {
                 let v = 4.0 / 3.0 * std::f64::consts::PI * size.powi(3);
                 let here = Stuff { density: s.mass as f64 / v.max(1e-300), temperature: if warm { s.temperature as f64 } else { 0.0 }, ..stuff.clone() };
@@ -522,9 +630,26 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
     out
 }
 
+/// Whether one node is what another is in, at any remove.
+fn holds(known: &Known, outer: PathKey, inner: PathKey) -> bool {
+    let mut at = inner;
+    while let Some(h) = known.get(at) {
+        if h.facts.parent == at {
+            return false;
+        }
+        at = h.facts.parent;
+        if at == outer {
+            return true;
+        }
+    }
+    false
+}
+
 /// A gas in a planet's own air, which the air's description already draws.
 fn inside_air(known: &Known, h: &Held) -> bool {
     known.iter().any(|(_, a)| match &a.described {
+        // What the planet itself is in is not in its air.
+        Some(Described::Air(_)) if holds(known, h.facts.key, a.facts.parent) => false,
         Some(Described::Air(x)) => known.get(a.facts.parent).is_some_and(|p| {
             let up = (h.place.at - p.place.at).norm() - h.facts.radius - x.base;
             let around = x.density * (-(up.max(0.0)) / x.height.max(1e-300)).exp();
@@ -780,7 +905,7 @@ fn lowest_round(g: &GroundView, slot: usize) -> f64 {
 
 /// The cells of a piece of ground, drawn as the surface through their tops.
 #[allow(clippy::too_many_arguments)]
-fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundView, eye: &Eye, optics: &dyn Optics, choose: &Choices) {
+fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundView, eye: &Eye, optics: &dyn Optics, choose: &Choices, shades: &Shades) {
     let rule = rule_of(g);
     let stuff = stuff_of(known, h, h.facts.temperature);
     let look = optics.surface(&stuff);
@@ -802,6 +927,8 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
         _ => -bed_beside,
     };
     let highest = g.heights.iter().cloned().fold(0.0f32, f32::max) as f64;
+    let lowest = g.heights.iter().cloned().fold(0.0f32, f32::min) as f64;
+    let edges = Edges::of(choose);
     // How far round the ball can be seen.
     let horizon = (g.sphere / (g.sphere + over)).acos() + (2.0 * highest / g.sphere).sqrt();
 
@@ -817,6 +944,12 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
             continue;
         }
         let (right, forth, _) = face_axes(piece.face);
+        // Most pieces of the ground about somebody are to one side or behind.
+        let all = 1.5 * span * g.sphere + highest - lowest + (bed + beside).abs();
+        let middle = put(cube_to_sphere(piece.face, a0, b0).scale(g.sphere - bed));
+        if edges.miss(middle, all) || shades.hide(middle, all) {
+            continue;
+        }
         let hw = span / cells as f64;
         let lift = Lift::of(&g.heights, if slot == u32::MAX { cells } else { 0 });
         let step = 2.0 * hw * g.sphere;
@@ -850,6 +983,9 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
                 } else {
                     beside
                 };
+                if edges.miss(middle, reach - lowest + (bed + floor).abs()) {
+                    continue;
+                }
                 // How far this surface stands over the finer ground in the hole,
                 // or the coarser ground beside it, at each corner.
                 let mut over_it: Vec<f64> = Vec::new();

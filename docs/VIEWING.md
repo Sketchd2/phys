@@ -306,6 +306,44 @@ re-expressed, so the numbers stay small from a pebble to a galaxy.
   shader from its height over the surface and not from its centre, which stays
   exact with the camera a metre over 6,371 km.
 
+## How much is drawn, and what is not
+
+**The tree it descends is the world's own.** `World::render_tracked` walks out from
+what the camera is by, and goes into a node only while that node covers more than
+a set angle, so the walk is bounded by the screen and not by the world. The ground
+does the same: each piece of a planet's surface is divided into 54 by 54, and the
+finer piece stands in the coarser one's place where the camera is near enough. It
+is what an octree does, on the tree that is there already, whose levels are the
+engine's and may be 54 across and not 2. A second tree for the picture would be a
+second account of what is where. Measured on the Earth from 14,000 km up to 13 m,
+the triangles on the screen and over a pixel are between 9,000 and 24,000
+throughout, which is what a level of detail is for.
+
+**What cannot be seen is left out**, before it is worked out: what is over the
+horizon of its own world, to one side of the screen, or behind a solid ball,
+whether a world as far out as all of its ground reaches or anything drawn as one
+whole. The first version left out only what was behind the camera, and at 255 m
+over the Earth 97% of the triangles it made were off the screen:
+
+```text
+                          before    after
+  255 m up, a picture     153 ms    5.8 ms on the processor
+            corners       1.08 M    36 k
+            worth drawing 20,377    20,377 triangles
+```
+
+Hills and walls hide nothing yet but by the card's own depth test, and nor does a
+body that is not a node of its own.
+
+**The world is not told what was left out, and goes on.** It is done to the picture,
+after the scene has come. What the engine spends its time on depends on where a
+steered camera is and how finely it asks, never on which way it faces
+(`a_world_goes_on_behind_your_back`), and a test does not hear of the camera at all.
+
+Where an octree would earn its place is a crowd with no levels in it, such as the
+20,000 bodies of one piece of a galaxy: a far part of it could be drawn as a few
+hundred clumps. That is most of what is left to save, and it is not done.
+
 ## Colour is approximate, and says so
 
 `program/src/optics.rs` is the only place that says what a substance looks like,
@@ -490,6 +528,10 @@ cut: the world kept between viewers, a line lost and made again to the same view
 quiet line not taken for a lost one, a test run for each viewer and said to have
 passed, and strangers and other versions turned away. Tried against eleven planted
 defects.
+
+What is left out of a picture is checked by drawing it with and without: the same to
+the pixel looking twelve ways round from over the lake, and from 24 places behind the
+Earth as the moon goes out of sight, `program/tests/watched.rs`.
 
 
 `program/tests/watched.rs` opens the three tests of the done-when, draws them

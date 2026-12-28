@@ -288,10 +288,11 @@ impl Session {
         self.camera = self.first_look();
     }
 
-    /// What there is to see.
-    pub fn picture(&mut self, optics: &dyn Optics, pixel: f64) -> Picture {
+    /// What there is to see, on a screen `wide` by `high`; everything there is in
+    /// front where `wide` is zero.
+    pub fn picture(&mut self, optics: &dyn Optics, wide: u32, high: u32) -> Picture {
         let Some(c) = &self.camera else { return Picture { fov: 1.0, nearest: 1.0, exposure: 1.0, ..Default::default() } };
-        let p = compose(&self.known, c, optics, &Choices { lamp: self.lamp, fov: c.fov, pixel });
+        let p = compose(&self.known, c, optics, &Choices { lamp: self.lamp, fov: c.fov, pixel: 1.0 / high.max(1) as f64, wide: wide as f64 / high.max(1) as f64 });
         self.middle = p.middle;
         // With nothing in it there is nothing to be near, and it stays as it was:
         // an endless speed is no speed.

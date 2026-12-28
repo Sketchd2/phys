@@ -179,7 +179,6 @@ fn keep_door(at: &str, what: &str, one: Option<&str>, two: Option<&str>) -> Resu
 fn take_picture(events: &Receiver<Event>, test: Option<&mut Running>, how: &Shoot) -> Result<(), String> {
     let mut screen = Offscreen::new(how.size.0, how.size.1, false)?;
     let optics = Approximate;
-    let pixel = 1.0 / how.size.1 as f64;
     let mut moves = how.moves.iter();
     let mut wait = 0u64;
     let mut wrong: Option<String> = None;
@@ -188,7 +187,7 @@ fn take_picture(events: &Receiver<Event>, test: Option<&mut Running>, how: &Shoo
             return false;
         }
         // The picture is what says what is in the middle.
-        s.picture(&optics, pixel);
+        s.picture(&optics, how.size.0, how.size.1);
         if wait > 0 {
             wait -= 1;
             return false;
@@ -225,7 +224,7 @@ fn take_picture(events: &Receiver<Event>, test: Option<&mut Running>, how: &Shoo
     if let Some(e) = wrong {
         return Err(e);
     }
-    let picture = session.picture(&optics, pixel);
+    let picture = session.picture(&optics, how.size.0, how.size.1);
     let mut setter = Setter::new();
     if how.words {
         let said = session.words(&optics, picture.light.map(|l| l.lamp), false, &[]);
@@ -430,7 +429,7 @@ impl App {
         };
         let done = Offscreen::new(w, h, false).and_then(|mut o| {
             o.renderer.ruled = self.ruled;
-            let p = s.picture(&self.optics, 1.0 / h as f64);
+            let p = s.picture(&self.optics, w, h);
             o.shoot(&p, &phys_program::hud::Words::none()).save(&file).map_err(|e| e.to_string())
         });
         self.note = Some((Instant::now(), done.map(|_| format!("kept as {file}")).unwrap_or_else(|e| e)));
@@ -482,7 +481,7 @@ impl App {
         let (picture, said) = match self.sessions.get_mut(self.on) {
             Some(s) => {
                 s.step(dt, &hands, true);
-                let p = s.picture(&self.optics, 1.0 / h as f64);
+                let p = s.picture(&self.optics, w, h);
                 more.push((Tone::Quiet, format!("{:.0} pictures a second, scene {:.0} kB", 1.0 / self.pace.max(1e-3), s.bytes as f64 / 1e3)));
                 let w = s.words(&self.optics, p.light.map(|l| l.lamp), self.help, &more);
                 (p, w)

@@ -119,7 +119,7 @@ fn a_line_that_is_lost_is_made_again() {
                 assert!(s.resume(&first), "it is the same world");
                 for _ in 0..3 {
                     s.step(0.02, &Default::default(), true);
-                    s.picture(&Approximate, 1e-3);
+                    s.picture(&Approximate, 640, 480);
                 }
                 again = Some(s);
             }
@@ -129,7 +129,7 @@ fn a_line_that_is_lost_is_made_again() {
         }
         if let Some(s) = &mut again {
             s.step(0.02, &Default::default(), true);
-            s.picture(&Approximate, 1e-3);
+            s.picture(&Approximate, 640, 480);
             drawn += 1;
         }
         assert!(cut.elapsed() < 2 * PATIENCE, "it did not come back");

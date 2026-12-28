@@ -5824,12 +5824,13 @@ of these is a picture of something that is not there.
 5. **The lake, a year on**, is Phase 6's item 9 and stays there. Measured again
    while watching it: 8.58 kg of water lying flat for the first ten minutes,
    25.8 kg after a year. The owner's word on 28 December is to leave it for now.
-6. **Four tests fail for want of what they are run with**, apart from the three
+6. **Six tests fail for want of what they are run with**, apart from the three
    under Phase 6. `zz_scan` and `zz_wallcheck` panic unless their environment
    variables are set. On the software graphics driver,
    `the_gpu_solve_is_the_reference_and_is_repeatable` gives an energy that does
    not repeat, and `ions_bind_a_water_molecule_with_about_the_right_energy`
-   stops at a wgpu validation error; both did so before this work. Not tried on
+   stops at a wgpu validation error; both did so before this work. Both tests of
+   `gpu/tests/fock.rs` stop at the same kind of error. Not tried on
    the owner's card. They belong to the electron work.
 
 *Found the same way and already fixed:* ground at rest on a turning planet was

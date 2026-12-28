@@ -40,7 +40,7 @@ fn screen() -> Offscreen {
 }
 
 fn picture(s: &mut Session) -> Picture {
-    s.picture(&Approximate, 1.0 / HIGH as f64)
+    s.picture(&Approximate, WIDE, HIGH)
 }
 
 /// The pixel a place in the scene's frame is at, if it is on the screen.
@@ -126,6 +126,83 @@ fn a_lake_is_seen_where_its_water_stands_and_nowhere_else() {
     let [wet, seen, dry, wrong] = where_the_water_shows(&mut s, &mut screen());
     assert!(wet > 500 && dry > 300, "the lake covers part of the patch: {wet} wet, {dry} dry");
     assert_eq!((seen, wrong), (wet, 0), "water that does not show, or is not there");
+    nothing_is_missed(&mut s);
+}
+
+/// From the other side of the world the beach and the moon over it are not worked
+/// out, and the picture is the same to the pixel as if they had been; and coming
+/// round to where the moon rises, neither it nor the ground at the edge is lost
+/// before it is out of sight.
+fn nothing_hidden_is_worked_out(s: &mut Session) {
+    let mut screen = screen();
+    let moon = s.known.iter().find(|(_, h)| h.facts.mass > 1e22 && h.facts.mass < 1e23).map(|(_, h)| h.place.at);
+    let speck = |h: &phys_program::client::Held, k: usize| {
+        let p = h.specks[k].at(h.carry(s.known.instant));
+        h.place.at + h.place.turn.rotate(v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(h.facts.radius))
+    };
+    let loose = || s.known.iter().find_map(|(_, h)| (0..h.specks.len()).find(|&k| h.specks[k].mass > 1e22 && h.specks[k].mass < 1e23).map(|k| speck(h, k)));
+    let moon = moon.or_else(loose).expect("a moon");
+    let (key, earth) = s.known.iter().find(|(_, h)| h.ground().is_some_and(|g| g.face == phys::recipe::WHOLE_BALL)).expect("a world");
+    let (key, r, into) = (*key, earth.facts.radius, earth.place.turn.conjugate());
+    let to_moon = into.rotate(moon - earth.place.at).unit();
+    let side = to_moon.cross(v3(0.31, 0.2, 0.93)).unit();
+    // Drawn as a ball or as haze, as it is made of what is said of it.
+    let there = |p: &Picture| p.balls.len() + p.puffs.len();
+    let (mut fewer, mut same) = (0, 0);
+    for far in [1.02, 1.5, 6.0] {
+        // Where the moon goes behind the edge, as an angle from right behind.
+        let edge = (1.0f64 / far).asin();
+        for turn in [0.0, 0.5 * edge, edge - 0.006, edge - 0.004, edge - 0.002, edge, edge + 0.004, edge + 0.02] {
+            // Behind the world, off its line to the moon by that much, looking at
+            // the moon.
+            let at = to_moon.scale(-far * r * turn.cos()) + side.scale(far * r * turn.sin());
+            s.camera = Some(Camera::new(key, at, (to_moon.scale((moon - s.known.get(key).unwrap().place.at).norm()) - at).unit(), side));
+            let whole = s.picture(&Approximate, 0, HIGH);
+            let shown = picture(s);
+            assert_eq!((shown.exposure, shown.fov), (whole.exposure, whole.fov));
+            let (a, b) = (screen.shoot(&whole, &Words::none()), screen.shoot(&shown, &Words::none()));
+            let differ = (0..WIDE * HIGH).filter(|i| a.at(i % WIDE, i / WIDE) != b.at(i % WIDE, i / WIDE)).count();
+            assert_eq!(differ, 0, "pixels, {far} radii out and {turn} from the moon's line");
+            if turn == 0.0 {
+                assert!(there(&whole) > 0 && !whole.water.is_empty(), "nothing is there to be hidden: {} things, {} of water", there(&whole), whole.water.len());
+                assert_eq!((there(&shown), shown.water.len()), (0, 0), "the moon and the beach's water, from behind the world");
+            }
+            if there(&shown) < there(&whole) { fewer += 1 } else { same += 1 }
+        }
+    }
+    // And from over the beach it is in front of the world, and there.
+    let (_, sheet) = over_the_sheet(s);
+    let on = s.camera.as_ref().unwrap().anchor;
+    s.camera = Some(Camera::new(on, sheet.up.scale(50.0), Vec3::ZERO - sheet.up, sheet.u));
+    let (whole, shown) = (s.picture(&Approximate, 0, HIGH), picture(s));
+    assert!(!whole.water.is_empty());
+    assert_eq!(shown.water.len(), whole.water.len(), "corners of the beach's water, from over it");
+    println!("  the moon left out {fewer} times and not {same}");
+    assert!(fewer > 6 && same > 5, "the moon left out {fewer} times and not {same}");
+}
+
+/// What is to one side of the screen is not worked out, and the picture is the
+/// same to the pixel as if it had been: looking all round from just over the
+/// ground, where most of it is to one side.
+fn nothing_is_missed(s: &mut Session) {
+    let mut screen = screen();
+    let (_, sheet) = over_the_sheet(s);
+    let under = s.camera.as_ref().unwrap().anchor;
+    let (mut all, mut some) = (0, 0);
+    for k in 0..12 {
+        let (sin, cos) = (k as f64 * std::f64::consts::TAU / 12.0).sin_cos();
+        let down = [0.05, 0.4, 1.2][k % 3];
+        let look = sheet.u.scale(cos) + sheet.v.scale(sin) - sheet.up.scale(down);
+        s.camera = Some(Camera::new(under, sheet.up.scale([0.1, 0.6][k % 2]), look, sheet.up));
+        let whole = s.picture(&Approximate, 0, HIGH);
+        let shown = picture(s);
+        (all, some) = (all + whole.ground.len(), some + shown.ground.len());
+        let (a, b) = (screen.shoot(&whole, &Words::none()), screen.shoot(&shown, &Words::none()));
+        let differ = (0..WIDE * HIGH).filter(|i| a.at(i % WIDE, i / WIDE) != b.at(i % WIDE, i / WIDE)).count();
+        assert_eq!(differ, 0, "pixels, looking {k} twelfths of the way round");
+    }
+    println!("  {some} corners of the ground worked out, of {all}");
+    assert!(5 * some < 4 * all, "{some} of {all}");
 }
 
 #[test]
@@ -142,6 +219,7 @@ fn a_beach_has_its_sea_over_it_and_its_air_over_that() {
     let [wet, seen, dry, wrong] = where_the_water_shows(&mut s, &mut screen);
     assert!(wet > 500 && dry > 300, "the sea covers part of the beach: {wet} wet, {dry} dry");
     assert_eq!((seen, wrong), (wet, 0), "water that does not show, or is not there");
+    nothing_hidden_is_worked_out(&mut s);
     let (_, sheet) = over_the_sheet(&mut s);
     let p = picture(&mut s);
     assert_eq!((p.seas.len(), p.airs.len()), (1, 1), "a sea and an air");
@@ -185,7 +263,7 @@ fn a_loose_ball_becomes_a_planet_on_the_screen() {
     let mut loose = None;
     let mut s = watch("accretion", "a_loose_ball_of_matter_in_orbit_becomes_a_planet", |s| {
         if loose.is_none() && s.known.number >= 3 {
-            let p = s.picture(&Approximate, 1.0 / HIGH as f64);
+            let p = s.picture(&Approximate, WIDE, HIGH);
             loose = Some((lit(&screen.shoot(&p, &Words::none())), p.balls.len()));
         }
         s.known.number > 3 && s.known.iter().any(|(_, h)| h.ground().is_some())

@@ -145,6 +145,28 @@ fn a_watched_world_is_the_same_world() {
     assert!(alone == watched, "being watched changed the world");
 }
 
+/// **What cannot be seen goes on all the same.** A viewer leaves out of its
+/// picture what is behind it, to one side, or behind a planet; the world is never
+/// told, and is the same world whichever way it is looked at from one place.
+#[test]
+fn a_world_goes_on_behind_your_back() {
+    let run_looking = |away: bool| {
+        let (mut w, patch, water) = a_basin();
+        let was = w.observers[0].look;
+        if away {
+            w.observers[0].look = Vec3::ZERO - was;
+        }
+        let before = w.tree.nodes[patch.get()].steps_taken;
+        run(&mut w, patch, water);
+        assert!(w.time > 0.0 && w.tree.nodes[patch.get()].alive);
+        // Where it was looking is part of what is saved, and is not the world.
+        w.observers[0].look = was;
+        (saved(&mut w), w.stats.frames, before)
+    };
+    let (at_it, away) = (run_looking(false), run_looking(true));
+    assert!(at_it.1 >= 12 && at_it == away, "the world was different for being looked away from");
+}
+
 /// See everything there is to see and touch nothing: how many frames had been
 /// run at each scene.
 fn count_frames(at: TcpListener) -> Vec<u64> {
