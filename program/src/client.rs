@@ -5,7 +5,10 @@
 //! were said, the ground or water it described. This is that memory and nothing
 //! more. It is never asked what a thing *is* by name.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
+
+use crate::crowd::Crowd;
 
 use phys::ids::PathKey;
 use phys::math::{Quat, Vec3};
@@ -30,6 +33,9 @@ pub struct Held {
     pub described: Option<Described>,
     /// The scene it was last in.
     seen: u64,
+    /// Its bodies by where they are: made when first asked for, and again when
+    /// it is said to hold others.
+    crowd: OnceCell<Crowd>,
 }
 
 impl Held {
@@ -43,6 +49,14 @@ impl Held {
         let k = slot.checked_sub(self.first)?;
         let stride = self.stride.max(1);
         (k % stride == 0 && ((k / stride) as usize) < self.specks.len()).then_some((k / stride) as usize)
+    }
+
+    /// Its bodies by where they are, but for those that are the ground itself.
+    pub fn crowd(&self) -> &Crowd {
+        self.crowd.get_or_init(|| {
+            let from = self.of_the_ground().saturating_sub(self.first).div_ceil(self.stride.max(1));
+            Crowd::of(&self.specks, from as usize)
+        })
     }
 
     /// How many of the first slots are the ground itself — its cells and what
@@ -169,8 +183,12 @@ impl Known {
                     stride: 1,
                     described: None,
                     seen: number,
+                    crowd: OnceCell::new(),
                 }),
             };
+            if matches!(n.detail, Detail::Explicit(_)) || n.described.is_some() {
+                held.crowd = OnceCell::new();
+            }
             if let Detail::Explicit(b) = n.detail {
                 held.specks = b;
                 held.specks_at = scene.instant;
@@ -190,5 +208,47 @@ impl Known {
         self.world = scene.world;
         self.number = number;
         self.frame_seconds = frame_seconds;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::crowd::Met;
+    use phys::engine::{galaxy, World};
+    use phys::view::ViewRequest;
+
+    /// Told of other bodies, a node's crowd is of those.
+    #[test]
+    fn a_crowd_goes_when_its_bodies_do() {
+        let mut w = World::new(galaxy(3, 1e9), 20.0);
+        let root = w.tree.root;
+        w.tree.nodes[root.get()].spec.count = 200;
+        w.tree.refine(root);
+        let mut known = Known::default();
+        let mut number = 0;
+        let mut hear = |w: &mut World, known: &mut Known| {
+            number += 1;
+            let mut scene = view::decode(&view::encode(&w.render(&ViewRequest::of(root)))).unwrap();
+            scene.materialise().unwrap();
+            known.take(Arrival { number, frame_seconds: 0.0, bytes: 0, scene });
+            let h = &known.nodes[&w.tree.nodes[root.get()].key];
+            let mut middle = Vec3::ZERO;
+            h.crowd().walk(|m| match m {
+                Met::Group(c) => {
+                    middle = c.at;
+                    false
+                }
+                Met::One(_) => false,
+            });
+            (h.crowd().order.len(), middle)
+        };
+        let before = hear(&mut w, &mut known);
+        assert_eq!((before, before.0), (hear(&mut w, &mut known), 200));
+        let r = w.tree.nodes[root.get()].matter.radius;
+        w.tree.nodes[root.get()].pinned = true;
+        w.tree.nodes[root.get()].bodies.iter_mut().for_each(|b| b.pos.x += 3.0 * r);
+        let after = hear(&mut w, &mut known);
+        assert!((after.1.x - before.1.x - 3.0).abs() < 1e-3, "they went 3 radii, and their crowd from {} to {}", before.1.x, after.1.x);
     }
 }

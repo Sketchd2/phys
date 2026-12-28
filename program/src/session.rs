@@ -15,6 +15,7 @@ use phys::watch::{Ask, Eye, Hello};
 
 use crate::camera::{Camera, Thing};
 use crate::client::{Arrival, Known};
+use crate::crowd::Met;
 use crate::hud::{Line as Say, Said, Tone};
 use crate::net::Line;
 use crate::optics::Optics;
@@ -54,6 +55,10 @@ pub struct Session {
     pub paused: bool,
     pub rate: f64,
     pub lamp: Lamp,
+    /// Have pictures with nothing drawn together, or nothing left out
+    /// (`Choices`).
+    pub single: bool,
+    pub whole: bool,
     /// What a drag started going round, in the frame of the node it is by.
     pivot: Option<(Thing, Vec3)>,
     resolved: HashSet<(PathKey, u32)>,
@@ -79,6 +84,8 @@ impl Session {
             paused: false,
             rate: 1.0,
             lamp: Lamp::IfDark,
+            single: false,
+            whole: false,
             pivot: None,
             resolved: HashSet::new(),
             middle: None,
@@ -288,11 +295,10 @@ impl Session {
         self.camera = self.first_look();
     }
 
-    /// What there is to see, on a screen `wide` by `high`; everything there is in
-    /// front where `wide` is zero.
+    /// What there is to see, on a screen `wide` by `high`.
     pub fn picture(&mut self, optics: &dyn Optics, wide: u32, high: u32) -> Picture {
         let Some(c) = &self.camera else { return Picture { fov: 1.0, nearest: 1.0, exposure: 1.0, ..Default::default() } };
-        let p = compose(&self.known, c, optics, &Choices { lamp: self.lamp, fov: c.fov, pixel: 1.0 / high.max(1) as f64, wide: wide as f64 / high.max(1) as f64 });
+        let p = compose(&self.known, c, optics, &Choices { lamp: self.lamp, fov: c.fov, pixel: 1.0 / high.max(1) as f64, wide: wide as f64 / high.max(1) as f64, single: self.single, whole: self.whole });
         self.middle = p.middle;
         // With nothing in it there is nothing to be near, and it stays as it was:
         // an endless speed is no speed.
@@ -320,18 +326,34 @@ impl Session {
                 continue;
             }
             let r = h.facts.radius;
-            for (k, s) in h.specks.iter().enumerate() {
+            let dt = h.carry(self.known.instant);
+            let crowd = h.crowd();
+            let mut found = None;
+            crowd.walk(|met| {
+                let k = match met {
+                    _ if found.is_some() => return false,
+                    Met::Group(c) => {
+                        let at = h.place.at + h.place.turn.rotate((c.at + c.vel.scale(dt as f64)).scale(r));
+                        return c.most * r > CLOSE * ((at - pose.at).norm() - (c.reach + c.stray * (dt as f64).abs()) * r);
+                    }
+                    Met::One(i) => crowd.order[i] as usize,
+                };
+                let s = &h.specks[k];
                 let slot = h.slot_of(k);
                 if s.kind >= BodyKind::Molecule as u8 || self.known.child_in(key, slot).is_some() || self.resolved.contains(&(key, slot)) {
-                    continue;
+                    return false;
                 }
-                let p = s.at(h.carry(self.known.instant));
+                let p = s.at(dt);
                 let at = h.place.at + h.place.turn.rotate(v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r));
                 if s.radius as f64 * r > CLOSE * (at - pose.at).norm() {
-                    self.resolved.insert((key, slot));
-                    line.resolve(key, slot);
-                    return;
+                    found = Some(slot);
                 }
+                false
+            });
+            if let Some(slot) = found {
+                self.resolved.insert((key, slot));
+                line.resolve(key, slot);
+                return;
             }
         }
     }

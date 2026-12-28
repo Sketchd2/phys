@@ -5836,6 +5836,29 @@ of these is a picture of something that is not there.
 *Found the same way and already fixed:* ground at rest on a turning planet was
 being stepped as if it were moving (`tests/turning.rs`).
 
+**A sky kept from picture to picture**, the owner's proposal: what is far enough off
+is drawn once into a box round the camera and looked up after that, since far stars do
+not change from one frame to the next, and what they did would be years in arriving.
+Not built. What was measured, after the crowds were given an octree
+(`docs/VIEWING.md`, "How much is drawn"):
+
+- In a galaxy it is most of what is left. Among its clusters a picture 1600 by 1000
+  takes 9 ms on the processor and has the card fill 718 million pixels, nearly all of
+  it the galaxy's soft light, and does so again when nothing but the camera's
+  heading has changed. A kept sky needs neither.
+- How far is far is not a number to choose: a thing stays in the sky while the camera
+  has moved less than a pixel's worth of the way to it since the sky was drawn, 1/1500
+  of its distance on that screen. Standing on a planet that is always. Flying among the
+  clusters it is not, and how often it would be drawn again was not measured.
+- It saves nothing over the Earth as it is, whose world has a sun and a moon and no
+  stars.
+- To be as sharp as the screen, six faces of 2400 pixels square are 276 MB on the card.
+  Less is softer.
+
+*Open:* light that is years on its way is a different thing from a sky that is kept.
+The viewer draws everything where it is now, and the engine has what each place would
+see (`History::retarded`, `causal.rs`), which it does not send.
+
 **An optics law**, moved here from the chemistry (it was item 10 there) —
 the owner's answer is that the law to use is whichever gives the most accurate
 result per material and surface, computed thoroughly once and stored as that

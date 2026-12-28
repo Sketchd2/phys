@@ -15,10 +15,11 @@ use phys::math::{v3, Quat, Vec3};
 use phys::recipe::{cube_to_sphere, face_axes, Tiled, WHOLE_BALL};
 use phys::state::BodyKind;
 use phys::units::{Tier, G, M_SUN};
-use phys::view::{Described, GroundView, Place, SheetView};
+use phys::view::{Described, GroundView, Place, SheetView, Speck};
 
 use crate::camera::{Camera, Thing};
 use crate::client::{Held, Known};
+use crate::crowd::{Cell, Crowd, Met};
 use crate::optics::{glow, surface_temperature, Optics, Rgb, Stuff, Surface};
 
 /// The Sun's light at the Earth, W/m^2, which is what a surface is lit by when
@@ -212,28 +213,56 @@ pub struct Choices {
     pub fov: f64,
     /// Radians a pixel covers.
     pub pixel: f64,
-    /// How wide the screen is against its height: what is to either side of it is
-    /// not worked out, and nor is what is behind something. Zero for everything
-    /// in front, hidden or not.
+    /// How wide the screen is against its height.
     pub wide: f64,
+    /// Every body by itself, and none drawn as one with others; and everything
+    /// there is in front, nothing left out for being to one side or behind
+    /// something, which is each by itself too. For holding a picture against.
+    pub single: bool,
+    pub whole: bool,
+}
+
+impl Choices {
+    /// The least a light is drawn, and a haze, in radians either way
+    /// (`shaders.wgsl`, `puff_vs`).
+    fn least_light(&self) -> f64 {
+        2.2 * self.least_haze()
+    }
+
+    fn least_haze(&self) -> f64 {
+        2.0 * (0.5 * self.fov).tan() * self.pixel / crate::gpu::FINER as f64
+    }
 }
 
 /// What is on the screen: the sines and cosines of half its width and height.
 struct Edges {
-    across: Option<(f64, f64)>,
+    across: (f64, f64),
     up: (f64, f64),
+    /// The angle from the middle of it that a glow is dazzling within.
+    dazzle: f64,
+}
+
+/// The least cosine of that, for a screen so high.
+fn dazzling(fov: f64) -> f64 {
+    (0.5 * fov).cos() * 0.8
 }
 
 impl Edges {
     fn of(choose: &Choices) -> Edges {
         let t = (0.5 * choose.fov).tan();
-        Edges { across: (choose.wide > 0.0).then(|| (choose.wide * t).atan().sin_cos()), up: t.atan().sin_cos() }
+        Edges { across: (choose.wide * t).atan().sin_cos(), up: t.atan().sin_cos(), dazzle: dazzling(choose.fov).acos() }
     }
 
     /// Whether none of a ball at `at`, `reach` metres in radius, can be seen.
     fn miss(&self, at: Vec3, reach: f64) -> bool {
-        let Some((s, c)) = self.across else { return false };
+        let (s, c) = self.across;
         at.z * s - at.x.abs() * c < -reach || at.z * self.up.0 - at.y.abs() * self.up.1 < -reach
+    }
+
+    /// Whether none of it can dazzle.
+    fn dark(&self, at: Vec3, reach: f64) -> bool {
+        let d = at.norm();
+        (at.z / d).clamp(-1.0, 1.0).acos() - (reach / d).min(1.0).asin() > self.dazzle
     }
 }
 
@@ -299,9 +328,6 @@ impl Shades {
     /// Every solid ball in the scene that covers more than a few pixels: a world,
     /// as far out as all of its ground reaches, and what is drawn as one whole.
     fn of(known: &Known, eye: &Eye, choose: &Choices) -> Shades {
-        if !(choose.wide > 0.0) {
-            return Shades(Vec::new());
-        }
         // How far in the ground of each world goes, as told.
         let mut worlds: std::collections::HashMap<PathKey, f64> = std::collections::HashMap::new();
         for (&key, h) in known.iter() {
@@ -392,7 +418,13 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
 
     // What shines, and how brightly here: watts a square metre.
     let mut shining: Vec<(f64, Vec3, f64, f64)> = Vec::new();
-    let mut points: Vec<(f64, Puff, Rgb)> = Vec::new();
+    let mut points: Vec<Point> = Vec::new();
+    let edges = Edges::of(choose);
+    // Which bodies of which nodes are nodes themselves.
+    let mut stood: std::collections::HashMap<PathKey, Vec<u32>> = std::collections::HashMap::new();
+    for (node, slot) in known.promoted.keys() {
+        stood.entry(*node).or_default().push(*slot);
+    }
 
     for (&key, h) in known.iter() {
         let to = eye.see(h.place.at);
@@ -409,7 +441,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                 if let Some(under) = known.get(h.facts.parent) {
                     let middle = eye.see(under.place.at + under.place.turn.rotate(s.corner + s.u.scale(0.5 * s.nx as f64 * s.dx) + s.v.scale(0.5 * s.ny as f64 * s.dx)));
                     let tall = s.bed.iter().zip(&s.depth).filter(|(b, _)| b.is_finite()).map(|(b, d)| (b.abs() + d.abs()) as f64).fold(0.0, f64::max);
-                    if shades.hide(middle, (s.nx + s.ny) as f64 * s.dx + tall) {
+                    if !choose.whole && shades.hide(middle, (s.nx + s.ny) as f64 * s.dx + tall) {
                         continue;
                     }
                     let Some(level) = Level::shown(known, h.facts.parent, s) else { continue };
@@ -504,7 +536,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
 
         // Light it still sends elsewhere, and nothing here. Haze is drawn wider
         // than it is.
-        if h.specks.is_empty() && shades.hide(to, 3.0 * r) {
+        if !choose.whole && h.specks.is_empty() && shades.hide(to, 3.0 * r) {
             continue;
         }
 
@@ -519,7 +551,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                 let s = optics.surface(&stuff);
                 push_ball(&mut out, to, r, &s, glow(hot), gas);
             } else {
-                puff(&mut points, &mut out, to, r, h.facts.mass, thick, &stuff, warm, optics, BodyKind::Super as u8);
+                puff(&mut points, &mut out, to, r, Look::of(thick, h.facts.mass, &stuff, warm, optics, BodyKind::Super as u8), true);
             }
             if gas && solid {
                 continue;
@@ -534,20 +566,56 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
         let whole_surface = optics.surface(&stuff);
         let mut of_its_own: std::collections::HashMap<u32, Surface> = std::collections::HashMap::new();
         let turn = h.place.turn;
-        for (k, s) in h.specks.iter().enumerate() {
-            if h.slot_of(k) < h.of_the_ground() || known.child_in(key, h.slot_of(k)).is_some() {
-                continue;
+        let crowd = h.crowd();
+        let looks = Looks::of(h, crowd, &stuff, warm, gas, optics);
+        // Those that are nodes, which are drawn as what they are.
+        let mut nodes: Vec<usize> = stood.get(&key).into_iter().flatten().filter_map(|&slot| crowd.place(h.speck_in(slot)?)).collect();
+        nodes.sort_unstable();
+        // A light is drawn twice as wide as its body (`puff_vs`), and nothing is
+        // drawn under a few pixels.
+        let hem = 3.0 * choose.pixel;
+        crowd.walk(|met| {
+            let i = match met {
+                Met::One(i) => i,
+                Met::Group(c) => {
+                    if choose.whole {
+                        return true;
+                    }
+                    let at = eye.see(h.place.at + turn.rotate((c.at + c.vel.scale(dt as f64)).scale(r)));
+                    let (reach, most) = ((c.reach + c.stray * (dt as f64).abs()) * r, c.most * r);
+                    if shades.hide(at, reach + 2.0 * most) {
+                        return false;
+                    }
+                    let d = at.norm();
+                    if d - reach < out.nearest {
+                        return true;
+                    }
+                    let l = looks.within(c.first, c.last);
+                    if at.z < -reach && l.solid == 0 || edges.miss(at, reach + most + hem * d) && (l.solid == 0 || edges.dark(at, reach)) {
+                        return false;
+                    }
+                    let k = nodes.partition_point(|n| *n < c.first);
+                    if nodes.get(k).is_some_and(|n| *n < c.last) {
+                        return true;
+                    }
+                    return choose.single || !merge(&mut points, &mut out, c, &l, at, d, reach, r, dt as f64, choose);
+                }
+            };
+            if nodes.binary_search(&i).is_ok() {
+                return false;
             }
+            let s = &h.specks[crowd.order[i] as usize];
             let p = s.at(dt);
             let at = eye.see(h.place.at + turn.rotate(v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r)));
             let size = s.radius as f64 * r;
             let reach = size.max(s.half.iter().map(|x| *x as f64).sum::<f64>() * r);
             if at.z < -reach {
                 out.nearest = out.nearest.min((at.norm() - reach).max(1e-9 * reach));
-                continue;
+                return false;
             }
-            if shades.hide(at, 3.0 * reach) {
-                continue;
+            let hidden = shades.hide(at, 3.0 * reach);
+            if hidden && !choose.whole {
+                return false;
             }
             let own = |of_its_own: &mut std::collections::HashMap<u32, Surface>| -> Surface {
                 if s.substance == u32::MAX {
@@ -558,11 +626,17 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                     None => whole_surface,
                 })
             };
+            let aside = edges.miss(at, reach + size + hem * at.norm());
             let heat = if warm { glow(s.temperature as f64) } else { [0.0; 3] };
             if !s.is_ball() {
+                let half = s.half.map(|x| x as f64 * r);
+                let thin = half.iter().cloned().fold(f64::INFINITY, f64::min);
+                out.nearest = out.nearest.min((at.norm() - reach).max(0.1 * thin));
+                if aside && !choose.whole {
+                    return false;
+                }
                 let q = Quat { w: s.turn[3] as f64, v: v3(s.turn[0] as f64, s.turn[1] as f64, s.turn[2] as f64) };
                 let axis = |v: Vec3| f3(eye.dir(turn.rotate(q.rotate(v))));
-                let half = s.half.map(|x| x as f64 * r);
                 let look = own(&mut of_its_own);
                 let x = Solid {
                     x: axis(v3(half[0], 0.0, 0.0)),
@@ -578,31 +652,20 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                     pad3: 0.0,
                     pad4: 0.0,
                 };
-                let thin = half.iter().cloned().fold(f64::INFINITY, f64::min);
-                out.nearest = out.nearest.min((at.norm() - reach).max(0.1 * thin));
                 if s.rod { &mut out.bars } else { &mut out.boxes }.push(x);
-                continue;
+                return false;
             }
             out.nearest = out.nearest.min((at.norm() - size).max(1e-3 * size));
-            let kind = s.kind;
-            let floats = kind == BodyKind::GasParcel as u8 || kind == BodyKind::Super as u8 || kind == BodyKind::Star as u8
-                || if stuff.pools.is_empty() {
-                    // Nobody has said what any of it is, so each is what it is
-                    // itself: a moon is not a gas for there being nothing round it.
-                    is_gas(&Stuff { density: s.mass as f64 / (4.0 / 3.0 * std::f64::consts::PI * size.powi(3)).max(1e-300), temperature: if warm { s.temperature as f64 } else { 0.0 }, ..Default::default() })
-                } else {
-                    gas
-                };
-            if floats {
-                let v = 4.0 / 3.0 * std::f64::consts::PI * size.powi(3);
-                let here = Stuff { density: s.mass as f64 / v.max(1e-300), temperature: if warm { s.temperature as f64 } else { 0.0 }, ..stuff.clone() };
-                let m = optics.medium(&here);
-                let thick = size * (0..3).map(|k| m.absorbs[k] + m.scatters[k]).fold(f64::INFINITY, f64::min);
-                puff(&mut points, &mut out, at, size, s.mass as f64, thick, &here, warm, optics, kind);
-            } else {
-                push_ball(&mut out, at, size, &own(&mut of_its_own), heat, false);
+            match looks.each[i] {
+                Look::Light { .. } if aside && !choose.whole => {}
+                Look::Haze { .. } if aside && !choose.whole => {}
+                Look::Solid if aside && !choose.whole && edges.dark(at, reach) => {}
+                Look::Solid => push_ball(&mut out, at, size, &own(&mut of_its_own), heat, false),
+                // Out of sight is no part of what the eye opens to.
+                look => puff(&mut points, &mut out, at, size, look, !aside && !hidden),
             }
-        }
+            false
+        });
     }
 
     points_of_light(&mut out, points, choose);
@@ -613,7 +676,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
     let mut glare = 0.0;
     for b in &out.balls {
         let r = (b.ratio as f64).min(choose.fov);
-        if b.dir[2] > (0.5 * choose.fov).cos() as f32 * 0.8 {
+        if b.dir[2] > dazzling(choose.fov) as f32 {
             glare += b.glow.iter().map(|x| *x as f64).sum::<f64>() / 3.0 * std::f64::consts::PI * r * r / screen;
         }
     }
@@ -685,69 +748,246 @@ fn push_ball(out: &mut Picture, to: Vec3, r: f64, s: &Surface, heat: Rgb, gas: b
     });
 }
 
-/// Something thin, or a light. A light is put by until all of them are known.
-#[allow(clippy::too_many_arguments)]
-fn puff(
-    points: &mut Vec<(f64, Puff, Rgb)>,
-    out: &mut Picture,
-    to: Vec3,
-    r: f64,
-    mass: f64,
-    thick: f64,
-    stuff: &Stuff,
-    warm: bool,
-    optics: &dyn Optics,
-    kind: u8,
-) {
-    let d = to.norm().max(1e-300);
-    if to.z < -r || !(r > 0.0) {
-        return;
-    }
-    let u = f3(to.scale(1.0 / d));
-    let mut p = Puff { dir: u, dist: d as f32, ratio: (r / d) as f32, depth: thick as f32, point: 0.0, pad: 0.0, colour: [0.0; 3], pad2: 0.0 };
-    let starry = kind == BodyKind::Star as u8 || kind == BodyKind::Super as u8 && !warm;
-    if starry {
-        // Starlight goes about as the mass of the stars, and what is not made of
-        // anything that shines gives none.
-        let bright = 1.0 - stuff.elements[phys::units::CoarseElement::Other as usize] as f64;
-        let flux = bright.max(0.0) * mass / M_SUN * SUN / (4.0 * std::f64::consts::PI * d * d);
-        if flux > 0.0 {
+/// How something small or thin looks, wherever it is looked at from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Look {
+    /// A surface, which is worked out when it is drawn.
+    Solid,
+    /// Too thin to see.
+    Nothing,
+    /// Its light, watts over all the directions it goes in, and its colour.
+    Light { power: f64, colour: Rgb },
+    /// How deep it is through the middle, and its colour.
+    Haze { depth: f64, colour: Rgb },
+}
+
+impl Look {
+    /// Of something thin, or a light.
+    fn of(thick: f64, mass: f64, stuff: &Stuff, warm: bool, optics: &dyn Optics, kind: u8) -> Look {
+        let starry = kind == BodyKind::Star as u8 || kind == BodyKind::Super as u8 && !warm;
+        if starry {
+            // Starlight goes about as the mass of the stars, and what is not made of
+            // anything that shines gives none.
+            let bright = 1.0 - stuff.elements[phys::units::CoarseElement::Other as usize] as f64;
+            let power = bright.max(0.0) * mass / M_SUN * SUN / (4.0 * std::f64::consts::PI);
+            if !(power > 0.0) {
+                return Look::Nothing;
+            }
             // A star's surface is hotter the more there is of it; a crowd's
             // light is that of its middling members.
             let t = if kind == BodyKind::Star as u8 { 5772.0 * (mass / M_SUN).clamp(0.08, 60.0).powf(0.55) } else { 5000.0 };
             let c = glow(t);
             let top = c.iter().cloned().fold(0.0, f64::max).max(1e-300);
-            p.point = 1.0;
-            points.push((flux, p, c.map(|x| x / top)));
+            return Look::Light { power, colour: c.map(|x| x / top) };
         }
+        let heat = if warm { glow(stuff.temperature) } else { [0.0; 3] };
+        // Too thin to see, unless the optics would have it shown all the same.
+        let depth = thick.max(optics.least_haze());
+        if depth < 1e-3 && heat[0] <= 0.0 {
+            return Look::Nothing;
+        }
+        let m = optics.medium(stuff);
+        let all: f64 = (0..3).map(|k| m.scatters[k] + m.absorbs[k]).sum::<f64>().max(1e-300) / 3.0;
+        let share = 1.0 - (-depth).exp();
+        Look::Haze { depth, colour: std::array::from_fn(|k| 0.35 * m.scatters[k] / all + heat[k] * share) }
+    }
+}
+
+/// How the bodies of a node look, in its crowd's order, and what any run of them
+/// comes to.
+#[derive(Debug, Clone)]
+pub struct Looks {
+    /// What they were worked out from.
+    of: (Vec<u32>, Vec<(u32, Phase, u32)>, bool, bool, [u64; 2]),
+    each: Vec<Look>,
+    /// All before each: a run's are one of these less another.
+    sums: Vec<Sum>,
+}
+
+/// What some bodies come to together.
+#[derive(Debug, Clone, Copy, Default)]
+struct Sum {
+    solid: u32,
+    lights: u32,
+    hazes: u32,
+    power: f64,
+    /// Depth by the square of the radius: what light it takes from behind it.
+    takes: f64,
+    /// The colours, by either of those.
+    colour: Rgb,
+}
+
+impl Looks {
+    fn of(h: &Held, crowd: &Crowd, stuff: &Stuff, warm: bool, gas: bool, optics: &dyn Optics) -> std::sync::Arc<Looks> {
+        let of = (
+            stuff.elements.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+            h.facts.mixture.entries().iter().map(|p| (p.substance.0, p.phase, (p.fraction as f32).to_bits())).collect::<Vec<_>>(),
+            warm,
+            gas,
+            // A node's size is what its bodies' are in units of.
+            [h.facts.radius, optics.least_haze()].map(f64::to_bits),
+        );
+        if let Some(l) = crowd.looks.borrow().as_ref().filter(|l| l.of == of) {
+            return l.clone();
+        }
+        let r = h.facts.radius;
+        let mut each = Vec::with_capacity(crowd.order.len());
+        let mut sums = Vec::with_capacity(crowd.order.len() + 1);
+        let mut sum = Sum::default();
+        sums.push(sum);
+        for &k in &crowd.order {
+            let s = &h.specks[k as usize];
+            let look = look_of(s, r, stuff, warm, gas, optics);
+            let add = |sum: &mut Sum, w: f64, c: Rgb| (0..3).for_each(|k| sum.colour[k] += w * c[k]);
+            match look {
+                Look::Nothing => {}
+                Look::Solid => sum.solid += 1,
+                Look::Light { power, colour } => {
+                    sum.lights += 1;
+                    sum.power += power;
+                    add(&mut sum, power, colour);
+                }
+                Look::Haze { depth, colour } => {
+                    let takes = depth * (s.radius as f64).powi(2);
+                    sum.hazes += 1;
+                    sum.takes += takes;
+                    add(&mut sum, takes, colour);
+                }
+            }
+            each.push(look);
+            sums.push(sum);
+        }
+        let out = std::sync::Arc::new(Looks { of, each, sums });
+        *crowd.looks.borrow_mut() = Some(out.clone());
+        out
+    }
+
+    fn within(&self, first: usize, last: usize) -> Sum {
+        let (a, b) = (&self.sums[first], &self.sums[last]);
+        Sum {
+            solid: b.solid - a.solid,
+            lights: b.lights - a.lights,
+            hazes: b.hazes - a.hazes,
+            power: b.power - a.power,
+            takes: b.takes - a.takes,
+            colour: std::array::from_fn(|k| b.colour[k] - a.colour[k]),
+        }
+    }
+}
+
+/// How one body of a node looks.
+fn look_of(s: &Speck, r: f64, stuff: &Stuff, warm: bool, gas: bool, optics: &dyn Optics) -> Look {
+    if !s.is_ball() {
+        return Look::Solid;
+    }
+    let size = s.radius as f64 * r;
+    let kind = s.kind;
+    let v = (4.0 / 3.0 * std::f64::consts::PI * size.powi(3)).max(1e-300);
+    let here = Stuff { density: s.mass as f64 / v, temperature: if warm { s.temperature as f64 } else { 0.0 }, ..stuff.clone() };
+    let floats = kind == BodyKind::GasParcel as u8
+        || kind == BodyKind::Super as u8
+        || kind == BodyKind::Star as u8
+        // Where nobody has said what any of it is, each is what it is itself: a
+        // moon is not a gas for there being nothing round it.
+        || if stuff.pools.is_empty() { is_gas(&here) } else { gas };
+    if !floats {
+        return Look::Solid;
+    }
+    let m = optics.medium(&here);
+    let thick = size * (0..3).map(|k| m.absorbs[k] + m.scatters[k]).fold(f64::INFINITY, f64::min);
+    Look::of(thick, s.mass as f64, &here, warm, optics, kind)
+}
+
+/// Something thin, or a light. A light is put by until all of them are known.
+fn puff(points: &mut Vec<Point>, out: &mut Picture, to: Vec3, r: f64, look: Look, seen: bool) {
+    let d = to.norm().max(1e-300);
+    if to.z < -r || !(r > 0.0) {
         return;
     }
-    let heat = if warm { glow(stuff.temperature) } else { [0.0; 3] };
-    // Too thin to see, unless the optics would have it shown all the same.
-    let thick = thick.max(optics.least_haze());
-    if thick < 1e-3 && heat[0] <= 0.0 {
-        return;
+    let p = Puff { dir: f3(to.scale(1.0 / d)), dist: d as f32, ratio: (r / d) as f32, depth: 0.0, point: 0.0, pad: 0.0, colour: [0.0; 3], pad2: 0.0 };
+    match look {
+        Look::Light { power, colour } => points.push(Point { flux: power / (d * d), puff: Puff { point: 1.0, ..p }, colour, many: 1.0, seen }),
+        Look::Haze { depth, colour } => out.puffs.push(Puff { depth: depth as f32, colour: rgb(colour), ..p }),
+        Look::Nothing | Look::Solid => {}
     }
-    p.depth = thick as f32;
-    let m = optics.medium(stuff);
-    let all: f64 = (0..3).map(|k| m.scatters[k] + m.absorbs[k]).sum::<f64>().max(1e-300) / 3.0;
-    let share = 1.0 - (-thick).exp();
-    p.colour = rgb(std::array::from_fn(|k| 0.35 * m.scatters[k] / all + heat[k] * share));
+}
+
+/// A light, or some near enough together to be drawn as one.
+struct Point {
+    /// Watts a square metre, here.
+    flux: f64,
+    puff: Puff,
+    colour: Rgb,
+    /// How many it is.
+    many: f64,
+    seen: bool,
+}
+
+/// How far apart some bodies may be to be drawn as one, in the radii of the least
+/// of them as it is drawn: a light and a haze have soft edges, and some that are
+/// close beside that are as good as in one place.
+const TOGETHER: f64 = 0.15;
+
+/// Draw some bodies as one, if it would look the same: as much light, or as much
+/// taken of what is behind, of the colour they are together.
+/// Whether it was done.
+#[allow(clippy::too_many_arguments)]
+fn merge(points: &mut Vec<Point>, out: &mut Picture, c: &Cell, l: &Sum, at: Vec3, d: f64, reach: f64, r: f64, dt: f64, choose: &Choices) -> bool {
+    if l.solid > 0 || l.lights > 0 && l.hazes > 0 {
+        return false;
+    }
+    if l.lights + l.hazes == 0 {
+        return true;
+    }
+    // What is far for one must be far for all.
+    if at.z < reach || reach > 0.1 * d {
+        return false;
+    }
+    let light = l.lights > 0;
+    // As drawn: a light at twice its size, and either at no less than so many
+    // pixels across.
+    let (twice, floor) = if light { (2.0, choose.least_light()) } else { (1.0, choose.least_haze()) };
+    let drawn = |size: f64| (twice * size * r / d).max(floor);
+    let one_way = |x: f64| (x / 3f64.sqrt() + c.stray * dt.abs()) * r / d;
+    // The furthest of them and not how far they are as a rule: a dim star well
+    // away from a bright one is hardly any of the mass, and is seen all the same.
+    if one_way(c.furthest) > TOGETHER * drawn(c.least) {
+        return false;
+    }
+    let mut p = Puff { dir: f3(at.scale(1.0 / d)), dist: d as f32, ratio: 0.0, depth: 0.0, point: light as u8 as f32, pad: 0.0, colour: [0.0; 3], pad2: 0.0 };
+    let size = c.square.sqrt();
+    if light {
+        p.ratio = (size * r / d) as f32;
+        points.push(Point { flux: l.power / (d * d), puff: p, colour: l.colour.map(|x| x / l.power), many: l.lights as f64, seen: true });
+        return true;
+    }
+    // A haze has more of an edge than a light, and is made as wide as they are
+    // spread: its depth goes as `(1 - m^2)^(3/2)` across it, whose mean square
+    // distance from the middle, one way, is a seventh.
+    let one = drawn(size);
+    let wide = (one * one + 7.0 * one_way(c.spread).powi(2)).sqrt();
+    p.ratio = wide as f32;
+    p.depth = (l.takes / c.square.max(1e-300) * (one / wide).powi(2)) as f32;
+    p.colour = rgb(l.colour.map(|x| x / l.takes));
     out.puffs.push(p);
+    true
 }
 
 /// Points of light, each as bright as the light it sends is spread: over its own
 /// face, or over a pixel where it has none to speak of. The eye opens to what
 /// there is of it — the brightest few places on the screen come out white, and
 /// a crowd is as much brighter than a straggler as it is thicker.
-fn points_of_light(out: &mut Picture, points: Vec<(f64, Puff, Rgb)>, choose: &Choices) {
+fn points_of_light(out: &mut Picture, points: Vec<Point>, choose: &Choices) {
     // Light falling on each patch of the screen a fortieth of it high.
     let patch = choose.fov / 40.0;
-    let mut sky: std::collections::HashMap<(i32, i32), f64> = std::collections::HashMap::new();
+    let up = (0.5 * choose.fov).tan() / patch;
+    let (up, across) = (up.ceil() as i32, (choose.wide * up).ceil() as i32);
+    let row = (2 * across + 1) as usize;
+    let mut sky = vec![0.0f64; row * (2 * up + 1) as usize];
     let mut everywhere = 0.0;
     let least = 1.1 * choose.pixel * choose.fov;
-    for (flux, p, _) in &points {
-        if p.dir[2] <= 0.0 {
+    for Point { flux, puff: p, seen, .. } in &points {
+        if p.dir[2] <= 0.0 || !seen {
             continue;
         }
         let (x, y) = ((p.dir[0] / p.dir[2]) as f64 / patch, (p.dir[1] / p.dir[2]) as f64 / patch);
@@ -758,26 +998,25 @@ fn points_of_light(out: &mut Picture, points: Vec<(f64, Puff, Rgb)>, choose: &Ch
             continue;
         }
         let share = flux / ((2 * wide + 1) * (2 * wide + 1)) as f64;
-        for i in -wide..=wide {
-            for j in -wide..=wide {
-                *sky.entry((x as i32 + i, y as i32 + j)).or_default() += share;
+        for j in (y as i32 - wide).max(-up)..=(y as i32 + wide).min(up) {
+            for i in (x as i32 - wide).max(-across)..=(x as i32 + wide).min(across) {
+                sky[(j + up) as usize * row + (i + across) as usize] += share;
             }
         }
     }
-    sky.entry((0, 0)).or_default();
-    let mut all: Vec<f64> = sky.into_values().filter(|f| *f > 0.0 || everywhere > 0.0).collect();
+    let mut all: Vec<f64> = sky.into_iter().filter(|f| *f > 0.0 || everywhere > 0.0).collect();
     if all.is_empty() {
         return;
     }
     all.iter_mut().for_each(|f| *f += everywhere);
     let k = all.len() * 95 / 100;
     let top = *all.select_nth_unstable_by(k, |a, b| a.total_cmp(b)).1 / (patch * patch);
-    for (flux, mut p, c) in points {
+    for Point { flux, puff: mut p, colour, many, .. } in points {
         let r = (2.0 * p.ratio as f64).max(least);
-        let b = flux / (std::f64::consts::PI * r * r) / top.max(1e-300);
         // A lone star is still a star: never too faint to see at all.
-        let b = b.clamp(0.12 * (least / r).min(1.0), 40.0);
-        p.colour = rgb(c.map(|x| 1.2 * x * b));
+        let b = flux / many / (std::f64::consts::PI * r * r) / top.max(1e-300);
+        let b = many * b.clamp(0.12 * (least / r).min(1.0), 40.0);
+        p.colour = rgb(colour.map(|x| 1.2 * x * b));
         out.puffs.push(p);
     }
 }
@@ -947,7 +1186,7 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
         // Most pieces of the ground about somebody are to one side or behind.
         let all = 1.5 * span * g.sphere + highest - lowest + (bed + beside).abs();
         let middle = put(cube_to_sphere(piece.face, a0, b0).scale(g.sphere - bed));
-        if edges.miss(middle, all) || shades.hide(middle, all) {
+        if !choose.whole && (edges.miss(middle, all) || shades.hide(middle, all)) {
             continue;
         }
         let hw = span / cells as f64;
@@ -983,7 +1222,7 @@ fn ground(out: &mut Picture, known: &Known, key: PathKey, h: &Held, g: &GroundVi
                 } else {
                     beside
                 };
-                if edges.miss(middle, reach - lowest + (bed + floor).abs()) {
+                if !choose.whole && edges.miss(middle, reach - lowest + (bed + floor).abs()) {
                     continue;
                 }
                 // How far this surface stands over the finer ground in the hole,
@@ -1354,10 +1593,22 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
         let into = h.place.turn.conjugate();
         let (o, d) = (into.rotate(Vec3::ZERO - to), into.rotate(ray));
         let dt = h.carry(known.instant);
-        for (k, s) in h.specks.iter().enumerate() {
+        let crowd = h.crowd();
+        crowd.walk(|met| {
+            let k = match met {
+                Met::Group(c) => {
+                    let to = (c.at + c.vel.scale(dt as f64)).scale(r) - o;
+                    let reach = (c.reach + c.stray * (dt as f64).abs()) * r;
+                    // The grace of the furthest of them, and a box's three ways.
+                    let along = to.dot(d);
+                    return along > -reach && (to - d.scale(along)).norm() <= 2.0 * reach + 0.004 * (along.abs() + reach);
+                }
+                Met::One(i) => crowd.order[i] as usize,
+            };
+            let s = &h.specks[k];
             let slot = h.slot_of(k);
-            if slot < h.of_the_ground() || known.child_in(key, slot).is_some() {
-                continue;
+            if known.child_in(key, slot).is_some() {
+                return false;
             }
             let p = s.at(dt);
             let to = v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r) - o;
@@ -1370,11 +1621,11 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
                 if along > 0.0 && miss < size + grace && to.norm() > size {
                     offer(it, meets(to, size, d).unwrap_or(along), false);
                 }
-                continue;
+                return false;
             }
             let half = s.half.map(|x| x as f64 * r);
             if (to - d.scale(along)).norm() > (half[0] + half[1] + half[2]) + grace {
-                continue;
+                return false;
             }
             let q = Quat { w: s.turn[3] as f64, v: v3(s.turn[0] as f64, s.turn[1] as f64, s.turn[2] as f64) }.conjugate();
             let (from, way) = (q.rotate(Vec3::ZERO - to), q.rotate(d));
@@ -1388,7 +1639,8 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
             if near <= far && near > 0.0 {
                 offer(it, near, false);
             }
-        }
+            false
+        });
     }
     best
 }

@@ -343,15 +343,35 @@ way round, 92%.
 Hills and walls hide nothing yet but by the card's own depth test, and nor does a
 body that is not a node of its own.
 
+**A crowd has an octree** (`program/src/crowd.rs`). A node of a galaxy is twenty
+thousand bodies side by side with no level between them and the whole, so there is
+nothing of the world's to descend. One is made when a node's bodies arrive, and
+everything that looks for a body goes down it: what to draw, what is nearest, what is
+in the middle of the screen, what has come close enough to be opened. A group out of
+sight is passed over at once. A group whose furthest member is within 0.15 of the
+radius the least of them is drawn at, each way, is drawn as one: as much light, or as
+much taken from what is behind, of the colour they are together. Only lights and gas
+are, which have soft edges; solid bodies are each drawn. Going into a galaxy, 1600 by
+1000:
+
+```text
+                            before                 after
+  outside it        5.2 ms   20,000 drawn    3.2 ms  16,400 drawn
+  in its disc       7.0 ms   19,100          2.7 ms  13,100
+  among clusters   33.2 ms   69,000          2.7 ms  10,500
+  in one           56.4 ms  105,000          9.0 ms  33,800
+```
+
+What is out of sight is most of it, and changes no pixel. What is drawn together is
+the rest, and is within 6 levels of 255 for 99.9% of the pixels and 19 for the worst
+in the seven places tried. The bodies stand several pixels apart as a rule, so no more
+of them than that can be put together without its showing. Making the trees takes
+28 ms for all 166,000 bodies there, once, when they come.
+
 **The world is not told what was left out, and goes on.** It is done to the picture,
 after the scene has come. What the engine spends its time on depends on where a
 steered camera is and how finely it asks, never on which way it faces
 (`a_world_goes_on_behind_your_back`), and a test does not hear of the camera at all.
-
-Where an octree would earn its place is a crowd with no levels in it, such as the
-20,000 bodies of one piece of a galaxy: a far part of it could be drawn as a few
-hundred clumps. Deep in one, 111,000 of them take 60 ms a picture, and leaving out
-what cannot be seen saves nothing there. It is not done.
 
 ## Colour is approximate, and says so
 
@@ -543,6 +563,11 @@ What is left out of a picture is checked by drawing it with and without: the sam
 the pixel looking twelve ways round from over the lake, from 27 places behind the
 Earth as the moon goes out of sight, and down, out and round at the horizon from six
 heights over an Earth with its sea and air taken off, `program/tests/watched.rs`.
+A crowd is drawn three ways, everything, what is in sight, and in groups, at four
+places going into a galaxy and three into a cloud: the first two the same to the
+pixel, the third within what is said above, and the nearest thing and the one in the
+middle the same in all. Every part was tried against planted defects, and the ones
+missed at first are why it also counts what is drawn from far off.
 
 
 `program/tests/watched.rs` opens the three tests of the done-when, draws them

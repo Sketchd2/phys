@@ -109,6 +109,9 @@ struct Targets {
     for_rest: wgpu::BindGroup,
 }
 
+/// How many times finer than the screen a picture is drawn, each way.
+pub const FINER: f32 = 1.5;
+
 pub struct Renderer {
     globals: wgpu::Buffer,
     globals_group: wgpu::BindGroup,
@@ -314,7 +317,7 @@ impl Renderer {
             words: words_texture(card, &Words::none()),
             said: 0,
             encode: !format.is_srgb(),
-            finer: 1.5,
+            finer: FINER,
             ruled: true,
         }
     }

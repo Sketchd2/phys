@@ -15,7 +15,7 @@ use phys_program::hud::Words;
 use phys_program::launch::{self, Running};
 use phys_program::net;
 use phys_program::optics::Approximate;
-use phys_program::picture::Picture;
+use phys_program::picture::{pick, Picture};
 use phys_program::session::{attend, Hands, Session};
 use phys_program::worlds;
 
@@ -42,6 +42,14 @@ fn screen() -> Offscreen {
 
 fn picture(s: &mut Session) -> Picture {
     s.picture(&Approximate, WIDE, HIGH)
+}
+
+/// The same with nothing left out of it.
+fn whole_picture(s: &mut Session) -> Picture {
+    s.whole = true;
+    let p = picture(s);
+    s.whole = false;
+    p
 }
 
 /// The pixel a place in the scene's frame is at, if it is on the screen.
@@ -159,7 +167,7 @@ fn nothing_hidden_is_worked_out(s: &mut Session) {
             // the moon.
             let at = to_moon.scale(-far * r * turn.cos()) + side.scale(far * r * turn.sin());
             s.camera = Some(Camera::new(key, at, (to_moon.scale((moon - s.known.get(key).unwrap().place.at).norm()) - at).unit(), side));
-            let (mut whole, mut shown) = (s.picture(&Approximate, 0, HIGH), picture(s));
+            let (mut whole, mut shown) = (whole_picture(s), picture(s));
             // The air is wider than the world, and the moon is dim through it.
             whole.airs.clear();
             shown.airs.clear();
@@ -178,7 +186,7 @@ fn nothing_hidden_is_worked_out(s: &mut Session) {
                 let moon = (0..WIDE * HIGH).filter(|i| a.at(i % WIDE, i / WIDE) != none.at(i % WIDE, i / WIDE)).count();
                 println!("  {far} radii out, clear of the edge: {moon} pixels of moon");
                 clear += (moon > 5) as usize;
-                whole = s.picture(&Approximate, 0, HIGH);
+                whole = whole_picture(s);
             }
             if there(&shown) < there(&whole) { fewer += 1 } else { same += 1 }
         }
@@ -187,7 +195,7 @@ fn nothing_hidden_is_worked_out(s: &mut Session) {
     let (_, sheet) = over_the_sheet(s);
     let on = s.camera.as_ref().unwrap().anchor;
     s.camera = Some(Camera::new(on, sheet.up.scale(50.0), Vec3::ZERO - sheet.up, sheet.u));
-    let (whole, shown) = (s.picture(&Approximate, 0, HIGH), picture(s));
+    let (whole, shown) = (whole_picture(s), picture(s));
     assert!(!whole.water.is_empty());
     assert_eq!(shown.water.len(), whole.water.len(), "corners of the beach's water, from over it");
     println!("  the moon left out {fewer} times and not {same}");
@@ -215,7 +223,7 @@ fn nothing_is_lost_on_the_way_down() {
         // Straight down, then up to the horizon, then about it.
         for (yaw, pitch) in [(0.0, 0.0), (0.0, 0.8), (0.0, 0.6), (1.6, 0.0), (1.6, 0.0)] {
             s.step(0.0, &Hands { look: [yaw, pitch], ..Default::default() }, true);
-            let (mut whole, mut shown) = (s.picture(&Approximate, 0, HIGH), picture(s));
+            let (mut whole, mut shown) = (whole_picture(s), picture(s));
             // It opens over the sea, which would cover any ground that was lost.
             for p in [&mut whole, &mut shown] {
                 p.water_faces.clear();
@@ -249,6 +257,143 @@ fn nothing_is_lost_on_the_way_down() {
     assert!(down == 5 && lowest < 100.0 && fewest < 0.2, "{down} steps down to {lowest} m, and {fewest:.2} of the corners at the least");
 }
 
+/// How far apart two pictures are, in levels of 255: the worst of each pixel's
+/// colours, least first; and how much brighter all of the second is.
+fn levels(a: &Image, b: &Image) -> (Vec<i32>, f64) {
+    let each = || (0..WIDE * HIGH).map(|i| (a.at(i % WIDE, i / WIDE), b.at(i % WIDE, i / WIDE)));
+    let mut far: Vec<i32> = each().map(|(a, b)| apart(a, b)).collect();
+    far.sort_unstable();
+    let sum = |c: [u8; 3]| c.iter().map(|x| *x as f64).sum::<f64>();
+    let (x, y) = each().fold((0.0, 0.0), |s, (a, b)| (s.0 + sum(a), s.1 + sum(b)));
+    (far, y / x)
+}
+
+/// A crowd is gone through by where its bodies are, and those that are close
+/// beside how soft they are drawn are drawn as one. What is left out for being
+/// out of sight changes nothing at all; what is drawn together cannot be told by
+/// looking; and what is nearest, and what is in the middle, are as they were.
+#[test]
+fn a_crowd_drawn_in_groups_looks_as_it_did() {
+    for (world, wheels, fewer) in [("galaxy", vec![8.0, 10.0, 20.0], 0.5), ("cloud", vec![5.0, 8.0], 0.9)] {
+        let (at, events) = net::listen("127.0.0.1:0").expect("a port");
+        worlds::named(world).expect("it is on the shelf").open(at.to_string(), 1).expect("it opens");
+        let mut screen = screen();
+        let (mut step, mut frames, mut least, mut stood) = (0, 0, 1.0f64, 0);
+        attend(&events, None, Duration::from_secs(120), |s| {
+            frames += 1;
+            picture(s);
+            // What is near is brought out a node at a time.
+            if frames < 14 {
+                return false;
+            }
+            frames = 0;
+            let whole = whole_picture(s);
+            s.single = true;
+            let sight = picture(s);
+            s.single = false;
+            let shown = picture(s);
+            let [a, b, c] = [&whole, &sight, &shown].map(|p| screen.shoot(p, &Words::none()));
+            let ((exact, _), (far, brighter)) = (levels(&a, &b), levels(&a, &c));
+            let (most, nearly) = (far[far.len() - 1], far[far.len() * 999 / 1000]);
+            println!("  {world} {step}: {} drawn, {} in sight, {} together; 99.9% within {nearly} levels and all within {most}, {brighter:.4} as bright", whole.puffs.len(), sight.puffs.len(), shown.puffs.len());
+            assert!(far.len() > 0 && a.at(WIDE / 2, HIGH / 2) != [0; 3], "a crowd in the middle");
+            assert_eq!(exact[exact.len() - 1], 0, "levels, for what was out of sight");
+            assert!(most <= 24 && nearly <= 6 && (brighter - 1.0).abs() < 0.01, "{world} {step}: drawn together it can be told");
+            assert_eq!((whole.nearest, whole.middle), (sight.nearest, sight.middle));
+            assert_eq!((whole.nearest, whole.middle), (shown.nearest, shown.middle));
+            the_same_is_met(s);
+            nodes_are_not_their_bodies(s, &mut screen);
+            least = least.min(shown.puffs.len() as f64 / whole.puffs.len() as f64);
+            stood = s.known.promoted.len();
+            if step == wheels.len() {
+                return true;
+            }
+            for _ in 0..3 {
+                s.step(1.0, &Hands { wheel: wheels[step] / 3.0, ..Default::default() }, true);
+                picture(s);
+            }
+            step += 1;
+            false
+        })
+        .expect("it came");
+        assert!(stood > 5, "nodes stand among the bodies");
+        assert!(least < fewer, "{least:.2} of them drawn at the least");
+    }
+}
+
+/// A body that is a node is drawn as the node and not as well as it: from here,
+/// and from so far that all of them are in groups.
+fn nodes_are_not_their_bodies(s: &mut Session, screen: &mut Offscreen) {
+    let here = s.camera.clone();
+    let root = s.known.iter().max_by(|a, b| a.1.facts.radius.total_cmp(&b.1.facts.radius)).map(|(k, _)| *k).unwrap();
+    for far in [0.0, 40.0, 4000.0] {
+        if far > 0.0 {
+            let r = s.known.get(root).unwrap().facts.radius;
+            s.camera = Some(Camera::new(root, v3(0.0, 0.0, far * r), v3(0.0, 0.0, -1.0), v3(0.0, 1.0, 0.0)));
+        }
+        let pose = s.camera.as_ref().unwrap().pose(&s.known).unwrap();
+        let whole = whole_picture(s);
+        let drawn: std::collections::HashSet<(u32, u32)> = whole.puffs.iter().map(|p| (p.dist.to_bits(), p.ratio.to_bits())).collect();
+        // Told by how far they are, which from furthest off is all the same.
+        for (node, slot) in s.known.promoted.keys().filter(|_| far < 100.0) {
+            let h = s.known.get(*node).unwrap();
+            let Some(b) = h.speck_in(*slot).map(|k| &h.specks[k]) else { continue };
+            let (r, p) = (h.facts.radius, b.at(h.carry(s.known.instant)));
+            let d = (h.place.at + h.place.turn.rotate(v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r)) - pose.at).norm();
+            assert!(!drawn.contains(&(((d) as f32).to_bits(), ((b.radius as f64 * r / d) as f32).to_bits())), "a node's body is drawn as well as the node, {far} radii off");
+        }
+        // A haze takes as much from what is behind it, of each colour, however it
+        // is drawn: one body over in eight thousand would be more than this.
+        s.single = true;
+        let sight = picture(s);
+        s.single = false;
+        let shown = picture(s);
+        let all = |p: &Picture| -> f64 {
+            let least = 2.0 * (0.5 * p.fov).tan() / HIGH as f64 / phys_program::gpu::FINER as f64;
+            let hazes = p.puffs.iter().filter(|q| q.point == 0.0);
+            hazes.map(|q| q.colour.iter().map(|c| *c as f64).sum::<f64>() * q.depth as f64 * (q.ratio as f64).max(least).powi(2)).sum()
+        };
+        let (one, together) = (all(&sight), all(&shown));
+        assert!((together - one).abs() <= 2e-5 * one, "{} of it taken, {far} radii off with {} nodes", together / one, s.known.promoted.len());
+        assert!(far == 0.0 || shown.puffs.len() < sight.puffs.len(), "groups, from far off");
+        let (far_off, _) = levels(&screen.shoot(&sight, &Words::none()), &screen.shoot(&shown, &Words::none()));
+        // All of it is one dot from the furthest off, and a crowd of stars none of
+        // which is let be too faint to see is brighter there than their light.
+        assert!(far > 100.0 || far_off[far_off.len() - 1] <= 24, "{} levels, {far} radii off", far_off[far_off.len() - 1]);
+    }
+    s.camera = here;
+    picture(s);
+}
+
+/// What a ray meets among the bodies is what going through every one of them says.
+fn the_same_is_met(s: &Session) {
+    let pose = s.camera.as_ref().unwrap().pose(&s.known).unwrap();
+    let mut met = 0;
+    for k in 0..60 {
+        let ray = v3(0.55 * (k as f64 * 0.754).sin(), 0.4 * (k as f64 * 1.37).cos(), -1.0).unit();
+        let way = pose.turn.rotate(ray);
+        let mut first = f64::INFINITY;
+        for (&key, h) in s.known.iter() {
+            for (i, b) in h.specks.iter().enumerate() {
+                if s.known.child_in(key, h.slot_of(i)).is_some() {
+                    continue;
+                }
+                let (r, p) = (h.facts.radius, b.at(h.carry(s.known.instant)));
+                let to = h.place.at + h.place.turn.rotate(v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r)) - pose.at;
+                let (along, size) = (to.dot(way), b.radius as f64 * r);
+                let miss = (to - way.scale(along)).norm();
+                if along > 0.0 && miss < size + 0.004 * along && to.norm() > size {
+                    first = first.min(along - (size * size - miss * miss).max(0.0).sqrt());
+                }
+            }
+        }
+        let hit = pick(&s.known, &pose, ray).map_or(f64::INFINITY, |h| h.distance);
+        met += first.is_finite() as usize;
+        assert!(hit == first || (hit / first - 1.0).abs() < 1e-6, "ray {k} meets something {hit:.4e} m off, and the first of them all is {first:.4e}");
+    }
+    assert!(met > 20, "{met} of 60 rays met anything");
+}
+
 /// What is to one side of the screen is not worked out, and the picture is the
 /// same to the pixel as if it had been: looking all round from just over the
 /// ground, where most of it is to one side.
@@ -262,7 +407,7 @@ fn nothing_is_missed(s: &mut Session) {
         let down = [0.05, 0.4, 1.2][k % 3];
         let look = sheet.u.scale(cos) + sheet.v.scale(sin) - sheet.up.scale(down);
         s.camera = Some(Camera::new(under, sheet.up.scale([0.1, 0.6][k % 2]), look, sheet.up));
-        let whole = s.picture(&Approximate, 0, HIGH);
+        let whole = whole_picture(s);
         let shown = picture(s);
         (all, some) = (all + whole.ground.len(), some + shown.ground.len());
         let (a, b) = (screen.shoot(&whole, &Words::none()), screen.shoot(&shown, &Words::none()));
