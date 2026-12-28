@@ -1,0 +1,3 @@
+# First after the clean-up: a runner that knows `substance`. COMMIT is a commit of the new history.
+commit COMMIT
+rebuild runner

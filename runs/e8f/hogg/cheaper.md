@@ -649,9 +649,35 @@ way of the engine's large network: **393.7 +- 1.3 K** (by A4 391.7, by C2 392.4)
 surface has one density, and V2's is nearly that surface. A density is in how the free energy's move changes with density: 700 bar is 0.03 kcal/mol over a tenth of a g/cm3, and U2's moves are uncertain by 0.01 to 0.02 each, so the fit
 draws them flat; the error it states takes the fit's own shape for granted and is too small. The boiling point asks for the free energy itself and is not touched by this.
 
-So the density has to be settled by the push. `push.txt`: 12 dense arrangements from V2's runs (260 K 0.98, 330 K 0.96 and 1.05, 420 K 0.97), each also with its molecules carried 1.03 apart, for the electrons (`runs/pc/next/0240-push.txt`, an hour
+So the density has to be settled by the push. `push.txt`: 12 dense arrangements from V2's runs (260 K 0.98, 330 K 0.96 and 1.05, 420 K 0.97), each also with its molecules carried 1.03 apart, for the electrons (`runs/pc/next/0243-push.txt`, an hour
 and a quarter, after the history is cleaned).
 
 **A molecule by itself, in the engine** (`phys-teach lone START OUT SOLVED=MOLECULES.txt`, `Own::fit`), in place of `lone.py`: under a second on the 252 solves, 0.0017 kcal/mol and 0.029 kcal/mol/A on those held out, and never more than 0.0036 kcal/mol from
 Python's fit where the molecule holds less than 30. Where it is at rest, the width of the wells, the powers and how far it is to be believed (0.68 to 1.67 A) are found from the solves; they had been set by hand for water. The form is still
 two like atoms on a third, and which shapes to solve is still a list made for water (`lone.txt`).
+
+## From nothing, in one program
+
+`phys-substance` (`src/learned/whole.rs`; with the card's solver in it, `gpu/examples/substance.rs`): the molecule by itself; four rounds of ten boxes, each round's drawn from the surface as it stands, the first
+from the charges, the walls and the molecules' own energy alone; the small network; 32 states of 27 waters; sixty boxes for the last correction; the properties. Every stage is kept and none is done twice.
+
+**Tried on a stand-in** (`examples/stand_in.rs`): start 2's network in the electrons' place, whose own answer is V2's. The network before each round is taught to it, on that round's boxes:
+
+| round | taught till then | energy off, scattered, meV an atom | forces, meV/A | push off, root mean square, bar |
+|---|---|---|---|---|
+| 1 | 10 | +12.6 11.7 | 143 | 18,800 |
+| 2 | 20 | -1.1 4.7 | 86 | 8,500 |
+| 3 | 30 | -1.6 2.5 | 52 | 1,900 |
+| at the end, 4 boxes kept back | 36 | -0.4 0.55 | 43 | |
+
+| | the stand-in's own (V2) | from nothing, as it was run | and corrected by sixty |
+|---|---|---|---|
+| boils at 1 atm | 392.2 +- 1.1 | 396.0 +- 1.0 | **390.8 +- 1.7** |
+| at 10 bar | 479.4 +- 1.9 | 481.5 +- 1.6 | 477.4 +- 2.4 |
+| g/cm3, 314 to 317 K | 1.003 | 1.038 | 0.988 +- 0.013 |
+| 373 to 376 K | 0.968 | 1.008 | 0.952 +- 0.010 |
+
+So the way is right within its errors, and the last correction is needed: without it the answer is 4 K high. What is weakest is the dense liquid (at 420 K and 1.06 g/cm3 the sixty move the free energy by 0.4 kcal/mol). No state was lost. All but
+the solves took 1.7 hours of the four cores here; with 252 lone molecules (20 min), 40 boxes (2.1 h) and 60 (3.1 h) that is **some 7 hours**, to be timed on the PC (`runs/pc/next/0242-water.txt`).
+
+**Still set by hand for water**, in `runs/substances/water`: the 32 states, the walls, the lone molecule's charges and the shapes it is solved in; and the form of its own energy, for three atoms. Another substance needs these found.

@@ -1,0 +1,30 @@
+  0.000 h  252 of molecules.txt solved, 0 s each
+  0.000 h  the molecule's own energy is fitted
+  0.002 h  round 0: the arrangements are drawn
+  0.002 h  10 of round-0.txt solved, 0 s each
+  0.044 h  round 0: taught 10 boxes
+  0.139 h  round 1: the arrangements are drawn
+  0.139 h  10 of round-1.txt solved, 0 s each
+  0.139 h  round 1: before it was taught them the network was off its 10 boxes by +12.57, scattered 11.74 meV an atom, forces 143 meV/A; 3 at two sizes push off -18175, 18826 bar
+  0.181 h  round 1: taught 20 boxes
+  0.264 h  round 2: the arrangements are drawn
+  0.264 h  10 of round-2.txt solved, 0 s each
+  0.264 h  round 2: before it was taught them the network was off its 10 boxes by -1.10, scattered 4.72 meV an atom, forces 86 meV/A; 3 at two sizes push off -8093, 8538 bar
+  0.305 h  round 2: taught 30 boxes
+  0.399 h  round 3: the arrangements are drawn
+  0.399 h  10 of round-3.txt solved, 0 s each
+  0.399 h  round 3: before it was taught them the network was off its 10 boxes by -1.56, scattered 2.47 meV an atom, forces 52 meV/A; 3 at two sizes push off -1297, 1932 bar
+  0.491 h  start 1: off by +0.70, scattered 1.58 meV an atom, forces 191 meV/A on 6 boxes kept back
+  0.000 h  round 1: before it was taught them the network was off its 10 boxes by +12.57, scattered 11.74 meV an atom, forces 143 meV/A; 3 at two sizes push off -18175, 18826 bar
+  0.000 h  round 2: before it was taught them the network was off its 10 boxes by -1.10, scattered 4.72 meV an atom, forces 86 meV/A; 3 at two sizes push off -8093, 8538 bar
+  0.000 h  round 3: before it was taught them the network was off its 10 boxes by -1.56, scattered 2.47 meV an atom, forces 52 meV/A; 3 at two sizes push off -1297, 1932 bar
+  0.102 h  start 1: off by -0.43, scattered 0.55 meV an atom, forces 43 meV/A on 4 boxes kept back
+  0.194 h  start 2: off by -0.39, scattered 0.70 meV an atom, forces 44 meV/A on 4 boxes kept back
+  0.278 h  start 3: off by +0.96, scattered 0.74 meV an atom, forces 52 meV/A on 4 boxes kept back
+  0.278 h  round 3: taught 36 boxes
+  0.341 h  the small network is taught 8040 arrangements
+  0.368 h  every state is run on it, eight molecules each
+  0.638 h  small-0 is taught 16040 arrangements
+  0.855 h  small-0: every state is run, 0 lost
+  0.899 h  60 of last.txt solved, 0 s each
+  0.918 h  done
