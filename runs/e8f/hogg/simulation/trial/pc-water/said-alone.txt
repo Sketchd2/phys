@@ -1,0 +1,23 @@
+32 states, 0 more were lost
+the runs' errors are taken 2.0 times as large as they say in energy and 1.4 in pressure, by how the states agree
+electrons less the large networks: 36 boxes scatter about one smooth function by 0.92 kcal/mol a box, and share -0.11 squared with what the small one misses
+the second virial coefficient at 1000 K: -29.5 cm3/mol, at 400 K -434
+each state foretold by the others: off by 1.3 of its own errors in energy and 4.0 in pressure, root mean square
+as it was run:
+  boils at 1.013 bar at, K: 392.2 +- 1.2
+  boils at 10 bar at, K: 479.0 +- 1.8
+  heat of vaporisation at 392 K, kcal/mol: 9.91 +- 0.08
+  liquid at 314 K and 1.013 bar, g/cm3: 0.994 +- 0.005
+  liquid at 373 K and 1.013 bar, g/cm3: 0.962 +- 0.005
+on the large networks' surface:
+  boils at 1.013 bar at, K: 392.7 +- 1.6
+  boils at 10 bar at, K: 479.5 +- 2.4
+  heat of vaporisation at 392 K, kcal/mol: 9.93 +- 0.11
+  liquid at 314 K and 1.013 bar, g/cm3: 0.994 +- 0.003
+  liquid at 373 K and 1.013 bar, g/cm3: 0.963 +- 0.004
+on the electrons':
+  boils at 1.013 bar at, K: 392.9 +- 2.4
+  boils at 10 bar at, K: 479.9 +- 3.9
+  heat of vaporisation at 392 K, kcal/mol: 9.92 +- 0.20
+  liquid at 314 K and 1.013 bar, g/cm3: 0.995 +- 0.005
+  liquid at 373 K and 1.013 bar, g/cm3: 0.963 +- 0.006

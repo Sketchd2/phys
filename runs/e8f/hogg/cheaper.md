@@ -724,13 +724,13 @@ the best earlier boxes teach. Then:
 
 | | the stand-in's own | from nothing, as it was run | and corrected by 36 |
 |---|---|---|---|
-| boils at 1 atm | 392.2 +- 1.1 | 391.2 +- 0.9 | **392.0 +- 1.2** |
-| at 10 bar | 479.4 +- 1.9 | 476.3 +- 1.5 | 476.8 +- 1.7 |
-| heat of vaporisation, 391 K | 9.94 +- 0.03 | 10.03 +- 0.05 | 10.13 +- 0.09 |
-| g/cm3, 313 K | 1.003 +- 0.004 | 1.036 +- 0.003 | **1.006 +- 0.009** |
-| 372 K | 0.968 +- 0.002 | 0.990 +- 0.003 | 0.976 +- 0.006 |
+| boils at 1 atm | 392.2 +- 1.1 | 391.2 +- 0.9 | **391.7 +- 1.7** |
+| at 10 bar | 479.4 +- 1.9 | 476.3 +- 1.5 | 476.9 +- 2.5 |
+| heat of vaporisation, 391 K | 9.94 +- 0.03 | 10.03 +- 0.05 | 10.05 +- 0.06 |
+| g/cm3, 313 K | 1.003 +- 0.004 | 1.036 +- 0.003 | **1.037 +- 0.002** |
+| 372 K | 0.968 +- 0.002 | 0.990 +- 0.003 | 0.991 +- 0.004 |
 
-Here the last correction did mend the density, by 3%, for its misses scatter by a third of kT a box and not by kT.
+The liquid is 3% too dense and the last correction does not mend it. This table first said 1.006, mended: that was luck, by a last correction since found faulty (below, "Water on the PC").
 
 **Close encounters.** Six states of 32 lost a molecule at the first try, at 420 K and 1.06 g/cm3 or at 1000 K: those looked at each by two hydrogens of different molecules passing 1.2 A, the wall, which stands where the nearest pair in the open stood. The
 liquid does come to 1.25 A there, so the wall is not to be moved in. The small network is now also taught one arrangement in ten with a molecule carried up to its neighbours: one state lost, and none when that one was taught too.
@@ -752,3 +752,28 @@ The owner asked for another molecule on the PC (29 December). `runs/substances/a
   after the second and fourth rounds **the liquid is looked at** (`whole::scouted`): boxes that yield find how dense it is, and it boils near where a molecule holds as many `kT` as water's does (Trouton). Tried on water from a scale 20 and 35% off: 404 K and 1.00 g/cm3, for
   392 and 0.95.
 - On the processor here: 320 molecules in an hour, 48 pairs in half of one, the first round drawn with none lost, and its first box solved four ways in 2 visits and 15 coarse steps, 1.3 times a water box's time (1,360 functions for 1,096).
+
+## Water on the PC, from nothing (0245 and 0247, 28 and 29 December)
+
+`phys-substance` from the lone molecule to the properties, vdW-DF2, nothing fed in from earlier work. The results are in `simulation/trial/pc-water`. "Both runs" adds a second run of all 32 states here on the network the PC made, from other
+beginnings (`states-again.txt`).
+
+| | the PC's run | both runs | earlier roads on vdW-DF2 | measured |
+|---|---|---|---|---|
+| boils at 1 atm, K | 392.9 +- 2.4 | **391.9 +- 1.5** | 391.7 to 393.7 | 373.1 |
+| at 10 bar, K | 479.9 +- 3.9 | **477.8 +- 2.2** | 479 to 480 | 453.0 |
+| heat of vaporisation there, kcal/mol | 9.92 +- 0.20 | **10.07 +- 0.07** | 9.94 | 9.72 at 373 K |
+| g/cm3, 313 K | 0.995 +- 0.005 | **1.006 +- 0.004** | 1.003 | 0.992 |
+| 372 K | 0.963 +- 0.006 | **0.972 +- 0.006** | 0.968 | 0.958 |
+
+- **It repeats what was found before; it is 19 K over the measured boiling point, 25 at 10 bar**, and that is the functional's.
+- **What the PC printed is wrong**: 406 K, 522 K, 25 kcal/mol. The solves and the runs were sound; the last correction was not. It took each state's scatter from the few boxes of that state, four numbers' worth, and half its square is what is taken off. It now
+  finds one scatter, as an energy, from all the boxes and with the smooth function through them (`Free::smooth`, `Free::beyond`), and one box a state would do. The table above is with it.
+- **Every solve converged**, 397 of them, and no state lost a molecule.
+- **The runs' errors are too small.** The second run differs from the first by 1.4 of the two's errors in energy and 2.2 in pressure. A single run is good to some 2 K and 0.01 g/cm3, not the 0.8 K and 0.003 it said. `free::honest` now asks how many
+  times too small they are by how the states lie on one smooth free energy: 1.4 and 2.0 with both runs, 2.0 and 1.4 from the first alone. It does not always see it: last night's stand-in trial gets 1.0 and 1.0 while its states foretell each other to
+  no better than 3.6 and 6.8 of their errors, so one run alone still cannot be trusted to say how good it is.
+- **The run's network is a little worse than the best earlier one**: off the 60 final boxes by 1.8 meV an atom and 44 meV/A, where Y1, taught 119 boxes, has 0.9 and 24. One of the last 36, `l14`, it misses by 6.7 meV an atom where Y1 misses by 0.1. On the dense
+  pairs it pushes back too little by 590 bar, as they all do.
+- **8.9 hours**, for the 8 that are wanted: the molecule 0.2, its pairs 0.2, 64 boxes 4.3, drawing and teaching 1.2, the small network 0.4, the states 0.2, the last 36 boxes 2.3. A box took 239 s with the card in its low-power state; at the 180 s it took
+  on the 27th the whole is some 7.2 hours (reckoned, not run).

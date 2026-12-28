@@ -1,37 +1,8 @@
-electrons less the large networks: scatter 0.33 kT a box; shared with what the small one misses -0.030
-  1000 K 0.100: the free energy moves +0.051 +- 0.059 kcal/mol a molecule
-  1000 K 0.250: the free energy moves -0.010 +- 0.059 kcal/mol a molecule
-  1000 K 0.450: the free energy moves -0.089 +- 0.059 kcal/mol a molecule
-  1000 K 0.650: the free energy moves +0.076 +- 0.059 kcal/mol a molecule
-  1000 K 0.850: the free energy moves +0.067 +- 0.083 kcal/mol a molecule
-  1000 K 1.050: the free energy moves -0.056 +- 0.083 kcal/mol a molecule
-   260 K 0.800: the free energy moves -0.068 +- 0.022 kcal/mol a molecule
-   260 K 0.890: the free energy moves -0.135 +- 0.022 kcal/mol a molecule
-   260 K 0.980: the free energy moves +0.165 +- 0.022 kcal/mol a molecule
-   260 K 1.040: the free energy moves +0.000 +- 0.022 kcal/mol a molecule
-   260 K 1.100: the free energy moves +0.249 +- 0.022 kcal/mol a molecule
-   330 K 0.770: the free energy moves -0.051 +- 0.027 kcal/mol a molecule
-   330 K 0.870: the free energy moves -0.000 +- 0.027 kcal/mol a molecule
-   330 K 0.960: the free energy moves +0.012 +- 0.027 kcal/mol a molecule
-   330 K 1.020: the free energy moves +0.011 +- 0.027 kcal/mol a molecule
-   330 K 1.080: the free energy moves -0.066 +- 0.027 kcal/mol a molecule
-   420 K 0.700: the free energy moves +0.010 +- 0.035 kcal/mol a molecule
-   420 K 0.790: the free energy moves -0.083 +- 0.035 kcal/mol a molecule
-   420 K 0.880: the free energy moves -0.062 +- 0.035 kcal/mol a molecule
-   420 K 0.970: the free energy moves -0.004 +- 0.035 kcal/mol a molecule
-   420 K 1.060: the free energy moves +0.096 +- 0.035 kcal/mol a molecule
-   480 K 0.650: the free energy moves -0.056 +- 0.040 kcal/mol a molecule
-   480 K 0.760: the free energy moves +0.070 +- 0.040 kcal/mol a molecule
-   550 K 0.550: the free energy moves -0.131 +- 0.046 kcal/mol a molecule
-   550 K 0.650: the free energy moves +0.082 +- 0.046 kcal/mol a molecule
-   550 K 0.750: the free energy moves +0.003 +- 0.046 kcal/mol a molecule
-   550 K 0.880: the free energy moves -0.195 +- 0.046 kcal/mol a molecule
-   550 K 1.000: the free energy moves +0.144 +- 0.046 kcal/mol a molecule
-   720 K 0.120: the free energy moves +0.054 +- 0.060 kcal/mol a molecule
-   720 K 0.350: the free energy moves +0.010 +- 0.060 kcal/mol a molecule
-   720 K 0.500: the free energy moves -0.072 +- 0.060 kcal/mol a molecule
-   720 K 0.650: the free energy moves +0.035 +- 0.060 kcal/mol a molecule
+32 states, 0 more were lost
+the runs' errors are taken 1.0 times as large as they say in energy and 1.0 in pressure, by how the states agree
+electrons less the large networks: 36 boxes scatter about one smooth function by 0.76 kcal/mol a box, and share -0.17 squared with what the small one misses
 the second virial coefficient at 1000 K: -30.7 cm3/mol, at 400 K -497
+each state foretold by the others: off by 3.6 of its own errors in energy and 6.8 in pressure, root mean square
 as it was run:
   boils at 1.013 bar at, K: 391.2 +- 0.9
   boils at 10 bar at, K: 476.3 +- 1.5
@@ -45,9 +16,8 @@ on the large networks' surface:
   liquid at 313 K and 1.013 bar, g/cm3: 1.037 +- 0.003
   liquid at 372 K and 1.013 bar, g/cm3: 0.991 +- 0.004
 on the electrons':
-  boils at 1.013 bar at, K: 392.0 +- 1.2
-  boils at 10 bar at, K: 476.8 +- 1.7
-  heat of vaporisation at 391 K, kcal/mol: 10.13 +- 0.09
-  liquid at 313 K and 1.013 bar, g/cm3: 1.006 +- 0.009
-  liquid at 372 K and 1.013 bar, g/cm3: 0.976 +- 0.006
-done
+  boils at 1.013 bar at, K: 391.7 +- 1.7
+  boils at 10 bar at, K: 476.9 +- 2.5
+  heat of vaporisation at 391 K, kcal/mol: 10.05 +- 0.06
+  liquid at 313 K and 1.013 bar, g/cm3: 1.037 +- 0.002
+  liquid at 372 K and 1.013 bar, g/cm3: 0.991 +- 0.004
