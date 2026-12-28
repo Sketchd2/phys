@@ -702,3 +702,18 @@ boxes of 8 waters all converged.
 shown to none) by 2.1 meV an atom and 61 meV/A; on the first 40 of `turned.txt`, 1.5 and **44**; on all 119, 0.9 and 24. The bonds tell the two apart: in `turned.txt` they swing by 0.071 A, in the rounds' boxes by 0.044, for the rounds wrote
 down the few beads the runs ask about, which are drawn through the ring and swing less than it. A network taught on the ring's own beads does better even where the bonds swing less. The rounds now write those (`How::whole`), and are
 6, 6, 10, 14, 14 and 14 boxes with 36 for the last correction, 100 in all as before.
+
+**The push at 1 g/cm3, by the electrons** (`02421-push`, 24 boxes solved four ways, 257 s each with the forces, all converged; `results/push`). Networks less electrons over the 12 pairs, and the energies' miss on the 24:
+
+| | push, mean, bar | root mean square | energy off, scattered, meV an atom |
+|---|---|---|---|
+| start 2 (S2) | -519 +- 139 | 695 | -0.60 0.61 |
+| the usual course's (Y1) | -511 +- 132 | 674 | -0.38 0.86 |
+| the small one it taught (V2) | -406 +- 95 | 515 | -0.44 0.98 |
+| U2 | -388 +- 196 | 757 | +0.31 1.76 |
+| A4 | -449 +- 152 | 675 | -0.45 0.76 |
+| C2 | -648 +- 100 | 728 | -0.18 0.70 |
+
+**All push back too little there**, Y1 too, right as it was to 27 bar in the mean up to 0.89 g/cm3: its pairs were thinner. By water's own compressibility 400 to 500 bar is 2% of the density, so V2's 1.003 g/cm3 at 314 K is more like **0.98 to 0.99** on
+vdW-DF2 (0.992 measured). That is the mean's part alone; what the misses share with the pressure from one arrangement to the next is left out, and it is not small for U2, whose energies scatter by more than kT a box: that is
+why U2, pushing as V2 does on these, is 3% thinner in its own runs. The twelve pairs are to be taught.
