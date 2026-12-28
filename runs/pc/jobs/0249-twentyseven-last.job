@@ -1,5 +1,5 @@
-# The rest of the 27-water boxes the owner asked for, t21 to t31.
-commit 0cd6168e460d84a6d56641dbfe3e4c535c892dfc
+# The rest of the 27-water boxes the owner asked for, t22 to t31 (t21 is in 0248).
+commit 455eb86ebe5245b7f46e0cadb554e2fdf766f612
 crate gpu
 program box_on_card
 env PHYS_PROFILE 1
@@ -7,7 +7,6 @@ env TOL 1e-6
 arg runs/e8f/hogg/surface/hundred/twentyseven.txt
 arg OUT
 arg partner/df2
-arg t21
 arg t22
 arg t23
 arg t24
