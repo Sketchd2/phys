@@ -695,7 +695,7 @@ at the hottest state; with rigid ones the first network threw every bond about. 
 | 2 | 4.7, 86, 8,500 | 2.7, 65, 2,900 |
 | 3 | 2.5, 52, 1,900 | 1.8, 84, 2,500 |
 
-**t20 of the 27-water boxes does not converge**: an ordinary box at 0.65 g/cm3 (no contact under 1.7 A, no bond over 1.06), whose gap closes to 0.005 hartree after the first coarse step. It was stopped after two hours. Not explained. The 200 and more
+**t20 of the 27-water boxes does not converge**: an ordinary box at 0.65 g/cm3 (no contact under 1.7 A, no bond over 1.06), whose gap closes to 0.005 hartree after the first coarse step. It was stopped after two hours. Explained since, and mended: `children/t20.md`. The 200 and more
 boxes of 8 waters all converged.
 
 **Why forty boxes from nothing taught half as well.** The trial's own scores hid it, each network being judged on boxes of its own kind. Taught on 36 boxes of the four rounds, a network is off the 60 boxes of the last correction (`final.txt`, solved,
