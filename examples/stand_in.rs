@@ -38,6 +38,10 @@ fn main() {
         }
         let mut out = format!("box {id} edge {} atoms {}\nenergy {energy:.12}\nconverged true\n", x.edge, x.at.len());
         forces.iter().for_each(|f| writeln!(out, "gradient {:.12} {:.12} {:.12}", -f[0], -f[1], -f[2]).expect("text"));
+        if alone {
+            let d: [f64; 3] = std::array::from_fn(|k| x.at.iter().zip(&surface.charges.each).map(|(r, q)| r[k] * q).sum());
+            writeln!(out, "dipole {:.12} {:.12} {:.12}", d[0], d[1], d[2]).expect("text");
+        }
         std::fs::write(done, out).expect("a result");
     }
 }

@@ -8,11 +8,12 @@
 //! `SOLVER BOXES.txt OUT [ARGUMENT..] NAME..` answers for the electrons (`examples/surface_box.rs`, the
 //! graphics card's `box_on_card`, or `examples/stand_in.rs` to try this on); `gpu/examples/substance.rs` is this
 //! program and the card's solver in one. The directory `GIVEN` holds
-//! `start.surface`, whose elements, masses, charges and walls are used; `molecules.txt`, the
+//! `start.surface`, whose elements, masses and walls are used; `molecules.txt`, the
 //! shapes of a lone molecule to be solved; and `states.txt`, a line `KELVIN G/CM3` for each state to be run,
 //! from the coldest liquid to the hot gas.
 //!
-//! 1. **The molecule by itself**: `molecules.txt` solved, its own energy fitted.
+//! 1. **The molecule by itself**: `molecules.txt` solved, its own energy fitted, and its charges found from
+//!    its dipoles.
 //! 2. **Rounds**, [`ROUNDS`] of [`BOXES`] boxes of eight molecules. Each round's arrangements are where the
 //!    surface as it stands takes the molecules: the first round has only the charges, the walls and the molecules' own
 //!    energy, and each later one the large network taught on all boxes before. Where a surface knows nothing its

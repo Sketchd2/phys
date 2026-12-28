@@ -28,6 +28,55 @@ pub struct Charges {
     pub smear: f64,
 }
 
+/// The charge of each kind of atom that comes nearest a lone molecule's own dipoles: `kinds` are its
+/// atoms', and every solve is where they were, the dipole, and how much it counts. A molecule has
+/// no charge in all. How far the dipoles are then missed, as a share of them, comes with it.
+pub fn from_dipoles(kinds: &[usize], solves: &[(Vec<[f64; 3]>, [f64; 3], f64)]) -> Option<(Vec<f64>, f64)> {
+    let n = kinds.iter().max()? + 1;
+    // The least squares with the sum held: one row and column more.
+    let mut m = vec![vec![0.0; n + 2]; n + 1];
+    kinds.iter().for_each(|&k| {
+        m[k][n] += 1.0;
+        m[n][k] += 1.0;
+    });
+    let arm = |at: &[[f64; 3]], x: usize| {
+        let mut a = vec![0.0; n];
+        kinds.iter().zip(at).for_each(|(&k, r)| a[k] += r[x] - at[0][x]);
+        a
+    };
+    for (at, dipole, counts) in solves {
+        for x in 0..3 {
+            let a = arm(at, x);
+            for i in 0..n {
+                (0..n).for_each(|j| m[i][j] += counts * a[i] * a[j]);
+                m[i][n + 1] += counts * a[i] * dipole[x];
+            }
+        }
+    }
+    // Gauss's elimination, the largest first.
+    let size = m.iter().flatten().fold(0.0f64, |s, x| s.max(x.abs()));
+    for i in 0..=n {
+        let p = (i..=n).max_by(|a, b| m[*a][i].abs().total_cmp(&m[*b][i].abs()))?;
+        m.swap(i, p);
+        if m[i][i].abs() < 1e-10 * size {
+            return None;
+        }
+        for j in (0..=n).filter(|j| *j != i) {
+            let t = m[j][i] / m[i][i];
+            (i..n + 2).for_each(|k| m[j][k] -= t * m[i][k]);
+        }
+    }
+    let of: Vec<f64> = (0..n).map(|i| m[i][n + 1] / m[i][i]).collect();
+    let (mut off, mut all) = (0.0, 0.0);
+    for (at, dipole, counts) in solves {
+        for x in 0..3 {
+            off += counts * (arm(at, x).iter().zip(&of).map(|(a, q)| a * q).sum::<f64>() - dipole[x]).powi(2);
+            all += counts * dipole[x].powi(2);
+        }
+    }
+    Some((kinds.iter().map(|&k| of[k]).collect(), (off / all).sqrt()))
+}
+
 impl Charges {
     pub fn answer(&self, a: &Arrangement) -> Answer {
         if a.edge.is_infinite() {
@@ -142,5 +191,26 @@ impl Charges {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn charges_are_found_from_their_dipoles() {
+        // A molecule of three kinds, four atoms, whose dipoles charges do make, seen from afar.
+        let (kinds, each) = ([0, 1, 1, 2], [-0.7, 0.2, 0.2, 0.3]);
+        let shape = |i: usize| -> Vec<[f64; 3]> { (0..4).map(|a| std::array::from_fn(|x| 5.0 + ((a * 7 + x * 3 + i * 11) as f64).sin() * 2.0)).collect() };
+        let solves: Vec<_> = (0..5).map(|i| {
+            let at = shape(i);
+            let d = std::array::from_fn(|x| at.iter().zip(&each).map(|(r, q)| r[x] * q).sum());
+            (at, d, 1.0 + i as f64)
+        }).collect();
+        let (got, off) = from_dipoles(&kinds, &solves).expect("charges");
+        assert!(got.iter().zip(&each).all(|(a, b)| (a - b).abs() < 1e-9) && off < 1e-9, "{got:?} {off}");
+        // One kind has nothing to give another.
+        assert!(from_dipoles(&[0, 0], &[(vec![[0.0; 3], [1.0, 0.0, 0.0]], [0.0; 3], 1.0)]).is_none_or(|(q, _)| q.iter().all(|q| q.abs() < 1e-9)));
     }
 }

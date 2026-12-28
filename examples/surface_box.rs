@@ -91,7 +91,9 @@ pub fn main() {
         // TURNS=faces has the functions also change sign from cell to cell along each two of
         // its sides (`linear::sampled`), which leaves a box's electrons only the images at its
         // corners; or the ways themselves, `x`, `xy,xz,yz`. Such a solve keeps no breakpoint.
+        // An isolated molecule has no cells to turn between, whatever is said for the boxes beside it.
         let turns: Vec<[bool; 3]> = match std::env::var("TURNS").as_deref() {
+            _ if sides[0] == 0.0 => Vec::new(),
             Ok("faces") => FACES.to_vec(),
             Ok(ways) => ways.split(',').map(|w| {
                 assert!(!w.is_empty() && w.chars().all(|c| "xyz".contains(c)), "a way of turning is some of x, y and z");
@@ -136,6 +138,13 @@ pub fn main() {
         );
         for x in &g {
             writeln!(out, "gradient {:.12} {:.12} {:.12}", x[0], x[1], x[2]).expect("a string");
+        }
+        // An isolated molecule's dipole, for the charges that pull on others (`learned::charges`).
+        if sides[0] == 0.0 {
+            let over = |m: &phys::electrons::linalg::Matrix, d: &phys::electrons::linalg::Matrix| m.a.iter().zip(&d.a).map(|(x, y)| x * y).sum::<f64>();
+            let electrons = phys::electrons::integrals::dipole(&p.basis, [0.0; 3]).map(|m| over(&m, &s.density_alpha) + over(&m, &s.density_beta));
+            let at = |k: usize| atoms.iter().map(|x| x[0] * x[k + 1]).sum::<f64>() - electrons[k];
+            writeln!(out, "dipole {:.9} {:.9} {:.9}", at(0), at(1), at(2)).expect("a string");
         }
         std::fs::write(format!("{done}.new"), &out).expect("the result");
         std::fs::rename(format!("{done}.new"), &done).expect("the result");
