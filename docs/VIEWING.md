@@ -373,6 +373,46 @@ after the scene has come. What the engine spends its time on depends on where a
 steered camera is and how finely it asks, never on which way it faces
 (`a_world_goes_on_behind_your_back`), and a test does not hear of the camera at all.
 
+## Two ways to see
+
+As it opens, everything is drawn where it is at the world's instant, which is what the
+simulation holds and nobody in it could see. **`T`** changes that to what a camera there
+would see: each thing where it was and as it was when the light left it that is arriving
+now. The top of the screen says so, and the words for what is in the middle say how long
+ago that was. Nothing in the world is changed by it, and the camera flies as before.
+
+```text
+  the moon from the Earth        1.3 s ago
+  the sun                        499 s
+  the middle of the galaxy, from outside it   tens of thousands of years
+```
+
+**What to expect.** A thing going at a speed `v` is never out of place by more than
+`v/c` of its distance, which for planets and stars is less than a pixel or two. What does
+show is anything that *changes*: a star that goes out goes on shining, a planet a light
+hour off has not turned as far, a piece that breaks away is still in its place.
+
+`program/src/past.rs` does it, from what the viewer was told:
+
+- **The world says how fast each thing goes** through space (`view::Going`, 24 bytes a
+  node), because that cannot be had from two scenes: a place in a galaxy is good to 16
+  km, which over a frame is as fast as light. The wire format is 31 for it.
+- **The viewer keeps how each thing was**, a moment whenever it has left the line it was
+  on or become something else, thinned as it gets older. A change is never seen early,
+  and at most a thirtieth of its delay late. In all it is held to 256 MB.
+- **Before the viewer came** there is nothing to go by, and a thing is taken back along
+  its own line. In a galaxy that is all of it: its light left long before its world was
+  begun.
+- **The camera goes with what it is linked to**, and is given that speed through the
+  light, by special relativity. Without it the ground a kilometre off would be seen 10
+  cm from where it is, for the Earth's 30 km/s round the sun. How fast it is flown does
+  not count.
+
+It costs 0.5 ms a picture by the Earth's ground, and half as much again as the picture
+among a galaxy's stars, each of which is seen by its own light. **Space is flat in it**,
+and four other things are not right yet: `docs/PLAY.md`, Phase 7, "Things where they are,
+or where the light arriving shows them".
+
 ## Colour is approximate, and says so
 
 `program/src/optics.rs` is the only place that says what a substance looks like,
@@ -436,6 +476,7 @@ $env:PHYS_WATCH="127.0.0.1:7117"; cargo test --test lake -- --nocapture  # Power
 | Space, `.` | pause; one frame |
 | `[` `]` | time slower, faster, in the program's own worlds |
 | `-` `=` | fewer, more frames of the world a second |
+| T | things where they are, or where the light arriving shows them |
 | L, G | the viewer's lamp; the ground's cells |
 | P, H, Esc | keep a picture; these keys; quit |
 
@@ -568,6 +609,11 @@ places going into a galaxy and three into a cloud: the first two the same to the
 pixel, the third within what is said above, and the nearest thing and the one in the
 middle the same in all. Every part was tried against planted defects, and the ones
 missed at first are why it also counts what is drawn from far off.
+What is seen by arriving light is held against formulas, in `program/tests/light.rs`: a
+ship at half the speed of light, one that turns about, a star that goes out, a moon of a
+turning world that flies by, two ships side by side at 0.3 c, a crowd each going its own
+way, a piece that breaks off and a thing that was not there. Then against the pixels: by
+the Earth's ground no more than 3 of 307,200 differ between the two ways to see.
 
 
 `program/tests/watched.rs` opens the three tests of the done-when, draws them

@@ -17,7 +17,7 @@ use crate::client::Known;
 /// Handed to a node when closer to its middle than this many of its radii, and
 /// kept by it until further than [`LEAVES`].
 const ENTERS: f64 = 2.0;
-const LEAVES: f64 = 4.0;
+pub(crate) const LEAVES: f64 = 4.0;
 
 /// Seconds a flight to a thing takes.
 const FLIGHT: f64 = 0.9;
@@ -117,6 +117,9 @@ impl Camera {
 
     /// Where it is and how it faces in the last scene's frame.
     pub fn pose(&self, known: &Known) -> Option<Place> {
+        if let Some((_, stand)) = known.stand {
+            return Some(stand);
+        }
         if known.frame() == Some(self.anchor) {
             return Some(Place { at: self.at, turn: self.turn });
         }

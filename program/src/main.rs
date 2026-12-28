@@ -46,7 +46,7 @@ const USAGE: &str = "phys-view [open WORLD | worlds | test FILE [TEST] | tests |
   --frames N         ... after N frames of the world (10)
   --size WxH         ... this big (1600x1000)
   --move \"...\"       ... having done this first, one frame apart:
-                     orbit R U; look R U; wheel N; fly R U F; follow; wait N; lamp; rate X
+                     orbit R U; look R U; wheel N; fly R U F; follow; wait N; lamp; light; rate X
   --no-words         ... without the words";
 
 fn main() {
@@ -206,6 +206,7 @@ fn take_picture(events: &Receiver<Event>, test: Option<&mut Running>, how: &Shoo
             "wait" => wait = at(0) as u64,
             "rate" => s.rate = at(0),
             "lamp" => s.lamp = Lamp::On,
+            "light" => s.by_light = true,
             "follow" => {
                 s.follow();
                 for _ in 0..40 {
@@ -393,6 +394,7 @@ impl App {
                 self.paused = true;
             }
             KeyCode::KeyF => s.follow(),
+            KeyCode::KeyT => s.by_light = !s.by_light,
             KeyCode::Home | KeyCode::KeyR => s.reset(),
             KeyCode::KeyL => {
                 s.lamp = match s.lamp {

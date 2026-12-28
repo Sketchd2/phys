@@ -55,6 +55,9 @@ pub struct Session {
     pub paused: bool,
     pub rate: f64,
     pub lamp: Lamp,
+    /// See everything where it was and as it was when the light that is here now
+    /// left it, and not as it is (`past`).
+    pub by_light: bool,
     /// Have pictures with nothing drawn together, or nothing left out
     /// (`Choices`).
     pub single: bool,
@@ -84,6 +87,7 @@ impl Session {
             paused: false,
             rate: 1.0,
             lamp: Lamp::IfDark,
+            by_light: false,
             single: false,
             whole: false,
             pivot: None,
@@ -121,6 +125,9 @@ impl Session {
         if same {
             self.camera = was.camera.clone();
             (self.rate, self.lamp) = (was.rate, was.lamp);
+        }
+        if self.hello.name == was.hello.name {
+            self.by_light = was.by_light;
         }
         same
     }
@@ -298,7 +305,8 @@ impl Session {
     /// What there is to see, on a screen `wide` by `high`.
     pub fn picture(&mut self, optics: &dyn Optics, wide: u32, high: u32) -> Picture {
         let Some(c) = &self.camera else { return Picture { fov: 1.0, nearest: 1.0, exposure: 1.0, ..Default::default() } };
-        let p = compose(&self.known, c, optics, &Choices { lamp: self.lamp, fov: c.fov, pixel: 1.0 / high.max(1) as f64, wide: wide as f64 / high.max(1) as f64, single: self.single, whole: self.whole });
+        let seen = c.pose(&self.known).filter(|_| self.by_light).map(|pose| self.known.by_light(c.anchor, pose));
+        let p = compose(seen.as_ref().unwrap_or(&self.known), c, optics, &Choices { lamp: self.lamp, fov: c.fov, pixel: 1.0 / high.max(1) as f64, wide: wide as f64 / high.max(1) as f64, single: self.single, whole: self.whole });
         self.middle = p.middle;
         // With nothing in it there is nothing to be near, and it stays as it was:
         // an endless speed is no speed.
@@ -382,6 +390,9 @@ impl Session {
         if let Some(t) = self.camera.as_ref().and_then(|c| c.with).map(|t| self.describe(t, false)) {
             top.push(plain(format!("with {t}")));
         }
+        if self.by_light {
+            top.push(plain("seen by the light that has arrived".into()));
+        }
         top.push(quiet(format!("{}{}", optics.says(), match light {
             Some(true) => ", lit by the viewer's lamp",
             Some(false) => "",
@@ -391,7 +402,8 @@ impl Session {
 
         let mut bottom: Vec<Say> = Vec::new();
         if let Some(m) = &self.middle {
-            bottom.push((Tone::Bright, format!("{}, {} away", self.describe(m.thing, m.water), length(m.distance))));
+            let ago = if self.by_light { format!(", as it was {} ago", duration(m.distance / phys::units::C)) } else { String::new() };
+            bottom.push((Tone::Bright, format!("{}, {} away{ago}", self.describe(m.thing, m.water), length(m.distance))));
         }
         bottom.push(quiet(format!("nearest thing {}   speed {}/s", length(self.nearest), length(self.speed))));
         if help {
@@ -477,6 +489,7 @@ pub const KEYS: &[&str] = &[
     "Space        pause                 .       one frame",
     "[ ]          time slower, faster (this program's own worlds)",
     "- =          frames a second, fewer, more",
+    "T            things where they are, or where the light arriving shows them",
     "L            the viewer's lamp     G       the ground's cells",
     "P            keep a picture        H       these words        Esc   quit",
 ];

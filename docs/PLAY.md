@@ -5855,9 +5855,51 @@ Not built. What was measured, after the crowds were given an octree
 - To be as sharp as the screen, six faces of 2400 pixels square are 276 MB on the card.
   Less is softer.
 
-*Open:* light that is years on its way is a different thing from a sky that is kept.
-The viewer draws everything where it is now, and the engine has what each place would
-see (`History::retarded`, `causal.rs`), which it does not send.
+*Open:* what a kept sky is where things are seen by the light that has arrived, which
+is the next item: every place then has its own.
+
+**Things where they are, or where the light arriving shows them**, the owner's proposal
+of 28 December: *"Can the viewer have two modes: real position, and light delayed
+position? The final version should also take into account any space time effects on the
+light delay (warping etc)"*. The two modes are built (`docs/VIEWING.md`, "Two ways to
+see"), in flat space. What the final version still needs, none of it done:
+
+1. **Light bent and held up by mass, and its colour and strength changed on the way.**
+   All follow from the potential the engine already has: the bend past a mass is
+   `4GM/(c^2 b)`, the delay a logarithm of the same, and the change in frequency is the
+   ratio of the two places' clocks, which `World` works out for every node. How fast a
+   source goes changes colour and strength too (`coords::doppler`). Past our sun the
+   bend is 1.75 seconds of arc, a hundredth of a pixel here, so the thing to build and
+   judge it on is a mass far smaller for its weight, where one image becomes two and the
+   weak-field rule above stops holding. *The owner's:* whether the final version is to
+   be right close to such a thing, which means following each ray through curved space,
+   or only where the bend is small.
+2. **What a time bubble does to light.** `Node::bubble` slows what is in it by decree
+   and has no metric, so nothing says whether light crossing one is held up, bent or
+   changed in colour. What is seen of a thing inside is already slowed, since what is
+   kept is what it did by the world's clock. *The owner's.*
+3. **The light on things.** A picture has one light, as strong as the camera sees it to
+   be. When a star goes out, a planet it lit goes dark with it on the screen, though the
+   last light still has to go by way of the planet: early by as much longer as that way
+   is. It wants the strength of the light to be worked out for each thing it falls on.
+4. **What happened before the viewer came.** The past is kept by the viewer, so one that
+   connects after a star has gone out does not see it shine on. The engine keeps a past
+   (`World::histories`), for nodes at `Residency::Causal` and as many frames as
+   `history_depth`: at real time, seconds, where the sun's light needs 499 s. The rule
+   the viewer keeps its own by (`program/src/past.rs`) would do there, and it would
+   have to be sent.
+5. **A change in a body that is not a node** is seen when light from the nearest edge of
+   its node comes, and not its own. Where it is seen is by its own light.
+
+*Found on the way, in the engine:* **`World::look` and `World::measure` say things are
+where they are not** wherever the observer is linked to another node than the target's
+parent. The target's kept past is measured from its own parent's centre, the observer's
+offset from the node it is linked to, and one is taken from the other (`engine.rs`, both
+calls of `History::retarded`). Measured: two planets under one star, looked at from one
+to the other, 6.0002e11 m apart, are said to be 3.0002e11 m apart, with half the delay
+and everything a reading takes from them. *Finishing it:* the past put into one frame
+with the observer, as `Known::then` does here, and a test with a formula like those of
+`program/tests/light.rs`. The viewer does not use either call.
 
 **An optics law**, moved here from the chemistry (it was item 10 there) —
 the owner's answer is that the law to use is whichever gives the most accurate

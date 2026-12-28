@@ -467,7 +467,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                         let under = here.scale(radius);
                         wave = eye.dir(planet.place.turn.rotate(t.heading)).scale(t.k);
                         slope = t.amplitude * t.k;
-                        phase = (t.phase(under, known.instant)).rem_euclid(std::f64::consts::TAU);
+                        phase = (t.phase(under, planet.when.unwrap_or(known.instant))).rem_euclid(std::f64::consts::TAU);
                     }
                 }
                 out.nearest = out.nearest.min((d - radius).abs().max(1e-9));
@@ -581,8 +581,9 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                     if choose.whole {
                         return true;
                     }
-                    let at = eye.see(h.place.at + turn.rotate((c.at + c.vel.scale(dt as f64)).scale(r)));
-                    let (reach, most) = ((c.reach + c.stray * (dt as f64).abs()) * r, c.most * r);
+                    let p = (c.at + c.vel.scale(dt as f64)).scale(r);
+                    let at = eye.see(h.out(p, c.vel.scale(r)));
+                    let (reach, most) = (h.reach(p, c.reach * r, c.stray * r, dt as f64), c.most * r);
                     if shades.hide(at, reach + 2.0 * most) {
                         return false;
                     }
@@ -598,7 +599,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                     if nodes.get(k).is_some_and(|n| *n < c.last) {
                         return true;
                     }
-                    return choose.single || !merge(&mut points, &mut out, c, &l, at, d, reach, r, dt as f64, choose);
+                    return choose.single || !merge(&mut points, &mut out, c, &l, at, d, reach, r, h.apart(p, dt as f64), choose);
                 }
             };
             if nodes.binary_search(&i).is_ok() {
@@ -606,7 +607,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
             }
             let s = &h.specks[crowd.order[i] as usize];
             let p = s.at(dt);
-            let at = eye.see(h.place.at + turn.rotate(v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r)));
+            let at = eye.see(h.out(v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r), v3(s.vel[0] as f64, s.vel[1] as f64, s.vel[2] as f64).scale(r)));
             let size = s.radius as f64 * r;
             let reach = size.max(s.half.iter().map(|x| *x as f64).sum::<f64>() * r);
             if at.z < -reach {
@@ -1594,11 +1595,13 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
         let (o, d) = (into.rotate(Vec3::ZERO - to), into.rotate(ray));
         let dt = h.carry(known.instant);
         let crowd = h.crowd();
+        let out = |p: Vec3, v: Vec3| if h.sight.is_some() { into.rotate(h.out(p, v) - pose.at) } else { p - o };
         crowd.walk(|met| {
             let k = match met {
                 Met::Group(c) => {
-                    let to = (c.at + c.vel.scale(dt as f64)).scale(r) - o;
-                    let reach = (c.reach + c.stray * (dt as f64).abs()) * r;
+                    let p = (c.at + c.vel.scale(dt as f64)).scale(r);
+                    let to = out(p, c.vel.scale(r));
+                    let reach = h.reach(p, c.reach * r, c.stray * r, dt as f64);
                     // The grace of the furthest of them, and a box's three ways.
                     let along = to.dot(d);
                     return along > -reach && (to - d.scale(along)).norm() <= 2.0 * reach + 0.004 * (along.abs() + reach);
@@ -1611,7 +1614,7 @@ pub fn pick(known: &Known, pose: &Place, ray: Vec3) -> Option<Hit> {
                 return false;
             }
             let p = s.at(dt);
-            let to = v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r) - o;
+            let to = out(v3(p[0] as f64, p[1] as f64, p[2] as f64).scale(r), v3(s.vel[0] as f64, s.vel[1] as f64, s.vel[2] as f64).scale(r));
             let along = to.dot(d);
             let grace = 0.004 * along.abs();
             let size = s.radius as f64 * r;

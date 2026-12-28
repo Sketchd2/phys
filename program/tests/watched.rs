@@ -210,7 +210,7 @@ fn nothing_is_lost_on_the_way_down() {
     let (at, events) = net::listen("127.0.0.1:0").expect("a port");
     worlds::named("earth").expect("an Earth").open(at.to_string(), 1).expect("it opens");
     let mut screen = screen();
-    let (mut down, mut frames, mut bare, mut fewest, mut lowest) = (0, 0, 0, f64::INFINITY, f64::INFINITY);
+    let (mut down, mut frames, mut bare, mut fewest, mut lowest, mut seams) = (0, 0, 0, f64::INFINITY, f64::INFINITY, 0);
     attend(&events, None, Duration::from_secs(120), |s| {
         frames += 1;
         picture(s);
@@ -236,6 +236,18 @@ fn nothing_is_lost_on_the_way_down() {
             bare += (ground > 1000) as usize;
             println!("  {:.2e} m up: {} corners of {}, {ground} pixels of ground, {differ} differ", shown.nearest, shown.ground.len(), whole.ground.len());
             assert_eq!(differ, 0, "pixels of {ground}, {:.2e} m up", shown.nearest);
+            // Going round the sun at 30 km/s with the ground, none of that is seen
+            // in it, and there is no seam between one piece and the next.
+            s.by_light = true;
+            let mut light = picture(s);
+            s.by_light = false;
+            light.water_faces.clear();
+            light.seas.clear();
+            light.airs.clear();
+            let (far, _) = levels(&b, &screen.shoot(&light, &Words::none()));
+            let many = far.iter().filter(|l| **l > 3).count();
+            seams = seams.max(many);
+            assert!(many <= 20, "{many} pixels between the ground as it is and by its light, {:.2e} m up", shown.nearest);
             lowest = lowest.min(shown.nearest);
             fewest = fewest.min(shown.ground.len() as f64 / whole.ground.len().max(1) as f64);
         }
@@ -253,6 +265,7 @@ fn nothing_is_lost_on_the_way_down() {
         false
     })
     .expect("it came");
+    println!("  {seams} pixels at most between the ground as it is and by its light");
     assert!(bare >= 20, "ground in sight in only {bare} of 30");
     assert!(down == 5 && lowest < 100.0 && fewest < 0.2, "{down} steps down to {lowest} m, and {fewest:.2} of the corners at the least");
 }
@@ -302,6 +315,7 @@ fn a_crowd_drawn_in_groups_looks_as_it_did() {
             assert_eq!((whole.nearest, whole.middle), (sight.nearest, sight.middle));
             assert_eq!((whole.nearest, whole.middle), (shown.nearest, shown.middle));
             the_same_is_met(s);
+            by_its_light(s, &mut screen);
             nodes_are_not_their_bodies(s, &mut screen);
             least = least.min(shown.puffs.len() as f64 / whole.puffs.len() as f64);
             stood = s.known.promoted.len();
@@ -319,6 +333,26 @@ fn a_crowd_drawn_in_groups_looks_as_it_did() {
         assert!(stood > 5, "nodes stand among the bodies");
         assert!(least < fewer, "{least:.2} of them drawn at the least");
     }
+}
+
+/// The same of what is seen by the light that has arrived: nothing out of sight is
+/// missed, and the groups cannot be told.
+fn by_its_light(s: &mut Session, screen: &mut Offscreen) {
+    let now = picture(s);
+    s.by_light = true;
+    let whole = whole_picture(s);
+    s.single = true;
+    let sight = picture(s);
+    s.single = false;
+    let shown = picture(s);
+    s.by_light = false;
+    let [now, a, b, c] = [&now, &whole, &sight, &shown].map(|p| screen.shoot(p, &Words::none()));
+    let ((moved, _), (exact, _), (far, brighter)) = (levels(&now, &a), levels(&a, &b), levels(&a, &c));
+    println!("  by its light: {} levels from as it is, {} for what is out of sight, {} for the groups", moved[moved.len() - 1], exact[exact.len() - 1], far[far.len() - 1]);
+    assert!(moved[moved.len() - 1] > 0, "it is another picture");
+    assert_eq!(exact[exact.len() - 1], 0, "levels, for what was out of sight");
+    assert!(far[far.len() - 1] <= 24 && (brighter - 1.0).abs() < 0.01, "drawn together it can be told");
+    assert_eq!((whole.nearest, whole.middle), (shown.nearest, shown.middle));
 }
 
 /// A body that is a node is drawn as the node and not as well as it: from here,

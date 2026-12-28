@@ -10,6 +10,7 @@
 //! - [`door`] — a world on one machine, looked at from another.
 //! - [`client`] — what has been heard of a world so far.
 //! - [`crowd`] — the bodies in a node, by where they are.
+//! - [`past`] — how it was, and what of that the light has brought.
 //! - [`camera`] — where it is looked at from.
 //! - [`optics`] — what matter looks like. **Approximate, and the one place that is.**
 //! - [`picture`] — a client's world and a camera, turned into things to draw.
@@ -27,6 +28,7 @@ pub mod hud;
 pub mod launch;
 pub mod net;
 pub mod optics;
+pub mod past;
 pub mod picture;
 pub mod session;
 pub mod worlds;
