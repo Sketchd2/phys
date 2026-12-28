@@ -16,7 +16,8 @@ use phys_program::launch::{self, Running};
 use phys_program::net;
 use phys_program::optics::Approximate;
 use phys_program::picture::Picture;
-use phys_program::session::{attend, Session};
+use phys_program::session::{attend, Hands, Session};
+use phys_program::worlds;
 
 const WIDE: u32 = 640;
 const HIGH: u32 = 480;
@@ -148,17 +149,20 @@ fn nothing_hidden_is_worked_out(s: &mut Session) {
     let side = to_moon.cross(v3(0.31, 0.2, 0.93)).unit();
     // Drawn as a ball or as haze, as it is made of what is said of it.
     let there = |p: &Picture| p.balls.len() + p.puffs.len();
-    let (mut fewer, mut same) = (0, 0);
+    let (mut fewer, mut same, mut clear) = (0, 0, 0);
     for far in [1.02, 1.5, 6.0] {
-        // Where the moon goes behind the edge, as an angle from right behind.
+        // Where the moon would go behind the edge, as an angle from right behind, if
+        // it were endlessly far; it is near enough to go 0.016 on from there.
         let edge = (1.0f64 / far).asin();
-        for turn in [0.0, 0.5 * edge, edge - 0.006, edge - 0.004, edge - 0.002, edge, edge + 0.004, edge + 0.02] {
+        for turn in [0.0, 0.5 * edge, edge - 0.006, edge - 0.004, edge - 0.002, edge, edge + 0.012, edge + 0.016, edge + 0.02] {
             // Behind the world, off its line to the moon by that much, looking at
             // the moon.
             let at = to_moon.scale(-far * r * turn.cos()) + side.scale(far * r * turn.sin());
             s.camera = Some(Camera::new(key, at, (to_moon.scale((moon - s.known.get(key).unwrap().place.at).norm()) - at).unit(), side));
-            let whole = s.picture(&Approximate, 0, HIGH);
-            let shown = picture(s);
+            let (mut whole, mut shown) = (s.picture(&Approximate, 0, HIGH), picture(s));
+            // The air is wider than the world, and the moon is dim through it.
+            whole.airs.clear();
+            shown.airs.clear();
             assert_eq!((shown.exposure, shown.fov), (whole.exposure, whole.fov));
             let (a, b) = (screen.shoot(&whole, &Words::none()), screen.shoot(&shown, &Words::none()));
             let differ = (0..WIDE * HIGH).filter(|i| a.at(i % WIDE, i / WIDE) != b.at(i % WIDE, i / WIDE)).count();
@@ -166,6 +170,15 @@ fn nothing_hidden_is_worked_out(s: &mut Session) {
             if turn == 0.0 {
                 assert!(there(&whole) > 0 && !whole.water.is_empty(), "nothing is there to be hidden: {} things, {} of water", there(&whole), whole.water.len());
                 assert_eq!((there(&shown), shown.water.len()), (0, 0), "the moon and the beach's water, from behind the world");
+            }
+            if turn > edge + 0.018 {
+                whole.balls.clear();
+                whole.puffs.clear();
+                let none = screen.shoot(&whole, &Words::none());
+                let moon = (0..WIDE * HIGH).filter(|i| a.at(i % WIDE, i / WIDE) != none.at(i % WIDE, i / WIDE)).count();
+                println!("  {far} radii out, clear of the edge: {moon} pixels of moon");
+                clear += (moon > 5) as usize;
+                whole = s.picture(&Approximate, 0, HIGH);
             }
             if there(&shown) < there(&whole) { fewer += 1 } else { same += 1 }
         }
@@ -178,7 +191,62 @@ fn nothing_hidden_is_worked_out(s: &mut Session) {
     assert!(!whole.water.is_empty());
     assert_eq!(shown.water.len(), whole.water.len(), "corners of the beach's water, from over it");
     println!("  the moon left out {fewer} times and not {same}");
-    assert!(fewer > 6 && same > 5, "the moon left out {fewer} times and not {same}");
+    assert_eq!(clear, 3, "of 3 places to see the moon from, clear of the edge");
+    assert!(fewer > 6 && same > 3, "the moon left out {fewer} times and not {same}");
+}
+
+/// All the way down to an Earth, looking about, the picture is the same to the pixel
+/// as with nothing left out of it.
+#[test]
+fn nothing_is_lost_on_the_way_down() {
+    let (at, events) = net::listen("127.0.0.1:0").expect("a port");
+    worlds::named("earth").expect("an Earth").open(at.to_string(), 1).expect("it opens");
+    let mut screen = screen();
+    let (mut down, mut frames, mut bare, mut fewest, mut lowest) = (0, 0, 0, f64::INFINITY, f64::INFINITY);
+    attend(&events, None, Duration::from_secs(120), |s| {
+        frames += 1;
+        picture(s);
+        // The ground comes up under the camera a little at a time.
+        if frames < 14 {
+            return false;
+        }
+        frames = 0;
+        let straight = s.camera.clone();
+        // Straight down, then up to the horizon, then about it.
+        for (yaw, pitch) in [(0.0, 0.0), (0.0, 0.8), (0.0, 0.6), (1.6, 0.0), (1.6, 0.0)] {
+            s.step(0.0, &Hands { look: [yaw, pitch], ..Default::default() }, true);
+            let (mut whole, mut shown) = (s.picture(&Approximate, 0, HIGH), picture(s));
+            // It opens over the sea, which would cover any ground that was lost.
+            for p in [&mut whole, &mut shown] {
+                p.water_faces.clear();
+                p.seas.clear();
+                p.airs.clear();
+            }
+            let (a, b) = (screen.shoot(&whole, &Words::none()), screen.shoot(&shown, &Words::none()));
+            let differ = (0..WIDE * HIGH).filter(|i| a.at(i % WIDE, i / WIDE) != b.at(i % WIDE, i / WIDE)).count();
+            let ground = (0..WIDE * HIGH).filter(|i| a.at(i % WIDE, i / WIDE).iter().any(|c| *c > 20)).count();
+            bare += (ground > 1000) as usize;
+            println!("  {:.2e} m up: {} corners of {}, {ground} pixels of ground, {differ} differ", shown.nearest, shown.ground.len(), whole.ground.len());
+            assert_eq!(differ, 0, "pixels of {ground}, {:.2e} m up", shown.nearest);
+            lowest = lowest.min(shown.nearest);
+            fewest = fewest.min(shown.ground.len() as f64 / whole.ground.len().max(1) as f64);
+        }
+        // The wheel goes by what the last picture had in the middle of it.
+        s.camera = straight;
+        picture(s);
+        if down == 5 {
+            return true;
+        }
+        for _ in 0..3 {
+            s.step(1.0, &Hands { wheel: [10.0, 15.0, 15.0, 15.0, 15.0][down] / 3.0, ..Default::default() }, true);
+            picture(s);
+        }
+        down += 1;
+        false
+    })
+    .expect("it came");
+    assert!(bare >= 20, "ground in sight in only {bare} of 30");
+    assert!(down == 5 && lowest < 100.0 && fewest < 0.2, "{down} steps down to {lowest} m, and {fewest:.2} of the corners at the least");
 }
 
 /// What is to one side of the screen is not worked out, and the picture is the

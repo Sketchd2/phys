@@ -79,11 +79,30 @@ fn the_patch(w: &World) -> (NodeIdx, f64) {
 
 /// Twelve frames, with water poured part-way.
 fn run(w: &mut World, patch: NodeIdx, water: Mixture) {
+    twelve_frames(w, patch, water, |w| {
+        w.step_frame(1.0e6);
+    });
+}
+
+/// The same, for a world that is to be held against another.
+///
+/// The engine learns how fast the machine is and plans each frame by it, so a
+/// world run on a busy one is not the same world twice, watched or not: of 12
+/// processes run at once on four cores, 7 saw it come out two ways. With nothing
+/// learned from one frame to the next, all 12 agree.
+fn run_alike(w: &mut World, patch: NodeIdx, water: Mixture) {
+    twelve_frames(w, patch, water, |w| {
+        w.budget = phys::budget::FrameBudget::ups(20.0);
+        w.step_frame(5.0e4);
+    });
+}
+
+fn twelve_frames(w: &mut World, patch: NodeIdx, water: Mixture, step: impl Fn(&mut World)) {
     for f in 0..12 {
         if f == 3 {
             w.interact(Interaction::Pour { target: patch, mass: 229.0, liquid: water });
         }
-        w.step_frame(1.0e6);
+        step(w);
     }
 }
 
@@ -124,7 +143,7 @@ fn view_until_it_ends(at: TcpListener, first: Ask) -> (Hello, Vec<Scene>) {
 #[test]
 fn a_watched_world_is_the_same_world() {
     let (mut alone, patch, water) = a_basin();
-    run(&mut alone, patch, water);
+    run_alike(&mut alone, patch, water);
     let alone = saved(&mut alone);
 
     let at = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -132,7 +151,7 @@ fn a_watched_world_is_the_same_world() {
     let viewer = std::thread::spawn(move || view_until_it_ends(at, Ask::default()));
     let (mut w, patch, water) = a_basin();
     w.open_to(&address, "a basin", false).expect("the viewer is there");
-    run(&mut w, patch, water);
+    run_alike(&mut w, patch, water);
     let watched = saved(&mut w);
     assert!(w.is_watched(), "the viewer was lost part-way, so this compares nothing");
     drop(w);
@@ -148,23 +167,46 @@ fn a_watched_world_is_the_same_world() {
 /// **What cannot be seen goes on all the same.** A viewer leaves out of its
 /// picture what is behind it, to one side, or behind a planet; the world is never
 /// told, and is the same world whichever way it is looked at from one place.
+///
+/// Two worlds, because one is not enough. Water running into a bowl is moving, and
+/// is worked out whoever is there; a galaxy's stars are worked out only for there
+/// being somebody near, and an engine that forgot what was behind the camera
+/// passed on the bowl alone.
 #[test]
 fn a_world_goes_on_behind_your_back() {
-    let run_looking = |away: bool| {
-        let (mut w, patch, water) = a_basin();
-        let was = w.observers[0].look;
-        if away {
-            w.observers[0].look = Vec3::ZERO - was;
-        }
-        let before = w.tree.nodes[patch.get()].steps_taken;
-        run(&mut w, patch, water);
-        assert!(w.time > 0.0 && w.tree.nodes[patch.get()].alive);
+    let told = |mut w: World, was: Vec3| {
         // Where it was looking is part of what is saved, and is not the world.
         w.observers[0].look = was;
-        (saved(&mut w), w.stats.frames, before)
+        (w.stats.bodies_stepped, w.tree.materialised_bodies(), saved(&mut w))
     };
-    let (at_it, away) = (run_looking(false), run_looking(true));
-    assert!(at_it.1 >= 12 && at_it == away, "the world was different for being looked away from");
+    let turned = |w: &mut World, away: bool| {
+        let was = w.observers[0].look;
+        w.observers[0].look = if away { Vec3::ZERO - was } else { was };
+        was
+    };
+    let bowl = |away| {
+        let (mut w, patch, water) = a_basin();
+        let was = turned(&mut w, away);
+        run_alike(&mut w, patch, water);
+        told(w, was)
+    };
+    let stars = |away| {
+        let mut w = World::new(phys::engine::galaxy(0xAB1E, 1e9), 20.0);
+        let (root, horizon) = (w.tree.root, 1e4 * phys::units::YEAR);
+        w.add_observer(Observer { anchor: root, offset: v3(8.0 * phys::units::KPC, 0.0, 0.0), look: v3(-1.0, 0.0, 0.0), angular_resolution: 1e-8, horizon, ..Default::default() });
+        w.gate = phys::causal::CausalGate::new(1e6 * phys::units::YEAR);
+        let was = turned(&mut w, away);
+        for _ in 0..4 {
+            w.budget = phys::budget::FrameBudget::ups(20.0);
+            w.step_frame(1.0e6);
+        }
+        told(w, was)
+    };
+    for (what, at_it, away) in [("a bowl", bowl(false), bowl(true)), ("a galaxy", stars(false), stars(true))] {
+        println!("  {what}: {} bodies, {} steps of one, looked at; {} and {} looked away from", at_it.1, at_it.0, away.1, away.0);
+        assert!(at_it.1 > 0, "{what} was not worked out, so this compares nothing");
+        assert!(at_it == away, "{what} was different for being looked away from");
+    }
 }
 
 /// See everything there is to see and touch nothing: how many frames had been

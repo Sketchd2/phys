@@ -322,15 +322,23 @@ throughout, which is what a level of detail is for.
 **What cannot be seen is left out**, before it is worked out: what is over the
 horizon of its own world, to one side of the screen, or behind a solid ball,
 whether a world as far out as all of its ground reaches or anything drawn as one
-whole. The first version left out only what was behind the camera, and at 255 m
-over the Earth 97% of the triangles it made were off the screen:
+whole. The first version left out only what was behind the camera, and near the
+ground nearly all of the triangles it made were off the screen or over the horizon.
+The time on the processor to work out one picture 1600 by 1000, the same scene with
+nothing left out and with this:
 
 ```text
-                          before    after
-  255 m up, a picture     153 ms    5.8 ms on the processor
-            corners       1.08 M    36 k
-            worth drawing 20,377    20,377 triangles
+  over the Earth     before              after
+  14,000 km          3.8 ms  25 k        2.6 ms  25 k corners
+  98 km              8.5 ms  85 k        7.6 ms  74 k
+  5 km              20.7 ms 198 k        5.3 ms  44 k
+  255 m             67.8 ms 467 k        5.1 ms  33 k
+  13 m              91.7 ms 629 k        3.3 ms  29 k
 ```
+
+Those are looking straight down. Looking along the ground it depends on which way: at
+255 m one look at the horizon saved 1% of the corners and the next, a quarter of the
+way round, 92%.
 
 Hills and walls hide nothing yet but by the card's own depth test, and nor does a
 body that is not a node of its own.
@@ -342,7 +350,8 @@ steered camera is and how finely it asks, never on which way it faces
 
 Where an octree would earn its place is a crowd with no levels in it, such as the
 20,000 bodies of one piece of a galaxy: a far part of it could be drawn as a few
-hundred clumps. That is most of what is left to save, and it is not done.
+hundred clumps. Deep in one, 111,000 of them take 60 ms a picture, and leaving out
+what cannot be seen saves nothing there. It is not done.
 
 ## Colour is approximate, and says so
 
@@ -469,7 +478,7 @@ Scenes and not pictures go over the line, so the camera is as quick as it is at
 home, and a slow line shows fewer frames of the world without holding it up. At
 their most the lake and the beach send 50 to 60 kB a frame, about 1 MB/s at twenty
 frames a second. The Earth and the galaxy send under a tenth of that from where they
-open, and more on the way in: 45 kB a frame by the Earth's ground, and 105 kB deep in
+open, and more on the way in: 45 kB a frame by the Earth's ground, and 120 kB deep in
 the galaxy, the most measured. `-` asks for fewer.
 
 The port is 7118 unless another is named (`10.0.0.2:9000`, both ends). `listen
@@ -531,8 +540,9 @@ passed, and strangers and other versions turned away. Tried against eleven plant
 defects.
 
 What is left out of a picture is checked by drawing it with and without: the same to
-the pixel looking twelve ways round from over the lake, and from 24 places behind the
-Earth as the moon goes out of sight, `program/tests/watched.rs`.
+the pixel looking twelve ways round from over the lake, from 27 places behind the
+Earth as the moon goes out of sight, and down, out and round at the horizon from six
+heights over an Earth with its sea and air taken off, `program/tests/watched.rs`.
 
 
 `program/tests/watched.rs` opens the three tests of the done-when, draws them
