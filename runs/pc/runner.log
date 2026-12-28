@@ -83,3 +83,5 @@
 10:29:00 UTC   280 branches in backup/0232-backup.bundle, 300 MB
 10:29:00 UTC   done after 53 s 
 10:39:27 UTC 0241-runner
+10:39:33 UTC   building a new runner at 74e67df0
+10:41:31 UTC   done after 124 s built; handing over to it
