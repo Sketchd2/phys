@@ -695,9 +695,9 @@ at the hottest state; with rigid ones the first network threw every bond about. 
 | 2 | 4.7, 86, 8,500 | 2.7, 65, 2,900 |
 | 3 | 2.5, 52, 1,900 | 1.8, 84, 2,500 |
 
-**t20 of the 27-water boxes does not converge**: an ordinary box at 0.65 g/cm3 (no contact under 1.7 A, no bond over 1.06), whose gap closes to 0.005 hartree after the first coarse step. It was stopped after two hours. Not explained. The 200 and more
-boxes of 8 waters all converged. **t21 (0.55 g/cm3) does the same** from its second coarse step, in another run at another commit, so it is no accident of one run; t17 (0.65) converged. The rest of the 27-water
-boxes, most of them thinner, wait for the cause (a session of its own, branch `claude/t20`).
+**t20 of the 27-water boxes did not converge**: an ordinary box at 0.65 g/cm3 (no contact under 1.7 A, no bond over 1.06), whose gap closed to 0.005 hartree after the first coarse step. It was stopped after two hours, and t21 (0.55 g/cm3) did the same in
+another run. **Explained and mended** (`children/t20.md`): before the first full visit the coarse steps took the nuclei's smooth potential from the full grid and the electrons' from the coarse one, whose errors then did not cancel, and a level that is nobody's
+came among the occupied. t20 now converges on the processor to -2075.4918 hartree in 2 visits. The boxes whose functions turn were already so, and the 200 and more boxes of 8 waters all converged.
 
 **Why forty boxes from nothing taught half as well.** The trial's own scores hid it, each network being judged on boxes of its own kind. Taught on 36 boxes of the four rounds, a network is off the 60 boxes of the last correction (`final.txt`, solved,
 shown to none) by 2.1 meV an atom and 61 meV/A; on the first 40 of `turned.txt`, 1.5 and **44**; on all 119, 0.9 and 24. The bonds tell the two apart: in `turned.txt` they swing by 0.071 A, in the rounds' boxes by 0.044, for the rounds wrote

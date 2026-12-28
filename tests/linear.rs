@@ -397,11 +397,13 @@ fn starting_from_the_molecules_is_the_same_answer_sooner() {
     }
     assert!((given.0.energy - molecules.0.energy).abs() < 1e-8 && (given.0.energy - answering.0.energy).abs() < 1e-8);
     assert!(answering.1.coarse_steps < molecules.1.coarse_steps);
-    // To 1e-4 the first visit is the last, with 1.6e-5 left: what the coarse
-    // steps say of it has to be in the energy, and is right to a tenth.
+    // To 1e-4 the first visit is the last, with 4.2e-6 left: what the coarse steps say
+    // of it has to be in the energy, which is then 1.2e-6 off. Before the coarse steps had
+    // the nuclei on their own grid (`runs/e8f/hogg/children/t20.md`) 1.6e-5 was left and
+    // the answer as far off, so the bound is that visit's tenth still and not this one's.
     let (first, _) = settled.0.history[0];
-    assert!(settled.0.iterations == 1 && first - given.0.energy > 1e-5, "{:.1e}", first - given.0.energy);
-    assert!((given.0.energy - settled.0.energy).abs() < 0.1 * (first - given.0.energy));
+    assert!(settled.0.iterations == 1 && first - given.0.energy > 3e-6, "{:.1e}", first - given.0.energy);
+    assert!((given.0.energy - settled.0.energy).abs() < 1.6e-6);
     // Its density is the coarse steps' own, and they go on until it is one: not
     // only until the energy stands still, which left four CO2's forces 1.9e-4 off.
     assert!(worst(&settled.0.density_alpha, &given.0.density_alpha) < 5e-6);

@@ -77,7 +77,8 @@ pub struct Found {
     pub steps: usize,
     /// Whole matrices diagonalised.
     pub whole: usize,
-    /// The largest correction still to be made, in the reference's levels.
+    /// The largest correction still to be made, in the reference's levels. Not a number
+    /// where none was made and the whole matrix's levels are used as they are.
     pub left: f64,
     /// From the highest occupied level to the next, where the whole matrix was
     /// diagonalised; otherwise it is only known to be more than [`NO_GAP`].

@@ -374,7 +374,9 @@ fn density_of(f: &Matrix, overlap: &Matrix, o: &Orthonormal, layout: &Layout, co
         let found = following.0.lowest(f, &occupied::Metric { overlap, factor: z, out: o.out.as_deref() }, r, following.1);
         if std::env::var_os("PHYS_PROFILE").is_some() {
             let whole = found.gap.map_or(String::new(), |g| format!(", the whole matrix's levels once, gap {g:.3}"));
-            eprintln!("  occupied space: {} steps of {r} orbitals to {:.1e}{whole}; {:.2} s", found.steps, found.left, clock.elapsed().as_secs_f64());
+            // Not a number that went wrong: the whole matrix's levels are taken as they are.
+            let to = if found.left.is_nan() { "and not corrected".to_string() } else { format!("to {:.1e}", found.left) };
+            eprintln!("  occupied space: {} steps of {r} orbitals {to}{whole}; {:.2} s", found.steps, clock.elapsed().as_secs_f64());
         }
         let (d, w) = found.densities();
         return (d, w, purify::Iterated { steps: found.steps, products: 4 * found.steps, residual: found.left });
@@ -709,11 +711,24 @@ impl CoarseLevel {
 
     /// `h + J + V_xc` of each spin on the coarse grids. Both potentials are on
     /// one grid here, so they are added there and one matrix is made.
+    ///
+    /// In a box the nuclei's smooth potential goes with them, and `h` is what is not on
+    /// a grid (`BoxCoulomb::nuclear_short`). It and the electrons' are nearly each
+    /// other's opposite, and so are the errors a grid makes in their matrices: taken from
+    /// the full grid, with the electrons' from this one, up to 1.2 hartree was left over
+    /// for 27 waters, on combinations of diffuse functions. Before the first visit to the
+    /// full grids nothing takes that off. Of 19 such boxes it put a level that is
+    /// nobody's among the occupied ones of one, `t20`, whose solve never came back
+    /// (`runs/e8f/hogg/children/t20.md`).
     fn fock(&self, h: &Matrix, problem: &Problem, da: &Matrix, db: &Matrix, settings: &Settings, timing: &mut [f64; 5]) -> (Matrix, Matrix) {
         let dt = Matrix { n: da.n, a: da.a.iter().zip(&db.a).map(|(a, b)| a + b).collect() };
         let clock = std::time::Instant::now();
         let (v, constant) = match &self.eri {
-            Coulomb::Box(c) => c.potential_followed(&dt, self.density.borrow_mut().as_mut()),
+            Coulomb::Box(c) => {
+                let (mut v, constant) = c.potential_followed(&dt, self.density.borrow_mut().as_mut());
+                v.iter_mut().zip(c.nuclear_smooth()).for_each(|(v, n)| *v -= n);
+                (v, constant)
+            }
             Coulomb::Grid(g, basis) => (g.potential_of(basis, &dt), 0.0),
             _ => unreachable!("a coarse level's Coulomb is on a grid"),
         };
@@ -986,6 +1001,9 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     for k in 0..n * n {
         h.a[k] += v.a[k];
     }
+    // In a box, `h` without what of the attraction is on the full grid: each level of
+    // grids has that on its own (`CoarseLevel::fock`).
+    let mut off_grid = None;
     // The grid Coulomb needs the exchange-correlation grid, built below.
     let eri = match (&problem.auxiliary, settings.local_coulomb) {
         _ if settings.grid_coulomb.is_some() => None,
@@ -1028,11 +1046,14 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
             let c = box_coulomb::BoxCoulomb::new(basis, p.cell, &atoms, &charges, egrid, box_coulomb::BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: p.grid_below });
             lap("electrostatics");
-            let v = c.nuclear(basis);
-            lap("nuclear attraction");
-            for k in 0..n * n {
-                h.a[k] += v.a[k];
+            for (x, y) in h.a.iter_mut().zip(&c.nuclear_short(basis, 0).a) {
+                *x += y;
             }
+            off_grid = Some(h.clone());
+            for (x, y) in h.a.iter_mut().zip(&c.nuclear_smooth_matrix(n, 0).a) {
+                *x -= y;
+            }
+            lap("nuclear attraction");
             Coulomb::Box(c)
         }
         None => {
@@ -1108,11 +1129,14 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         level
     });
     lap("first density and coarse grids");
+    // Not needed where nothing is coarse.
+    let off_grid = off_grid.filter(|_| coarse.is_some());
+    let coarse_h = |h| off_grid.as_ref().unwrap_or(h);
     let mut past = Vec::new();
     let mut coarse_steps = 0;
     if let (Some(c), None) = (&coarse, resumed_from) {
         // To where the grids' difference is what is left, and no further.
-        let (made, steps, _) = c.settle(&h, None, problem, da, db, None, &mut past, BEGUN, None, molecules.as_ref(), &s, &ss, &ortho, &layout, settings, &mut timing);
+        let (made, steps, _) = c.settle(coarse_h(&h), None, problem, da, db, None, &mut past, BEGUN, None, molecules.as_ref(), &s, &ss, &ortho, &layout, settings, &mut timing);
         let (a, b, wa, wb, how) = made.expect("without a tolerance the densities are made");
         (da, db, weighted, purified) = (a, b, Some((wa, wb)), how);
         coarse_steps += steps;
@@ -1222,7 +1246,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             timing[4] += clock.elapsed().as_secs_f64();
             // What the full grid's matrix has that the coarse one's lacks, at
             // this density; then the coarse iterations with that added.
-            let (ca, cb) = c.fock(&h, problem, &da, &db, settings, &mut timing);
+            let (ca, cb) = c.fock(coarse_h(&h), problem, &da, &db, settings, &mut timing);
             let less = |f: &Matrix, c: &Matrix| Matrix { n, a: f.a.iter().zip(&c.a).map(|(x, y)| x - y).collect() };
             let shift = (less(&fa, &ca), less(&fb, &cb));
             // Where this settling may be the last, its density is the answer, and the
@@ -1230,7 +1254,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
             let answer = settings.finish == Finish::Settled && emax < tolerance.sqrt();
             let enough = (if answer { ANSWER } else { SETTLED } * emax).max(COMMUTATOR_CONVERGED);
             let near = (settings.finish == Finish::Visited && emax < tolerance.sqrt()).then_some(tolerance);
-            let (made, steps, change) = c.settle(&h, Some(&shift), problem, da.clone(), db.clone(), Some((ca, cb)), &mut past, enough, near, molecules.as_ref(), &s, &ss, &ortho, &layout, settings, &mut timing);
+            let (made, steps, change) = c.settle(coarse_h(&h), Some(&shift), problem, da.clone(), db.clone(), Some((ca, cb)), &mut past, enough, near, molecules.as_ref(), &s, &ss, &ortho, &layout, settings, &mut timing);
             coarse_steps += steps;
             if std::env::var_os("PHYS_PROFILE").is_some() {
                 eprintln!("  full step {}: energy {energy:.12}, commutator {emax:.1e}, then {steps} coarse steps to {change:.4e} from here; so far Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", it + 1, timing[2], timing[3], timing[4]);
@@ -1616,6 +1640,46 @@ impl std::fmt::Debug for PoissonKey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In a box a coarse level's matrix is that level's throughout, the nuclei's smooth
+    /// potential on its own grid with the electrons': the one its own electrostatics
+    /// make by themselves. (With the smooth part from a grid of another size, as it was,
+    /// the two differ by a thousand times what is allowed here.)
+    #[test]
+    fn a_coarse_boxs_matrix_has_the_nuclei_on_its_own_grid() {
+        use super::super::functional::Functional;
+        use super::super::molecule::Molecule;
+        let at = vec![[4.0; 3], [5.43, 5.11, 4.0], [2.57, 5.11, 4.0]];
+        let mut p = Molecule { z: vec![8, 1, 1], positions: at, charge: 0, unpaired: 0 }.problem(Functional::Pbe);
+        p.without_primitives_below(0.3);
+        let box_ = Periodic::new(periodic::Cell::cubic(9.0), 1.5);
+        let settings = Settings { grid_coulomb: Some(poisson::PoissonSpec::default()), periodic: Some(box_), ..Settings::default() };
+        let level = |radial, angular| CoarseLevel::new(&p, &settings, CoarseGrid { radial, angular, lmax: 6 }, false);
+        let coarse = level(40, 8);
+        let of = |l: &CoarseLevel| match &l.eri {
+            Coulomb::Box(c) => (c.nuclear_short(&p.basis, 0), c.nuclear_smooth_matrix(p.basis.size, 0)),
+            _ => unreachable!("a box"),
+        };
+        let (s, t) = periodic::overlap_kinetic(&p.basis, &box_.cell);
+        let less = |a: &Matrix, b: &Matrix| a.a.iter().zip(&b.a).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
+        let sum = |of: &[(&Matrix, f64)]| {
+            let mut m = Matrix::zeros(s.n);
+            of.iter().for_each(|(x, by)| m.a.iter_mut().zip(&x.a).for_each(|(m, x)| *m += by * x));
+            m
+        };
+        let (short, smooth) = of(&coarse);
+        let h = sum(&[(&t, 1.0), (&short, 1.0)]);
+        // Any density will do: the free atoms'.
+        let d = p.guess.clone().expect("the free atoms").0;
+        let got = coarse.fock(&h, &p, &d, &d, &settings, &mut [0.0; 5]).0;
+        let (j, _) = coarse.eri.build(&sum(&[(&d, 2.0)]));
+        let images = coarse.images.as_ref().expect("a box");
+        let (_, xc, _) = xc::exchange_correlation_and(images, &coarse.batches, p.functional, &d, &d, settings.density_cutoff, None);
+        let off = less(&got, &sum(&[(&h, 1.0), (&smooth, -1.0), (&j, 1.0), (&xc, 1.0)]));
+        let grids = less(&smooth, &of(&level(80, 14)).1);
+        println!("off its own by {off:.1e}, where a finer grid's smooth part is another by {grids:.1e}");
+        assert!(off < 1e-9 && grids > 1e3 * 1e-9, "{off:.1e}, {grids:.1e}");
+    }
 
     /// Halves stand for their wholes: a symmetric matrix comes back as it was, a
     /// combination of halves is the wholes', and the errors' halves choose the
