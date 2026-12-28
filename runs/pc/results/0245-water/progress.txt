@@ -6,3 +6,6 @@
   0.356 h  43 of 48 pairs are taught; none nearer than [2.00, 1.40, 1.40, 1.20] A by kinds
   0.376 h  a first network is taught them, and is off them by 1.00 meV an atom, forces 13 meV/A
   0.423 h  round 0: the arrangements are drawn
+  0.843 h  6 of round-0.txt solved, 252 s each
+  0.903 h  round 0: taught 6 boxes
+  0.954 h  round 1: the arrangements are drawn
