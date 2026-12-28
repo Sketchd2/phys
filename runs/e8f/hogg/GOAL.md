@@ -49,6 +49,17 @@ What follows from that:
   there to show how few are needed. The finished method is what is held to the 8.
 - Dispersion for these is vdW-DF2 (the owner's go-ahead, the same day).
 
+## The accuracy, set by the owner, 2026-12-29
+
+> Ideally we get within 1 degree of the boiling/freezing points across the range of pressures described in the goals. But
+> that is a trade off with simulation time, which we are also hoping to minimise, especially for the more complex molecules.
+
+What stands between the method and that, for water, as measured so far (`cheaper.md`):
+- **The learning, the runs and the corrections: about 1.2 K** on the boiling point at 1 atm, 1.7 to 2.4 K at 10 bar. More time buys this down.
+- **The electrons' functional, vdW-DF2: 19 K** (392 K for 373.1). No time spent on boxes or runs touches it: it wants another functional, or a
+  last correction by something better than one.
+- **Freezing has not been begun:** no solid's free energy, no crystal chosen. Boiling over 10 bar has not been read off either; above the critical pressure there is none.
+
 ## Still open
 
 - **Negative pressure.** Only a liquid can be under it, and only until it cavitates. Is a stretched liquid wanted
