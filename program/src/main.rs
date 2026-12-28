@@ -7,12 +7,15 @@
 //! phys-view test tidal_beach NAME
 //! phys-view tests                # the tests that can be opened
 //! phys-view listen               # wait for anything run with PHYS_WATCH=127.0.0.1:7117
+//! phys-view test lake --serve 10.0.0.2   # no window: let another machine look
+//! phys-view connect 10.0.0.2     # the window, on the other machine
 //! ```
 
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use phys_program::door::Door;
 use phys_program::gpu::{Card, Offscreen, Renderer};
 use phys_program::hud::{Line as Say, Said, Setter, Tone};
 use phys_program::launch::{self, Running};
@@ -28,11 +31,16 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
-const USAGE: &str = "phys-view [open WORLD | worlds | test FILE [TEST] | tests | listen [ADDRESS]] [options]
+const USAGE: &str = "phys-view [open WORLD | worlds | test FILE [TEST] | tests | listen [ADDRESS] | connect ADDRESS] [options]
 
   open WORLD         one of this program's own worlds (`phys-view worlds`); `earth` if nothing is said
   test FILE [TEST]   a test file of the engine's (`phys-view tests`), or one test in it
   listen [ADDRESS]   wait for worlds run with PHYS_WATCH set to ADDRESS (127.0.0.1:7117)
+  connect ADDRESS    look at what another machine is serving
+
+  --serve ADDRESS    with open, test or listen: no window, and whoever connects to this address
+                     of this machine sees it instead. Port 7118 unless one is named. Anyone who
+                     can reach the address can look: give it a private one, such as a VPN's
 
   --shoot FILE.png   no window: write a picture and stop
   --frames N         ... after N frames of the world (10)
@@ -59,10 +67,12 @@ struct Shoot {
 fn run() -> Result<(), String> {
     let mut words: Vec<String> = Vec::new();
     let mut shoot = Shoot { file: None, frames: 10, size: (1600, 1000), moves: Vec::new(), words: true };
+    let mut serve: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut next = || args.next().ok_or(format!("{a} wants something after it\n\n{USAGE}"));
         match a.as_str() {
+            "--serve" => serve = Some(next()?),
             "--shoot" => shoot.file = Some(next()?),
             "--frames" => shoot.frames = next()?.parse().map_err(|_| "--frames wants a number")?,
             "--size" => {
@@ -81,6 +91,9 @@ fn run() -> Result<(), String> {
         }
     }
     let word = |k: usize| words.get(k).map(String::as_str);
+    if let Some(at) = serve {
+        return keep_door(&at, word(0).unwrap_or("open"), word(1), word(2));
+    }
 
     let mut test: Option<Running> = None;
     let events = match word(0).unwrap_or("open") {
@@ -114,6 +127,7 @@ fn run() -> Result<(), String> {
             println!("waiting for a world: run one with {}={address}", phys::watch::WATCH);
             events
         }
+        "connect" => net::connect(word(1).ok_or("connect to which address? The other machine says it when it serves")?).map_err(|e| e.to_string())?,
         other => return Err(format!("{other}?\n\n{USAGE}")),
     };
 
@@ -129,6 +143,35 @@ fn run() -> Result<(), String> {
     match app.failed {
         Some(e) => Err(e),
         None => Ok(()),
+    }
+}
+
+/// `--serve`: until it is stopped.
+fn keep_door(at: &str, what: &str, one: Option<&str>, two: Option<&str>) -> Result<(), String> {
+    let open = |inside: &str| {
+        let door = Door::open(at, inside)?;
+        println!("serving at {0}: on the other machine, phys-view connect {0}", door.outside);
+        Ok::<_, String>(door)
+    };
+    match what {
+        "open" => {
+            let name = one.unwrap_or("earth");
+            let world = worlds::named(name).ok_or(format!("no world called `{name}`: `phys-view worlds` lists them"))?;
+            let door = open("127.0.0.1:0")?;
+            world.keep(&door, 1)
+        }
+        "test" => {
+            let program = launch::build(one.ok_or("which test file? `phys-view tests` lists them")?)?;
+            match launch::serve(&program, two, &open("127.0.0.1:0")?, false)? {}
+        }
+        "listen" => {
+            let door = open(one.unwrap_or("127.0.0.1:7117"))?;
+            println!("waiting for a world: run one with {}={}", phys::watch::WATCH, door.inside);
+            loop {
+                std::thread::park();
+            }
+        }
+        other => Err(format!("--serve goes with open, test or listen, and not `{other}`\n\n{USAGE}")),
     }
 }
 
@@ -285,7 +328,12 @@ impl App {
                     let mut s = Session::new(id, hello, Some(line));
                     s.paused = self.paused;
                     s.limit(self.limit);
-                    self.sessions.push(s);
+                    // The same world, back after its line was lost, takes its
+                    // place.
+                    match self.sessions.iter().position(|was| s.resume(was)) {
+                        Some(k) => self.sessions[k] = s,
+                        None => self.sessions.push(s),
+                    }
                     // On to the next when this one is over.
                     if self.sessions.get(self.on).is_none_or(|s| s.over.is_some()) {
                         self.on = self.sessions.len() - 1;
@@ -296,6 +344,7 @@ impl App {
                         s.take(*arrival);
                     }
                 }
+                Event::Words(w) => self.ended = Some(w).filter(|w| !w.is_empty()),
                 Event::Gone { id, why } => {
                     if let Some(s) = self.sessions.iter_mut().find(|s| s.id == id) {
                         s.finish(why);

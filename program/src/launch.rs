@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// The engine's folder: the one this is run in or under, or else the one this
 /// was built from.
@@ -66,6 +67,43 @@ pub fn run(program: &Path, test: Option<&str>, address: &str, quiet: bool) -> Re
         c.stdout(Stdio::null()).stderr(Stdio::null());
     }
     c.spawn().map_err(|e| format!("the test would not start: {e}"))
+}
+
+/// Run a test for whoever comes to a door: from the start when somebody comes,
+/// stopped when they have gone, and again for the next to come. A test is not
+/// steered and cannot be taken up part of the way through, so a viewer whose line
+/// was lost sees it from the start.
+pub fn serve(program: &Path, test: Option<&str>, door: &crate::door::Door, quiet: bool) -> Result<std::convert::Infallible, String> {
+    let mut seen: Vec<u64> = Vec::new();
+    loop {
+        door.wait_for_another(&seen);
+        door.say("");
+        let mut running = Running(run(program, test, &door.inside.to_string(), quiet)?);
+        let lost = door.lost();
+        // A viewer has several lines and they do not end in one instant.
+        let mut nobody: Option<Instant> = None;
+        let ended = loop {
+            if let Ok(Some(status)) = running.0.try_wait() {
+                break Some(status);
+            }
+            match (door.viewers().is_empty() || door.lost() != lost, nobody) {
+                (false, _) => nobody = None,
+                (true, None) => nobody = Some(Instant::now()),
+                (true, Some(t)) if t.elapsed() > Duration::from_secs(1) => break None,
+                _ => {}
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        drop(running);
+        seen.clear();
+        if let Some(status) = ended {
+            seen = door.viewers();
+            // Its last line may still be closing and the next not yet made.
+            std::thread::sleep(Duration::from_millis(500));
+            door.say(if status.success() { "the test passed; connect again to see it again" } else { "the test failed: what it said is in the terminal it was served from" });
+            seen.extend(door.viewers());
+        }
+    }
 }
 
 /// Stops a program when it is let go.

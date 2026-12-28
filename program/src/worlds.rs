@@ -58,6 +58,23 @@ impl Offer {
             })
             .map(|_| ())
     }
+
+    /// Keep it for whoever comes to a door, on this thread and for good. It
+    /// stands still while nobody is looking, and the next to come finds it as it
+    /// was left.
+    pub fn keep(&self, door: &crate::door::Door, seed: u64) -> ! {
+        let mut w = (self.build)(seed);
+        loop {
+            door.wait_for_a_viewer();
+            if let Err(e) = w.open_to(&door.inside.to_string(), self.name, true) {
+                eprintln!("{}: {e}", self.name);
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+            while w.is_watched() {
+                w.step_frame(BUDGET);
+            }
+        }
+    }
 }
 
 const EARTH: f64 = 5.97e24;

@@ -184,6 +184,7 @@ cargo run --release --bin phys-headless   # render from a byte stream only
 cargo run --release --bin phys-grow -- water   # grow a molecule's basis (E5b); resumes from grow-<name>.state
 cargo run --release --bin phys-queue -- plan.txt   # hand pair work to many machines; workers are phys-worker / phys-worker-gpu (docs/CLUSTER.md)
 cargo run --release -p phys-program -- test lake   # open a test in the viewer; no arguments opens an Earth (docs/VIEWING.md)
+cargo run --release -p phys-program -- open earth --serve ADDRESS   # ... seen from another machine with `connect ADDRESS`
 cargo check --target wasm32-unknown-unknown --lib   # 2 s; nothing else builds it
 ```
 

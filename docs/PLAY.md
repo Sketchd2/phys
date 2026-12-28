@@ -5761,7 +5761,10 @@ lake watchable through it, even slower than real time; the first version may
 approximate colours, and the intent stays that they are derived. **Built:**
 `phys-view`, whose design, commands and choices are in `docs/VIEWING.md`. The
 three scenarios are drawn through one path from decoded bytes and asserted on by
-their pixels in `program/tests/watched.rs`. What is left of the phase is the
+their pixels in `program/tests/watched.rs`. *Asked for the same day:* the window on
+one machine and the simulation on another, over the owner's VPN. **Built:**
+`phys-view ... --serve ADDRESS` and `phys-view connect ADDRESS`
+(`docs/VIEWING.md`, "From another machine"). What is left of the phase is the
 optics law below, and the frame rate it must hold, which is still not stated.
 
 **What the viewer found in the engine, put on the plan by the owner on 28

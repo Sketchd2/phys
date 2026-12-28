@@ -379,7 +379,74 @@ covers is part of what it tests.
 `--shoot FILE.png` draws without a window, which is how it is checked where there
 is no display; `phys-view --help` has the rest.
 
+### From another machine
+
+The world runs on one machine and the window is on another, over a VPN or a home
+network. **On the machine with the simulation** add `--serve` and that machine's
+own address, which for a VPN is the address the VPN gave it (`ipconfig` lists
+them). No window opens there, and it goes on serving until Ctrl-C:
+
+```sh
+cargo run --release -p phys-program -- open earth --serve 10.0.0.2
+cargo run --release -p phys-program -- test lake rain_on_a_basin_stands_as_a_lake --serve 10.0.0.2
+```
+
+**On the other**, with the same address:
+
+```sh
+cargo run --release -p phys-program -- connect 10.0.0.2
+```
+
+The other machine needs the same commit and no more than that. If both are
+Windows, `target\release\phys-view.exe` copied across does as well, and
+`phys-view connect 10.0.0.2` then needs neither Rust nor the repository. Two
+builds that do not speak alike say so on the screen.
+
+Windows asks, the first time, whether to let `phys-view` through its firewall. If
+it was refused or never asked, this lets in the VPN's machines and nobody else, in
+PowerShell as administrator, with the VPN's own range of addresses:
+
+```sh
+New-NetFirewallRule -DisplayName "phys-view" -Direction Inbound -Protocol TCP -LocalPort 7118 -RemoteAddress 10.0.0.0/24 -Action Allow
+```
+
+- **One of the program's own worlds is kept.** It stands still while nobody is
+  looking, and whoever comes next finds it as it was left, until it is stopped
+  where it is served.
+- **A test starts when somebody connects**, is stopped when they go, and starts
+  again for the next. A test is not steered and cannot be taken up part of the way
+  through. What it prints is in the terminal it is served from, and whether it
+  passed is said on the screen.
+- **A line that is lost is made again**, within about ten seconds of its coming
+  back, from the same viewpoint. Shutting the laptop is the same thing.
+- **One viewer at a time.** A second waits, and is given the world when the first
+  has gone.
+- **Nobody is asked who they are**, and what passes is not hidden by anything but
+  the VPN. That is why the address has to be named: it opens there and nowhere
+  else. Whoever can reach it can look, and can steer the program's own worlds; it
+  runs nothing but what was served. Do not give it an address the internet can
+  reach.
+
+Scenes and not pictures go over the line, so the camera is as quick as it is at
+home, and a slow line shows fewer frames of the world without holding it up. At
+their most the lake and the beach send 50 to 60 kB a frame, about 1 MB/s at twenty
+frames a second, and the Earth and the galaxy under a tenth of that. `-` asks for
+fewer.
+
+The port is 7118 unless another is named (`10.0.0.2:9000`, both ends). `listen
+--serve` does the same for anything run there with `PHYS_WATCH=127.0.0.1:7117`.
+
 ## What was decided in the building
+
+**The machine with the world is the one that is connected to.** A world connects
+out to its viewer, which suits one machine and not two: the viewer is what comes
+and goes. `program/src/door.rs` stands between them where the world is, takes
+worlds as a viewer would and viewers as they knock, and hands the one to the other
+without reading what they say, so nothing in the engine or in a test is different
+for it. Each end says it is there every two seconds, because a network that has
+gone does not say so. A world opened a second time goes on with its one log of
+inputs and its one camera (`Watched::Left`): it would else have forgotten the
+first viewer's, which are part of what it is a function of.
 
 **The sheet is the water wherever there is a sheet.** A sheet over a shore and
 the planet's own sea stand at the same height, to under 0.1 mm on the tidal
@@ -417,6 +484,13 @@ speck in the galaxy.
 left, it comes back at 2053 K where it was 250 K, when its detail is folded away.
 
 ## Checked by
+
+`program/tests/door.rs` puts a network between two ends that can be slowed and
+cut: the world kept between viewers, a line lost and made again to the same view, a
+quiet line not taken for a lost one, a test run for each viewer and said to have
+passed, and strangers and other versions turned away. Tried against eleven planted
+defects.
+
 
 `program/tests/watched.rs` opens the three tests of the done-when, draws them
 off-screen and asks of the pixels what the decoded scene says should be there:

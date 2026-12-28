@@ -7,6 +7,7 @@
 //! shape it is, never which scenario it came from.
 //!
 //! - [`net`] — worlds arriving, and what a viewer says back.
+//! - [`door`] — a world on one machine, looked at from another.
 //! - [`client`] — what has been heard of a world so far.
 //! - [`camera`] — where it is looked at from.
 //! - [`optics`] — what matter looks like. **Approximate, and the one place that is.**
@@ -18,6 +19,7 @@
 
 pub mod camera;
 pub mod client;
+pub mod door;
 pub mod gpu;
 pub mod hud;
 pub mod launch;

@@ -98,9 +98,24 @@ impl Session {
             Some(c) => {
                 c.after(&self.known);
                 c.step(&self.known, 0.0);
+                // What it stood by is not here any more.
+                if c.pose(&self.known).is_none() {
+                    self.camera = self.first_look();
+                }
             }
             None => self.camera = self.first_look(),
         }
+    }
+
+    /// Go on looking from where `was` did, at the same world come back.
+    pub fn resume(&mut self, was: &Session) -> bool {
+        // A test is begun again, and is not the same one.
+        let same = was.over.is_some() && was.hello.steerable && self.hello.steerable && was.hello.name == self.hello.name;
+        if same {
+            self.camera = was.camera.clone();
+            (self.rate, self.lamp) = (was.rate, was.lamp);
+        }
+        same
     }
 
     pub fn finish(&mut self, why: String) {
@@ -162,7 +177,9 @@ impl Session {
 
     /// Move, and say to the world what has changed.
     pub fn step(&mut self, dt: f64, hands: &Hands, shown: bool) {
-        if let Some(c) = &mut self.camera {
+        // Before the first scene there is nothing to say how fast to go, and a
+        // camera brought from before waits where it is.
+        if let Some(c) = self.camera.as_mut().filter(|_| self.known.frame().is_some()) {
             let sky = c.up(&self.known);
             let unit = self.nearest.max(1e-7);
             let hurry = if hands.hurry > 0.0 { hands.hurry } else { 1.0 };
@@ -276,7 +293,11 @@ impl Session {
         let Some(c) = &self.camera else { return Picture { fov: 1.0, nearest: 1.0, exposure: 1.0, ..Default::default() } };
         let p = compose(&self.known, c, optics, &Choices { lamp: self.lamp, fov: c.fov, pixel });
         self.middle = p.middle;
-        self.nearest = p.nearest;
+        // With nothing in it there is nothing to be near, and it stays as it was:
+        // an endless speed is no speed.
+        if p.nearest.is_finite() {
+            self.nearest = p.nearest;
+        }
         self.bring_out();
         p
     }
@@ -509,7 +530,7 @@ pub fn attend(
     let mut heard = std::time::Instant::now();
     loop {
         let next = events.recv_timeout(std::time::Duration::from_millis(500).min(patience));
-        if next.is_ok() {
+        if matches!(next, Ok(ref e) if !matches!(e, Event::Words(_))) {
             heard = std::time::Instant::now();
         }
         match next {
@@ -528,6 +549,11 @@ pub fn attend(
                         return session;
                     }
                     s.step(0.0, &Hands::default(), true);
+                }
+            }
+            Ok(Event::Words(w)) => {
+                if !w.is_empty() {
+                    eprintln!("{w}");
                 }
             }
             Ok(Event::Gone { id, why }) => {
