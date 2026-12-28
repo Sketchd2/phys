@@ -349,16 +349,19 @@ pub fn run(args: Vec<String>) {
         let (list, net) = (format!("round-{round}.txt"), format!("round-{round}.large"));
         let before = Large::read(&w.read(&round.checked_sub(1).map_or("pairs.large".into(), |r| format!("round-{r}.large")))).expect("a large network");
         if !w.has(&list) {
-            let states: Vec<[f64; 5]> = spread(given.len(), BOXES, round).into_iter().map(|i| [given[i][0], given[i][1], FEW as f64, 1.0, 2.0]).collect();
+            // Two by two costs ten times as much a step, and only where it ends is asked for.
+            let (settle, ps) = if round == 0 { (0.2, 0.6) } else { (0.4, 2.0) };
+            let states: Vec<[f64; 5]> = spread(given.len(), BOXES, round).into_iter().map(|i| [given[i][0], given[i][1], FEW as f64, 1.0, ps]).collect();
             let run = format!("round-{round}");
             let two = TwoByTwo { net: &before, atoms };
-            go(&own, if round == 0 { &two } else { &before }, &w.file(&run), &states, &How { seed: 100 + round as u64, lone: Some(1), settle: Some(0.4), keep: 0.01, ..How::default() });
+            go(&own, if round == 0 { &two } else { &before }, &w.file(&run), &states, &How { seed: 100 + round as u64, lone: Some(1), settle: Some(settle), keep: 0.01, ..How::default() });
             w.write(&list, &chosen(&w, &own, &run, round, atoms));
             w.say(&format!("round {round}: the arrangements are drawn"));
         }
         w.solve(&list);
         let new = w.solved(&own, &list);
-        if !new.is_empty() {
+        // The first round's by the pairs' network is not told: it was not asked for more than two.
+        if !new.is_empty() && round > 0 {
             let [mean, scatter, force] = miss(&before, &new.iter().collect::<Vec<_>>());
             let hard = push(&before, &new, atoms).map_or(String::new(), |(n, [m, r])| format!("; {n} at two sizes push off {m:+.0}, {r:.0} bar"));
             w.say(&format!("round {round}: before it was taught them the network was off its {} boxes by {:+.2}, scattered {:.2} meV an atom, forces {:.0} meV/A{hard}", new.len(), mean * MEV, scatter * MEV, force * MEV / ANGSTROM));

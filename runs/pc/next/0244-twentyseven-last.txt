@@ -7,4 +7,13 @@ env TOL 1e-6
 arg runs/e8f/hogg/surface/hundred/twentyseven.txt
 arg OUT
 arg partner/df2
+arg t21
+arg t22
+arg t23
+arg t24
+arg t25
+arg t26
+arg t27
+arg t28
+arg t29
 arg t3
