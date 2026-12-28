@@ -22262,3 +22262,259 @@ t19: -2075.6227083402 in 2 steps, 1355 s
   density factor: rank 135 of 3699, remainder 1.3e-15 of the largest diagonal, used
   card, a matrix: 83 chunks, 3.01e12 multiply-adds a whole matrix; given by 0.020 s, waited 8.868, read by 8.925; by its own clock functions 0.661 s, products 7.949, from first to last 8.634
   non-local, the matrix: 9.47 s
+  card, a matrix: 349 chunks, 1.32e13 multiply-adds a whole matrix; given by 0.079 s, waited 19.950, read by 20.064; by its own clock functions 0.239 s, products 19.617, from first to last 19.973
+  the full grids' matrices, with dispersion's: 111.3 s
+  non-local correlation: 2.0232998928
+  density factor: rank 135 of 3699, remainder 1.3e-15 of the largest diagonal, used
+  occupied space: 3 steps of 135 orbitals to NaN, the whole matrix's levels once, gap 0.002; 9.30 s
+  linear step 29: energy -2054.8340807507, commutator 5.0e-1; so far Coulomb 1795.2 s, exchange-correlation 2322.5 s, purification 1636.6 s
+  density factor: rank 135 of 3699, remainder 7.0e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 7.0e-16 of the largest diagonal, used
+  card in double, functions on a grid: 255 chunks of 253920 points, with slopes; given by 0.079 s, waited 10.171, read by 10.254; by its own clock functions 0.369, against the factor 9.703
+  non-local, the density: 10.43 s
+  non-local,   233394 rows and 1517056 columns listed, q from 0.431: 0.13 s
+  card, the double sum, listed and sent: 0.059 s
+  card, the double sum, 4.53e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 3.822 s
+  card, the double sum, read back: 0.029 s
+  non-local,   the double sum, near: 3.92 s
+  non-local,   the double sum, far: 2.21 s
+  non-local,   the tail: 0.11 s
+  card, the kink's sums, listed and sent: 0.075 s
+  card, the kink's sums, 4.23e10 pairs of blocks in reach, counted: 0.008 s
+  card, the kink's sums, summed: 3.107 s
+  card, the kink's sums, read back: 0.008 s
+  non-local,   taking the kink off: 4.20 s
+  non-local, the sums: 10.59 s
+  card, a matrix: 83 chunks, 3.01e12 multiply-adds a whole matrix; given by 0.017 s, waited 8.831, read by 8.871; by its own clock functions 0.699 s, products 7.914, from first to last 8.638
+  non-local, the matrix: 9.01 s
+  images: 1819080 points, 370735552 pairs looked at, 0.81 s, 0.52 of them waiting for the card 47 times, 0.012 at most
+    Coulomb on 1819080 points: density 36.92 s, radial solves 0.14 s, images 1.06 s, transform 0.03 s, smooth part 0.45 s
+  card, a matrix: 482 chunks, 1.79e13 multiply-adds a whole matrix; given by 0.066 s, waited 14.235, read by 14.323; by its own clock functions 0.329 s, products 13.770, from first to last 14.260
+    Coulomb's matrix 14.46 s
+  density factor: rank 135 of 3699, remainder 6.7e-16 of the largest diagonal, used
+  card, a matrix: 349 chunks, 1.32e13 multiply-adds a whole matrix; given by 0.051 s, waited 20.001, read by 20.075; by its own clock functions 0.239 s, products 19.656, from first to last 20.013
+  the full grids' matrices, with dispersion's: 111.4 s
+  non-local correlation: 2.0221752697
+  density factor: rank 135 of 3699, remainder 6.7e-16 of the largest diagonal, used
+  occupied space: 3 steps of 135 orbitals to NaN, the whole matrix's levels once, gap 0.002; 8.18 s
+  linear step 30: energy -2064.5553568738, commutator 2.2e-1; so far Coulomb 1848.4 s, exchange-correlation 2380.7 s, purification 1647.3 s
+  density factor: rank 135 of 3699, remainder 9.2e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 9.2e-16 of the largest diagonal, used
+  card in double, functions on a grid: 255 chunks of 253920 points, with slopes; given by 0.078 s, waited 10.211, read by 10.294; by its own clock functions 0.372, against the factor 9.739
+  non-local, the density: 10.51 s
+  non-local,   233408 rows and 1519616 columns listed, q from 0.389: 0.13 s
+  card, the double sum, listed and sent: 0.058 s
+  card, the double sum, 4.54e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 3.837 s
+  card, the double sum, read back: 0.003 s
+  non-local,   the double sum, near: 3.91 s
+  non-local,   the double sum, far: 2.24 s
+  non-local,   the tail: 0.11 s
+  card, the kink's sums, listed and sent: 0.074 s
+  card, the kink's sums, 4.23e10 pairs of blocks in reach, counted: 0.008 s
+  card, the kink's sums, summed: 3.072 s
+  card, the kink's sums, read back: 0.031 s
+  non-local,   taking the kink off: 4.19 s
+  non-local, the sums: 10.60 s
+  card, a matrix: 83 chunks, 3.01e12 multiply-adds a whole matrix; given by 0.016 s, waited 8.808, read by 8.846; by its own clock functions 0.717 s, products 7.926, from first to last 8.668
+  non-local, the matrix: 8.98 s
+  images: 1819080 points, 370735552 pairs looked at, 0.80 s, 0.52 of them waiting for the card 47 times, 0.012 at most
+    Coulomb on 1819080 points: density 37.00 s, radial solves 0.14 s, images 1.05 s, transform 0.03 s, smooth part 0.45 s
+  card, a matrix: 482 chunks, 1.79e13 multiply-adds a whole matrix; given by 0.059 s, waited 14.279, read by 14.361; by its own clock functions 0.329 s, products 13.807, from first to last 14.300
+    Coulomb's matrix 14.50 s
+  density factor: rank 135 of 3699, remainder 9.2e-16 of the largest diagonal, used
+  card, a matrix: 349 chunks, 1.32e13 multiply-adds a whole matrix; given by 0.050 s, waited 20.004, read by 20.077; by its own clock functions 0.239 s, products 19.657, from first to last 20.015
+  the full grids' matrices, with dispersion's: 111.5 s
+  non-local correlation: 2.0252536744
+  density factor: rank 135 of 3699, remainder 9.2e-16 of the largest diagonal, used
+  occupied space: 3 steps of 135 orbitals to NaN, the whole matrix's levels once, gap 0.004; 8.18 s
+  linear step 31: energy -2060.4245936634, commutator 4.5e-1; so far Coulomb 1901.7 s, exchange-correlation 2439.0 s, purification 1658.0 s
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 6.3e-16 of the largest diagonal, used
+  images: 1819080 points, 370735552 pairs looked at, 1.73 s, 1.32 of them waiting for the card 47 times, 0.044 at most
+    Coulomb on 1819080 points: density 19.43 s, radial solves 0.22 s, images 2.24 s, transform 0.05 s, smooth part 0.46 s
+  card in double, functions on a grid: 255 chunks of 253920 points, with slopes; given by 0.166 s, waited 16.561, read by 16.737; by its own clock functions 2.668, against the factor 13.399
+  non-local, the density: 36.18 s
+  non-local,   233422 rows and 1518080 columns listed, q from 0.401: 0.13 s
+  card, the double sum, listed and sent: 0.066 s
+  card, the double sum, 4.52e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 4.152 s
+  card, the double sum, read back: 0.013 s
+  non-local,   the double sum, near: 4.24 s
+  non-local,   the double sum, far: 2.73 s
+  non-local,   the tail: 0.11 s
+  card, the kink's sums, listed and sent: 0.080 s
+  card, the kink's sums, 4.25e10 pairs of blocks in reach, counted: 0.008 s
+  card, the kink's sums, summed: 3.527 s
+  card, the kink's sums, read back: 0.016 s
+  non-local,   taking the kink off: 4.68 s
+  non-local, the sums: 11.92 s
+  card, a matrix: 482 chunks, 1.79e13 multiply-adds a whole matrix; given by 0.287 s, waited 25.424, read by 25.750; by its own clock functions 3.133 s, products 22.180, from first to last 25.487
+    Coulomb's matrix 26.26 s
+  density factor: rank 135 of 3699, remainder 8.1e-16 of the largest diagonal, used
+  card, a matrix: 83 chunks, 3.01e12 multiply-adds a whole matrix; given by 0.090 s, waited 8.897, read by 9.022; by its own clock functions 0.660 s, products 7.981, from first to last 8.666
+  non-local, the matrix: 9.59 s
+  card, a matrix: 349 chunks, 1.32e13 multiply-adds a whole matrix; given by 0.082 s, waited 19.945, read by 20.063; by its own clock functions 0.239 s, products 19.613, from first to last 19.970
+  the full grids' matrices, with dispersion's: 111.2 s
+  non-local correlation: 2.0237066923
+  density factor: rank 135 of 3699, remainder 8.1e-16 of the largest diagonal, used
+  occupied space: 3 steps of 135 orbitals to NaN, the whole matrix's levels once, gap 0.001; 9.01 s
+  linear step 32: energy -2054.2969976692, commutator 5.9e-1; so far Coulomb 1950.8 s, exchange-correlation 2501.1 s, purification 1674.9 s
+  density factor: rank 135 of 3699, remainder 1.5e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.5e-15 of the largest diagonal, used
+  card in double, functions on a grid: 255 chunks of 253920 points, with slopes; given by 0.084 s, waited 10.147, read by 10.235; by its own clock functions 0.369, against the factor 9.675
+  non-local, the density: 10.41 s
+  non-local,   233460 rows and 1520896 columns listed, q from 0.394: 0.13 s
+  card, the double sum, listed and sent: 0.058 s
+  card, the double sum, 4.54e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 3.808 s
+  card, the double sum, read back: 0.005 s
+  non-local,   the double sum, near: 3.88 s
+  non-local,   the double sum, far: 2.25 s
+  non-local,   the tail: 0.11 s
+  card, the kink's sums, listed and sent: 0.075 s
+  card, the kink's sums, 4.23e10 pairs of blocks in reach, counted: 0.008 s
+  card, the kink's sums, summed: 3.032 s
+  card, the kink's sums, read back: 0.032 s
+  non-local,   taking the kink off: 4.15 s
+  non-local, the sums: 10.55 s
+  card, a matrix: 83 chunks, 3.01e12 multiply-adds a whole matrix; given by 0.016 s, waited 8.832, read by 8.870; by its own clock functions 0.636 s, products 8.006, from first to last 8.667
+  non-local, the matrix: 9.01 s
+  images: 1819080 points, 370735552 pairs looked at, 0.80 s, 0.52 of them waiting for the card 47 times, 0.016 at most
+    Coulomb on 1819080 points: density 36.89 s, radial solves 0.14 s, images 1.05 s, transform 0.03 s, smooth part 0.45 s
+  card, a matrix: 482 chunks, 1.79e13 multiply-adds a whole matrix; given by 0.067 s, waited 14.227, read by 14.317; by its own clock functions 0.329 s, products 13.761, from first to last 14.252
+    Coulomb's matrix 14.45 s
+  density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
+  card, a matrix: 349 chunks, 1.32e13 multiply-adds a whole matrix; given by 0.045 s, waited 20.006, read by 20.074; by its own clock functions 0.239 s, products 19.656, from first to last 20.012
+  the full grids' matrices, with dispersion's: 111.3 s
+  non-local correlation: 2.0255684626
+  density factor: rank 135 of 3699, remainder 1.4e-15 of the largest diagonal, used
+  occupied space: 3 steps of 135 orbitals to NaN, the whole matrix's levels once, gap 0.002; 8.29 s
+  linear step 33: energy -2064.4850910297, commutator 2.5e-1; so far Coulomb 2003.9 s, exchange-correlation 2559.4 s, purification 1685.9 s
+  density factor: rank 135 of 3699, remainder 6.8e-16 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 6.8e-16 of the largest diagonal, used
+  card in double, functions on a grid: 255 chunks of 253920 points, with slopes; given by 0.080 s, waited 10.197, read by 10.281; by its own clock functions 0.372, against the factor 9.738
+  non-local, the density: 10.49 s
+  non-local,   233466 rows and 1520640 columns listed, q from 0.390: 0.13 s
+  card, the double sum, listed and sent: 0.057 s
+  card, the double sum, 4.53e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 3.826 s
+  card, the double sum, read back: 0.003 s
+  non-local,   the double sum, near: 3.92 s
+  non-local,   the double sum, far: 2.24 s
+  non-local,   the tail: 0.11 s
+  card, the kink's sums, listed and sent: 0.074 s
+  card, the kink's sums, 4.23e10 pairs of blocks in reach, counted: 0.008 s
+  card, the kink's sums, summed: 3.079 s
+  card, the kink's sums, read back: 0.029 s
+  non-local,   taking the kink off: 4.21 s
+  non-local, the sums: 10.62 s
+  card, a matrix: 83 chunks, 3.01e12 multiply-adds a whole matrix; given by 0.010 s, waited 8.836, read by 8.868; by its own clock functions 0.415 s, products 8.199, from first to last 8.664
+  non-local, the matrix: 9.01 s
+  images: 1819080 points, 370735552 pairs looked at, 0.80 s, 0.52 of them waiting for the card 47 times, 0.012 at most
+    Coulomb on 1819080 points: density 36.96 s, radial solves 0.14 s, images 1.05 s, transform 0.03 s, smooth part 0.44 s
+  card, a matrix: 482 chunks, 1.79e13 multiply-adds a whole matrix; given by 0.062 s, waited 14.276, read by 14.360; by its own clock functions 0.329 s, products 13.805, from first to last 14.298
+    Coulomb's matrix 14.50 s
+  density factor: rank 135 of 3699, remainder 5.7e-16 of the largest diagonal, used
+  card, a matrix: 349 chunks, 1.32e13 multiply-adds a whole matrix; given by 0.056 s, waited 19.996, read by 20.075; by its own clock functions 0.239 s, products 19.657, from first to last 20.013
+  the full grids' matrices, with dispersion's: 111.5 s
+  non-local correlation: 2.0235848318
+  density factor: rank 135 of 3699, remainder 5.7e-16 of the largest diagonal, used
+  occupied space: 3 steps of 135 orbitals to NaN, the whole matrix's levels once, gap 0.004; 8.27 s
+  linear step 34: energy -2065.6173195599, commutator 2.5e-1; so far Coulomb 2057.1 s, exchange-correlation 2617.7 s, purification 1696.9 s
+  density factor: rank 135 of 3699, remainder 2.3e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 2.3e-15 of the largest diagonal, used
+  card in double, functions on a grid: 255 chunks of 253920 points, with slopes; given by 0.379 s, waited 10.390, read by 10.779; by its own clock functions 0.373, against the factor 9.682
+  non-local, the density: 11.34 s
+  non-local,   233466 rows and 1519872 columns listed, q from 0.388: 0.20 s
+  card, the double sum, listed and sent: 0.070 s
+  card, the double sum, 4.54e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 3.777 s
+  card, the double sum, read back: 0.004 s
+  non-local,   the double sum, near: 3.86 s
+  non-local,   the double sum, far: 3.12 s
+  non-local,   the tail: 0.11 s
+  card, the kink's sums, listed and sent: 0.096 s
+  card, the kink's sums, 4.24e10 pairs of blocks in reach, counted: 0.012 s
+  card, the kink's sums, summed: 3.076 s
+  card, the kink's sums, read back: 0.004 s
+  non-local,   taking the kink off: 4.24 s
+  non-local, the sums: 11.81 s
+  card, a matrix: 83 chunks, 3.01e12 multiply-adds a whole matrix; given by 0.062 s, waited 8.768, read by 8.866; by its own clock functions 0.804 s, products 7.768, from first to last 8.595
+  non-local, the matrix: 9.38 s
+  images: 1819080 points, 370735552 pairs looked at, 0.82 s, 0.52 of them waiting for the card 47 times, 0.015 at most
+    Coulomb on 1819080 points: density 37.81 s, radial solves 0.17 s, images 1.26 s, transform 0.03 s, smooth part 0.45 s
+  card, a matrix: 482 chunks, 1.79e13 multiply-adds a whole matrix; given by 0.219 s, waited 14.126, read by 14.381; by its own clock functions 0.329 s, products 13.677, from first to last 14.166
+    Coulomb's matrix 14.88 s
+  density factor: rank 135 of 3699, remainder 2.4e-15 of the largest diagonal, used
+  card, a matrix: 349 chunks, 1.32e13 multiply-adds a whole matrix; given by 0.075 s, waited 19.919, read by 20.030; by its own clock functions 0.239 s, products 19.585, from first to last 19.942
+  the full grids' matrices, with dispersion's: 113.7 s
+  non-local correlation: 2.0207308382
+  density factor: rank 135 of 3699, remainder 2.4e-15 of the largest diagonal, used
+  occupied space: 3 steps of 135 orbitals to NaN, the whole matrix's levels once, gap 0.004; 9.06 s
+  linear step 35: energy -2061.8267520243, commutator 4.0e-1; so far Coulomb 2112.2 s, exchange-correlation 2676.3 s, purification 1714.5 s
+  density factor: rank 135 of 3699, remainder 1.6e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.6e-15 of the largest diagonal, used
+  card in double, functions on a grid: 255 chunks of 253920 points, with slopes; given by 0.089 s, waited 10.165, read by 10.258; by its own clock functions 0.369, against the factor 9.694
+  non-local, the density: 10.45 s
+  non-local,   233580 rows and 1527296 columns listed, q from 0.431: 0.13 s
+  card, the double sum, listed and sent: 0.058 s
+  card, the double sum, 4.60e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 3.857 s
+  card, the double sum, read back: 0.003 s
+  non-local,   the double sum, near: 3.93 s
+  non-local,   the double sum, far: 2.29 s
+  non-local,   the tail: 0.11 s
+  card, the kink's sums, listed and sent: 0.074 s
+  card, the kink's sums, 4.24e10 pairs of blocks in reach, counted: 0.008 s
+  card, the kink's sums, summed: 3.090 s
+  card, the kink's sums, read back: 0.004 s
+  non-local,   taking the kink off: 4.19 s
+  non-local, the sums: 10.67 s
+  card, a matrix: 83 chunks, 3.01e12 multiply-adds a whole matrix; given by 0.013 s, waited 8.837, read by 8.872; by its own clock functions 0.460 s, products 8.179, from first to last 8.663
+  non-local, the matrix: 9.01 s
+  images: 1819080 points, 370735552 pairs looked at, 0.80 s, 0.52 of them waiting for the card 47 times, 0.013 at most
+    Coulomb on 1819080 points: density 36.99 s, radial solves 0.14 s, images 1.05 s, transform 0.03 s, smooth part 0.45 s
+  card, a matrix: 482 chunks, 1.79e13 multiply-adds a whole matrix; given by 0.067 s, waited 14.218, read by 14.308; by its own clock functions 0.329 s, products 13.752, from first to last 14.242
+    Coulomb's matrix 14.45 s
+  density factor: rank 135 of 3699, remainder 1.6e-15 of the largest diagonal, used
+  card, a matrix: 349 chunks, 1.32e13 multiply-adds a whole matrix; given by 0.052 s, waited 20.010, read by 20.087; by its own clock functions 0.239 s, products 19.660, from first to last 20.016
+  the full grids' matrices, with dispersion's: 111.5 s
+  non-local correlation: 2.0000728888
+  density factor: rank 135 of 3699, remainder 1.6e-15 of the largest diagonal, used
+  occupied space: 3 steps of 135 orbitals to NaN, the whole matrix's levels once, gap 0.017; 8.17 s
+  linear step 36: energy -2050.3494282923, commutator 4.8e-1; so far Coulomb 2165.4 s, exchange-correlation 2734.6 s, purification 1725.8 s
+  density factor: rank 135 of 3699, remainder 1.6e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.6e-15 of the largest diagonal, used
+  card in double, functions on a grid: 255 chunks of 253920 points, with slopes; given by 0.067 s, waited 10.209, read by 10.280; by its own clock functions 0.372, against the factor 9.736
+  non-local, the density: 10.49 s
+  non-local,   233625 rows and 1524736 columns listed, q from 0.427: 0.13 s
+  card, the double sum, listed and sent: 0.058 s
+  card, the double sum, 4.60e10 pairs of blocks in reach, counted: 0.007 s
+  card, the double sum, summed: 3.927 s
+  card, the double sum, read back: 0.003 s
+  non-local,   the double sum, near: 4.00 s
+  non-local,   the double sum, far: 2.26 s
+  non-local,   the tail: 0.12 s
+  card, the kink's sums, listed and sent: 0.074 s
+  card, the kink's sums, 4.24e10 pairs of blocks in reach, counted: 0.008 s
+  card, the kink's sums, summed: 3.078 s
+  card, the kink's sums, read back: 0.032 s
+  non-local,   taking the kink off: 4.19 s
+  non-local, the sums: 10.72 s
+  card, a matrix: 83 chunks, 3.01e12 multiply-adds a whole matrix; given by 0.016 s, waited 8.815, read by 8.852; by its own clock functions 0.515 s, products 8.074, from first to last 8.641
+  non-local, the matrix: 8.99 s
+  images: 1819080 points, 370735552 pairs looked at, 0.80 s, 0.52 of them waiting for the card 47 times, 0.014 at most
+    Coulomb on 1819080 points: density 37.01 s, radial solves 0.14 s, images 1.05 s, transform 0.03 s, smooth part 0.45 s
+  card, a matrix: 482 chunks, 1.79e13 multiply-adds a whole matrix; given by 0.062 s, waited 14.274, read by 14.358; by its own clock functions 0.329 s, products 13.805, from first to last 14.298
+    Coulomb's matrix 14.49 s
+  density factor: rank 135 of 3699, remainder 1.6e-15 of the largest diagonal, used
+  card, a matrix: 349 chunks, 1.32e13 multiply-adds a whole matrix; given by 0.052 s, waited 19.998, read by 20.072; by its own clock functions 0.239 s, products 19.655, from first to last 20.011
+  the full grids' matrices, with dispersion's: 111.5 s
+  non-local correlation: 2.0007515312
+  density factor: rank 135 of 3699, remainder 1.6e-15 of the largest diagonal, used
+  occupied space: 3 steps of 135 orbitals to NaN, the whole matrix's levels once, gap 0.004; 8.20 s
+  linear step 37: energy -2058.4620100644, commutator 3.2e-1; so far Coulomb 2218.7 s, exchange-correlation 2792.8 s, purification 1736.6 s
+  density factor: rank 135 of 3699, remainder 1.6e-15 of the largest diagonal, used
+  density factor: rank 135 of 3699, remainder 1.6e-15 of the largest diagonal, used
