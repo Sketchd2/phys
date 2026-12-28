@@ -681,3 +681,19 @@ So the way is right within its errors, and the last correction is needed: withou
 the solves took 1.7 hours of the four cores here; with 252 lone molecules (20 min), 40 boxes (2.1 h) and 60 (3.1 h) that is **some 7 hours**, to be timed on the PC (`runs/pc/jobs/0243-water.job`).
 
 **Still set by hand for water**, in `runs/substances/water`: the 32 states, the walls, the lone molecule's charges and the shapes it is solved in; and the form of its own energy, for three atoms. Another substance needs these found.
+
+**Three faults found in rehearsal** (28 December), none of which the stand-in could show: a lone molecule was given the boxes' ways of turning, and the solver refuses that; the charges taken from every solved shape are a
+tenth too small at rest, so the molecule is solved once more at rest and they are its dipole's (1.791 D, 0.3141 on a hydrogen); and one bad box could be at it for hours, so a solve ends at 20 full steps.
+
+**The first arrangements from pairs.** The charges, the walls and nothing else took molecules to within 1.2 A of each other. Now 48 pairs of molecules are solved in the open (20 s each here), in shapes a run on the molecule's own energy gives them
+at the hottest state; with rigid ones the first network threw every bond about. A network is taught those that hold less than 40 kcal/mol, scaled for the crowd it will meet and not for the few it is shown (1,085 meV/A off its own lessons without that,
+16 with), and the first round is drawn by its answer for every two molecules in the box, added up: asked of a crowd it says nonsense. The walls are the nearest the taught pairs came. What each round's network says of the next round's boxes:
+
+| round | the charges and walls | pairs |
+|---|---|---|
+| 1 | 11.7 meV an atom, 143 meV/A, push 18,800 bar | 3.6, 108, 3,900 |
+| 2 | 4.7, 86, 8,500 | 2.7, 65, 2,900 |
+| 3 | 2.5, 52, 1,900 | (running) |
+
+**t20 of the 27-water boxes does not converge**: an ordinary box at 0.65 g/cm3 (no contact under 1.7 A, no bond over 1.06), whose gap closes to 0.005 hartree after the first coarse step. It was stopped after two hours. Not explained. The 200 and more
+boxes of 8 waters all converged.
