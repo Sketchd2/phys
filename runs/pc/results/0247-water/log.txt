@@ -229,3 +229,78 @@ r5w6: -614.9530524891 in 2 steps, 238 s
 round 5: before it was taught them the network was off its 14 boxes by -0.96, scattered 3.33 meV an atom, forces 66 meV/A; 3 at two sizes push off -2806, 3038 bar
 start 1: off by -0.59, scattered 2.05 meV an atom, forces 48 meV/A on 8 boxes kept back
 start 2: off by -0.39, scattered 1.82 meV an atom, forces 46 meV/A on 8 boxes kept back
+start 3: off by -0.00, scattered 1.98 meV an atom, forces 55 meV/A on 8 boxes kept back
+round 5: taught 56 boxes
+13051 arrangements of 13052 asked of 1 networks, 653 molecules by themselves; 170 s
+pass 2, 200 s: 1370 kept back, energy off +0.73 scattered 1.61 meV an atom, forces 49 meV/A
+pass 4, 230 s: 1370 kept back, energy off +0.24 scattered 1.33 meV an atom, forces 44 meV/A
+pass 6, 261 s: 1370 kept back, energy off +0.02 scattered 1.22 meV an atom, forces 41 meV/A
+pass 8, 291 s: 1370 kept back, energy off -0.08 scattered 1.12 meV an atom, forces 38 meV/A
+pass 10, 321 s: 1370 kept back, energy off -0.00 scattered 1.06 meV an atom, forces 37 meV/A
+pass 12, 351 s: 1370 kept back, energy off +0.00 scattered 1.02 meV an atom, forces 36 meV/A
+pass 14, 381 s: 1370 kept back, energy off +0.01 scattered 1.01 meV an atom, forces 36 meV/A
+pass 15, 397 s: 1370 kept back, energy off +0.02 scattered 1.00 meV an atom, forces 36 meV/A
+  0.0 to 0.30 g/cm3: 109 kept back, energy off -0.04 scattered 0.50 meV an atom, forces 20 meV/A
+  0.3 to 0.70 g/cm3: 317 kept back, energy off -0.01 scattered 0.93 meV an atom, forces 29 meV/A
+  0.7 to 0.95 g/cm3: 444 kept back, energy off +0.06 scattered 0.95 meV an atom, forces 34 meV/A
+  0.9 to 9.00 g/cm3: 439 kept back, energy off +0.00 scattered 1.24 meV an atom, forces 44 meV/A
+the small network is taught 12012 arrangements
+39 boxes, 7 of them lone molecules; eased in 0 s
+0.3 ps of 6.0, 3 s, 62 to go; 21.7 ms a step of 2 fs
+0.6 ps of 6.0, 7 s, 59 to go; 21.8 ms a step of 2 fs
+0.9 ps of 6.0, 10 s, 56 to go; 21.8 ms a step of 2 fs
+1.2 ps of 6.0, 13 s, 52 to go; 21.8 ms a step of 2 fs
+1.5 ps of 6.0, 16 s, 49 to go; 21.8 ms a step of 2 fs
+1.8 ps of 6.0, 20 s, 46 to go; 21.8 ms a step of 2 fs
+2.1 ps of 6.0, 23 s, 43 to go; 21.9 ms a step of 2 fs
+2.4 ps of 6.0, 26 s, 39 to go; 21.9 ms a step of 2 fs
+2.7 ps of 6.0, 30 s, 36 to go; 21.9 ms a step of 2 fs
+3.0 ps of 6.0, 33 s, 33 to go; 21.9 ms a step of 2 fs
+3.3 ps of 6.0, 36 s, 30 to go; 21.9 ms a step of 2 fs
+3.6 ps of 6.0, 40 s, 26 to go; 22.0 ms a step of 2 fs
+3.9 ps of 6.0, 43 s, 23 to go; 22.0 ms a step of 2 fs
+4.2 ps of 6.0, 46 s, 20 to go; 22.0 ms a step of 2 fs
+4.5 ps of 6.0, 49 s, 16 to go; 22.0 ms a step of 2 fs
+4.8 ps of 6.0, 53 s, 13 to go; 22.0 ms a step of 2 fs
+5.1 ps of 6.0, 56 s, 10 to go; 22.0 ms a step of 2 fs
+5.4 ps of 6.0, 59 s, 7 to go; 22.0 ms a step of 2 fs
+5.7 ps of 6.0, 63 s, 3 to go; 22.0 ms a step of 2 fs
+6.0 ps of 6.0, 66 s, 0 to go; 22.0 ms a step of 2 fs
+a step: rings and their own molecules 4.87 ms, between molecules 16.96, of it the network 11.63
+260.0 0.8000 8 5.0 | -9.2392 0.1919 | -5504.6 788.6 | 0.9928
+260.0 0.8900 8 5.0 | -10.3652 0.3613 | -4367.4 954.4 | 0.9953
+260.0 0.9800 8 5.0 | -10.3659 0.1840 | 1604.8 585.1 | 0.9942
+260.0 1.0400 8 5.0 | -10.4130 0.2294 | 3272.2 1224.6 | 0.9953
+260.0 1.1000 8 5.0 | -9.9761 0.1621 | 2315.4 271.2 | 0.9938
+330.0 0.7700 8 5.0 | -8.4916 0.2819 | -4700.5 601.5 | 0.9929
+330.0 0.8700 8 5.0 | -8.6384 0.2203 | -2017.0 294.0 | 0.9950
+330.0 0.9600 8 5.0 | -8.7851 0.2602 | -2959.6 249.3 | 0.9946
+330.0 1.0200 8 5.0 | -9.0618 0.2415 | 221.0 963.6 | 0.9918
+330.0 1.0800 8 5.0 | -9.2051 0.2360 | 3034.0 201.7 | 0.9949
+420.0 0.7000 8 5.0 | -7.4417 0.3217 | -3792.6 522.2 | 0.9927
+420.0 0.7900 8 5.0 | -8.2604 0.2595 | -2107.0 551.2 | 0.9937
+420.0 0.8800 8 5.0 | -8.6275 0.2786 | -1170.6 341.3 | 0.9916
+420.0 0.9700 8 5.0 | -8.5437 0.2824 | 536.0 672.1 | 0.9918
+420.0 1.0600 8 5.0 | -8.6905 0.2651 | 3271.1 419.1 | 0.9944
+480.0 0.6500 8 5.0 | -6.7454 0.2202 | -2690.5 582.3 | 0.9911
+480.0 0.7600 8 5.0 | -7.7522 0.3249 | -1621.0 751.5 | 0.9919
+550.0 0.5500 8 5.0 | -5.2646 0.2257 | -1513.5 381.3 | 0.9941
+550.0 0.6500 8 5.0 | -5.8964 0.2318 | -1890.3 427.8 | 0.9959
+550.0 0.7500 8 5.0 | -6.8647 0.2699 | -796.1 566.7 | 0.9886
+550.0 0.8800 8 5.0 | -7.4246 0.1985 | 562.9 758.6 | 0.9928
+550.0 1.0000 8 5.0 | -7.8882 0.2374 | 2021.1 479.0 | 0.9885
+720.0 0.1200 8 5.0 | -1.3242 0.3240 | 235.4 33.0 | 0.9937
+720.0 0.3500 8 5.0 | -3.1035 0.2707 | 69.8 51.4 | 0.9920
+720.0 0.5000 8 5.0 | -4.1739 0.3085 | -15.0 94.3 | 0.9911
+720.0 0.6500 8 5.0 | -5.2133 0.2770 | -290.6 165.9 | 0.9906
+1000.0 0.1000 8 5.0 | -0.7941 0.2488 | 390.7 26.9 | 0.9982
+1000.0 0.2500 8 5.0 | -1.9217 0.2948 | 797.6 35.9 | 0.9953
+1000.0 0.4500 8 5.0 | -3.2043 0.2474 | 852.0 146.3 | 0.9936
+1000.0 0.6500 8 5.0 | -4.7080 0.2977 | 2185.9 604.1 | 0.9918
+1000.0 0.8500 8 5.0 | -5.8340 0.2732 | 6268.5 866.4 | 0.9901
+1000.0 1.0500 8 5.0 | -6.4721 0.3516 | 15254.0 600.5 | 0.9916
+every state is run on it, eight molecules each
+21742 arrangements of 21743 asked of 1 networks, 1088 molecules by themselves; 283 s
+pass 5, 417 s: 2283 kept back, energy off +0.11 scattered 1.28 meV an atom, forces 42 meV/A
+pass 10, 550 s: 2283 kept back, energy off +0.04 scattered 1.10 meV an atom, forces 38 meV/A
+pass 15, 684 s: 2283 kept back, energy off +0.01 scattered 0.97 meV an atom, forces 35 meV/A

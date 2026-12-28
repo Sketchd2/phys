@@ -20,3 +20,7 @@
   4.328 h  round 5: before it was taught them the network was off its 14 boxes by -0.96, scattered 3.33 meV an atom, forces 66 meV/A; 3 at two sizes push off -2806, 3038 bar
   4.442 h  start 1: off by -0.59, scattered 2.05 meV an atom, forces 48 meV/A on 8 boxes kept back
   4.558 h  start 2: off by -0.39, scattered 1.82 meV an atom, forces 46 meV/A on 8 boxes kept back
+  4.674 h  start 3: off by -0.00, scattered 1.98 meV an atom, forces 55 meV/A on 8 boxes kept back
+  4.674 h  round 5: taught 56 boxes
+  4.785 h  the small network is taught 12012 arrangements
+  4.804 h  every state is run on it, eight molecules each
