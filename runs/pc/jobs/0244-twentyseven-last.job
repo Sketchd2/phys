@@ -1,5 +1,5 @@
-# The rest of the 27-water boxes, t21 on (the owner, 28 December); 0230 was stopped at t20, which did not converge. COMMIT is a commit of the new history.
-commit COMMIT
+# The rest of the 27-water boxes, t21 on (the owner, 28 December); 0230 was stopped at t20, which did not converge.
+commit 7abc4a075965aa6431b59bd25ad64efb27d874bc
 crate gpu
 program box_on_card
 env PHYS_PROFILE 1

@@ -1,5 +1,5 @@
-# Water from nothing to its boiling point, timed: the eight hours of GOAL.md. COMMIT is a commit of the new history.
-commit COMMIT
+# Water from nothing to its boiling point, timed: the eight hours of GOAL.md.
+commit 7abc4a075965aa6431b59bd25ad64efb27d874bc
 crate gpu
 program substance
 env TOL 1e-6
