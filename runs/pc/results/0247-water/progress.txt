@@ -18,3 +18,5 @@
   3.416 h  round 5: the arrangements are drawn
   4.328 h  14 of round-5.txt solved, 235 s each
   4.328 h  round 5: before it was taught them the network was off its 14 boxes by -0.96, scattered 3.33 meV an atom, forces 66 meV/A; 3 at two sizes push off -2806, 3038 bar
+  4.442 h  start 1: off by -0.59, scattered 2.05 meV an atom, forces 48 meV/A on 8 boxes kept back
+  4.558 h  start 2: off by -0.39, scattered 1.82 meV an atom, forces 46 meV/A on 8 boxes kept back
