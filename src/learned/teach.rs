@@ -3,9 +3,15 @@
 //! ones say of as many arrangements as are wanted.
 //!
 //! ```sh
+//! cargo run --release --bin phys-teach -- lone START.surface water.surface SOLVED=MOLECULES.txt
 //! cargo run --release --bin phys-teach -- large water.surface OUT.large SOLVED=BOXES.txt... [KEPT.txt]
 //! cargo run --release --bin phys-teach -- small water.surface OUT.surface A.large,B.large ARRANGEMENTS.txt...
 //! ```
+//!
+//! # A molecule by itself
+//!
+//! `lone` finds a molecule's own energy ([`super::own`]) from solves of it alone and puts it in
+//! place of `START`'s; everything else of `START` is kept.
 //!
 //! # The large one
 //!
@@ -495,10 +501,26 @@ pub fn miss(net: &Large, boxes: &[&Box]) -> [f64; 3] {
 
 /// The program: see the module.
 pub fn run(args: Vec<String>) {
-    let usage = "phys-teach large SURFACE OUT.large SOLVED=BOXES.txt... [KEPT.txt] | small SURFACE OUT.surface A.large,B.large ARRANGEMENTS.txt...";
+    let usage = "phys-teach lone START OUT.surface SOLVED=MOLECULES.txt | large SURFACE OUT.large SOLVED=BOXES.txt... [KEPT.txt] | small SURFACE OUT.surface A.large,B.large ARRANGEMENTS.txt...";
     let [what, surface, out, rest @ ..] = &args[..] else { panic!("{usage}") };
     let surface = Surface::read(&std::fs::read_to_string(surface).expect("the surface's file")).expect("a surface");
     let set = |name: &str, or: f64| std::env::var(name).map_or(or, |v| v.parse().expect("a number"));
+    if what == "lone" {
+        let (solved, list) = rest[0].split_once('=').expect("SOLVED=MOLECULES.txt");
+        let mut solves = Vec::new();
+        for (name, a) in arrangements(&surface, &std::fs::read_to_string(list).expect("the molecules")).expect("molecules") {
+            match std::fs::read_to_string(format!("{solved}/{name}.txt")).map_err(|e| e.to_string()).and_then(|t| answer(&t)) {
+                Ok((energy, forces)) => solves.push(super::own::Lone { at: a.at, energy, forces }),
+                Err(why) => println!("{name}: {why}: left out"),
+            }
+        }
+        let clock = std::time::Instant::now();
+        let (own, (e, f, n)) = super::own::Own::fit(&solves).expect("a fit");
+        let kcal = MEV / 43.364115;
+        println!("{} solves, {:.0} s: {} numbers, wells of width {:.3} about {:.4} bohr; {n} held out: {:.4} kcal/mol, {:.3} kcal/mol/A; believed from {:.3} to {:.3} A; at rest {:.9}", solves.len(), clock.elapsed().as_secs_f64(), own.numbers.len(), own.morse[0], own.morse[1], e * kcal, f * kcal / ANGSTROM, own.edges[0] * ANGSTROM, own.edges[1] * ANGSTROM, own.rest.expect("counted"));
+        std::fs::write(out, Surface { own, ..surface }.written()).expect("the surface's file");
+        return;
+    }
     if what == "small" {
         let nets: Vec<Large> = rest[0].split(',').map(|f| Large::read(&std::fs::read_to_string(f).expect("a large network's file")).expect("a large network")).collect();
         let given = rest[1..].iter().flat_map(|f| arrangements(&surface, &std::fs::read_to_string(f).expect("arrangements")).expect("arrangements")).map(|x| x.1).collect();

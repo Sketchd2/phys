@@ -651,3 +651,7 @@ draws them flat; the error it states takes the fit's own shape for granted and i
 
 So the density has to be settled by the push. `push.txt`: 12 dense arrangements from V2's runs (260 K 0.98, 330 K 0.96 and 1.05, 420 K 0.97), each also with its molecules carried 1.03 apart, for the electrons (`runs/pc/next/0240-push.txt`, an hour
 and a quarter, after the history is cleaned).
+
+**A molecule by itself, in the engine** (`phys-teach lone START OUT SOLVED=MOLECULES.txt`, `Own::fit`), in place of `lone.py`: under a second on the 252 solves, 0.0017 kcal/mol and 0.029 kcal/mol/A on those held out, and never more than 0.0036 kcal/mol from
+Python's fit where the molecule holds less than 30. Where it is at rest, the width of the wells, the powers and how far it is to be believed (0.68 to 1.67 A) are found from the solves; they had been set by hand for water. The form is still
+two like atoms on a third, and which shapes to solve is still a list made for water (`lone.txt`).
