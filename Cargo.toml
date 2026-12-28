@@ -222,5 +222,9 @@ name = "phys-properties"
 path = "src/bin/properties.rs"
 
 [[bin]]
+name = "phys-substance"
+path = "src/bin/substance.rs"
+
+[[bin]]
 name = "phys-teach"
 path = "src/bin/teach.rs"

@@ -26,6 +26,7 @@ pub mod own;
 pub mod ring;
 pub mod run;
 pub mod teach;
+pub mod whole;
 
 use charges::Charges;
 use network::Network;

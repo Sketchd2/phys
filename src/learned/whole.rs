@@ -1,0 +1,342 @@
+//! A substance from nothing to its properties, in one program: what the electrons are asked, what is
+//! learned of it, what is run on that, and what is read off the runs.
+//!
+//! ```sh
+//! cargo run --release --bin phys-substance -- DIRECTORY SOLVER [ARGUMENT..]
+//! ```
+//!
+//! `SOLVER BOXES.txt OUT [ARGUMENT..] NAME..` answers for the electrons (`examples/surface_box.rs`, the
+//! graphics card's `box_on_card`, or `examples/stand_in.rs` to try this on). `DIRECTORY` holds beforehand
+//! `start.surface`, whose elements, masses, charges and walls are used; `molecules.txt`, the
+//! shapes of a lone molecule to be solved; and `states.txt`, a line `KELVIN G/CM3` for each state to be run,
+//! from the coldest liquid to the hot gas.
+//!
+//! 1. **The molecule by itself**: `molecules.txt` solved, its own energy fitted.
+//! 2. **Rounds**, [`ROUNDS`] of [`BOXES`] boxes of eight molecules. Each round's arrangements are where the
+//!    surface as it stands takes the molecules: the first round has only the charges, the walls and the molecules' own
+//!    energy, and each later one the large network taught on all boxes before. Where a surface knows nothing its
+//!    molecules come apart, and what they were like just before is what it most needs to be told. Three
+//!    of each round's are solved at a second size, for how hard they push ([`super::teach`]).
+//!    What the network says of a round's boxes before it is taught them is its true miss, and is printed.
+//! 3. **The small network**, taught by the large one on what the large one's runs went
+//!    through, and then again with its own runs added.
+//! 4. **The states**, with 27 molecules, on the small network. A state that loses a molecule
+//!    is a lesson, and it is taught and run again, twice at most.
+//! 5. **The last correction**: [`LAST`] boxes from the small network's runs, solved; and the
+//!    properties ([`super::free`]).
+//!
+//! Each stage is left in the directory and not done twice, so the same command goes on where
+//! it was stopped. `progress.txt` has the hours each took.
+
+use super::large::Large;
+use super::run::{go, How};
+use super::teach::{arrangements, boxes, miss, push, sound, teach, teach_small, Box, Course, Small};
+use super::{Answer, Arrangement, Between, Surface};
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+
+/// Rounds of boxes, and boxes a round: forty in all taught water as well as eighty did.
+const ROUNDS: usize = 4;
+const BOXES: usize = 10;
+/// Of a round's boxes, those that are another one at a second size.
+const WIDER: usize = 3;
+/// Boxes for the last correction.
+const LAST: usize = 60;
+/// Molecules in a box that is solved, and in one that is run.
+const FEW: usize = 8;
+const MANY: usize = 27;
+
+const MEV: f64 = 27211.386;
+const ANGSTROM: f64 = 0.529177210903;
+
+/// Before anything has been learned.
+struct Nothing;
+
+impl Between for Nothing {
+    fn answers(&self, a: &[Arrangement]) -> Vec<Answer> {
+        a.iter().map(|a| Answer { energy: 0.0, forces: vec![[0.0; 3]; a.at.len()], stretch: 0.0 }).collect()
+    }
+}
+
+struct Work {
+    at: PathBuf,
+    solver: Vec<String>,
+    clock: std::time::Instant,
+}
+
+impl Work {
+    fn file(&self, name: &str) -> PathBuf {
+        self.at.join(name)
+    }
+
+    fn say(&self, line: &str) {
+        println!("{line}");
+        let line = format!("{:7.3} h  {line}\n", self.clock.elapsed().as_secs_f64() / 3600.0);
+        std::fs::OpenOptions::new().create(true).append(true).open(self.file("progress.txt")).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes())).expect("the progress");
+    }
+
+    fn read(&self, name: &str) -> String {
+        std::fs::read_to_string(self.file(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+    }
+
+    /// Written whole or not at all.
+    fn write(&self, name: &str, text: &str) {
+        let new = self.file(&format!("{name}.new"));
+        std::fs::write(&new, text).and_then(|_| std::fs::rename(&new, self.file(name))).unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.file(name).exists()
+    }
+
+    /// Has the electrons answer for every arrangement of a file that they have not yet.
+    fn solve(&self, list: &str) {
+        let text = self.read(list);
+        let left: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("box ")?.split_whitespace().next()).filter(|n| !self.has(&format!("solved/{n}.txt"))).collect();
+        if left.is_empty() {
+            return;
+        }
+        let clock = std::time::Instant::now();
+        let end = std::process::Command::new(&self.solver[0]).arg(self.file(list)).arg(self.file("solved")).args(&self.solver[1..]).args(&left).status().unwrap_or_else(|e| panic!("{}: {e}", self.solver[0]));
+        assert!(end.success(), "the solver ended badly: {end}");
+        self.say(&format!("{} of {list} solved, {:.0} s each", left.len(), clock.elapsed().as_secs_f64() / left.len() as f64));
+    }
+
+    fn solved(&self, surface: &Surface, list: &str) -> Vec<Box> {
+        boxes(surface, &self.file(list), &self.file("solved")).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    fn surface(&self, name: &str) -> Surface {
+        Surface::read(&self.read(name)).unwrap_or_else(|e| panic!("{name}: {e}"))
+    }
+
+    /// Everything a run wrote of where its molecules were: by state, and what was like before a loss.
+    fn seen(&self, surface: &Surface, run: &str) -> (Vec<(String, Vec<(String, Arrangement)>)>, Vec<(String, Arrangement)>) {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(self.file(run)).unwrap_or_else(|e| panic!("{run}: {e}")).flatten().map(|f| f.path()).collect();
+        files.sort();
+        let of = |f: &Path| arrangements(surface, &std::fs::read_to_string(f).expect("arrangements")).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
+        let mut by = Vec::new();
+        let mut holes = Vec::new();
+        for f in files {
+            match f.file_stem().and_then(|s| s.to_str()) {
+                Some("holes") => holes = of(&f),
+                Some(name) if name.contains('-') => by.push((name.to_string(), of(&f))),
+                _ => {}
+            }
+        }
+        (by, holes)
+    }
+}
+
+fn put(out: &mut String, surface: &Surface, name: &str, a: &Arrangement) {
+    writeln!(out, "box {name} {:.10} {}", a.edge, a.at.len()).expect("text");
+    a.at.iter().zip(a.kinds.iter()).for_each(|(x, k)| writeln!(out, "{} {:.8} {:.8} {:.8}", surface.elements[*k], x[0], x[1], x[2]).expect("text"));
+}
+
+/// The same molecules, each carried whole as its box grows.
+fn wider(a: &Arrangement, atoms: usize, by: f64) -> Arrangement {
+    let at = a.at.chunks_exact(atoms).flat_map(|m| m.iter().map(|x| std::array::from_fn(|k| x[k] + (by - 1.0) * m[0][k])).collect::<Vec<[f64; 3]>>()).collect();
+    Arrangement { edge: a.edge * by, at, ..a.clone() }
+}
+
+/// `n` of `of`, spread evenly over them and beginning elsewhere each `round`.
+fn spread(of: usize, n: usize, round: usize) -> Vec<usize> {
+    // The golden ratio's fractions fall between those before them.
+    let from = (0.5 + 0.618034 * round as f64).fract();
+    (0..n).map(|i| ((i as f64 + from) * of as f64 / n as f64) as usize % of).collect()
+}
+
+/// The program: see the module.
+pub fn run(args: Vec<String>) {
+    let [at, solver @ ..] = &args[..] else { panic!("phys-substance DIRECTORY SOLVER [ARGUMENT..]") };
+    assert!(!solver.is_empty(), "phys-substance DIRECTORY SOLVER [ARGUMENT..]");
+    let w = Work { at: at.into(), solver: solver.to_vec(), clock: std::time::Instant::now() };
+    std::fs::create_dir_all(w.file("solved")).expect("a directory for what is solved");
+    let mut given: Vec<[f64; 2]> = w.read("states.txt").lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).map(|l| {
+        let v: Vec<f64> = l.split_whitespace().take(2).map(|x| x.parse().expect("KELVIN G/CM3")).collect();
+        [v[0], v[1]]
+    }).collect();
+    given.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+
+    // 1. The molecule by itself.
+    if !w.has("own.surface") {
+        w.solve("molecules.txt");
+        super::teach::run(["lone", &w.file("start.surface").to_string_lossy(), &w.file("own.surface").to_string_lossy(), &format!("{}={}", w.file("solved").display(), w.file("molecules.txt").display())].map(String::from).to_vec());
+        w.say("the molecule's own energy is fitted");
+    }
+    let own = w.surface("own.surface");
+    let atoms = own.own.atoms;
+
+    // 2. Rounds.
+    let mut all: Vec<Box> = Vec::new();
+    for round in 0..ROUNDS {
+        let (list, net) = (format!("round-{round}.txt"), format!("round-{round}.large"));
+        let before: Option<Large> = round.checked_sub(1).map(|r| Large::read(&w.read(&format!("round-{r}.large"))).expect("a large network"));
+        if !w.has(&list) {
+            let engine: &dyn Between = before.as_ref().map_or(&Nothing, |l| l);
+            let states: Vec<[f64; 5]> = spread(given.len(), BOXES, round).into_iter().map(|i| [given[i][0], given[i][1], FEW as f64, 1.0, 2.0]).collect();
+            let run = format!("round-{round}");
+            go(&own, engine, &w.file(&run), &states, &How { seed: 100 + round as u64, lone: Some(1), settle: Some(0.4), keep: 0.01, ..How::default() });
+            w.write(&list, &chosen(&w, &own, &run, round, atoms));
+            w.say(&format!("round {round}: the arrangements are drawn"));
+        }
+        w.solve(&list);
+        let new = w.solved(&own, &list);
+        if let Some(net) = &before {
+            let [mean, scatter, force] = miss(net, &new.iter().collect::<Vec<_>>());
+            let hard = push(net, &new, atoms).map_or(String::new(), |(n, [m, r])| format!("; {n} at two sizes push off {m:+.0}, {r:.0} bar"));
+            w.say(&format!("round {round}: before it was taught them the network was off its {} boxes by {:+.2}, scattered {:.2} meV an atom, forces {:.0} meV/A{hard}", new.len(), mean * MEV, scatter * MEV, force * MEV / ANGSTROM));
+        }
+        all.extend(new);
+        if !w.has(&net) {
+            let last = round + 1 == ROUNDS;
+            // Starts are luck: at the end three are taught, and the one is kept that does best on boxes it was not shown.
+            let (kept, shown): (Vec<_>, Vec<_>) = all.iter().cloned().enumerate().partition(|(i, _)| last && i % 7 == 3);
+            let (kept, shown): (Vec<Box>, Vec<Box>) = (kept.into_iter().map(|x| x.1).collect(), shown.into_iter().map(|x| x.1).collect());
+            let course = Course { steps: if last { Course::usual(1).steps } else { 3400 }, ..Course::usual(own.elements.len()) };
+            let best = (1..=if last { 3 } else { 1 }).map(|seed| {
+                let net = teach(&own, &shown, &Course { seed, ..course }, &mut |_, _| {});
+                let off = if last { miss(&net, &kept.iter().collect::<Vec<_>>()) } else { [0.0; 3] };
+                if last {
+                    w.say(&format!("start {seed}: off by {:+.2}, scattered {:.2} meV an atom, forces {:.0} meV/A on {} boxes kept back", off[0] * MEV, off[1] * MEV, off[2] * MEV / ANGSTROM, kept.len()));
+                }
+                (off[2], net)
+            }).min_by(|a, b| a.0.total_cmp(&b.0)).expect("a start").1;
+            w.write(&net, &best.written());
+            w.say(&format!("round {round}: taught {} boxes", shown.len()));
+        }
+    }
+    let large = Large::read(&w.read(&format!("round-{}.large", ROUNDS - 1))).expect("a large network");
+
+    // 3. The small network, on what the large one's runs went through, and then on its own.
+    let mut met: Vec<Arrangement> = Vec::new();
+    let take = |met: &mut Vec<Arrangement>, run: &str| {
+        let (by, holes) = w.seen(&own, run);
+        met.extend(by.into_iter().flat_map(|b| b.1).chain(holes).map(|x| x.1));
+    };
+    for round in 0..ROUNDS {
+        take(&mut met, &format!("round-{round}"));
+        // Every box as it was solved, too.
+        met.extend(all.iter().skip(round).step_by(ROUNDS).map(|b| b.solved.a.clone()));
+    }
+    if !w.has("first.surface") {
+        w.write("first.surface", &teach_small(&own, std::slice::from_ref(&large), met.clone(), &Small { passes: 15, ..Small::usual() }).written());
+        w.say(&format!("the small network is taught {} arrangements", met.len()));
+    }
+    let every = |molecules: usize, copies: f64, ps: f64| given.iter().map(|g| [g[0], g[1], molecules as f64, copies, ps]).collect::<Vec<[f64; 5]>>();
+    if !w.has("first/states.txt") {
+        let first = w.surface("first.surface");
+        go(&first, &first.network, &w.file("first"), &every(FEW, 1.0, 5.0), &How { seed: 200, lone: Some(1), keep: 0.02, ..How::default() });
+        w.say("every state is run on it, eight molecules each");
+    }
+    take(&mut met, "first");
+    // 4. The states.
+    let mut name = String::from("small-0");
+    for again in 0..3 {
+        name = format!("small-{again}");
+        let file = format!("{name}.surface");
+        if !w.has(&file) {
+            let from = if again == 0 { own.clone() } else { w.surface(&format!("small-{}.surface", again - 1)) };
+            let course = Small { on: again > 0, pace: if again > 0 { 1e-3 } else { Small::usual().pace }, passes: if again > 0 { 10 } else { Small::usual().passes }, ..Small::usual() };
+            w.write(&file, &teach_small(&from, std::slice::from_ref(&large), met.clone(), &course).written());
+            w.say(&format!("{name} is taught {} arrangements", met.len()));
+        }
+        let s = w.surface(&file);
+        if !w.has(&format!("{name}/states.txt")) {
+            go(&s, &s.network, &w.file(&name), &every(MANY, 1.0, 10.0), &How { seed: 300 + again, ..How::default() });
+        }
+        let lost = super::free::states(&w.read(&format!("{name}/states.txt"))).expect("states").1;
+        w.say(&format!("{name}: every state is run, {lost} lost"));
+        if lost == 0 {
+            break;
+        }
+        take(&mut met, &name);
+    }
+
+    // 5. The last correction.
+    let s = w.surface(&format!("{name}.surface"));
+    let beads = format!("{name}-beads");
+    if !w.has(&format!("{beads}/states.txt")) {
+        go(&s, &s.network, &w.file(&beads), &every(FEW, 2.0, 4.0), &How { seed: 400, settle: Some(0.8), beads: true, ..How::default() });
+    }
+    if !w.has("last.txt") {
+        let by = w.seen(&s, &beads).0;
+        let (mut out, mut conditions) = (String::new(), String::new());
+        for i in 0..LAST {
+            // One state after another, and in each at times as far apart as can be.
+            let (state, seen) = &by[i % by.len()];
+            let turn = i / by.len();
+            let a = &seen[(2 * turn + 1) * seen.len() / (2 * LAST.div_ceil(by.len()))];
+            put(&mut out, &s, &format!("l{i:02}"), &a.1);
+            writeln!(conditions, "l{i:02} {state} {}", a.0).expect("text");
+        }
+        w.write("last.conditions", &conditions);
+        w.write("last.txt", &out);
+    }
+    w.solve("last.txt");
+    let path = |n: &str| w.file(n).to_string_lossy().into_owned();
+    super::free::run(vec![path(&format!("{name}.surface")), "1.013,10".into(), path(&name), "--".into(), path(&format!("round-{}.large", ROUNDS - 1)), path(&beads), "--".into(), format!("{}={}", path("solved"), path("last.txt")), path("last.conditions")]);
+    w.say("done");
+}
+
+/// A round's arrangements: from each state's run the last that is whole, or, where a molecule
+/// came apart, how it was a tenth of a picosecond before; and the densest few again, wider.
+fn chosen(w: &Work, surface: &Surface, run: &str, round: usize, atoms: usize) -> String {
+    let (by, holes) = w.seen(surface, run);
+    let mut picks: Vec<Arrangement> = Vec::new();
+    // Of a box that was lost its glances, the last first; those before it was all wrong are at their end.
+    let mut lost: Vec<(&str, Vec<&Arrangement>)> = Vec::new();
+    for (name, a) in &holes {
+        let of = name.rsplit_once('g').expect("a glance's number").0;
+        match lost.last_mut().filter(|l| l.0 == of) {
+            Some(l) => l.1.push(a),
+            None => lost.push((of, vec![a])),
+        }
+    }
+    let good = |a: &&Arrangement| a.at.len() == FEW * atoms && sound(surface, a);
+    picks.extend(lost.iter().filter_map(|(_, l)| l.iter().rev().copied().find(good).cloned()));
+    // The last of each state's run, then the middle of each, until there are enough.
+    for part in [1.0, 0.5, 0.75, 0.25] {
+        for (_, seen) in &by {
+            let to = (part * seen.len() as f64) as usize;
+            if picks.len() < BOXES - WIDER {
+                picks.extend(seen[..to].iter().rev().map(|x| &x.1).find(good).cloned());
+            }
+        }
+    }
+    picks.truncate(BOXES - WIDER);
+    assert!(!picks.is_empty(), "no arrangement of {run} is whole");
+    let mut out = String::new();
+    picks.iter().enumerate().for_each(|(i, a)| put(&mut out, surface, &format!("r{round}n{i}"), a));
+    let mut dense: Vec<usize> = (0..picks.len()).collect();
+    dense.sort_by(|a, b| picks[*a].edge.total_cmp(&picks[*b].edge));
+    for (k, &i) in dense.iter().take(WIDER).enumerate() {
+        put(&mut out, surface, &format!("r{round}w{i}"), &wider(&picks[i], atoms, [1.03, 1.06, 1.1][k % 3]));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_round_looks_elsewhere() {
+        let (a, b) = (spread(32, 10, 0), spread(32, 10, 1));
+        assert!(a.windows(2).all(|w| w[0] < w[1]) && a[9] < 32, "{a:?}");
+        assert!(a.iter().filter(|i| b.contains(i)).count() < 4, "{a:?} {b:?}");
+    }
+
+    #[test]
+    fn a_wider_box_has_its_molecules_whole() {
+        let a = Arrangement { edge: 10.0, kinds: [0, 1, 1, 0, 1, 1].into(), at: vec![[1.0, 2.0, 3.0], [2.0, 2.0, 3.0], [1.0, 3.0, 3.0], [6.0, 7.0, 8.0], [7.0, 7.0, 8.0], [6.0, 8.0, 8.0]] };
+        let b = wider(&a, 3, 1.1);
+        assert_eq!(b.edge, 11.0);
+        for m in [0, 3] {
+            for i in 1..3 {
+                (0..3).for_each(|k| assert!((b.at[m + i][k] - b.at[m][k] - a.at[m + i][k] + a.at[m][k]).abs() < 1e-12));
+            }
+        }
+        assert!((b.at[3][0] - b.at[0][0] - 5.5).abs() < 1e-12);
+    }
+}

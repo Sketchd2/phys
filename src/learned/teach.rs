@@ -327,7 +327,7 @@ fn asked(nets: &[Large], a: &Arrangement) -> Answer {
 
 /// Whether every molecule is whole and none nearer another than the walls allow, by a
 /// little: past that the large networks have been told nothing.
-fn sound(surface: &Surface, a: &Arrangement) -> bool {
+pub fn sound(surface: &Surface, a: &Arrangement) -> bool {
     const LITTLE: f64 = 0.15 / ANGSTROM;
     let (atoms, kinds) = (surface.own.atoms, surface.elements.len());
     let far = |x: &[f64; 3], y: &[f64; 3]| (0..3).map(|k| (x[k] - y[k]).powi(2)).sum::<f64>().sqrt();

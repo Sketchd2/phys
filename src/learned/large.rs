@@ -499,6 +499,14 @@ impl Large {
 /// what is asked and the curve's own bending less.
 const STEP: f64 = 5e-4;
 
+/// The large network in the small one's place: slower by some hundred times, and what the small
+/// one is taught by. It uses every thread itself.
+impl super::Between for Large {
+    fn answers(&self, a: &[Arrangement]) -> Vec<Answer> {
+        a.iter().map(|a| self.answer(a)).collect()
+    }
+}
+
 impl<F: Real> Made<'_, F> {
     fn part(&self, from: usize, many: usize) -> &[F] {
         &self.n[from..from + many]
