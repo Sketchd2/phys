@@ -109,3 +109,49 @@ r3n8: -614.9625122730 in 2 steps, 263 s
 r3n9: -614.9338175396 in 2 steps, 246 s
 r3n10: -614.9072935823 in 2 steps, 237 s
 r3w6: -614.9052199482 in 2 steps, 248 s
+r3w8: -614.9573193710 in 2 steps, 247 s
+r3w3: -614.9738527280 in 2 steps, 237 s
+14 of round-3.txt solved, 247 s each
+round 3: before it was taught them the network was off its 14 boxes by -0.65, scattered 1.62 meV an atom, forces 62 meV/A; 3 at two sizes push off -790, 1244 bar
+round 3: taught 36 boxes
+21 boxes, 7 of them lone molecules; eased in 1 s
+0.1 ps of 2.4, 22 s, 420 to go; 368.3 ms a step of 2 fs
+0.2 ps of 2.4, 45 s, 401 to go; 371.7 ms a step of 2 fs
+0.4 ps of 2.4, 67 s, 382 to go; 374.2 ms a step of 2 fs
+0.5 ps of 2.4, 90 s, 361 to go; 375.9 ms a step of 2 fs
+0.6 ps of 2.4, 113 s, 340 to go; 377.5 ms a step of 2 fs
+0.7 ps of 2.4, 136 s, 318 to go; 378.5 ms a step of 2 fs
+0.8 ps of 2.4, 159 s, 296 to go; 378.9 ms a step of 2 fs
+1.0 ps of 2.4, 182 s, 273 to go; 379.3 ms a step of 2 fs
+1.1 ps of 2.4, 206 s, 252 to go; 381.5 ms a step of 2 fs
+1.2 ps of 2.4, 229 s, 229 to go; 381.8 ms a step of 2 fs
+1.3 ps of 2.4, 252 s, 206 to go; 381.8 ms a step of 2 fs
+1.4 ps of 2.4, 275 s, 183 to go; 381.9 ms a step of 2 fs
+1.6 ps of 2.4, 298 s, 160 to go; 382.0 ms a step of 2 fs
+1.7 ps of 2.4, 321 s, 138 to go; 382.4 ms a step of 2 fs
+1.8 ps of 2.4, 344 s, 115 to go; 382.7 ms a step of 2 fs
+1.9 ps of 2.4, 368 s, 92 to go; 383.0 ms a step of 2 fs
+2.0 ps of 2.4, 391 s, 69 to go; 383.3 ms a step of 2 fs
+2.2 ps of 2.4, 414 s, 46 to go; 383.5 ms a step of 2 fs
+2.3 ps of 2.4, 438 s, 23 to go; 383.9 ms a step of 2 fs
+2.4 ps of 2.4, 461 s, 0 to go; 384.1 ms a step of 2 fs
+a step: rings and their own molecules 2.87 ms, between molecules 380.97, of it the network 378.13
+260.0 0.9800 8 2.0 | -9.8119 0.4841 | -4432.3 890.1 | 0.9898
+260.0 1.1000 8 2.0 | -10.0875 0.4845 | 1056.9 716.2 | 0.9913
+330.0 0.8700 8 2.0 | -8.0013 0.3370 | -4547.8 435.5 | 0.9928
+330.0 1.0800 8 2.0 | -9.3920 0.3438 | 1032.9 595.9 | 0.9874
+420.0 0.7900 8 2.0 | -7.3345 0.3133 | -2190.4 922.4 | 0.9949
+420.0 0.9700 8 2.0 | -8.1838 0.2303 | -2060.5 884.6 | 0.9965
+480.0 0.6500 8 2.0 | -6.3363 0.3833 | -2178.3 500.1 | 0.9932
+550.0 0.6500 8 2.0 | -7.2421 0.3093 | -2011.7 318.9 | 0.9879
+550.0 0.8800 8 2.0 | -8.4009 0.3420 | 1061.6 1312.5 | 0.9839
+720.0 0.1200 8 2.0 | -1.5290 0.2943 | 258.8 53.1 | 0.9942
+720.0 0.6500 8 2.0 | -5.6307 0.2829 | 115.9 544.2 | 0.9959
+1000.0 0.2500 8 2.0 | -2.3396 0.4940 | 722.5 109.9 | 0.9973
+1000.0 0.6500 8 2.0 | -5.3407 0.5366 | 2078.2 598.5 | 1.0013
+1000.0 1.0500 8 2.0 | -8.4054 0.5289 | 12363.0 1377.3 | 0.9850
+round 4: the arrangements are drawn
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+r4n0: -614.8569538960 in 2 steps, 188 s

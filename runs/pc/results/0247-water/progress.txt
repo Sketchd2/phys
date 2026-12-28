@@ -8,3 +8,7 @@
   0.936 h  round 2: before it was taught them the network was off its 10 boxes by -1.47, scattered 2.47 meV an atom, forces 78 meV/A; 2 at two sizes push off -3444, 3747 bar
   0.990 h  round 2: taught 22 boxes
   1.132 h  round 3: the arrangements are drawn
+  2.093 h  14 of round-3.txt solved, 247 s each
+  2.093 h  round 3: before it was taught them the network was off its 14 boxes by -0.65, scattered 1.62 meV an atom, forces 62 meV/A; 3 at two sizes push off -790, 1244 bar
+  2.150 h  round 3: taught 36 boxes
+  2.278 h  round 4: the arrangements are drawn
