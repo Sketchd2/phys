@@ -510,6 +510,17 @@ Windows, `target\release\phys-view.exe` copied across does as well, and
 `phys-view connect 10.0.0.2` then needs neither Rust nor the repository. Two
 builds that do not speak alike say so on the screen.
 
+Until it is through, the window and the terminal say what is the matter:
+
+| | |
+|---|---|
+| nothing is being served on it | the address is right and the other machine is not running `--serve` |
+| no answer | the same, with a firewall in the way (Windows says nothing to a port that is not open), or the wrong address, or the VPN is down |
+| another version of this program | build both from the same commit |
+
+`Test-NetConnection 10.0.0.2 -Port 7118` in PowerShell asks the same without the
+viewer.
+
 Windows asks, the first time, whether to let `phys-view` through its firewall. If
 it was refused or never asked, this lets in the VPN's machines and nobody else, in
 PowerShell as administrator, with the VPN's own range of addresses:

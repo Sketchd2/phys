@@ -90,11 +90,14 @@ pub fn connect(at: &str) -> std::io::Result<Receiver<Event>> {
             last = words.clone();
             tx.send(Event::Words(words)).is_ok()
         };
+        if !say(format!("calling {at}")) {
+            return;
+        }
         for id in 1.. {
             let (mut stream, to) = match door::knock(&at, who) {
                 Ok(s) => s,
                 Err(e) => {
-                    if !say(format!("cannot reach {at}: {e}; trying again")) {
+                    if !say(format!("cannot reach {at}: {}; trying again", unreached(&e))) {
                         return;
                     }
                     std::thread::sleep(Duration::from_secs(1));
@@ -137,6 +140,17 @@ pub fn connect(at: &str) -> std::io::Result<Receiver<Event>> {
         }
     })?;
     Ok(rx)
+}
+
+/// Why a machine was not reached, and what to look at.
+fn unreached(e: &std::io::Error) -> String {
+    use std::io::ErrorKind as K;
+    match e.kind() {
+        K::ConnectionRefused => "that machine is there and nothing is being served on it. Start it there with --serve and this same address".into(),
+        K::TimedOut => "no answer. Check that it is being served there, the address, the VPN and its firewall".into(),
+        K::HostUnreachable | K::NetworkUnreachable => "there is no way to that address from here. Is the VPN up?".into(),
+        _ => e.to_string(),
+    }
 }
 
 fn hear(id: u64, mut stream: TcpStream, tx: Sender<Event>) {

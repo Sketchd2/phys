@@ -307,9 +307,8 @@ impl App {
             .create_window(Window::default_attributes().with_title("phys").with_inner_size(LogicalSize::new(1280.0, 800.0)))
             .map_err(|e| format!("no window: {e}"))?;
         let window = Arc::new(window);
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-        let surface = instance.create_surface(window.clone()).map_err(|e| format!("cannot draw in the window: {e}"))?;
-        let card = Card::find(instance, Some(&surface), false)?;
+        let onto = |i: &wgpu::Instance| i.create_surface(window.clone()).map_err(|e| format!("cannot draw in the window: {e}"));
+        let (card, surface) = Card::first(false, onto, |s| Some(s))?;
         println!("drawing on {}", card.name());
         let size = window.inner_size();
         let mut config = surface
@@ -344,7 +343,13 @@ impl App {
                         s.take(*arrival);
                     }
                 }
-                Event::Words(w) => self.ended = Some(w).filter(|w| !w.is_empty()),
+                Event::Words(w) => {
+                    // In the terminal as well, where it can be copied.
+                    if !w.is_empty() {
+                        println!("{w}");
+                    }
+                    self.ended = Some(w).filter(|w| !w.is_empty());
+                }
                 Event::Gone { id, why } => {
                     if let Some(s) = self.sessions.iter_mut().find(|s| s.id == id) {
                         s.finish(why);

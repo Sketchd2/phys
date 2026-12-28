@@ -34,10 +34,36 @@ pub struct Card {
     pub queue: wgpu::Queue,
 }
 
+/// What to ask for a card, one after the other until one has it. On Windows that is
+/// DirectX 12 and nothing else to begin with: only to ask Vulkan and OpenGL what there
+/// is loads their drivers, and on a laptop with Intel UHD 620 graphics the program died
+/// inside that. `WGPU_BACKEND` names others.
+fn backends() -> Vec<wgpu::Backends> {
+    match wgpu::Backends::from_env() {
+        Some(named) => vec![named],
+        None if cfg!(windows) => vec![wgpu::Backends::DX12, wgpu::Backends::all() - wgpu::Backends::DX12],
+        None => vec![wgpu::Backends::all()],
+    }
+}
+
 impl Card {
+    /// The first card there is, and what `surface` made to draw on with it.
+    pub fn first<S>(software: bool, mut surface: impl FnMut(&wgpu::Instance) -> Result<S, String>, of: impl Fn(&S) -> Option<&wgpu::Surface<'static>>) -> Result<(Card, S), String> {
+        let mut why = Vec::new();
+        for backends in backends() {
+            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle_from_env() });
+            let found = surface(&instance).and_then(|s| Ok((Card::find(instance, of(&s), software)?, s)));
+            match found {
+                Ok(f) => return Ok(f),
+                Err(e) => why.push(e),
+            }
+        }
+        Err(why.join("; "))
+    }
+
     /// Find one: the fastest there is, or one made of software where a test
     /// wants the same picture on every machine.
-    pub fn find(instance: wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, software: bool) -> Result<Card, String> {
+    fn find(instance: wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, software: bool) -> Result<Card, String> {
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             force_fallback_adapter: software,
@@ -55,7 +81,7 @@ impl Card {
     }
 
     pub fn offscreen(software: bool) -> Result<Card, String> {
-        Card::find(wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env()), None, software)
+        Ok(Card::first(software, |_| Ok(()), |_| None)?.0)
     }
 
     pub fn name(&self) -> String {

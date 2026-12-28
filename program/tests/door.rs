@@ -180,7 +180,7 @@ fn a_test_is_served_and_said_to_have_passed() {
                 }
                 Event::Gone { why, .. } => assert_eq!(why, "", "a world that is over is not a line that was lost"),
                 Event::Words(w) if w.contains("passed") => break,
-                Event::Words(w) => assert_eq!(w, ""),
+                Event::Words(w) => assert!(w.is_empty() || w.starts_with("calling "), "{w}"),
             }
         }
         assert!(came == 1 && scenes > 0, "{came} worlds and {scenes} scenes");
@@ -254,4 +254,25 @@ fn a_port_is_the_doors_unless_one_is_named() {
     ] {
         assert_eq!(door::with_port(said), meant);
     }
+}
+
+/// What is wrong is said, with what to look at, and is no longer said once it is
+/// through.
+#[test]
+fn what_is_in_the_way_is_said() {
+    // A port that was free a moment ago has nothing on it.
+    let at = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
+    let events = net::connect(&at).unwrap();
+    let mut next = || loop {
+        if let Event::Words(w) = events.recv_timeout(PATIENCE).expect("it is said") {
+            return w;
+        }
+    };
+    assert_eq!(next(), format!("calling {at}"));
+    let w = next();
+    assert!(w.contains(&at) && w.contains("nothing is being served") && w.contains("--serve"), "{w}");
+    // Something else that is there, and then the thing itself.
+    let door = Door::open(&at, "127.0.0.1:0").unwrap();
+    assert_eq!(next(), "");
+    drop(door);
 }
