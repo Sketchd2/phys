@@ -1710,7 +1710,7 @@ impl World {
         // Somebody may be watching from another program, and may have asked for
         // the world to wait: outside what is timed, so that a frame's cost is
         // the frame's. One comparison where nobody is.
-        self.before_frame();
+        self.before_frame(self.tree.root);
         let plan = self.advance_frame(wall_us);
         self.after_frame(self.stats.last_frame_us * 1e-6);
         plan
@@ -2839,7 +2839,7 @@ impl World {
             if !(h > 0.0) {
                 break;
             }
-            self.advance_node(idx, h);
+            self.advance(idx, h);
             steps += 1;
         }
         // The gate above is a *prediction*, made from `node_dt` — the estimate
@@ -3169,7 +3169,18 @@ impl World {
     }
 
     /// Run the tier's solver over a node's materialised bodies.
+    ///
+    /// For somebody advancing one node by hand, and so a frame to anybody
+    /// watching from another program (`watch.rs`), as [`World::step_frame`] is.
+    /// A frame advances its own nodes by [`World::advance`], which is not one.
     pub fn advance_node(&mut self, idx: NodeIdx, dt: f64) -> solvers::SolveReport {
+        self.before_frame(idx);
+        let report = self.advance(idx, dt);
+        self.after_frame(0.0);
+        report
+    }
+
+    fn advance(&mut self, idx: NodeIdx, dt: f64) -> solvers::SolveReport {
         let (tier, key, epoch, radius, count, tick) = {
             let n = &self.tree.nodes[idx.get()];
             (n.tier, n.key, n.epoch, n.matter.radius, n.bodies.len(), n.steps_taken)

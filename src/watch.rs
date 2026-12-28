@@ -69,6 +69,8 @@ pub struct Hello {
     pub name: String,
     /// Whether the viewer may steer it.
     pub steerable: bool,
+    /// What is being run: the root, or the one node somebody is advancing by
+    /// hand. Where a viewer starts when nobody was looking already.
     pub root: PathKey,
     /// Where the world is already being looked at from, which is where a viewer
     /// starts: a scenario that has an observer has said what it is about.
@@ -484,7 +486,7 @@ impl std::fmt::Debug for Watched {
 }
 
 impl Link {
-    fn open(world: &World, address: &str, name: &str, steerable: bool) -> std::io::Result<Link> {
+    fn open(world: &World, about: NodeIdx, address: &str, name: &str, steerable: bool) -> std::io::Result<Link> {
         let to = address
             .to_socket_addrs()?
             .next()
@@ -497,7 +499,7 @@ impl Link {
             .filter(|o| !o.anchor.is_none() && o.anchor.get() < world.tree.nodes.len())
             .map(|o| Eye { anchor: world.tree.nodes[o.anchor.get()].key, at: o.offset, look: o.look })
             .collect();
-        let hello = Hello { name: name.into(), steerable, root: world.tree.nodes[world.tree.root.get()].key, observers };
+        let hello = Hello { name: name.into(), steerable, root: world.tree.nodes[about.get()].key, observers };
         send(&mut stream, &FromWorld::Hello(hello).encode())?;
 
         let heard: Arc<(Mutex<Heard>, Condvar)> = Arc::default();
@@ -714,7 +716,7 @@ impl World {
     /// Only for a program that means it: a test is opened by `PHYS_WATCH` and is
     /// never steered.
     pub fn open_to(&mut self, address: &str, name: &str, steerable: bool) -> std::io::Result<()> {
-        self.watch = Watched::By(Box::new(Link::open(self, address, name, steerable)?));
+        self.watch = Watched::By(Box::new(Link::open(self, self.tree.root, address, name, steerable)?));
         Ok(())
     }
 
@@ -731,21 +733,22 @@ impl World {
         matches!(self.watch, Watched::By(_))
     }
 
-    /// Before a frame, and outside the part of it that is timed.
+    /// Before a frame of what is `about` one node, the root where it is all of
+    /// them, and outside the part of it that is timed.
     #[inline]
-    pub(crate) fn before_frame(&mut self) {
+    pub(crate) fn before_frame(&mut self, about: NodeIdx) {
         if matches!(self.watch, Watched::No) {
             return;
         }
-        self.meet_viewer();
+        self.meet_viewer(about);
     }
 
     #[cold]
-    fn meet_viewer(&mut self) {
+    fn meet_viewer(&mut self, about: NodeIdx) {
         if matches!(self.watch, Watched::NotAsked) {
             self.watch = match asked_for() {
                 None => Watched::No,
-                Some(address) => match Link::open(self, address, &whose(), false) {
+                Some(address) => match Link::open(self, about, address, &whose(), false) {
                     Ok(link) => Watched::By(Box::new(link)),
                     Err(e) => {
                         eprintln!("no viewer at {WATCH}={address} ({e}): running unwatched");

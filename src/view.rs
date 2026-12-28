@@ -1596,6 +1596,11 @@ pub struct Held {
     pub facts: u64,
     /// The same of what the node describes, or zero where it was told nothing.
     pub described: u64,
+    /// How many times it had been solved when that detail was sent. A node that
+    /// is advanced by hand moves its bodies and not the world's instant.
+    pub steps: u64,
+    /// Every how-many-th body was sent.
+    pub stride: u32,
 }
 
 /// One connection's memory of what it has already been told.
@@ -1679,6 +1684,11 @@ impl Client {
         }
         self.dropped += scene.dropped.len() as u64;
 
+        let steps: HashMap<PathKey, u64> = if scene.nodes.iter().all(|n| n.detail.is_unchanged()) {
+            HashMap::new()
+        } else {
+            world.tree.nodes.iter().filter(|n| n.alive).map(|n| (n.key, n.steps_taken)).collect()
+        };
         for n in &scene.nodes {
             let described = match &n.described {
                 Some(d) => described_hash(d),
@@ -1710,6 +1720,8 @@ impl Client {
                                     at: f64::NEG_INFINITY,
                                     facts: facts_hash(&n.facts),
                                     described,
+                                    steps: 0,
+                                    stride: u32::MAX,
                                 },
                             );
                         }
@@ -1730,6 +1742,8 @@ impl Client {
                             at: scene.instant,
                             facts: facts_hash(&n.facts),
                             described,
+                            steps: steps.get(&n.facts.key).copied().unwrap_or(0),
+                            stride: n.stride,
                         },
                     );
                 }
@@ -2185,11 +2199,15 @@ impl crate::engine::World {
         }
 
         // Does the client already have this, at this epoch, solved no earlier
-        // than it was told? Then it can carry its own bodies forward.
+        // than it was told? Then it can carry its own bodies forward — unless it
+        // was sent one in so many and may now have twice as many, which a node
+        // that never changes would otherwise be left with for good.
+        let have = if n.is_materialised() { n.bodies.len().saturating_sub(first) } else { n.spec.count };
+        let stride = stride_for(have, want) as u32;
         let fresh = match held {
             Some(h) => h
                 .get(&n.key)
-                .is_some_and(|h| h.epoch == n.epoch && n.last_solved <= h.at),
+                .is_some_and(|h| h.epoch == n.epoch && n.last_solved <= h.at && n.steps_taken == h.steps && stride > h.stride / 2),
             None => n.last_solved <= req.since,
         };
         if fresh {
@@ -2276,11 +2294,11 @@ fn share_bodies(w: &crate::engine::World, found: &[Candidate], budget: usize) ->
         return vec![budget];
     }
     let weight = |c: &Candidate| {
-        if c.angle.is_finite() {
-            (c.angle * c.angle).max(0.0)
-        } else {
-            1.0
-        }
+        // Nothing covers more than all of the view, which is what a thing seen
+        // from inside covers: from its very centre the ratio is not a number
+        // that can be shared out by.
+        let angle = c.angle.min(1.0);
+        angle * angle
     };
     // The frame node was asked for by name, so it is never squeezed out by a
     // crowd of small things around it: it takes a fixed half before the rest

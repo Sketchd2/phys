@@ -25,8 +25,8 @@ const HIGH: u32 = 480;
 fn watch(file: &str, test: &str, until: impl FnMut(&mut Session) -> bool) -> Session {
     let program = launch::build(file).expect("the test builds");
     let (address, events) = net::listen("127.0.0.1:0").expect("a port");
-    let _running = Running(launch::run(&program, Some(test), &address.to_string(), true).expect("it runs"));
-    let s = attend(&events, Duration::from_secs(300), until).expect("it came");
+    let mut running = Running(launch::run(&program, Some(test), &address.to_string(), true).expect("it runs"));
+    let s = attend(&events, Some(&mut running), Duration::from_secs(300), until).expect("it came");
     assert!(s.over.is_none(), "the test was over first: {:?}", s.over);
     s
 }
@@ -125,8 +125,7 @@ fn a_lake_is_seen_where_its_water_stands_and_nowhere_else() {
     let mut s = watch("lake", "rain_on_a_basin_stands_as_a_lake", |s| s.known.number >= 40);
     let [wet, seen, dry, wrong] = where_the_water_shows(&mut s, &mut screen());
     assert!(wet > 500 && dry > 300, "the lake covers part of the patch: {wet} wet, {dry} dry");
-    assert!(seen as f64 > 0.99 * wet as f64, "water that does not show: {seen} of {wet}");
-    assert!((wrong as f64) < 0.01 * dry as f64, "water that is not there: {wrong} of {dry}");
+    assert_eq!((seen, wrong), (wet, 0), "water that does not show, or is not there");
 }
 
 #[test]
@@ -142,8 +141,7 @@ fn a_beach_has_its_sea_over_it_and_its_air_over_that() {
     let mut screen = screen();
     let [wet, seen, dry, wrong] = where_the_water_shows(&mut s, &mut screen);
     assert!(wet > 500 && dry > 300, "the sea covers part of the beach: {wet} wet, {dry} dry");
-    assert!(seen as f64 > 0.99 * wet as f64, "water that does not show: {seen} of {wet}");
-    assert!((wrong as f64) < 0.01 * dry as f64, "water that is not there: {wrong} of {dry}");
+    assert_eq!((seen, wrong), (wet, 0), "water that does not show, or is not there");
     let (_, sheet) = over_the_sheet(&mut s);
     let p = picture(&mut s);
     assert_eq!((p.seas.len(), p.airs.len()), (1, 1), "a sea and an air");

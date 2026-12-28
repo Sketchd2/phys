@@ -265,6 +265,11 @@ to the viewer listening there, and then at each frame's end sends the scene the
 viewer last asked for. So **a test needs no change at all**: any test that steps
 a `World` can be opened.
 
+- **A node advanced by hand is a frame too.** Twenty-two tests never step a
+  world: they call `World::advance_node` on one node, as the ball loose in a box
+  and the water in a bucket do. Each call is shown like a frame, and the camera
+  starts at that node. The world's own clock does not move in them, so the screen
+  says 0 s throughout.
 - **Watching does not change the physics.** A scene is made by `render`, which
   takes `&self`. The viewer's camera is *not* an `Observer` in a watched test:
   an observer makes the engine refine and promote. Pausing and slowing down
@@ -390,6 +395,11 @@ corners.
 **The sea's bed is drawn as deep as the sea says it is**, where a cell is wider
 than the sea is deep. The engine's ground and its sea are at the same height for
 now (`src/ocean.rs`), and drawn so they flicker through each other.
+
+**Detail is sent again when it can be had finer.** What a viewer holds is
+remembered by how many times the node has been solved and how thinly it was sent.
+Before, a node that is never solved kept whatever share it got first: the box
+round the ball came as eight of its forty-eight members.
 
 **Water fades in over its first 0.3 mm.** A film of 0.01 mm is really there in two
 corners of the lake's patch, and an edge drawn at the engine's own `DRY` (1e-6 m)

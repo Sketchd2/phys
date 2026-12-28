@@ -961,7 +961,7 @@ pub struct Level<'a> {
 impl<'a> Level<'a> {
     /// What there is of a sheet to see: none where the ground under it is drawn
     /// at the bottom of a sea, whose water that is; and none of the columns over
-    /// a cell that finer ground stands in place of, which has water of its own.
+    /// a cell that finer ground with a sheet of its own stands in place of.
     ///
     /// Every piece of a shore has a sheet, the coarse ones too, and a coarse one
     /// is flat where the world is round: 235 km across and 1.9 km deep at its
@@ -972,8 +972,9 @@ impl<'a> Level<'a> {
         if bed_under(known, under, g.side / g.cells.max(1) as f64) > 0.0 {
             return None;
         }
+        let has_water = |k: PathKey| known.iter().any(|(_, h)| h.facts.parent == k && matches!(h.described, Some(Described::Sheet(_))));
         let finer: std::collections::HashSet<usize> = (0..g.cells as usize * g.cells as usize)
-            .filter(|c| known.child_in(under, *c as u32).and_then(|k| known.get(k)).is_some_and(|h| h.ground().is_some()))
+            .filter(|c| known.child_in(under, *c as u32).and_then(|k| known.get(k)).is_some_and(|h| h.ground().is_some() && has_water(h.facts.key)))
             .collect();
         if !finer.is_empty() {
             let (rule, frame) = (rule_of(g), rule_of(g).frame());

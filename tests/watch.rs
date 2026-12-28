@@ -145,6 +145,55 @@ fn a_watched_world_is_the_same_world() {
     assert!(alone == watched, "being watched changed the world");
 }
 
+/// See everything there is to see and touch nothing: how many frames had been
+/// run at each scene.
+fn count_frames(at: TcpListener) -> Vec<u64> {
+    let (mut stream, _) = at.accept().expect("the world connects");
+    let Ok(FromWorld::Hello(hello)) = watch::from_world(&mut stream) else { panic!("no hello") };
+    let mut ask = Ask { eye: Eye { anchor: hello.root, at: v3(0.0, 0.0, 1.0), look: v3(0.0, 0.0, -1.0) }, limit: 0.0, ..Ask::default() };
+    let mut seen = Vec::new();
+    while watch::send(&mut stream, &FromViewer::Ask(ask).encode()).is_ok() {
+        let Ok(FromWorld::Shown(s)) = watch::from_world(&mut stream) else { break };
+        seen.push(view::decode(&s.scene).expect("a scene decodes").world.frames);
+        ask.taken = s.number;
+    }
+    seen
+}
+
+/// **Advancing one node by hand is a frame to a viewer too**, which is all that
+/// a ball loose in a box or water in a bucket ever does; and the nodes a frame
+/// advances are not frames of their own, or a viewer would see half a frame.
+#[test]
+fn a_node_advanced_by_hand_is_seen_and_a_frame_is_seen_once() {
+    let by_hand = |w: &mut World, patch: NodeIdx| {
+        for _ in 0..12 {
+            w.advance_node(patch, 1e-7);
+        }
+    };
+    let (mut alone, patch, _) = a_basin();
+    by_hand(&mut alone, patch);
+    let alone = saved(&mut alone);
+
+    let watched = |go: &mut dyn FnMut(&mut World, NodeIdx, Mixture)| {
+        let at = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = at.local_addr().unwrap().to_string();
+        let viewer = std::thread::spawn(move || count_frames(at));
+        let (mut w, patch, water) = a_basin();
+        w.open_to(&address, "a basin", false).expect("the viewer is there");
+        go(&mut w, patch, water);
+        assert!(w.is_watched(), "the viewer was lost part-way");
+        let saved = saved(&mut w);
+        drop(w);
+        (saved, viewer.join().unwrap())
+    };
+    let (saved, seen) = watched(&mut |w, patch, _| by_hand(w, patch));
+    assert_eq!(saved, alone, "watching changed what advancing a node does");
+    assert!(seen.len() > 1, "a node was advanced twelve times and seen {} times", seen.len());
+
+    let (_, seen) = watched(&mut |w, patch, water| run(w, patch, water));
+    assert!(seen.len() > 1 && seen.windows(2).all(|p| p[1] > p[0]), "a frame seen more than once: {seen:?}");
+}
+
 /// **A test needs nothing said in it.** This binary, run again with the
 /// variable set and told to run one ordinary test, turns up at the address
 /// under that test's name.
@@ -385,4 +434,41 @@ fn a_steered_world_is_its_inputs() {
     let mut again = build();
     log.replay(&mut again, 12, 1.0e6);
     assert!(saved(&mut again) == steered, "the inputs do not reproduce the world");
+}
+
+/// **A thing seen from its own middle, and then from outside, arrives whole; and
+/// it is seen to move when it is advanced by hand.** A viewer's first scene is
+/// asked for from a node's very centre, where the angle it covers is not a
+/// number, and forty-eight walls of a box were sent as eight and left at that.
+#[test]
+fn a_thing_is_sent_whole_and_sent_again_when_it_moves() {
+    let matter = Matter::neutral(1.0e3, 12.0, 290.0, Composition::crustal());
+    let spec = SampleSpec::new(2, Profile::Uniform, MassSpectrum::Equal, BodyKind::Grain);
+    let mut w = World::new(Tree::new(5, matter, Tier::Continuum, spec), 20.0);
+    let root = w.tree.root;
+    w.tree.refine(root);
+    let thing = w.tree.promote(root, 0, SampleSpec::new(48, Profile::Uniform, MassSpectrum::Equal, BodyKind::Grain));
+    w.tree.nodes[thing.get()].motion.offset = Vec3::ZERO;
+    w.tree.refine(thing);
+    let other = w.tree.promote(root, 1, SampleSpec::new(8, Profile::Uniform, MassSpectrum::Equal, BodyKind::Grain));
+    w.tree.refine(other);
+    let key = w.tree.nodes[thing.get()].key;
+
+    let sent = |client: &mut Client, w: &World, eye: [f64; 3], bodies: usize| {
+        let volume = Volume { eye, reach: f64::INFINITY, detail_angle: 1e-3, max_nodes: 64 };
+        let scene = client.frame(w, &ViewRequest { node: root, max_bodies: bodies, volume: Some(volume), placed: true, outward: true, ..Default::default() });
+        scene.nodes.iter().find(|n| n.facts.key == key).map(|n| n.detail.specks().len()).expect("it is in the scene")
+    };
+    let (middle, outside, plenty) = ([0.0; 3], [0.0, 0.0, 2.0], 200_000);
+    let mut client = Client::new();
+    assert_eq!(sent(&mut client, &w, middle, plenty), 48, "seen from its middle");
+    assert_eq!(sent(&mut client, &w, outside, plenty), 0, "it has it already");
+    w.advance_node(thing, 1e-9);
+    assert_eq!(sent(&mut client, &w, outside, plenty), 48, "it was advanced");
+
+    let mut client = Client::new();
+    let few = sent(&mut client, &w, outside, 20);
+    assert!(few > 0 && few < 48, "there was room for {few} of 48");
+    assert_eq!(sent(&mut client, &w, outside, plenty), 48, "and now there is room for all of them");
+    assert_eq!(sent(&mut client, &w, outside, plenty), 0, "once");
 }

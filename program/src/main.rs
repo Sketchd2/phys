@@ -118,7 +118,7 @@ fn run() -> Result<(), String> {
     };
 
     if shoot.file.is_some() {
-        let r = take_picture(&events, &shoot);
+        let r = take_picture(&events, test.as_mut(), &shoot);
         drop(test);
         return r;
     }
@@ -133,14 +133,14 @@ fn run() -> Result<(), String> {
 }
 
 /// `--shoot`.
-fn take_picture(events: &Receiver<Event>, how: &Shoot) -> Result<(), String> {
+fn take_picture(events: &Receiver<Event>, test: Option<&mut Running>, how: &Shoot) -> Result<(), String> {
     let mut screen = Offscreen::new(how.size.0, how.size.1, false)?;
     let optics = Approximate;
     let pixel = 1.0 / how.size.1 as f64;
     let mut moves = how.moves.iter();
     let mut wait = 0u64;
     let mut wrong: Option<String> = None;
-    let mut session = attend(events, Duration::from_secs(120), |s| {
+    let mut session = attend(events, test, Duration::from_secs(120), |s| {
         if s.known.number < how.frames.max(1) {
             return false;
         }
@@ -178,7 +178,7 @@ fn take_picture(events: &Receiver<Event>, how: &Shoot) -> Result<(), String> {
         s.step(1.0, &hands, true);
         false
     })
-    .ok_or("no world came")?;
+    .ok_or("no world came: a test that steps none has nothing to watch, and a name no test has runs none")?;
     if let Some(e) = wrong {
         return Err(e);
     }

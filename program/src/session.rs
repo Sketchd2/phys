@@ -114,8 +114,8 @@ impl Session {
         let frame = self.known.frame()?;
         let eye = self.hello.observers.iter().find(|e| self.known.has(e.anchor));
         let Some(e) = eye else {
-            // The whole of it, from a little above.
-            let whole = self.known.nodes.values().filter(|h| self.known.has(h.facts.key)).max_by(|a, b| a.facts.radius.total_cmp(&b.facts.radius));
+            // The whole of what it is about, from a little above.
+            let whole = self.known.get(self.hello.root).or_else(|| self.known.nodes.values().filter(|h| self.known.has(h.facts.key)).max_by(|a, b| a.facts.radius.total_cmp(&b.facts.radius)));
             let (key, r) = whole.map(|h| (h.facts.key, h.facts.radius)).unwrap_or((frame, 1.0));
             let from = v3(0.35, -0.85, 0.45).unit();
             let mut c = Camera::new(key, from.scale(2.6 * r), Vec3::ZERO - from, v3(0.0, 0.0, 1.0));
@@ -498,11 +498,21 @@ fn mass(kg: f64) -> String {
 
 /// Watch a line of worlds with nobody at the keys, until `until` says enough or
 /// it is over: what the off-screen tests and pictures use.
-pub fn attend(events: &std::sync::mpsc::Receiver<crate::net::Event>, patience: std::time::Duration, mut until: impl FnMut(&mut Session) -> bool) -> Option<Session> {
+pub fn attend(
+    events: &std::sync::mpsc::Receiver<crate::net::Event>,
+    mut of: Option<&mut crate::launch::Running>,
+    patience: std::time::Duration,
+    mut until: impl FnMut(&mut Session) -> bool,
+) -> Option<Session> {
     use crate::net::Event;
     let mut session: Option<Session> = None;
+    let mut heard = std::time::Instant::now();
     loop {
-        match events.recv_timeout(patience) {
+        let next = events.recv_timeout(std::time::Duration::from_millis(500).min(patience));
+        if next.is_ok() {
+            heard = std::time::Instant::now();
+        }
+        match next {
             Ok(Event::Came { id, hello, line }) => {
                 if session.is_none() {
                     let mut s = Session::new(id, hello, Some(line));
@@ -526,7 +536,11 @@ pub fn attend(events: &std::sync::mpsc::Receiver<crate::net::Event>, patience: s
                     return session;
                 }
             }
-            Err(_) => return session,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return session,
+            // Quiet, and nobody left to speak: a program that is over.
+            Err(_) if of.as_mut().is_some_and(|r| matches!(r.0.try_wait(), Ok(Some(_)))) => return session,
+            Err(_) if heard.elapsed() >= patience => return session,
+            Err(_) => {}
         }
     }
 }

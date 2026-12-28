@@ -26,7 +26,7 @@ pub fn watchable() -> Vec<String> {
         .filter_map(|f| {
             let p = f.path();
             let name = p.file_stem()?.to_str()?.to_string();
-            (p.extension()? == "rs" && std::fs::read_to_string(&p).ok()?.contains(".step_frame(")).then_some(name)
+            (p.extension()? == "rs" && std::fs::read_to_string(&p).ok()?.lines().any(|l| l.contains(".step_frame(") || l.contains(".advance_node("))).then_some(name)
         })
         .collect();
     out.sort();
