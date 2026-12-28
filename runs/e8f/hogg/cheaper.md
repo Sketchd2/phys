@@ -378,7 +378,7 @@ In a small box that repeats, growing the box is no movement of its atoms, so the
 **A reach of 5 A is too short for thin fluid**: at x1.35 and x1.60 those networks are off by +4 where the reach of 6.5 is off by +1. The molecules' dipoles are larger beside each other than alone, and
 what is taken off beforehand is the lone ones'. Only the longer reach is taught from here on.
 
-A basis cut of 0.05 on the card did not converge (z05, 10 Ha off after most of an hour); not looked into.
+A basis cut of 0.05 on the card did not converge (z05, 10 Ha off after most of an hour); explained since, and mended: `children/t20.md`.
 
 **Sixteen such energies did what 59 more boxes did not** (one network each, reach 6.5 A; energy's scatter, meV an atom, on boxes none was taught):
 

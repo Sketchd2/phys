@@ -199,7 +199,8 @@ fn inverse_root(m: &[f64], r: usize) -> Option<Vec<f64>> {
     Some(times(&scaled, &turned(&v.a, r, r), r, r, r))
 }
 
-/// The orbitals of `p` solved by itself on the grids of `level`.
+/// The orbitals of `p` solved by itself on the grids of `level`; `None` where that
+/// does not settle, for what it was thrown to is no start.
 fn by_itself(p: &Problem, level: &CoarseLevel, settings: &Settings) -> Option<Vec<f64>> {
     let layout = Layout::of_basis(&p.basis);
     let (s, t, v) = one_electron(&p.basis, &p.nuclei);
@@ -210,8 +211,8 @@ fn by_itself(p: &Problem, level: &CoarseLevel, settings: &Settings) -> Option<Ve
         let d = super::density_of(&h, &s, &ortho, &layout, p.alpha, settings, (&mut Default::default(), 0)).0;
         (d.clone(), d)
     });
-    let (made, _, _) = level.settle(&h, None, p, da, db, None, &mut Vec::new(), ENOUGH, None, None, &s, &ss, &ortho, &layout, settings, &mut [0.0; 5]);
-    pivoted_factor(&made?.0, p.alpha.round() as usize)
+    let (made, _, change) = level.settle(&h, None, p, da, db, None, &mut Vec::new(), ENOUGH, None, None, &s, &ss, &ortho, &layout, settings, &mut [0.0; 5]);
+    pivoted_factor(&made.filter(|_| change.is_finite())?.0, p.alpha.round() as usize)
 }
 
 impl Part {
@@ -230,8 +231,11 @@ impl Molecules {
     pub(super) fn new(problem: &Problem, overlap: &Matrix, settings: &Settings) -> Option<Molecules> {
         // As much coarser again: for what these are used for (25, 7, 6) serves as
         // well as (50, 10, 8), step for step.
-        let grid = settings.coarse_grid(problem)?;
-        let grid = CoarseGrid { radial: grid.radial / 2, angular: (5 * grid.angular).div_ceil(8), lmax: (2 * grid.lmax).div_ceil(3) };
+        // Where a molecule does not settle there it is solved on the coarse grid itself:
+        // with functions down to an exponent of 0.05 a water does not on 25 radial points,
+        // and in five steps does on 50 (`runs/e8f/hogg/children/t20.md`).
+        let coarse = settings.coarse_grid(problem)?;
+        let grid = CoarseGrid { radial: coarse.radial / 2, angular: (5 * coarse.angular).div_ceil(8), lmax: (2 * coarse.lmax).div_ceil(3) };
         let whole = |z: f64| z > 0.0 && z == z.round();
         if problem.alpha != problem.beta || !problem.nuclei.iter().all(|(z, _)| whole(*z)) || problem.nuclei.iter().map(|(z, _)| z).sum::<f64>() != problem.alpha + problem.beta {
             return None;
@@ -269,8 +273,10 @@ impl Molecules {
             // Not on an engine: a molecule's field is some milliseconds' work, and a
             // step wants every molecule's five times over. With a card's queue and
             // the way there and back in each, on the owner's PC a step took 2 to 5 s.
-            let level = CoarseLevel::new(&one, &settings, grid, false);
-            let orbitals = by_itself(&one, &level, &settings)?;
+            let (level, orbitals) = [grid, coarse].into_iter().find_map(|grid| {
+                let level = CoarseLevel::new(&one, &settings, grid, false);
+                by_itself(&one, &level, &settings).map(|orbitals| (level, orbitals))
+            })?;
             let m = functions.len();
             let (root, ..) = super::without_redundant(&block(&overlap.a, n, &functions), INDEPENDENT);
             let rows: Vec<f64> = functions.iter().flat_map(|&i| overlap.a[i * n..(i + 1) * n].iter().copied()).collect();
@@ -497,6 +503,33 @@ mod tests {
         let m = Molecule { z: atoms.iter().map(|a| a.0).collect(), positions: atoms.iter().map(|a| a.1).collect(), charge: 0, unpaired: 0 };
         let none = vec![Vec::new(); atoms.len()];
         molecules(&m.problem_with(Functional::Pbe, Some(&none)), Some(Periodic::new(Cell::cubic(edge), 1.5)))
+    }
+
+    /// Each molecule's orbitals are the ones its own field leads to, with functions so
+    /// diffuse that the first grid it is solved on does not settle.
+    #[test]
+    fn a_molecule_that_does_not_settle_is_not_started_from() {
+        use super::super::{poisson::PoissonSpec, Inverse};
+        let water = |x: f64| [(8u32, [x, 0.0, 0.0]), (1, [x + 1.1, 1.43, 0.0]), (1, [x + 1.1, -1.43, 0.0])];
+        let atoms = [water(0.0), water(12.0)].concat();
+        let m = Molecule { z: atoms.iter().map(|a| a.0).collect(), positions: atoms.iter().map(|a| a.1).collect(), charge: 0, unpaired: 0 };
+        let mut problem = m.problem_with(Functional::Pbe, None);
+        problem.without_primitives_below(0.05);
+        let settings = Settings { grid_coulomb: Some(PoissonSpec::default()), inverse: Inverse::WithoutRedundant(1e-8), coarse: Coarse::Derived, ..Settings::default() };
+        let molecules = Molecules::new(&problem, &one_electron(&problem.basis, &problem.nuclei).0, &settings).expect("two waters");
+        for p in &molecules.parts {
+            let (one, n) = (&p.problem, p.size());
+            let (s, t, v) = one_electron(&one.basis, &one.nuclei);
+            let h = Matrix { n, a: t.a.iter().zip(&v.a).map(|(t, v)| t + v).collect() };
+            let layout = Layout::of_basis(&one.basis);
+            let ss = Sparse::from_dense(&s, &layout, settings.filter);
+            let (ortho, _, _) = super::super::inverse_factor_checked(&s, &ss, &settings);
+            let d = density(&p.orbitals, n, p.pairs());
+            let f = p.level.lock().expect("its grids").fock(&h, one, &d, &d, &molecules.settings, &mut [0.0; 5]).0;
+            let left = super::super::commutator(&f, &d, &s, &ss, &ortho, &layout, settings.filter).iter().fold(0.0f64, |a, e| a.max(e.abs()));
+            println!("commutator {left:.1e}");
+            assert!(left < 5e-3, "a molecule's own orbitals are {left:.1e} from settled");
+        }
     }
 
     /// The molecules' density where functions turn along the box's sides does not depend on
