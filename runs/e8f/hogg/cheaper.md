@@ -588,3 +588,12 @@ from the whole equation: 284.7 K for 284.5 at 3 bar, 338.9 for 338.6 at 10.
 **A fault found by it: the molecule by itself was never shown.** With no box's edge the list of neighbours came to infinity times nothing and was empty, so every such lesson in `phys-teach`, large and small, was of atoms that
 see nobody. Put right (`nothing_repeats_in_the_open`). What it left: start 2 says 0.2 meV an atom of a lone molecule where it should say nothing, the engine's small network 0.2, U2 0.5, which is 0.04 kcal/mol a molecule and
 goes straight into the heat of vaporisation. The networks above were taught with the fault.
+
+**Every step from the solved boxes to the boiling point in the engine**: start 2 on the 119 turned boxes, V1 taught by it, 32 states of 27 waters (12 ps each, 20 minutes on four cores beside other work), read by `phys-properties`:
+
+| | boils at 1 atm | 10 bar | heat of vaporisation, 393 K | density, 314 K | 373 K | states lost |
+|---|---|---|---|---|---|---|
+| U2 (Python's teaching, A4) | 393.0 +- 0.9 | 481.1 +- 1.6 | 9.90 +- 0.03 | 0.971 | 0.942 | 0 of 32 |
+| **V1 (the engine's)** | **392.7 +- 0.8** | 480.5 +- 1.3 | 9.82 +- 0.04 | 1.004 | 0.958 | 1 of 32 |
+
+Neither has the last correction. The boiling point agrees; the liquid is 3% denser, far past the runs' errors, so it is what a small network misses, or its teacher, and the correction has to show which. Lost: `1000.0 1.0500 27 lost: after 3.33 ps a molecule came apart, where the surface was never ta`.
