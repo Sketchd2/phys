@@ -1,5 +1,5 @@
 # Water from nothing to its boiling point, timed: the eight hours of GOAL.md.
-commit COMMIT
+commit cabd0415995f84ca1f744c18e0c5d9ce5871eb29
 crate gpu
 program substance
 env TOL 1e-6
