@@ -49,3 +49,13 @@ r2n1: -614.9195307305 in 2 steps, 258 s
 r2n2: -614.9512968844 in 2 steps, 247 s
 r2n3: -614.9500367607 in 2 steps, 242 s
 r2n4: -614.9557831818 in 2 steps, 255 s
+r2n5: -614.9225267985 in 2 steps, 257 s
+r2n6: -614.8968246370 in 2 steps, 230 s
+r2n7: -614.8938672447 in 2 steps, 229 s
+r2w1: -614.9218357389 in 2 steps, 254 s
+r2w4: -614.9482654163 in 2 steps, 236 s
+10 of round-2.txt solved, 240 s each
+round 2: before it was taught them the network was off its 10 boxes by -1.47, scattered 2.47 meV an atom, forces 78 meV/A; 2 at two sizes push off -3444, 3747 bar
+round 2: taught 22 boxes
+21 boxes, 7 of them lone molecules; eased in 1 s
+0.1 ps of 2.4, 24 s, 461 to go; 404.5 ms a step of 2 fs
