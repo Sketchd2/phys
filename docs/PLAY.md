@@ -5864,20 +5864,36 @@ position? The final version should also take into account any space time effects
 light delay (warping etc)"*. The two modes are built (`docs/VIEWING.md`, "Two ways to
 see"), in flat space. What the final version still needs, none of it done:
 
+**Settled by the owner, 28 December:** *"final version should handle light in any valid
+space time situation."* So it is to be right beside a black hole as well as past a sun,
+and a rule for small bends is not enough.
+
 1. **Light bent and held up by mass, and its colour and strength changed on the way.**
-   All follow from the potential the engine already has: the bend past a mass is
-   `4GM/(c^2 b)`, the delay a logarithm of the same, and the change in frequency is the
-   ratio of the two places' clocks, which `World` works out for every node. How fast a
-   source goes changes colour and strength too (`coords::doppler`). Past our sun the
-   bend is 1.75 seconds of arc, a hundredth of a pixel here, so the thing to build and
-   judge it on is a mass far smaller for its weight, where one image becomes two and the
-   weak-field rule above stops holding. *The owner's:* whether the final version is to
-   be right close to such a thing, which means following each ray through curved space,
-   or only where the bend is small.
+   What does all of it at once, in any spacetime, is to follow each ray back from the
+   camera along the path light takes there. Where it goes, how long it was on the way
+   and how its colour and strength changed all come of the one path, and so do the
+   cases a rule for each would miss: one thing seen twice or as a ring, light that goes
+   round before it gets away, light that never does.
+   *What it is checked by:* formulas. Far from a mass, the bend `4GM/(c^2 b)`, the delay
+   that goes as the logarithm of it, the ratio of the two places' clocks, and
+   `coords::doppler` for a source that moves; past our sun that is 1.75 seconds of arc, a
+   hundredth of a pixel here. Close to one, the edge of a black hole's shadow at `3
+   sqrt(3) GM/c^2`, and the turned one's formulas beside it.
+   *What the engine does not have:* a spacetime to follow a ray through. It has a
+   potential and what clocks do in it (`(1/γ) · √(1+2Φ/c²) · bubble`), which says nothing
+   of how space is curved, and is the wrong law close to a black hole. One mass by
+   itself has an exact answer, turning or not (Schwarzschild's and Kerr's), out of the
+   mass and spin a node already holds. *Open:* what holds for several at once, where
+   there is no exact answer: a sum of weak ones is right far from all of them, and two
+   black holes close together is a calculation of its own.
+   *Not measured:* what it costs. Every pixel has a path of its own near such a mass,
+   where now a thing is put in one place and drawn there; far from one a straight line is
+   right to under a pixel, and which it is follows from the bend and not from a setting.
 2. **What a time bubble does to light.** `Node::bubble` slows what is in it by decree
    and has no metric, so nothing says whether light crossing one is held up, bent or
    changed in colour. What is seen of a thing inside is already slowed, since what is
-   kept is what it did by the world's clock. *The owner's.*
+   kept is what it did by the world's clock. *The owner's:* whether a bubble counts as a
+   valid spacetime, and if it does, what its metric is.
 3. **The light on things.** A picture has one light, as strong as the camera sees it to
    be. When a star goes out, a planet it lit goes dark with it on the screen, though the
    last light still has to go by way of the planet: early by as much longer as that way
