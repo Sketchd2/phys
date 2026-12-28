@@ -73,9 +73,14 @@ impl Between for Network {
     }
 }
 
+thread_local! {
+    /// Whether this thread is one of [`shared`]'s, whose work is not to be shared again.
+    static SHARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// `work` on each of `a`, by as many threads as there are, in order.
 pub(crate) fn shared<A: Sync, T: Send>(a: &[A], work: impl Fn(&A) -> T + Sync) -> Vec<T> {
-    let threads = crate::electrons::linalg::workers().min(a.len());
+    let threads = if SHARED.get() { 1 } else { crate::electrons::linalg::workers().min(a.len()) };
     if threads <= 1 {
         return a.iter().map(work).collect();
     }
@@ -84,6 +89,7 @@ pub(crate) fn shared<A: Sync, T: Send>(a: &[A], work: impl Fn(&A) -> T + Sync) -
         let hands: Vec<_> = (0..threads)
             .map(|_| {
                 s.spawn(|| {
+                    SHARED.set(true);
                     let mut mine = Vec::new();
                     loop {
                         let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

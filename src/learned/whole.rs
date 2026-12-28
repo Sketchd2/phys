@@ -8,23 +8,28 @@
 //! `SOLVER BOXES.txt OUT [ARGUMENT..] NAME..` answers for the electrons (`examples/surface_box.rs`, the
 //! graphics card's `box_on_card`, or `examples/stand_in.rs` to try this on); `gpu/examples/substance.rs` is this
 //! program and the card's solver in one. The directory `GIVEN` holds
-//! `start.surface`, whose elements, masses and walls are used; `molecules.txt`, the
+//! `start.surface`, whose elements and masses are used; `molecules.txt`, the
 //! shapes of a lone molecule to be solved; and `states.txt`, a line `KELVIN G/CM3` for each state to be run,
 //! from the coldest liquid to the hot gas.
 //!
 //! 1. **The molecule by itself**: `molecules.txt` solved, its own energy fitted; it is solved once more at rest,
 //!    and its charges are those that make its dipole.
-//! 2. **Rounds**, [`ROUNDS`] of [`BOXES`] boxes of eight molecules. Each round's arrangements are where the
-//!    surface as it stands takes the molecules: the first round has only the charges, the walls and the molecules' own
-//!    energy, and each later one the large network taught on all boxes before. Where a surface knows nothing its
+//! 2. **Two by two**: [`PAIRS`] pairs of molecules, each in a shape its own energy lets it take at the hottest of the
+//!    states, turned and placed at random, solved. A first
+//!    large network is taught them, those that hold more than [`STEEP`] left out, and the walls are where the nearest of
+//!    the taught were: nearer than that it has been told nothing. One pair stays beside every box from here on.
+//!    The first round is drawn by what this network says of every two molecules in a box, added up;
+//!    of a crowd it has been told nothing, and asked of one it says nonsense.
+//! 3. **Rounds**, [`ROUNDS`] of [`BOXES`] boxes of eight molecules. Each round's arrangements are where the
+//!    surface as it stands takes the molecules, by the large network taught on all before. Where a surface knows nothing its
 //!    molecules come apart, and what they were like just before is what it most needs to be told. Three
 //!    of each round's are solved at a second size, for how hard they push ([`super::teach`]).
 //!    What the network says of a round's boxes before it is taught them is its true miss, and is printed.
-//! 3. **The small network**, taught by the large one on what the large one's runs went
+//! 4. **The small network**, taught by the large one on what the large one's runs went
 //!    through, and then again with its own runs added.
-//! 4. **The states**, with 27 molecules, on the small network. A state that loses a molecule
+//! 5. **The states**, with 27 molecules, on the small network. A state that loses a molecule
 //!    is a lesson, and it is taught and run again, twice at most.
-//! 5. **The last correction**: [`LAST`] boxes from the small network's runs, solved; and the
+//! 6. **The last correction**: [`LAST`] boxes from the small network's runs, solved; and the
 //!    properties ([`super::free`]).
 //!
 //! Each stage is left in the directory `WORK`, some hundred megabytes, and not done twice, so the same
@@ -34,7 +39,10 @@
 use super::large::Large;
 use super::run::{go, How};
 use super::teach::{arrangements, boxes, miss, push, sound, teach, teach_small, Box, Course, Small};
+use super::free::turned;
+use super::ring::{Boxes, Pace, Vessel};
 use super::{Answer, Arrangement, Between, Surface};
+use crate::rng::{Purpose, Stream};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
@@ -43,6 +51,12 @@ const ROUNDS: usize = 4;
 const BOXES: usize = 10;
 /// Of a round's boxes, those that are another one at a second size.
 const WIDER: usize = 3;
+/// Pairs of molecules solved in the open, how near their nearest atoms may be and how far, bohr (the
+/// size of any atom, and out of any atom's reach), and the most they may hold to be taught, hartree (40 kcal/mol, some
+/// 4 kT at the hottest the goal names).
+const PAIRS: usize = 48;
+const NEAR: [f64; 2] = [2.0, 8.0];
+const STEEP: f64 = 0.064;
 /// Boxes for the last correction.
 const LAST: usize = 60;
 /// Molecules in a box that is solved, and in one that is run.
@@ -52,12 +66,44 @@ const MANY: usize = 27;
 const MEV: f64 = 27211.386;
 const ANGSTROM: f64 = 0.529177210903;
 
-/// Before anything has been learned.
-struct Nothing;
+/// What a network says of a box taken two molecules at a time, in the open.
+struct TwoByTwo<'a> {
+    net: &'a Large,
+    atoms: usize,
+}
 
-impl Between for Nothing {
+impl TwoByTwo<'_> {
+    fn answer(&self, a: &Arrangement) -> Answer {
+        let n = self.atoms;
+        let mut out = Answer { energy: 0.0, forces: vec![[0.0; 3]; a.at.len()], stretch: 0.0 };
+        // Which two molecules, and how many boxes from the first the second is.
+        let mut met = std::collections::BTreeSet::new();
+        for p in super::network::pairs(a, self.net.reach) {
+            let shift: [i32; 3] = std::array::from_fn(|k| if a.edge.is_finite() { ((p.d[k] - (a.at[p.j][k] - a.at[p.i][k])) / a.edge).round() as i32 } else { 0 });
+            let (i, j) = (p.i / n, p.j / n);
+            if i != j || shift != [0; 3] {
+                // A molecule and its own image are met from both sides, and are one meeting.
+                met.insert(if i < j || (i == j && shift > [0; 3]) { (i, j, shift) } else { (j, i, shift.map(|x| -x)) });
+            }
+        }
+        for (i, j, shift) in met {
+            let mut at = a.at[i * n..][..n].to_vec();
+            at.extend(a.at[j * n..][..n].iter().map(|x| -> [f64; 3] { std::array::from_fn(|k| if shift[k] == 0 { x[k] } else { x[k] + a.edge * shift[k] as f64 }) }));
+            let kinds = a.kinds[i * n..][..n].iter().chain(&a.kinds[j * n..][..n]).copied().collect();
+            let said = self.net.answer(&Arrangement { edge: f64::INFINITY, kinds, at });
+            out.energy += said.energy;
+            out.stretch += said.stretch;
+            for (f, m) in said.forces.iter().zip((i * n..(i + 1) * n).chain(j * n..(j + 1) * n)) {
+                (0..3).for_each(|k| out.forces[m][k] += f[k]);
+            }
+        }
+        out
+    }
+}
+
+impl Between for TwoByTwo<'_> {
     fn answers(&self, a: &[Arrangement]) -> Vec<Answer> {
-        a.iter().map(|a| Answer { energy: 0.0, forces: vec![[0.0; 3]; a.at.len()], stretch: 0.0 }).collect()
+        super::shared(a, |a| self.answer(a))
     }
 }
 
@@ -140,6 +186,68 @@ impl Work {
     }
 }
 
+/// Before anything between molecules has been learned.
+struct Nothing;
+
+impl Between for Nothing {
+    fn answers(&self, a: &[Arrangement]) -> Vec<Answer> {
+        a.iter().map(|a| Answer { energy: 0.0, forces: vec![[0.0; 3]; a.at.len()], stretch: 0.0 }).collect()
+    }
+}
+
+/// `n` shapes a molecule by itself takes at a temperature: nuclei are never at rest, and a
+/// network that was shown them so throws every bond about when it is first run.
+fn shapes(surface: &Surface, kelvin: f64, n: usize) -> Vec<Vec<[f64; 3]>> {
+    let alone = (0..n).map(|i| Vessel::new(surface, 1, f64::INFINITY, kelvin, 2, i as u64)).collect();
+    let mut all = Boxes { surface, engine: &Nothing, boxes: alone, pace: Pace::default(), spent: [0.0; 3], still: false };
+    all.begin(0.05, 2000);
+    // Half a picosecond, which is some fifty of a light atom's own swings.
+    let steps = (500.0 / all.covers()) as usize;
+    (0..steps).for_each(|_| all.step());
+    all.boxes.iter().map(|b| b.whole().swap_remove(0)).collect()
+}
+
+/// Pairs of molecules, each turned any way and the second in any direction, the nearest of
+/// one's atoms to the other's at a distance drawn evenly over [`NEAR`].
+fn pairs(surface: &Surface, kelvin: f64) -> String {
+    let mut stream = Stream::at(1, 5, 0, Purpose::Teaching);
+    let mut out = String::new();
+    let shapes = shapes(surface, kelvin, 2 * PAIRS);
+    for i in 0..PAIRS {
+        let (one, other) = (turned(&shapes[2 * i], &mut stream), turned(&shapes[2 * i + 1], &mut stream));
+        let d: [f64; 3] = std::array::from_fn(|_| stream.normal());
+        let n = d.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let want = NEAR[0] + (NEAR[1] - NEAR[0]) * (i as f64 + stream.uniform()) / PAIRS as f64;
+        let moved = |by: f64| -> Vec<[f64; 3]> { other.iter().map(|x| std::array::from_fn(|k| x[k] + by * d[k] / n)).collect() };
+        let apart = |by: f64| one.iter().flat_map(|a| moved(by).into_iter().map(|b| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt()).collect::<Vec<_>>()).fold(f64::INFINITY, f64::min);
+        // From far off, in, until they are as near as they are to be.
+        let mut by = 50.0;
+        while apart(by) > want {
+            by -= 0.5 * (apart(by) - want).max(1e-6);
+        }
+        let mut at = one.clone();
+        at.extend(moved(by));
+        put(&mut out, surface, &format!("p{i:02}"), &Arrangement { edge: 0.0, kinds: surface.kinds(2), at });
+    }
+    out
+}
+
+/// The nearest any two kinds of atom of different molecules are in some arrangements, bohr.
+fn nearest<'a>(surface: &Surface, of: impl Iterator<Item = &'a Arrangement>) -> Vec<f64> {
+    let (kinds, atoms) = (surface.elements.len(), surface.own.atoms);
+    let mut out = vec![f64::INFINITY; kinds * kinds];
+    for a in of {
+        for p in super::network::pairs(a, 2.0 * NEAR[1]).iter().filter(|p| p.i / atoms != p.j / atoms) {
+            let r = p.d.iter().map(|x| x * x).sum::<f64>().sqrt();
+            let (i, j) = (a.kinds[p.i], a.kinds[p.j]);
+            for k in [i * kinds + j, j * kinds + i] {
+                out[k] = out[k].min(r);
+            }
+        }
+    }
+    out
+}
+
 /// The charges that make the dipole a molecule at rest was found to have. One dipole tells them
 /// only where few kinds of atom share it, and what it does not tell is refused. (Taken from
 /// every shape solved, bent and stretched, they came out a tenth too small for water at
@@ -211,24 +319,48 @@ pub fn run(args: Vec<String>) {
     w.say(&format!("its charges are {:.4?}", own.charges.each));
     let atoms = own.own.atoms;
 
-    // 2. Rounds.
+    // 2. Two by two.
+    if !w.has("pairs.txt") {
+        w.write("pairs.txt", &pairs(&own, given.iter().fold(0.0, |t, g| g[0].max(t))));
+    }
+    w.solve("pairs.txt");
+    let mut two = w.solved(&own, "pairs.txt");
+    let tried = two.len();
+    two.retain(|b| b.solved.energy + own.charges.answer(&b.solved.a).energy < STEEP);
+    assert!(two.len() > PAIRS / 4, "of {tried} pairs {} hold little enough to be taught", two.len());
+    own.walls.nearest = nearest(&own, two.iter().map(|b| &b.solved.a));
+    w.say(&format!("{} of {tried} pairs are taught; none nearer than {:.2?} A by kinds", two.len(), own.walls.nearest.iter().map(|x| x * ANGSTROM).collect::<Vec<_>>()));
+    if !w.has("pairs.large") {
+        // It is to be used on the states, so what an atom sees is counted by what it will see there.
+        let usual = Course::usual(own.elements.len());
+        let mean = given.iter().map(|g| g[1]).sum::<f64>() / given.len() as f64;
+        let each = own.masses.iter().sum::<f64>() / super::run::GRAM / atoms as f64;
+        let crowd = mean / each * super::run::CM.powi(3) * 4.0 / 3.0 * std::f64::consts::PI * usual.reach.powi(3);
+        let net = teach(&own, &two, &[], &Course { crowd: Some(crowd), sizes: 0, ..usual }, &mut |_, _| {});
+        let off = miss(&net, &two.iter().collect::<Vec<_>>());
+        w.write("pairs.large", &net.written());
+        w.keep("pairs.large");
+        w.say(&format!("a first network is taught them, and is off them by {:.2} meV an atom, forces {:.0} meV/A", off[1] * MEV, off[2] * MEV / ANGSTROM));
+    }
+
+    // 3. Rounds.
     let mut all: Vec<Box> = Vec::new();
     for round in 0..ROUNDS {
         let (list, net) = (format!("round-{round}.txt"), format!("round-{round}.large"));
-        let before: Option<Large> = round.checked_sub(1).map(|r| Large::read(&w.read(&format!("round-{r}.large"))).expect("a large network"));
+        let before = Large::read(&w.read(&round.checked_sub(1).map_or("pairs.large".into(), |r| format!("round-{r}.large")))).expect("a large network");
         if !w.has(&list) {
-            let engine: &dyn Between = before.as_ref().map_or(&Nothing, |l| l);
             let states: Vec<[f64; 5]> = spread(given.len(), BOXES, round).into_iter().map(|i| [given[i][0], given[i][1], FEW as f64, 1.0, 2.0]).collect();
             let run = format!("round-{round}");
-            go(&own, engine, &w.file(&run), &states, &How { seed: 100 + round as u64, lone: Some(1), settle: Some(0.4), keep: 0.01, ..How::default() });
+            let two = TwoByTwo { net: &before, atoms };
+            go(&own, if round == 0 { &two } else { &before }, &w.file(&run), &states, &How { seed: 100 + round as u64, lone: Some(1), settle: Some(0.4), keep: 0.01, ..How::default() });
             w.write(&list, &chosen(&w, &own, &run, round, atoms));
             w.say(&format!("round {round}: the arrangements are drawn"));
         }
         w.solve(&list);
         let new = w.solved(&own, &list);
-        if let Some(net) = &before {
-            let [mean, scatter, force] = miss(net, &new.iter().collect::<Vec<_>>());
-            let hard = push(net, &new, atoms).map_or(String::new(), |(n, [m, r])| format!("; {n} at two sizes push off {m:+.0}, {r:.0} bar"));
+        if !new.is_empty() {
+            let [mean, scatter, force] = miss(&before, &new.iter().collect::<Vec<_>>());
+            let hard = push(&before, &new, atoms).map_or(String::new(), |(n, [m, r])| format!("; {n} at two sizes push off {m:+.0}, {r:.0} bar"));
             w.say(&format!("round {round}: before it was taught them the network was off its {} boxes by {:+.2}, scattered {:.2} meV an atom, forces {:.0} meV/A{hard}", new.len(), mean * MEV, scatter * MEV, force * MEV / ANGSTROM));
         }
         all.extend(new);
@@ -239,7 +371,7 @@ pub fn run(args: Vec<String>) {
             let (kept, shown): (Vec<Box>, Vec<Box>) = all.iter().cloned().partition(|b| last && judges(&all, round).contains(&b.name));
             let course = Course { steps: if last { Course::usual(1).steps } else { 3400 }, ..Course::usual(own.elements.len()) };
             let best = (1..=if last { 3 } else { 1 }).map(|seed| {
-                let net = teach(&own, &shown, &Course { seed, ..course }, &mut |_, _| {});
+                let net = teach(&own, &shown, &two, &Course { seed, ..course }, &mut |_, _| {});
                 let off = if last { miss(&net, &kept.iter().collect::<Vec<_>>()) } else { [0.0; 3] };
                 if last {
                     w.say(&format!("start {seed}: off by {:+.2}, scattered {:.2} meV an atom, forces {:.0} meV/A on {} boxes kept back", off[0] * MEV, off[1] * MEV, off[2] * MEV / ANGSTROM, kept.len()));
@@ -253,7 +385,7 @@ pub fn run(args: Vec<String>) {
     }
     let large = Large::read(&w.read(&format!("round-{}.large", ROUNDS - 1))).expect("a large network");
 
-    // 3. The small network, on what the large one's runs went through, and then on its own.
+    // 4. The small network, on what the large one's runs went through, and then on its own.
     let mut met: Vec<Arrangement> = Vec::new();
     let take = |met: &mut Vec<Arrangement>, run: &str| {
         let (by, holes) = w.seen(&own, run);
@@ -275,7 +407,7 @@ pub fn run(args: Vec<String>) {
         w.say("every state is run on it, eight molecules each");
     }
     take(&mut met, "first");
-    // 4. The states.
+    // 5. The states.
     let mut name = String::from("small-0");
     for again in 0..3 {
         name = format!("small-{again}");
@@ -300,7 +432,7 @@ pub fn run(args: Vec<String>) {
         take(&mut met, &name);
     }
 
-    // 5. The last correction.
+    // 6. The last correction.
     let s = w.surface(&format!("{name}.surface"));
     let beads = format!("{name}-beads");
     if !w.has(&format!("{beads}/states.txt")) {
@@ -397,6 +529,53 @@ mod tests {
         // Off the molecule's own axis no charge to a kind makes it.
         assert!(charged(&s, &format!("dipole {} {} {}\n", d[0], d[1], d[2] + 1.0)).is_err());
         assert!(charged(&s, "energy -76\n").is_err());
+    }
+
+    #[test]
+    fn pairs_are_as_near_as_they_are_to_be() {
+        let s = Surface::read(include_str!("../../tests/data/small.surface")).expect("a surface");
+        let all = arrangements(&s, &pairs(&s, 1000.0)).expect("pairs");
+        assert_eq!(all.len(), PAIRS);
+        // No two molecules are of one shape.
+        let bond = |m: &[[f64; 3]]| (0..3).map(|k| (m[1][k] - m[0][k]).powi(2)).sum::<f64>().sqrt();
+        let bonds: Vec<f64> = all.iter().flat_map(|a| a.1.at.chunks_exact(3).map(bond).collect::<Vec<_>>()).collect();
+        let mean = bonds.iter().sum::<f64>() / bonds.len() as f64;
+        let spread = (bonds.iter().map(|b| (b - mean).powi(2)).sum::<f64>() / bonds.len() as f64).sqrt();
+        assert!(spread > 0.02 * mean && spread < 0.2 * mean, "{mean} {spread}");
+        for (i, (_, a)) in all.iter().enumerate() {
+            let near = nearest(&s, std::iter::once(a)).into_iter().fold(f64::INFINITY, f64::min);
+            let from = NEAR[0] + (NEAR[1] - NEAR[0]) * i as f64 / PAIRS as f64;
+            assert!(near > from - 1e-4 && near < from + (NEAR[1] - NEAR[0]) / PAIRS as f64 + 1e-4, "{i}: {near}");
+        }
+        // By kinds, and the same either way round.
+        let walls = nearest(&s, all.iter().map(|a| &a.1));
+        assert!(walls[1] == walls[2] && walls.iter().all(|w| *w >= NEAR[0] - 1e-6 && *w < 6.0), "{walls:?}");
+    }
+
+    /// Two by two is the whole of two molecules in the open, and of a crowd its forces and its
+    /// answer to the edge are its energy's slopes, images and all.
+    #[test]
+    fn two_by_two_is_one_energy() {
+        let shape = super::super::large::Shape { kinds: 2, channels: 3, radials: 3, hidden: 4, last: 3 };
+        let mut net = Large::new(shape, 6.0, 0.1, 10.0, 0.0, 3);
+        net.numbers.iter_mut().enumerate().for_each(|(i, x)| *x += 0.3 * (i as f64).sin());
+        let two = TwoByTwo { net: &net, atoms: 3 };
+        let kinds: Vec<usize> = [0, 1, 1].repeat(3);
+        let at: Vec<[f64; 3]> = [[0.0, 0.0, 0.0], [4.0, 3.0, 1.0], [2.0, 6.5, 5.5]].iter().flat_map(|m: &[f64; 3]| [[0.0; 3], [1.8, 0.1, 0.0], [-0.5, 1.7, 0.2]].map(|x: [f64; 3]| std::array::from_fn(|k| x[k] + m[k]))).collect();
+        let some = Arrangement { edge: f64::INFINITY, kinds: kinds[..6].into(), at: at[..6].to_vec() };
+        let (a, b) = (two.answer(&some), net.answer(&some));
+        assert!(a.energy.abs() > 1e-6 && (a.energy - b.energy).abs() < 1e-12 && (a.stretch - b.stretch).abs() < 1e-12);
+        let a = Arrangement { edge: 7.5, kinds: kinds.into(), at };
+        let said = two.answer(&a);
+        let h = 1e-4;
+        for (i, k) in [(0, 0), (4, 1), (8, 2)] {
+            let moved = |by: f64| { let mut b = a.clone(); b.at[i][k] += by; two.answer(&b).energy };
+            let want = -(moved(h) - moved(-h)) / (2.0 * h);
+            assert!((said.forces[i][k] - want).abs() < 1e-6, "{} {want}", said.forces[i][k]);
+        }
+        let grown = |by: f64| two.answer(&Arrangement { edge: a.edge * by, at: a.at.iter().map(|x| x.map(|x| x * by)).collect(), ..a.clone() }).energy;
+        let want = (grown(1.0 + h) - grown(1.0 - h)) / (2.0 * h);
+        assert!((said.stretch - want).abs() < 1e-5, "{} {want}", said.stretch);
     }
 
     #[test]

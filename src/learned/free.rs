@@ -263,7 +263,7 @@ impl Virial {
 }
 
 /// A molecule turned any way about its first atom.
-fn turned(shape: &[[f64; 3]], stream: &mut Stream) -> Vec<[f64; 3]> {
+pub(super) fn turned(shape: &[[f64; 3]], stream: &mut Stream) -> Vec<[f64; 3]> {
     let q: [f64; 4] = std::array::from_fn(|_| stream.normal());
     let n = q.iter().map(|x| x * x).sum::<f64>().sqrt();
     let [a, b, c, d] = q.map(|x| x / n);

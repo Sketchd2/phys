@@ -196,7 +196,7 @@ impl Vessel {
     }
 
     /// Every bead's place.
-    fn whole(&self) -> Vec<Vec<[f64; 3]>> {
+    pub fn whole(&self) -> Vec<Vec<[f64; 3]>> {
         (0..self.beads)
             .map(|j| {
                 let mut at = vec![[0.0; 3]; self.masses.len()];

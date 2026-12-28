@@ -125,11 +125,15 @@ pub fn main() {
             ..Settings::default()
         };
         // ENERGY=1 leaves the forces out.
+        // Every box solved so far needed 2 or 3 full steps. One of 27 waters (t20, 28 December)
+        // fell into a disorder it did not come out of, two hours long, and nothing is learned from
+        // the rest of such a solve: it is left as not converged.
+        const MOST: usize = 20;
         let (s, rep, g) = if std::env::var_os("ENERGY").is_some() {
-            let (s, rep) = solve(&p, 80, tolerance, &settings);
+            let (s, rep) = solve(&p, MOST, tolerance, &settings);
             (s, rep, Vec::new())
         } else {
-            solve_with_gradient(&p, 80, tolerance, &settings)
+            solve_with_gradient(&p, MOST, tolerance, &settings)
         };
         let solved = clock.elapsed().as_secs_f64() - rep.gradient_seconds;
         let mut out = format!(

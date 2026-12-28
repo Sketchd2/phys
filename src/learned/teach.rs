@@ -75,6 +75,10 @@ pub struct Course {
     /// The length by which a miss of the energy's answer to the edge, an atom, is counted
     /// beside a force's, bohr.
     pub push: f64,
+    /// How many neighbours an atom is taken to have, which what it sees is counted by: the
+    /// boxes' own, if nothing is said. Two molecules by themselves have few, and a network
+    /// scaled for those is thrown far by a liquid's, and by their own coming and going.
+    pub crowd: Option<f64>,
     pub seed: u64,
 }
 
@@ -91,6 +95,7 @@ impl Course {
             alone: 1,
             sizes: 1,
             push: 0.71 / ANGSTROM,
+            crowd: None,
             seed: 1,
         }
     }
@@ -178,8 +183,8 @@ pub fn boxes(surface: &Surface, list: &std::path::Path, solved: &std::path::Path
 }
 
 /// A network taught on `boxes`, by `course`; `tell` is called now and then with the step and
-/// the numbers kept so far.
-pub fn teach(surface: &Surface, boxes: &[Box], course: &Course, tell: &mut dyn FnMut(usize, &Large)) -> Large {
+/// the numbers kept so far. Of `beside`, small and cheap (two molecules in the open), one goes with every box.
+pub fn teach(surface: &Surface, boxes: &[Box], beside: &[Box], course: &Course, tell: &mut dyn FnMut(usize, &Large)) -> Large {
     assert!(!boxes.is_empty(), "nothing to teach from");
     let atoms = surface.own.atoms;
     // The unit is what the forces come to over a twentieth of the reach, so that what is
@@ -190,7 +195,7 @@ pub fn teach(surface: &Surface, boxes: &[Box], course: &Course, tell: &mut dyn F
     let count = boxes.iter().map(|b| b.solved.a.at.len()).sum::<usize>() as f64;
     let rest = boxes.iter().map(|b| b.solved.energy).sum::<f64>() / count;
     let near = boxes.iter().map(|b| 2 * pairs(&b.solved.a, course.reach).len()).sum::<usize>() as f64 / count;
-    let mut net = Large::new(course.shape, course.reach, unit, near, rest, course.seed);
+    let mut net = Large::new(course.shape, course.reach, unit, course.crowd.unwrap_or(near), rest, course.seed);
     let alone: Vec<Solved> = boxes.iter().flat_map(|b| b.solved.a.at.chunks_exact(atoms)).map(|x| Solved {
         a: Arrangement { edge: f64::INFINITY, kinds: surface.kinds(1), at: x.to_vec() },
         energy: 0.0,
@@ -213,6 +218,9 @@ pub fn teach(surface: &Surface, boxes: &[Box], course: &Course, tell: &mut dyn F
         let mut more = |by: Vec<f64>| slope.iter_mut().zip(by).for_each(|(a, b)| *a += b);
         if course.alone > 0 && step % course.alone == 0 {
             more(net.lesson::<f32>(&alone[(stream.uniform() * alone.len() as f64) as usize % alone.len()], weight(length)).1);
+        }
+        if !beside.is_empty() {
+            more(net.lesson::<f32>(&beside[(stream.uniform() * beside.len() as f64) as usize % beside.len()].solved, weight(length)).1);
         }
         if along >= course.turn && course.sizes > 0 && step % course.sizes == 0 && !two.is_empty() {
             let (a, b) = two[(stream.uniform() * two.len() as f64) as usize % two.len()];
@@ -564,7 +572,7 @@ pub fn run(args: Vec<String>) {
         }
         line
     };
-    let net = teach(&surface, &taught, &course, &mut |step, net| {
+    let net = teach(&surface, &taught, &[], &course, &mut |step, net| {
         if step % (course.steps / 8).max(1) == 0 {
             println!("{step} lessons, {:.0} s; kept back, energy off and scattered meV an atom, forces meV/A:{}", clock.elapsed().as_secs_f64(), score(net));
         }
