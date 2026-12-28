@@ -26,7 +26,9 @@
 //!    four is solved at a second size, for how hard they push ([`super::teach`]).
 //!    What the network says of a round's boxes before it is taught them is its true miss, and is printed.
 //! 4. **The small network**, taught by the large one on what the large one's runs went
-//!    through, and then again with its own runs added.
+//!    through, and then again with its own runs added. One arrangement in ten is there a second time with a
+//!    molecule carried towards its neighbours, as near as the walls allow: a run seldom shows two molecules at
+//!    their nearest, and that is where a network that was not taught it lets one through another.
 //! 5. **The states**, with 27 molecules, on the small network. A state that loses a molecule
 //!    is a lesson, and it is taught and run again, twice at most.
 //! 6. **The last correction**: [`LAST`] boxes from the small network's runs, solved; and the
@@ -233,6 +235,37 @@ fn pairs(surface: &Surface, kelvin: f64) -> String {
     out
 }
 
+/// One arrangement in ten again, with one of its molecules carried whole in some direction until an
+/// atom of it is as near another's as somewhere between where the walls stand and where it was.
+fn jostled(surface: &Surface, met: &[Arrangement]) -> Vec<Arrangement> {
+    let (atoms, kinds) = (surface.own.atoms, surface.elements.len());
+    let mut stream = Stream::at(1, 6, 0, Purpose::Teaching);
+    // How near the walls the molecule's nearest is, in shares of what they allow.
+    let near = |a: &Arrangement, m: usize| super::network::pairs(a, 2.0 * NEAR[1].min(0.5 * a.edge)).iter().filter(|p| (p.i / atoms == m) != (p.j / atoms == m)).map(|p| p.d.iter().map(|x| x * x).sum::<f64>().sqrt() / surface.walls.nearest[a.kinds[p.i] * kinds + a.kinds[p.j]]).fold(f64::INFINITY, f64::min);
+    let mut out = Vec::new();
+    for a in met.iter().step_by(10).filter(|a| a.at.len() > atoms) {
+        let m = (stream.uniform() * (a.at.len() / atoms) as f64) as usize % (a.at.len() / atoms);
+        let was = near(a, m);
+        let want = 1.0 + stream.uniform() * (was - 1.0);
+        let d: [f64; 3] = std::array::from_fn(|_| stream.normal());
+        let n = d.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let mut b = a.clone();
+        // By small steps, for its nearest changes as it goes; some directions lead between the others.
+        for _ in 0..60 {
+            let mut next = b.clone();
+            next.at[m * atoms..(m + 1) * atoms].iter_mut().for_each(|x| (0..3).for_each(|k| x[k] += 0.05 * d[k] / n));
+            if near(&next, m) < want {
+                break;
+            }
+            b = next;
+        }
+        if near(&b, m) < was {
+            out.push(b);
+        }
+    }
+    out
+}
+
 /// The nearest any two kinds of atom of different molecules are in some arrangements, bohr.
 fn nearest<'a>(surface: &Surface, of: impl Iterator<Item = &'a Arrangement>) -> Vec<f64> {
     let (kinds, atoms) = (surface.elements.len(), surface.own.atoms);
@@ -400,8 +433,9 @@ pub fn run(args: Vec<String>) {
         // Every box as it was solved, too.
         met.extend(all.iter().skip(round).step_by(ROUNDS.len()).map(|b| b.solved.a.clone()));
     }
+    let hard = |met: &[Arrangement]| -> Vec<Arrangement> { met.iter().cloned().chain(jostled(&own, met)).collect() };
     if !w.has("first.surface") {
-        w.write("first.surface", &teach_small(&own, std::slice::from_ref(&large), met.clone(), &Small { passes: 15, ..Small::usual() }).written());
+        w.write("first.surface", &teach_small(&own, std::slice::from_ref(&large), hard(&met), &Small { passes: 15, ..Small::usual() }).written());
         w.say(&format!("the small network is taught {} arrangements", met.len()));
     }
     let every = |molecules: usize, copies: f64, ps: f64| given.iter().map(|g| [g[0], g[1], molecules as f64, copies, ps]).collect::<Vec<[f64; 5]>>();
@@ -419,7 +453,7 @@ pub fn run(args: Vec<String>) {
         if !w.has(&file) {
             let from = if again == 0 { own.clone() } else { w.surface(&format!("small-{}.surface", again - 1)) };
             let course = Small { on: again > 0, pace: if again > 0 { 1e-3 } else { Small::usual().pace }, passes: if again > 0 { 10 } else { Small::usual().passes }, ..Small::usual() };
-            w.write(&file, &teach_small(&from, std::slice::from_ref(&large), met.clone(), &course).written());
+            w.write(&file, &teach_small(&from, std::slice::from_ref(&large), hard(&met), &course).written());
             w.keep(&file);
             w.say(&format!("{name} is taught {} arrangements", met.len()));
         }
@@ -581,6 +615,26 @@ mod tests {
         let grown = |by: f64| two.answer(&Arrangement { edge: a.edge * by, at: a.at.iter().map(|x| x.map(|x| x * by)).collect(), ..a.clone() }).energy;
         let want = (grown(1.0 + h) - grown(1.0 - h)) / (2.0 * h);
         assert!((said.stretch - want).abs() < 1e-5, "{} {want}", said.stretch);
+    }
+
+    #[test]
+    fn a_jostled_molecule_is_nearer_and_not_too_near() {
+        let mut s = Surface::read(include_str!("../../tests/data/small.surface")).expect("a surface");
+        s.walls.nearest = vec![3.8, 2.7, 2.7, 2.3];
+        // Eight molecules on a loose grid, many times over.
+        let a = Arrangement { edge: 13.0, kinds: s.kinds(8), at: (0..8).flat_map(|i| s.own.shape.iter().map(|x| std::array::from_fn(|k| x[k] + 6.5 * (i >> k & 1) as f64)).collect::<Vec<[f64; 3]>>()).collect() };
+        let met = vec![a.clone(); 400];
+        let got = jostled(&s, &met);
+        assert!(got.len() > 25 && got.len() <= 40, "{}", got.len());
+        let was = nearest(&s, std::iter::once(&a));
+        let is = nearest(&s, got.iter());
+        assert!(is.iter().zip(&s.walls.nearest).all(|(r, w)| r >= w) && is.iter().zip(&was).any(|(r, w)| *r < 0.8 * w), "{is:?} {was:?}");
+        for b in &got {
+            // One molecule moved, whole.
+            let moved: Vec<usize> = (0..8).filter(|m| (0..3).any(|k| (b.at[3 * m][k] - a.at[3 * m][k]).abs() > 1e-9)).collect();
+            assert_eq!(moved.len(), 1);
+            (0..3).for_each(|k| assert!((b.at[3 * moved[0] + 1][k] - b.at[3 * moved[0]][k] - s.own.shape[1][k] + s.own.shape[0][k]).abs() < 1e-9));
+        }
     }
 
     #[test]
