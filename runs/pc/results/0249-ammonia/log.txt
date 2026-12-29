@@ -643,3 +643,8 @@ r4n7: -455.3449698928 in 2 steps, 359 s
 r4n8: -455.4349378698 in 2 steps, 389 s
 r4n9: -455.3950973939 in 2 steps, 268 s
 r4n10: -455.4958065484 in 2 steps, 353 s
+r4w1: -455.4889377791 in 2 steps, 409 s
+r4w3: -455.4145427442 in 2 steps, 392 s
+r4w0: -455.4381232780 in 2 steps, 349 s
+14 of round-4.txt solved, 378 s each
+round 4: before it was taught them the network was off its 14 boxes by +0.83, scattered 1.51 meV an atom, forces 36 meV/A; 3 at two sizes push off -471, 822 bar
