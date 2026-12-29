@@ -235,7 +235,7 @@ fn honest(states: &[State], virial: &Virial, molar: f64) -> (Vec<State>, [f64; 2
     let by = |[e, p]: [f64; 2]| -> Vec<State> { states.iter().map(|s| State { energy: [s.energy[0], e * s.energy[1]], pressure: [s.pressure[0], p * s.pressure[1]], ..*s }).collect() };
     let times = [1.0, 1.4, 2.0, 2.8, 4.0];
     let all: Vec<[f64; 2]> = times.iter().flat_map(|e| times.map(|p| [*e, p])).collect();
-    let fits = shared(&all, |t| Free::new(&by(*t), virial.clone(), molar, None).parts[0].clone());
+    let fits = shared(&all, |t| Free::new(&by(*t), virial, molar, None).parts[0].clone());
     let best = all.iter().zip(&fits).map(|(t, f)| (t, Fit::unlikely(&f.rows, f.shape))).min_by(|a, b| a.1.total_cmp(&b.1)).expect("some").0;
     (by(*best), *best)
 }
@@ -320,19 +320,18 @@ pub struct Free {
     /// The largest `1/T` and density of the runs, which `x` and `rho` are shares of.
     most: [f64; 2],
     /// Kelvin, coldest and hottest.
-    span: [f64; 2],
+    pub(super) span: [f64; 2],
     /// Grams a mole.
-    molar: f64,
-    virial: Virial,
+    pub(super) molar: f64,
 }
 
 impl Free {
     /// What a bar is, in shares of `kT` a molecule, at a temperature and a density.
-    fn bar(molar: f64, kelvin: f64, density: f64) -> f64 {
+    pub(super) fn bar(molar: f64, kelvin: f64, density: f64) -> f64 {
         CAL_BAR_CM3 * molar / 1000.0 / (R * kelvin * density)
     }
 
-    pub fn new(states: &[State], virial: Virial, molar: f64, shape: Option<[f64; 3]>) -> Free {
+    pub fn new(states: &[State], virial: &Virial, molar: f64, shape: Option<[f64; 3]>) -> Free {
         let span = [states.iter().map(|s| s.kelvin).fold(f64::INFINITY, f64::min), states.iter().map(|s| s.kelvin).fold(0.0, f64::max)];
         let most = [1.0 / span[0], states.iter().map(|s| s.density).fold(0.0, f64::max)];
         // A run's error is from a few blocks and can come out much too small.
@@ -356,7 +355,7 @@ impl Free {
             Some(s) => Fit::shaped(rows, s),
             None => Fit::new(rows),
         };
-        Free { parts: vec![fit], most, span, molar, virial }
+        Free { parts: vec![fit], most, span, molar }
     }
 
     /// Moved by `<D> - var(D)/2kT` at some states: kelvin, density, that in shares of `kT` a
@@ -388,7 +387,7 @@ impl Free {
         boxes.iter().map(|([t, r], _, e)| [*t, *r, (e - (0.5 * scatter * scatter + both) / (t * t)) / molecules, scatter / t / molecules]).collect()
     }
 
-    fn at(&self, t: f64, density: f64, of: Of) -> f64 {
+    pub(super) fn at(&self, t: f64, density: f64, of: Of) -> f64 {
         self.parts.iter().map(|p| p.at(1.0 / t / self.most[0], density / self.most[1], of)).sum()
     }
 
@@ -409,42 +408,6 @@ impl Free {
         let off = |r: f64| self.pressure(t, r) - bar;
         let i = (0..PLACES).rev().find(|&i| off(place(i)) < 0.0 && off(place(i + 1)) >= 0.0)?;
         Some(crossing(place(i), place(i + 1), &off))
-    }
-
-    /// How much more a molecule's chemical potential is in the liquid than in the gas, in `kT`; the
-    /// gas is ideal but for its second virial coefficient.
-    fn harder(&self, t: f64, bar: f64) -> Option<f64> {
-        let r = self.density(t, bar)?;
-        let b = self.virial.at(t);
-        let ideal = bar * Free::bar(self.molar, t, 1.0);
-        let gas = if (b * ideal).abs() < 1e-9 { ideal } else { ((1.0 + 4.0 * b * ideal).max(0.0).sqrt() - 1.0) / (2.0 * b) };
-        if 1.0 + 4.0 * b * ideal <= 0.0 {
-            return None; // Past what the second coefficient can say, the gas gathers.
-        }
-        Some(r.ln() + self.at(t, r, Of::Whole) + self.at(t, r, Of::Push) - gas.ln() - 2.0 * b * gas)
-    }
-
-    /// Where the liquid and the gas are in balance at a pressure, kelvin.
-    pub fn boils(&self, bar: f64) -> Option<f64> {
-        const PLACES: usize = 60;
-        let place = |i: usize| 1.0 / ((1.0 - i as f64 / PLACES as f64) / self.span[0] + i as f64 / PLACES as f64 / self.span[1]);
-        let mut last: Option<(f64, f64)> = None;
-        for t in (0..=PLACES).map(place) {
-            let Some(d) = self.harder(t, bar) else {
-                last = None;
-                continue;
-            };
-            if let Some((was, _)) = last.filter(|l| l.1 < 0.0 && d >= 0.0) {
-                return Some(crossing(was, t, &|t| self.harder(t, bar).unwrap_or(f64::INFINITY)));
-            }
-            last = Some((t, d));
-        }
-        None
-    }
-
-    /// What it takes to boil it at a temperature, kcal/mol: to separate molecules, and what they do to make room.
-    pub fn vaporising(&self, t: f64, bar: f64) -> Option<f64> {
-        self.density(t, bar).map(|r| -self.energy(t, r) + R * t)
     }
 }
 
@@ -544,7 +507,7 @@ pub fn run(args: Vec<String>) {
     let molar = surface.masses.iter().sum::<f64>() / super::run::GRAM * 6.02214076e23;
     let (all, times) = honest(&all, &virial, molar);
     println!("the runs' errors are taken {:.1} times as large as they say in energy and {:.1} in pressure, by how the states agree", times[0], times[1]);
-    let free = Free::new(&all, virial.clone(), molar, None);
+    let free = Free::new(&all, &virial, molar, None);
     // What each step moves the free energy by, one upon another.
     let mut moves: Vec<(&str, Vec<[f64; 4]>)> = Vec::new();
     // And what each other functional does after them all: inside molecules, and between.
@@ -578,7 +541,7 @@ pub fn run(args: Vec<String>) {
     let foretold: Vec<(f64, f64, State)> = shared(&(0..all.len()).collect::<Vec<_>>(), |&i| {
         let mut rest = all.clone();
         let s = rest.remove(i);
-        let f = Free::new(&rest, virial.clone(), molar, Some(free.parts[0].shape));
+        let f = Free::new(&rest, &virial, molar, Some(free.parts[0].shape));
         ((f.energy(s.kelvin, s.density) - s.energy[0]) / s.energy[1].max(0.025 * R * s.kelvin), (f.pressure(s.kelvin, s.density) - s.pressure[0]) / s.pressure[1].max(1.0), s)
     });
     let rms = |of: &dyn Fn(&(f64, f64, State)) -> f64| (foretold.iter().map(|x| of(x).powi(2)).sum::<f64>() / foretold.len() as f64).sqrt();
@@ -590,83 +553,79 @@ pub fn run(args: Vec<String>) {
     let mut stream = Stream::at(1, 4, 0, Purpose::Teaching);
     let mut again = |by: &[&Vec<[f64; 4]>]| -> Free {
         let some: Vec<State> = all.iter().map(|s| State { energy: [s.energy[0] + s.energy[1] * stream.normal(), s.energy[1]], pressure: [s.pressure[0] + s.pressure[1] * stream.normal(), s.pressure[1]], ..*s }).collect();
-        by.iter().fold(Free::new(&some, virial.clone(), molar, Some(free.parts[0].shape)), |f, by| f.moved(&by.iter().map(|m| [m[0], m[1], m[2] + m[3] * stream.normal(), m[3]]).collect::<Vec<_>>()))
+        by.iter().fold(Free::new(&some, &virial, molar, Some(free.parts[0].shape)), |f, by| f.moved(&by.iter().map(|m| [m[0], m[1], m[2] + m[3] * stream.normal(), m[3]]).collect::<Vec<_>>()))
     };
     let whole: Vec<&Vec<[f64; 4]>> = moves.iter().map(|m| &m.1).collect();
     let mut ways: Vec<(String, Vec<&Vec<[f64; 4]>>)> = vec![("as it was run".into(), Vec::new())];
     ways.extend(moves.iter().enumerate().map(|(i, m)| (m.0.to_string(), whole[..=i].to_vec())));
     ways.extend(others.iter().map(|(name, inside, between)| (format!("on {name}'s electrons"), [&whole[..], &[inside, between]].concat())));
+    let (waves, atoms) = (super::boiling::Waves::of(&surface), surface.own.atoms);
+    println!("a molecule alone: waves of {} K, a gas's heat capacity {:.2} cal/mol/K at 300 K", waves.kelvins.iter().map(|w| format!("{w:.0}")).collect::<Vec<_>>().join(", "), waves.heat(300.0, atoms));
+    // The temperatures the liquid's own numbers are read at, the same for every way.
+    let first = free.boils(&free.curve(), bars[0]).map(|b| b.kelvin);
     for (name, by) in &ways {
         println!("{name}:");
         let f = by.iter().fold(free.clone(), |f, by| f.moved(by));
         let drawn: Vec<Free> = (0..20).map(|_| again(by)).collect();
-        let say = |what: String, of: &(dyn Fn(&Free) -> Option<f64> + Sync), digits: usize| {
-            let got: Vec<f64> = shared(&drawn, of).into_iter().flatten().collect();
+        // One free energy's every number, those it has none of left out.
+        let numbers = |f: &Free| -> Vec<Option<f64>> {
+            let curve = f.curve();
+            let mut out = Vec::new();
+            for &bar in &bars {
+                match f.boils(&curve, bar) {
+                    Some(b) => {
+                        let heat = |r: f64| Some(waves.heat(b.kelvin, atoms) + f.holds(b.kelvin, r));
+                        out.extend([Some(b.kelvin), Some(f.takes(&b)), Some(b.liquid), Some(b.gas), heat(b.liquid), heat(b.gas)]);
+                    }
+                    None => out.extend([None; 6]),
+                }
+            }
+            out.extend(curve.critical.map_or([None; 3], |c| c.map(Some)));
+            for t in [0.8, 0.95].iter().filter_map(|s| first.map(|t| s * t)) {
+                let r = f.density(t, bars[0]);
+                out.extend([r, r.map(|r| waves.heat(t, atoms) + f.holds(t, r)), r.map(|r| 1e6 * f.gives(t, r))]);
+            }
+            out
+        };
+        let (is, again) = (numbers(&f), shared(&drawn, numbers));
+        let say = |i: usize, digits: usize| -> String {
+            let Some(x) = is[i] else { return "none".into() };
+            let got: Vec<f64> = again.iter().filter_map(|d| d[i]).collect();
             let m = got.iter().sum::<f64>() / got.len().max(1) as f64;
             let e = (got.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (got.len().max(2) - 1) as f64).sqrt();
-            match of(&f) {
-                Some(x) => println!("  {what} {x:.digits$} +- {e:.digits$}{}", if got.len() < drawn.len() { format!("; came to nothing in {} of {}", drawn.len() - got.len(), drawn.len()) } else { String::new() }),
-                None => println!("  {what} not found"),
-            }
+            format!("{x:.digits$} +- {e:.digits$}{}", if got.len() < drawn.len() { format!(" (nothing in {} of {})", drawn.len() - got.len(), drawn.len()) } else { String::new() })
         };
-        for &p in &bars {
-            say(format!("boils at {p} bar at, K:"), &|f| f.boils(p), 1);
+        println!("  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas");
+        for (i, bar) in bars.iter().enumerate() {
+            println!("  {bar} | {}", (0..6).map(|k| say(6 * i + k, [1, 2, 3, 5, 1, 1][k])).collect::<Vec<_>>().join(" | "));
         }
-        if let Some(t) = free.boils(bars[0]) {
-            say(format!("heat of vaporisation at {t:.0} K, kcal/mol:"), &|f| f.vaporising(t, bars[0]), 2);
-            for t in [0.8 * t, 0.95 * t] {
-                say(format!("liquid at {t:.0} K and {} bar, g/cm3:", bars[0]), &|f| f.density(t, bars[0]), 3);
-            }
+        let from = 6 * bars.len();
+        println!("  liquid and gas are one from {} K, {} bar, {} g/cm3", say(from, 0), say(from + 1, 0), say(from + 2, 3));
+        for (i, t) in [0.8, 0.95].iter().filter_map(|s| first.map(|t| s * t)).enumerate() {
+            let from = from + 3 + 3 * i;
+            println!("  liquid at {t:.0} K and {} bar: {} g/cm3; heat capacity {} cal/mol/K; a bar takes off {} millionths", bars[0], say(from, 3), say(from + 1, 1), say(from + 2, 0));
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// Van der Waals's fluid: `a = -ln(1 - b rho) - c rho / T`, its critical point at
     /// `8 c / 27 b`, and every answer known. `b` in cm3/g, `c` in K cm3/g.
-    const B: f64 = 0.7;
-    const C: f64 = 1500.0;
-    const MOLAR: f64 = 40.0;
+    pub const B: f64 = 0.7;
+    pub const C: f64 = 1500.0;
+    pub const MOLAR: f64 = 40.0;
 
-    fn told(t: f64, rho: f64) -> State {
+    pub fn told(t: f64, rho: f64) -> State {
         State { kelvin: t, density: rho, energy: [-R * C * rho, 0.0], pressure: [(1.0 / (1.0 - B * rho) - C * rho / t) / Free::bar(MOLAR, t, rho), 0.0] }
     }
 
-    fn fluid() -> Free {
+    pub fn fluid() -> Free {
         let states: Vec<State> = [1000.0, 700.0, 450.0, 330.0, 260.0].iter().flat_map(|&t| (1..=8).map(move |i| told(t, 0.15 * i as f64))).collect();
         let virial = Virial((0..40).map(|i| 1.0 / (1.0 / 260.0 + i as f64 / 39.0 * (1.0 / 1000.0 - 1.0 / 260.0))).map(|t| (t, B - C / t)).collect());
-        Free::new(&states, virial, MOLAR, None)
-    }
-
-    /// Where the fluid itself boils, by its whole equation in both phases.
-    fn truly(bar: f64) -> f64 {
-        let root = |t: f64, a: f64, b: f64| crossing(a, b, &|r| told(t, r).pressure[0] - bar);
-        let mu = |t: f64, r: f64| r.ln() - (1.0 - B * r).ln() + 1.0 / (1.0 - B * r) - 2.0 * C * r / t;
-        let harder = |t: f64| {
-            // The thinner turn of the pressure bounds the gas, the denser one the liquid.
-            let falls = |r: f64| told(t, r + 1e-6).pressure[0] < told(t, r).pressure[0];
-            let first = (1..1000).map(|i| i as f64 * 1.4e-3).find(|r| falls(*r)).expect("a turn");
-            let last = (1..1000).rev().map(|i| i as f64 * 1.4e-3).find(|r| falls(*r)).expect("a turn");
-            mu(t, root(t, last, 1.42)) - mu(t, root(t, 1e-9, first))
-        };
-        crossing(270.0, 420.0, &harder)
-    }
-
-    #[test]
-    fn a_known_fluid_boils_where_it_does() {
-        let f = fluid();
-        for bar in [3.0, 10.0] {
-            let (got, want) = (f.boils(bar).expect("it boils"), truly(bar));
-            println!("{bar} bar: {got:.2} K, truly {want:.2}");
-            assert!((got - want).abs() < 0.01 * want, "{got} for {want}");
-        }
-        let (t, r) = (300.0, f.density(300.0, 10.0).expect("a liquid"));
-        let truly = crossing(1.0, 1.42, &|r| told(t, r).pressure[0] - 10.0);
-        assert!((r / truly - 1.0).abs() < 2e-3, "{r} for {truly}");
-        assert!((f.vaporising(t, 10.0).expect("a liquid") - R * (C * r + t)).abs() < 0.01 * R * C * r);
+        Free::new(&states, &virial, MOLAR, None)
     }
 
     /// A move of the free energy that is known moves the boiling point as the moved fluid's own.
@@ -675,10 +634,12 @@ mod tests {
         // Every pair held less by c -> 0.97 c: a moves by +0.03 c rho / T.
         let f = fluid();
         let by: Vec<[f64; 4]> = [900.0, 600.0, 400.0, 300.0, 265.0].iter().flat_map(|&t| (1..=5).map(move |i| [t, 0.23 * i as f64, 0.03 * C * 0.23 * i as f64 / t, 0.0])).collect();
-        let (was, is) = (f.boils(10.0).expect("it boils"), f.moved(&by).boils(10.0).expect("it boils"));
-        // At one pressure the liquid's chemical potential moves by as much, to first order.
-        let r = f.density(was, 10.0).expect("a liquid");
-        let slope = (f.harder(was + 1.0, 10.0).expect("both") - f.harder(was - 1.0, 10.0).expect("both")) / 2.0;
+        let boils = |f: &Free| f.boils(&f.curve(), 10.0).expect("it boils");
+        let (at, is) = (boils(&f), boils(&f.moved(&by)).kelvin);
+        // At one pressure the liquid's chemical potential moves by as much, to first order, and the
+        // two's difference rises by what boiling takes over R T^2.
+        let (was, r) = (at.kelvin, at.liquid);
+        let slope = f.takes(&at) / (R * was * was);
         let want = -0.03 * C * r / was / slope;
         println!("moved {:.2} K, by its slope {want:.2}", is - was);
         assert!(want < -3.0 && ((is - was) / want - 1.0).abs() < 0.12, "{} for {want}", is - was);

@@ -60,7 +60,8 @@ What stands between the method and that, for water, as measured so far (`cheaper
   last correction by something better than one.
   The owner, the same day: "queue the other functionals behind ammonia to get to that 1 degree of 'correct' threshold." They are asked of one set of solves (`cheaper.md`, "The other functionals"). Which
   one is taken is the owner's to say from the numbers, and it is to be right for more than water: ammonia is the second judge.
-- **Freezing has not been begun:** no solid's free energy, no crystal chosen. Boiling over 10 bar has not been read off either; above the critical pressure there is none.
+- **Freezing has not been begun:** no solid's free energy, no crystal chosen.
+- **Boiling is read at any pressure now** (`src/learned/boiling.rs`): 5 to 6% too hot from 1 to 200 bar, the functional's error all along; close under the critical point the small boxes are not to be trusted.
 
 ## Still open
 

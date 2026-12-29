@@ -667,7 +667,7 @@ pub fn run(args: Vec<String>) {
     }
     w.solve("last.txt");
     let path = |n: &str| w.file(n).to_string_lossy().into_owned();
-    super::free::run(vec![path(&format!("{name}.surface")), "1.013,10".into(), path(&name), "--".into(), path(&format!("round-{}.large", ROUNDS.len() - 1)), path(&beads), "--".into(), format!("{}={}", path("solved"), path("last.txt")), path("last.conditions")]);
+    super::free::run(vec![path(&format!("{name}.surface")), "1.013,10,50,100,150,200".into(), path(&name), "--".into(), path(&format!("round-{}.large", ROUNDS.len() - 1)), path(&beads), "--".into(), format!("{}={}", path("solved"), path("last.txt")), path("last.conditions")]);
     w.say("done");
 }
 
