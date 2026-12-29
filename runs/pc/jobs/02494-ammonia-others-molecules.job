@@ -1,0 +1,11 @@
+# The other functionals asked of ammonia as of water (02491): the 320 shapes of a molecule by itself.
+commit f2336c40be53c895ee723d4488cfdf7516d7dbf1
+crate gpu
+program box_on_card
+env TOL 1e-6
+env ENERGY 1
+arg runs/e8f/hogg/simulation/trial/pc-ammonia/molecules.txt
+arg OUT
+arg partner/df2
+arg with/OTHERS/1
+arg m

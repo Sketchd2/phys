@@ -1,0 +1,17 @@
+# Six of those boxes solved anew with rev-df2 itself.
+commit f2336c40be53c895ee723d4488cfdf7516d7dbf1
+crate gpu
+program box_on_card
+env TOL 1e-6
+env ENERGY 1
+arg runs/e8f/hogg/simulation/trial/pc-ammonia/last.txt
+arg OUT
+arg partner/rev-df2
+arg with/TURNS/faces
+arg with/OTHERS/1
+arg l04
+arg l08
+arg l12
+arg l18
+arg l22
+arg l26
