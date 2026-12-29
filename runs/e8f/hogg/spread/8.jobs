@@ -1,0 +1,3 @@
+# results directory | settings | arrangements | partner | which
+ice | OTHERS=1 TURNS=faces | runs/e8f/hogg/surface/hundred/ice.txt | df2 | ibt200g ibt273g
+ice | OTHERS=1 TURNS=faces | runs/e8f/hogg/surface/hundred/ice.txt | df2 | ic
