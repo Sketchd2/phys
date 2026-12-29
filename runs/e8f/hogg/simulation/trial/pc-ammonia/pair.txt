@@ -1,0 +1,25 @@
+box s22 atoms 8
+whole converged true steps 2 solve 22 s
+whole pbe - -113.037346595508
+whole pbe-df1 20,10s -113.453814888913
+whole df1 20,10s -113.565063571002
+whole cx 20,10s -112.800763640939
+whole df2 20,10s -113.876576034056
+whole rev-df2 20,10s -112.954679785532
+whole seconds 57
+first converged true steps 2 solve 22 s
+first pbe - -56.516436811786
+first pbe-df1 20,10s -56.723933460363
+first df1 20,10s -56.780646017279
+first cx 20,10s -56.398306009425
+first df2 20,10s -56.935894782733
+first rev-df2 20,10s -56.475025330986
+first seconds 43
+second converged true steps 2 solve 22 s
+second pbe - -56.516436811789
+second pbe-df1 20,10s -56.723933460366
+second df1 20,10s -56.780646017281
+second cx 20,10s -56.398306009428
+second df2 20,10s -56.935894782736
+second rev-df2 20,10s -56.475025330989
+second seconds 45

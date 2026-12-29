@@ -1,0 +1,17 @@
+# The same: six of the water run's last boxes, cut at 0.05.
+commit f2336c40be53c895ee723d4488cfdf7516d7dbf1
+crate gpu
+program box_on_card
+env TOL 1e-6
+env ENERGY 1
+arg runs/e8f/hogg/simulation/trial/pc-water/last.txt
+arg OUT
+arg partner/df2
+arg with/CUT/0.05
+arg with/TURNS/faces
+arg l04
+arg l08
+arg l12
+arg l18
+arg l22
+arg l26

@@ -1,0 +1,11 @@
+# What the basis cut at 0.1 owes to neighbours' functions (cheaper.md, "Borrowed functions"): the shapes of a water by itself, cut at 0.05.
+commit f2336c40be53c895ee723d4488cfdf7516d7dbf1
+crate gpu
+program box_on_card
+env TOL 1e-6
+env ENERGY 1
+arg runs/e8f/hogg/simulation/trial/pc-water/molecules.txt
+arg OUT
+arg partner/df2
+arg with/CUT/0.05
+arg m
