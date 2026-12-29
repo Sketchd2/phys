@@ -881,5 +881,16 @@ engine's to find.
   | the step from waves to the real crystal | not run; -0.04 classical, at 150 K, cubic | |
   | the network against the electrons on ice | not known until `024995` | |
 
-  The liquid is the worst of it: its free energy is carried from the gas by way of 1000 K and is least known where it is coldest. Longer runs of the cold liquid are the first thing to buy.
+  The liquid was the worst of it: its free energy is carried from the gas by way of 1000 K and is least known where it is coldest.
+- **The cold liquid run twenty times longer: about 296 K** (30 December). 260, 280 and 300 K at 1.00 g/cm3, 330 at 0.99 and 375 at 0.965, twenty runs of 20 ps each of 27 waters (`simulation/trial/pc-water/cold`), their means with errors out of how the twenty scatter: 0.016 to 0.032 kcal/mol, where one run said
+  0.06 to 0.07 and at 260 K scatters by 0.145. One run of a hundred (330 K) lost a molecule and is left out.
+
+  | with the cold runs and | water less ice at 280 K, kcal/mol | freezes at, K |
+  |---|---|---|
+  | the PC's run | +0.109 | 294 |
+  | the second run | +0.144 | 299 |
+  | both | +0.121 | **296** |
+
+  The two are 0.035 apart for 0.22 before: **the liquid now leaves some 4 K** and no longer leads. What does: the crystal beyond its waves, the size of its box, and the network on ice. Melting comes out at 2.3 kcal/mol for 1.44 measured, too much, which is what a crystal with too little freedom would do
+  (or a functional that holds ice too well), so the step from waves to the real crystal is next. This is all on the small network and vdW-DF2, whose boiling point is 19 K high itself.
 
