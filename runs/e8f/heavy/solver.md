@@ -246,7 +246,7 @@ Nothing is asked. The grids of waves do not run on the card (section 4), and the
 ## 7. What was wrong, in one place
 
 1. Iron, nickel, tin and silver were derived in the wrong state (section 1); mended, light elements the same to the bit.
-2. The solver had no answer for a metal (section 4); three settings added, all off by default, and no existing answer moves.
+2. The solver had no answer for a metal (section 4); two settings added, both off by default, and no existing answer moves.
 3. Water's grid (100 radial points on the covalent radius) is 1.5 mH out in a copper atom and scatters by 0.5 mH in the metal, which moved the first curves; and its 16 angles make a moved copper atom's force 29% small. 200 points at 2 bohr and 24, 16 cure both. Not a defect in water's results: it is copper's 1s and its twelve close neighbours.
 
 ## 8. Not done, and what it would take
