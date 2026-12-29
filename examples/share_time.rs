@@ -74,6 +74,7 @@ fn main() {
         let mut of = Vec::new();
         for bi in (0..b.batches.len()).step_by(every) {
             let (pts, _, funcs, list) = &b.batches[bi];
+            let list = &list.all();
             let (np, k) = (pts.len(), funcs.len());
             done += 1;
             points += np;

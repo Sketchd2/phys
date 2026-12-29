@@ -104,7 +104,7 @@ fn report(name: &str, im: &BoxBasis, groups: &[Vec<P3>], total: usize) {
         // One group of 128 or fewer comes back as one batch.
         let gr = Grid { points: g.clone(), weights: vec![1.0; g.len()], owner: vec![0; g.len()], raw: vec![1.0; g.len()] };
         let b = box_batches(im, &gr);
-        let (k, np, list) = (b.batches[0].2.len() as f64, g.len() as f64, &b.batches[0].3);
+        let (k, np, list) = (b.batches[0].2.len() as f64, g.len() as f64, &b.batches[0].3.all());
         assert_eq!(b.batches.len(), 1);
         pts += np;
         shells += np * list.len() as f64;
@@ -151,7 +151,7 @@ fn main() {
     let (mut far, mut near, mut n) = (0.0, 0.0, 0);
     for grp in now.iter().step_by(now.len() / 100) {
         let gr = Grid { points: grp.clone(), weights: vec![1.0; grp.len()], owner: vec![0; grp.len()], raw: vec![1.0; grp.len()] };
-        let list = box_batches(&im, &gr).batches[0].3.clone();
+        let list = box_batches(&im, &gr).batches[0].3.all();
         let own = Basis::new(list.iter().map(|&s| im.basis.shells[s].clone()).collect());
         let all: Vec<usize> = (0..list.len()).collect();
         let mut phi = vec![0.0; own.size * grp.len()];

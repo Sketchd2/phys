@@ -454,6 +454,7 @@ pub(super) fn density_at(basis: &Basis, batches: &Batches, d: &Matrix, factor: O
         // A few points at a time, which is what bounds the memory held.
         for (bi, piece) in it.flat_map(|bi| batches.pieces(bi)) {
             let (pts, _, funcs, shells) = &batches.batches[bi];
+            let shells = &shells.all();
             let (k, np) = (funcs.len(), piece.len());
             if k == 0 {
                 continue;
@@ -634,6 +635,7 @@ struct InOrder {
 impl InOrder {
     fn new(basis: &Basis, batches: &Batches, bi: usize, slopes: &[Vec<f64>; 4], gradient: bool) -> InOrder {
         let (pts, _, named, shells) = &batches.batches[bi];
+        let shells = &shells.all();
         let (k, np) = (named.len(), pts.len());
         // A shell's functions follow one another in the batch and in the matrix
         // alike, so putting the functions in order moves whole shells.
@@ -716,6 +718,7 @@ pub fn matrix_in_parts(basis: &Basis, batches: &Batches, slopes: &[Vec<f64>; 4],
         let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
         for bi in it {
             let (pts, _, funcs, shells) = &batches.batches[bi];
+            let shells = &shells.all();
             let (k, np) = (funcs.len(), pts.len());
             if k == 0 {
                 continue;
@@ -788,6 +791,7 @@ pub fn exchange_correlation_and(basis: &Basis, batches: &Batches, f: Functional,
             let mut gr: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
             for bi in it {
                 let (pts, ws, funcs, shells) = &batches.batches[bi];
+                let shells = &shells.all();
                 let (k, np) = (funcs.len(), pts.len());
                 if k == 0 {
                     continue;
@@ -863,7 +867,7 @@ mod tests {
                 large.folds = Some(large.batches.iter_mut().map(|batch| {
                     let (mut funcs, mut fold) = (Vec::new(), Vec::new());
                     let mut seen = std::collections::HashMap::new();
-                    for &is in &batch.3 {
+                    for is in batch.3.all() {
                         let first = images.cell_function[images.basis.offsets[is]];
                         fold.push(*seen.entry(first).or_insert_with(|| {
                             funcs.extend(first..first + images.basis.shells[is].size());

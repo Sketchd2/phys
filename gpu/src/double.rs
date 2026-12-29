@@ -376,6 +376,7 @@ impl Double {
             while to < some.len() {
                 let b = some[to];
                 let (pts, _, fs, of) = &batches.batches[b];
+                let of = &of.all();
                 let mut slots: Vec<(u32, usize)> = Vec::with_capacity(of.len());
                 let mut next = 0;
                 for (i, &s) in of.iter().enumerate() {

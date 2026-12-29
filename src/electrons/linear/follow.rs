@@ -31,6 +31,7 @@ use super::super::gradient::PointForces;
 use super::super::linalg::{product_nt, transpose, DensityFactor, Matrix};
 use super::super::scf::Batches;
 use super::super::values;
+use super::aside::Aside;
 use super::xc::{self, AtPoints};
 use std::sync::{Arc, Mutex};
 
@@ -88,7 +89,7 @@ pub(super) fn engine() -> Option<Arc<dyn MatrixEngine>> {
 /// One potential's matrix on one grid, followed from iteration to iteration.
 pub(super) struct Followed {
     engine: Box<dyn PointMatrix>,
-    last: Option<(Slopes, Matrix)>,
+    last: Option<(Slopes, Last)>,
     density: Option<(Columns, AtPoints)>,
     /// Whether every density is made whole.
     exact: bool,
@@ -270,6 +271,12 @@ fn nearest_rotation(m: &[f64], r: usize) -> Vec<f64> {
     q
 }
 
+/// The last matrix: put aside, with its order, where another is long in coming, which is on a full grid.
+enum Last {
+    Here(Matrix),
+    Aside(usize, Aside),
+}
+
 impl Followed {
     /// `exact` where an energy is taken of the densities: see [`Followed::density`]. The
     /// first matrix is then in double too, and otherwise the engine's own: it is the
@@ -375,7 +382,11 @@ impl Followed {
                 }
                 made.unwrap_or_else(|| xc::matrix_of_slopes(basis, batches, &s, n, gradient))
             }
-            Some((before, mut m)) => {
+            Some((before, last)) => {
+                let mut m = match last {
+                    Last::Here(m) => m,
+                    Last::Aside(n, a) => Matrix { n, a: a.take() },
+                };
                 let change: Slopes = std::array::from_fn(|k| s[k].iter().zip(&before[k]).map(|(a, b)| a - b).collect());
                 for (x, d) in m.a.iter_mut().zip(&self.engine.matrix(&change, gradient).a) {
                     *x += d;
@@ -383,7 +394,7 @@ impl Followed {
                 m
             }
         };
-        self.last = Some((s, m.clone()));
+        self.last = Some((s, if self.exact { Last::Aside(m.n, Aside::of(m.a.clone())) } else { Last::Here(m.clone()) }));
         m
     }
 }
@@ -415,6 +426,7 @@ impl PointMatrix for SingleOnGrid {
         xc::summed_over_batches(self.n, self.batches.batches.len(), &|it, m| {
             for bi in it {
                 let (pts, _, funcs, shells) = &self.batches.batches[bi];
+                let shells = &shells.all();
                 let (k, np) = (funcs.len(), pts.len());
                 if k == 0 {
                     continue;
@@ -457,6 +469,7 @@ impl PointMatrix for SingleOnGrid {
         let done = super::super::scf::parallel_interleaved(self.batches.batches.len(), &|it: &mut dyn Iterator<Item = usize>| {
             it.map(|bi| {
                 let (pts, _, funcs, shells) = &self.batches.batches[bi];
+                let shells = &shells.all();
                 let (k, np) = (funcs.len(), pts.len());
                 let mut f: [Vec<f64>; 4] = std::array::from_fn(|_| vec![0.0; k * np]);
                 let [phi, gx, gy, gz] = &mut f;

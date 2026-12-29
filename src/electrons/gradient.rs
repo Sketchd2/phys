@@ -396,6 +396,7 @@ pub fn xc_gradient_of_ways(ways: &[(&Basis, [&Matrix; 2])], batches: &Batches, g
             let mut g = vec![[0.0; 3]; atoms];
             for (b, piece) in batches.pieces(batch) {
                 let (pts, ws, funcs, shells) = &work[b];
+                let shells = &shells.all();
                 let (pts, ws, idx) = (&pts[piece.clone()], &ws[piece.clone()], &batches.indices[b][piece]);
                 let k = funcs.len();
                 let np = pts.len();
@@ -819,6 +820,7 @@ pub fn nonlocal_gradient_of_ways(ways: &[(&Basis, &Matrix)], batches: &Batches, 
             let mut g = vec![[0.0; 3]; atoms];
             for (b, piece) in batches.pieces(batch) {
                 let (pts, ws, funcs, shells) = &work[b];
+                let shells = &shells.all();
                 let (pts, ws, idx) = (&pts[piece.clone()], &ws[piece.clone()], &batches.indices[b][piece]);
                 let (k, np) = (funcs.len(), pts.len());
                 if k == 0 {

@@ -36,16 +36,17 @@
 
 use super::super::basis::Basis;
 use super::super::linalg::{DensityFactor, Matrix, DENSITY_CUTOFF};
-use super::super::scf::{Batches, Problem, Solution, COMMUTATOR_CONVERGED};
+use super::super::scf::{Problem, Solution, COMMUTATOR_CONVERGED};
 use super::super::vdw::{has_row_engine, nonlocal_slopes, NonlocalSpec};
 use super::box_coulomb::{BoxCoulomb, BoxSpec};
 use super::box_vdw::BoxNonlocalGrid;
 use super::follow::{Followed, Whole};
-use super::occupied::{applied, Following, Metric};
+use super::aside::Aside;
+use super::occupied::{applied, between, Following, Metric};
 use super::periodic::{self, Cell};
 use super::poisson::PoissonSpec;
 use super::sparse::{Layout, Sparse};
-use super::{below, commutator, fragments, inverse_factor_checked, purify, xc, Finish, Half, Orthonormal, Periodic, Report, Settings, Start};
+use super::{below, commutator, commutator_of_orbitals, fragments, inverse_factor_checked, inverse_factor_held_once, purify, xc, Finish, Half, Inverse, Orthonormal, Periodic, Report, Settings, Start};
 use super::{ANSWER, BEGUN, COARSE_STEPS, REMEMBERED, SETTLED};
 use std::time::Instant;
 
@@ -56,12 +57,44 @@ pub const FACES: [[bool; 3]; 3] = [[true, true, false], [true, false, true], [fa
 /// them.
 struct Way {
     cell: Cell,
-    s: Matrix,
-    ss: Sparse,
+    s: std::sync::Arc<Matrix>,
+    /// The overlap by blocks, where it has blocks to skip.
+    ss: Option<Sparse>,
     /// The kinetic energy and the nuclei's attraction, but for what of that is on the
     /// matrix grid (`BoxCoulomb::nuclear_smooth`).
     h: Matrix,
     ortho: Orthonormal,
+}
+
+impl Way {
+    /// What is between a way's functions. Where the overlap has nothing to skip it is held once, and of its
+    /// inverse factor, which is its own transpose, only what orbitals are found with.
+    fn new(cell: Cell, s: std::sync::Arc<Matrix>, h: Matrix, layout: &Layout, settings: &Settings) -> (Way, purify::Iterated, f64) {
+        let ss = Some(Sparse::from_dense(&s, layout, settings.filter)).filter(|ss| !ss.is_full());
+        let (ortho, how, off) = match (&ss, settings.inverse) {
+            (None, Inverse::WithoutRedundant(least)) => inverse_factor_held_once(&s, layout, least),
+            (Some(ss), _) => inverse_factor_checked(&s, ss, settings),
+            _ => inverse_factor_checked(&s, &Sparse::from_dense(&s, layout, settings.filter), settings),
+        };
+        (Way { cell, s, ss, h, ortho }, how, off)
+    }
+
+    fn commutator(&self, f: &Matrix, d: &Matrix, layout: &Layout, filter: f64) -> Vec<f64> {
+        if let Some(ss) = &self.ss {
+            return commutator(f, d, &self.s, ss, &self.ortho, layout, filter);
+        }
+        commutator_of_orbitals(f, d, &self.s, &self.ortho).unwrap_or_else(|| {
+            // Seldom: a density that is not few orbitals'. What was left out is then taken off by its projector.
+            let (n, ortho) = (self.s.n, &self.ortho);
+            let mut kept = Matrix::zeros(n);
+            (0..n).for_each(|i| kept.a[i * n + i] = 1.0);
+            if let Some(out) = &ortho.out {
+                kept.a.iter_mut().zip(&between(out, out, ortho.dropped)).for_each(|(k, o)| *k -= o);
+            }
+            let whole = Orthonormal { z: Sparse::none(layout), zt: Sparse::none(layout), spaces: ortho.out.as_ref().map(|_| (Sparse::from_dense(&kept, layout, 0.0), Sparse::none(layout))), out: ortho.out.clone(), dropped: ortho.dropped, smallest: ortho.smallest };
+            commutator(f, d, &self.s, &Sparse::from_dense(&self.s, layout, filter), &whole, layout, filter)
+        })
+    }
 }
 
 /// What the ways share.
@@ -80,10 +113,9 @@ type Densities = Vec<Matrix>;
 
 /// One grid for the exchange-correlation and the Coulomb matrix, and the Poisson grid.
 struct Grids {
-    batches: Batches,
     points: usize,
     weights: Vec<f64>,
-    images: Vec<Basis>,
+    /// With the grids' batches and the functions' images, which are the exchange-correlation's too.
     coulomb: BoxCoulomb,
     /// Each way's matrix and densities on the first, and densities on the second,
     /// followed by their changes where an engine is installed that can.
@@ -107,20 +139,16 @@ impl Grids {
         let basis = &problem.basis;
         let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, x), r)| (*x, *r)).collect();
         let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
-        let (lo, hi) = periodic::extent(&grid);
-        let first = periodic::box_basis(basis, &p.cell, lo, hi);
-        let batches = periodic::box_batches(&first, &grid);
-        let images: Vec<Basis> = std::iter::once(first.basis).chain(cells[1..].iter().map(|c| periodic::box_basis(basis, c, lo, hi).basis)).collect();
         let turns: Vec<[bool; 3]> = cells[1..].iter().map(|c| c.turned).collect();
         let coulomb = BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid.clone(), BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 }).turning(basis, &turns);
-        let on_grid = Followed::of_ways(&images.iter().collect::<Vec<_>>(), &batches, basis.size, exact, problem.functional.needs_gradient());
         let (on, there) = ((0..cells.len()).map(|k| coulomb.way(k).0).collect::<Vec<_>>(), coulomb.grids()[0].0);
+        let on_grid = Followed::of_ways(&on, coulomb.grids()[1].0, basis.size, exact, problem.functional.needs_gradient());
         let on_poisson = if exact || !super::follow::engine().is_some_and(|e| e.makes_densities()) {
             Whole::of_ways(&on, there, basis.size, false).into_iter().map(|whole| (None, whole)).collect()
         } else {
             Followed::of_ways(&on, there, basis.size, false, false).into_iter().map(|f| (f, Whole::default())).collect()
         };
-        let made = Grids { points: grid.points.len(), weights: grid.weights.clone(), batches, images, coulomb, on_grid, on_poisson };
+        let made = Grids { points: grid.points.len(), weights: grid.weights.clone(), coulomb, on_grid, on_poisson };
         (made, grid)
     }
 
@@ -128,10 +156,12 @@ impl Grids {
     fn density(&mut self, ways: &Ways, p: &[Matrix]) -> xc::AtPoints {
         let (grad, cutoff) = (ways.problem.functional.needs_gradient(), ways.settings.density_cutoff);
         let mut dens: xc::AtPoints = std::array::from_fn(|_| vec![0.0; self.points]);
-        for ((p, images), follow) in p.iter().zip(&self.images).zip(&mut self.on_grid) {
+        let batches = self.coulomb.grids()[1].0;
+        for (k, (p, follow)) in p.iter().zip(&mut self.on_grid).enumerate() {
+            let images = self.coulomb.way(k).0;
             let made = match follow {
-                Some(f) => f.density(images, &self.batches, self.points, p, cutoff, grad),
-                None => xc::density_at(images, &self.batches, p, DensityFactor::of(p, cutoff), self.points, grad),
+                Some(f) => f.density(images, batches, self.points, p, cutoff, grad),
+                None => xc::density_at(images, batches, p, DensityFactor::of(p, cutoff), self.points, grad),
             };
             dens.iter_mut().zip(&made).for_each(|(all, more)| add(all, more, ways.share));
         }
@@ -166,13 +196,15 @@ impl Grids {
         let attraction = -2.0 * smooth.iter().zip(&dens[0]).zip(&self.weights).map(|((v, n), w)| w * v * n).sum::<f64>();
         let ej = v.iter().zip(&dens[0]).zip(&self.weights).map(|((v, n), w)| w * v * n).sum::<f64>() + 0.5 * constant * charge;
         add(&mut v, smooth, -1.0);
-        let (exc, mut slopes) = xc::slopes_of_densities(&self.batches, self.points, f, &[dens], Some(&v));
+        let (exc, mut slopes) = xc::slopes_of_densities(self.coulomb.grids()[1].0, self.points, f, &[dens], Some(&v));
         let slopes = slopes.remove(0);
-        let made = ways.all.iter().zip(&self.images).zip(&mut self.on_grid).map(|((way, images), follow)| {
+        let (coulomb, batches) = (&self.coulomb, self.coulomb.grids()[1].0);
+        let made = ways.all.iter().enumerate().zip(&mut self.on_grid).map(|((k, way), follow)| {
+            let images = coulomb.way(k).0;
             let n = way.s.n;
             let mut m = match follow {
-                Some(f) => f.matrix(images, &self.batches, n, slopes.clone(), grad),
-                None => xc::matrix_of_slopes(images, &self.batches, &slopes, n, grad),
+                Some(f) => f.matrix(images, batches, n, slopes.clone(), grad),
+                None => xc::matrix_of_slopes(images, batches, &slopes, n, grad),
             };
             add(&mut m.a, &way.h.a, 1.0);
             add(&mut m.a, &way.s.a, constant);
@@ -255,10 +287,14 @@ impl Ways<'_> {
     }
 
     /// Every way's commutator, and the largest number in any.
-    fn commutators(&self, f: &[Matrix], p: &[Matrix]) -> (Vec<Vec<f64>>, f64) {
-        let e: Vec<Vec<f64>> = self.all.iter().zip(f.iter().zip(p)).map(|(w, (f, p))| commutator(f, p, &w.s, &w.ss, &w.ortho, &self.layout, self.settings.filter)).collect();
-        let most = e.iter().flatten().fold(0.0f64, |a, b| a.max(b.abs()));
-        (e.iter().map(|e| below(e, self.n())).collect(), most)
+    fn commutators(&self, f: &[Matrix], p: &[Matrix]) -> (Vec<Aside>, f64) {
+        let (mut out, mut most) = (Vec::new(), 0.0f64);
+        for (w, (f, p)) in self.all.iter().zip(f.iter().zip(p)) {
+            let e = w.commutator(f, p, &self.layout, self.settings.filter);
+            most = e.iter().fold(most, |a, b| a.max(b.abs()));
+            out.push(Aside::of(below(&e, self.n())));
+        }
+        (out, most)
     }
 
     /// The lowest orbitals of every way's matrix.
@@ -282,15 +318,16 @@ impl Ways<'_> {
     /// The weights that make the errors' combination smallest, as `fragments::Molecules::weights`
     /// weighs them, by the changes of density they stand for; over the commutators
     /// themselves before there are orbitals.
-    fn weights(&self, errors: &[Vec<Vec<f64>>], occupied: &Occupied) -> Option<Vec<f64>> {
+    fn weights(&self, errors: &[Vec<Aside>], occupied: &Occupied) -> Option<Vec<f64>> {
         if errors.len() < 2 {
             return None;
         }
         let n = self.n();
-        let changes = |e: &Vec<Vec<f64>>| -> Option<Vec<f64>> {
+        let changes = |e: &Vec<Aside>| -> Option<Vec<f64>> {
             let mut all = Vec::new();
             for (k, e) in e.iter().enumerate() {
                 let (orbitals, levels) = occupied.last.get(k)?;
+                let e = e.get();
                 let mut whole = vec![0.0; n * n];
                 let mut at = 0;
                 for i in 1..n {
@@ -304,13 +341,16 @@ impl Ways<'_> {
             Some(all)
         };
         let of = |all: &[Vec<f64>]| super::super::scf::diis_weights(&all.iter().map(|e| &e[..]).collect::<Vec<_>>());
-        errors.iter().map(changes).collect::<Option<Vec<_>>>().and_then(|c| of(&c)).or_else(|| of(&errors.iter().map(|e| e.concat()).collect::<Vec<_>>()))
+        errors.iter().map(changes).collect::<Option<Vec<_>>>().and_then(|c| of(&c)).or_else(|| of(&errors.iter().map(|e| e.iter().flat_map(|e| e.get().into_owned()).collect()).collect::<Vec<_>>()))
     }
 
     /// The trace of both ends' matrices with the change of the densities: what the energy
     /// changes by on the way, by the trapezoid.
-    fn along(&self, from: &[(Matrix, Matrix)], f: &[Matrix], p: &[Matrix]) -> f64 {
-        from.iter().zip(f.iter().zip(p)).map(|((f0, p0), (f, p))| self.share * (0..f.a.len()).map(|k| (f0.a[k] + f.a[k]) * (p.a[k] - p0.a[k])).sum::<f64>()).sum()
+    fn along(&self, from: &[(Aside, Aside)], f: &[Matrix], p: &[Matrix]) -> f64 {
+        from.iter().zip(f.iter().zip(p)).map(|((f0, p0), (f, p))| {
+            let (f0, p0) = (f0.get(), p0.get());
+            self.share * (0..f.a.len()).map(|k| (f0[k] + f.a[k]) * (p.a[k] - p0[k])).sum::<f64>()
+        }).sum()
     }
 
     /// The matrices with the weights `c` of those in `past`, or the last ones.
@@ -333,13 +373,13 @@ impl Ways<'_> {
         };
         let clock = Instant::now();
         // The commutators of what `past` holds, with this settling's shift.
-        let mut errors: Vec<Vec<Vec<f64>>> = past.iter().map(|v| {
+        let mut errors: Vec<Vec<Aside>> = past.iter().map(|v| {
             let (f, p): (Vec<Matrix>, Vec<Matrix>) = v.iter().map(|(f, p)| (f.whole(), p.whole())).unzip();
             self.commutators(&shifted(f), &p).0
         }).collect();
         timing[4] += clock.elapsed().as_secs_f64();
         let mut known = first;
-        let mut began: Option<Vec<(Matrix, Matrix)>> = None;
+        let mut began: Option<Vec<(Aside, Aside)>> = None;
         let mut change = f64::INFINITY;
         for step in 1.. {
             let before = *timing;
@@ -353,9 +393,10 @@ impl Ways<'_> {
                 errors.remove(0);
                 past.remove(0);
             }
-            let began = began.get_or_insert_with(|| f.iter().cloned().zip(p.iter().cloned()).collect());
+            let began = began.get_or_insert_with(|| f.iter().zip(&p).map(|(f, p)| (Aside::of(f.a.clone()), Aside::of(p.a.clone()))).collect());
             let was = change;
-            change = self.along(began, &f, &p);
+            // Nothing between the first and itself.
+            change = if step == 1 { 0.0 } else { self.along(began, &f, &p) };
             let steady = step > 1 && tolerance.is_some_and(|t| (change - was).abs() < 0.1 * t);
             let settled = most < enough || steady;
             if self.settings.finish == Finish::Visited && steady && change.abs() < tolerance.unwrap_or(0.0) {
@@ -364,8 +405,15 @@ impl Ways<'_> {
             }
             // The weights add up to one, so the shift goes in once, after them.
             let weights = self.weights(&errors, occupied);
-            let f = if weights.is_some() { shifted(self.mixed(weights, past, Vec::new())) } else { f };
+            let f = if weights.is_some() {
+                drop(f);
+                shifted(self.mixed(weights, past, Vec::new()))
+            } else {
+                f
+            };
+            drop(p);
             let made = self.step(&f, occupied);
+            drop(f);
             timing[4] += clock.elapsed().as_secs_f64();
             if profile() {
                 eprintln!("    coarse step {step}: commutator {most:.1e}, change {change:.2e}; Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", timing[2] - before[2], timing[3] - before[3], timing[4] - before[4]);
@@ -425,13 +473,13 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
     let layout = Layout::of_basis(basis);
     let (mut inverse, mut whitening) = (purify::Iterated { steps: 0, products: 0, residual: 0.0 }, 0.0f64);
     let all = cells.iter().enumerate().map(|(k, cell)| {
-        let (s, t) = periodic::overlap_kinetic(basis, cell);
+        let (t, s) = (periodic::overlap_kinetic(basis, cell).1, full.coulomb.overlap_of(k));
         let mut h = full.coulomb.nuclear_short(basis, k);
         add(&mut h.a, &t.a, 1.0);
-        let ss = Sparse::from_dense(&s, &layout, settings.filter);
-        let (ortho, how, off) = inverse_factor_checked(&s, &ss, settings);
+        drop(t);
+        let (way, how, off) = Way::new(*cell, s, h, &layout, settings);
         (inverse, whitening) = (how, whitening.max(off));
-        Way { cell: *cell, s, ss, h, ortho }
+        way
     }).collect();
     let ways = Ways { problem, settings, layout, all, share: 1.0 / cells.len() as f64, pairs: problem.alpha as usize };
     timing[0] = clock.elapsed().as_secs_f64();
@@ -447,7 +495,9 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
     let clock = Instant::now();
     let mut coarse = settings.coarse_grid(problem).map(|c| {
         let spec = PoissonSpec { radial: c.radial, theta: c.angular, lmax: c.lmax, matrix_radial: c.radial, ..spec };
-        Grids::new(problem, p, &cells, periodic::grid(&p.cell, &atoms, c.radial, c.angular, problem.prune), spec, false).0
+        let mut made = Grids::new(problem, p, &cells, periodic::grid(&p.cell, &atoms, c.radial, c.angular, problem.prune), spec, false).0;
+        made.coulomb.overlaps_as(&full.coulomb);
+        made
     });
     timing[1] += clock.elapsed().as_secs_f64();
     lap("first density and coarse grids");
@@ -469,7 +519,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
     let mut history = Vec::new();
     let (mut last, mut visited, mut changed) = (f64::INFINITY, f64::INFINITY, 0.0f64);
     // Of the full grids', for where there are no coarse ones.
-    let (mut hist, mut errors): (Vec<Visited>, Vec<Vec<Vec<f64>>>) = Default::default();
+    let (mut hist, mut errors): (Vec<Visited>, Vec<Vec<Aside>>) = Default::default();
     for it in 0..max_iterations {
         iterations = it + 1;
         let clock = Instant::now();
@@ -491,7 +541,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
         timing[3] += clock.elapsed().as_secs_f64() - (timing[2] + timing[3] - spent);
         let clock = Instant::now();
         let enl = nonlocal.map_or(0.0, |(e, v)| {
-            f.iter_mut().zip(&v).for_each(|(f, v)| add(&mut f.a, &v.a, 1.0));
+            f.iter_mut().zip(v).for_each(|(f, v)| add(&mut f.a, &v.a, 1.0));
             e
         });
         let e1: f64 = ways.all.iter().zip(&p_now).map(|(w, p)| 2.0 * ways.share * w.h.dot(p)).sum::<f64>() + smooth;
@@ -513,12 +563,18 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
             timing[4] += clock.elapsed().as_secs_f64();
             // What the full grids' matrices have that the coarse ones' lack, at these
             // densities; then the coarse iterations with that added.
+            let n = ways.n();
+            let aside = |m: &[Matrix]| m.iter().map(|m| Aside::of(m.a.clone())).collect::<Vec<_>>();
+            let back = |m: Vec<Aside>| m.into_iter().map(|a| Matrix { n, a: a.take() }).collect::<Vec<_>>();
+            // The visit's own, for where the coarse steps come to nothing.
+            let (whole, visit, levels) = (aside(&f), aside(&p_now), weighted.take().map(|w| aside(&w)));
+            let mut shift = std::mem::take(&mut f);
             let on_coarse = c.matrices(&ways, &p_now, &mut timing).0;
-            let shift: Vec<Matrix> = f.iter().zip(&on_coarse).map(|(f, c)| Matrix { n: f.n, a: f.a.iter().zip(&c.a).map(|(x, y)| x - y).collect() }).collect();
+            shift.iter_mut().zip(&on_coarse).for_each(|(f, c)| add(&mut f.a, &c.a, -1.0));
             let answer = settings.finish == Finish::Settled && most < tolerance.sqrt();
             let enough = (if answer { ANSWER } else { SETTLED } * most).max(COMMUTATOR_CONVERGED);
             let near = (settings.finish == Finish::Visited && most < tolerance.sqrt()).then_some(tolerance);
-            let (made, steps, change) = ways.settle(c, Some(&shift), p_now.clone(), Some(on_coarse), &mut past, enough, near, &mut occupied, &mut timing);
+            let (made, steps, change) = ways.settle(c, Some(&shift), std::mem::take(&mut p_now), Some(on_coarse), &mut past, enough, near, &mut occupied, &mut timing);
             coarse_steps += steps;
             if profile() {
                 eprintln!("  full step {}: energy {energy:.12}, commutator {most:.1e}, then {steps} coarse steps to {change:.4e} from here; so far Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", it + 1, timing[2], timing[3], timing[4]);
@@ -528,10 +584,16 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
                 Finish::Settled => change * (change / changed).abs().sqrt().min(1.0),
             };
             changed = change;
+            drop(shift);
             if most < tolerance.sqrt() && left.abs() < tolerance {
-                if let (Finish::Settled, Some(made)) = (settings.finish, made) {
-                    (p_now, weighted, how) = (made.p, Some(made.w), made.how);
-                    energy += change;
+                match (settings.finish, made) {
+                    (Finish::Settled, Some(made)) => {
+                        (p_now, weighted, how) = (made.p, Some(made.w), made.how);
+                        energy += change;
+                    }
+                    _ => {
+                        (p_now, weighted) = (back(visit), levels.map(back));
+                    }
                 }
                 converged = true;
                 break;
@@ -541,6 +603,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
                 (p_now, weighted, how) = (made.p, Some(made.w), made.how);
                 continue;
             }
+            (f, p_now, weighted) = (back(whole), back(visit), levels.map(back));
             coarse = None;
         }
         hist.push(f.iter().zip(&p_now).map(|(f, p)| (Half::of(f), Half::of(p))).collect());
@@ -564,7 +627,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
         super::others_than(
             (problem.functional, d.spec.z_ab),
             &settings.others,
-            &|f| xc::slopes_of_densities(&full.batches, full.points, f, std::slice::from_ref(&on_grid), None).0,
+            &|f| xc::slopes_of_densities(full.coulomb.grids()[1].0, full.points, f, std::slice::from_ref(&on_grid), None).0,
             &|z_ab| d.grid.nonlocal(&p.cell, &NonlocalSpec { z_ab, ..d.spec }, &dens, false).nl.energy,
         )
     };
@@ -646,7 +709,7 @@ fn gradient(ways: &Ways, p: Periodic, atoms: &[([f64; 3], f64)], grid: &super::s
             all.push(full.coulomb.one_electron_gradient_for(basis, &owner, d, &w, k));
         }
         lap("one-electron");
-        all.push(periodic::xc_gradient_of_ways(basis, &p.cell, atoms, &owner, grid, &full.images.iter().zip(&spin).map(|(b, d)| (b, [d, d])).collect::<Vec<_>>(), &full.batches, problem.functional, ways.settings.density_cutoff));
+        all.push(periodic::xc_gradient_of_ways(basis, &p.cell, atoms, &owner, grid, &spin.iter().enumerate().map(|(k, d)| (full.coulomb.way(k).0, [d, d])).collect::<Vec<_>>(), full.coulomb.grids()[1].0, problem.functional, ways.settings.density_cutoff));
         lap("exchange-correlation");
         all
     };

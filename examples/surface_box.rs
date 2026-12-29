@@ -87,6 +87,8 @@ pub fn main() {
         // An isolated molecule has no cells to turn between, whatever is said for the boxes beside it.
         let turns: Vec<[bool; 3]> = match std::env::var("TURNS").as_deref() {
             _ if sides[0] == 0.0 => Vec::new(),
+            // None that turn, by the solver for those that do: it holds less (`Settings::once`).
+            Ok("none") => Vec::new(),
             Ok("faces") => FACES.to_vec(),
             Ok(ways) => ways.split(',').map(|w| {
                 assert!(!w.is_empty() && w.chars().all(|c| "xyz".contains(c)), "a way of turning is some of x, y and z");
@@ -94,7 +96,12 @@ pub fn main() {
             }).collect(),
             Err(_) => Vec::new(),
         };
-        if !turns.is_empty() {
+        let once = sides[0] > 0.0 && std::env::var("TURNS").is_ok_and(|t| t == "none");
+        if once {
+            // The free atoms' densities are not begun from, and are two matrices.
+            p.guess = None;
+        }
+        if once || !turns.is_empty() {
             // Both potentials' matrices are one there, on the finer of the two's grids.
             p.radial = spec.matrix_radial;
         }
@@ -106,7 +113,7 @@ pub fn main() {
             grid_coulomb: Some(spec),
             coarse,
             periodic: (sides[0] > 0.0).then(|| Periodic::new(cell, 1.5)),
-            breakpoint: turns.is_empty().then(|| saved.clone()),
+            breakpoint: (turns.is_empty() && !once).then(|| saved.clone()),
             // ATOMS=1 starts from the free atoms' densities instead of the lone molecules'.
             // FIELDS=n has each molecule's field follow its electrons for the first n steps.
             answering: std::env::var("FIELDS").map_or(0, |f| f.parse().expect("a count")),
@@ -116,6 +123,7 @@ pub fn main() {
             // surface's boxes; tighter it gains nothing (`children/fewer-steps.md`).
             // SETTLED=1 or 0 says otherwise.
             finish: if std::env::var("SETTLED").map_or(tolerance >= 1e-6, |s| s != "0") { Finish::Settled } else { Finish::Visited },
+            once,
             turns,
             others: others.iter().map(|(_, f, z)| (*f, *z)).collect(),
             ..Settings::default()

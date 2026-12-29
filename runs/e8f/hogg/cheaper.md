@@ -814,3 +814,16 @@ and a fourth part to `phys-properties`): what a functional changes of a molecule
 - **What it does not move:** the gas's second virial coefficient stays vdW-DF2's. By `partners.md` that is worth about a degree at 10 bar and little at 1.
 - **On the PC after ammonia:** `02491` (252 shapes), `02492` (the 36 boxes, some 1.7 hours), `02493` three times (six boxes each with vdW-DF1, rev-vdW-DF2 and optB88 themselves, some 0.9 hours). Then the same for ammonia.
 
+## 64 waters
+
+The owner, 29 December: a solve of 64 waters on the PC, timed and checked, before the ice. 8,768 functions, a matrix of them 615 MB, and a machine with 16 GB: as it was the solve held some fifty matrices and would have wanted over 30 GB. What was there at the peak was looked at one allocation at a time, and now:
+
+- **a box at the Gamma point can be solved by the solver for turning functions with none that turn** (`Settings::once`, `TURNS=none`), which holds a closed shell's matrices once. A small box comes out 1e-10 hartree from the other solver's and its forces 2.5e-8;
+- **what is not wanted soon goes to a file** (`linear/aside.rs`): what the extrapolation remembers, a visit's own matrices, the full grids' last. Only from 128 MB each, so 27 waters are solved as before; the answer is the same to the bit;
+- the overlap is held once and not four times, the exchange-correlation grid's lists not twice, and shells are named in four bytes and not eight. 64 waters' grids: 10.6 GB to about 6.
+
+**64 waters now come to 10.4 GB** here through the set-up and the first densities, with the processor alone. The steps after that were not run here (its matrices are made in eight parts without a card, 5 GB more). Set-up is some four minutes on four threads.
+
+On the PC, after the other functionals: `02498`, eight waters (`l12`) repeated twice along every side, whose energy must be eight times what the eight have when their functions turn in all seven other ways, so the solver is checked on the size itself; and `02499`, 64 waters of a liquid
+at 330 K and 0.95 g/cm3, for the networks taught on boxes of 8 to be scored on. Both with forces. Arrangements: `surface/hundred/sixtyfour.txt`.
+

@@ -94,7 +94,7 @@ fn the_cards_density_is_the_processors_to_single_precision() {
             }
             one.batches.iter_mut().enumerate().filter(|(k, _)| *k != b).for_each(|(_, x)| {
                 x.2.clear();
-                x.3.clear();
+                x.3 = Default::default();
             });
             one.batches[b].0.iter_mut().for_each(|p| *p = near(*p));
             let at = density_and_gradient(&basis, &one, &d, points);

@@ -1088,12 +1088,31 @@ impl Problem {
     }
 }
 
+/// Shells by their numbers, held short: a box's batches name thousands of images each, and those lists were most of what
+/// a grid of 64 waters held.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Names(Box<[u32]>);
+
+impl Names {
+    pub fn all(&self) -> Vec<usize> {
+        self.0.iter().map(|s| *s as usize).collect()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 /// Points grouped by where they are, and the basis functions that matter there.
 #[derive(Clone)]
 pub struct Batches {
     /// `(points, weights, functions that are not negligible over them, and
     /// the shells those functions belong to)`.
-    pub batches: Vec<(Vec<[f64; 3]>, Vec<f64>, Vec<usize>, Vec<usize>)>,
+    pub batches: Vec<(Vec<[f64; 3]>, Vec<f64>, Vec<usize>, Names)>,
     /// For each batch, its points' indices in the grid it was built from.
     pub(crate) indices: Vec<Vec<usize>>,
     /// `Some` for a periodic box's batches (`linear::periodic::box_batches`):
@@ -1234,13 +1253,14 @@ impl Batches {
                         d2 += gap * gap;
                     }
                     if d2.sqrt() <= reach[is] {
-                        shell_list.push(is);
+                        shell_list.push(is as u32);
                         for k in 0..sh.size() {
                             funcs.push(basis.offsets[is] + k);
                         }
                     }
                 }
-                (g, (pts, ws, funcs, shell_list))
+                funcs.shrink_to_fit();
+                (g, (pts, ws, funcs, Names(shell_list.into())))
             }).collect::<Vec<_>>()
         });
         let mut done: Vec<_> = done.into_iter().flatten().collect();
@@ -1255,12 +1275,14 @@ impl Batches {
     /// A box's images are added into the cell functions they stand for.
     pub fn by_point(&self, basis: &Basis, bi: usize, grad: bool) -> (Vec<f64>, [Vec<f64>; 3]) {
         let (pts, _, funcs, shells) = &self.batches[bi];
+        let shells = &shells.all();
         super::values::by_point(basis, shells, self.folds.as_ref().map(|f| &f[bi][..]), funcs.len(), pts, grad)
     }
 
     /// The same values by function: `phi[f * np + p]`.
     pub fn by_function(&self, basis: &Basis, bi: usize) -> Vec<f64> {
         let (pts, _, funcs, shells) = &self.batches[bi];
+        let shells = &shells.all();
         let mut phi = vec![0.0; funcs.len() * pts.len()];
         super::values::over_points(basis, shells, self.folds.as_ref().map(|f| &f[bi][..]), pts, &mut phi, None);
         phi
@@ -1269,7 +1291,7 @@ impl Batches {
     /// The values, gradients and second derivatives of batch `bi`'s functions
     /// at one point (`values::at_shells_hessian`), images folded as above.
     pub fn values_hessian(&self, basis: &Basis, bi: usize, p: [f64; 3], val: &mut [f64], grad: &mut [f64], hess: &mut [f64]) {
-        let shells = &self.batches[bi].3;
+        let shells = &self.batches[bi].3.all();
         let folds = match &self.folds {
             None => return super::values::at_shells_hessian(basis, shells, p, val, grad, hess),
             Some(f) => &f[bi],
@@ -1426,6 +1448,7 @@ pub fn exchange_correlation_reference(basis: &Basis, batches: &Batches, f: Funct
         let mut exc = 0.0;
         for bi in indices {
             let (pts, ws, funcs, shells) = &work[bi];
+            let shells = &shells.all();
             if funcs.is_empty() {
                 continue;
             }

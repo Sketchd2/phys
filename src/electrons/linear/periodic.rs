@@ -621,7 +621,7 @@ pub fn box_batches(bb: &BoxBasis, grid: &Grid) -> Batches {
         let mut slot_of: std::collections::HashMap<usize, u32> = std::collections::HashMap::new();
         let mut funcs = Vec::new();
         let mut fold = Vec::with_capacity(batch.3.len());
-        for &is in &batch.3 {
+        for is in batch.3.all() {
             let first = bb.cell_function[bb.basis.offsets[is]];
             let size = bb.basis.shells[is].size();
             let slot = *slot_of.entry(first).or_insert_with(|| {
@@ -631,6 +631,7 @@ pub fn box_batches(bb: &BoxBasis, grid: &Grid) -> Batches {
             });
             fold.push(slot);
         }
+        funcs.shrink_to_fit();
         batch.2 = funcs;
         folds.push(fold);
     }

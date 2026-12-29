@@ -411,6 +411,7 @@ impl MatrixEngine for GpuMatrices {
             let mut by_l: Vec<Vec<Cell>> = vec![Vec::new(); MOST_L + 1];
             for b in of {
                 let (pts, _, fs, shells) = &batches.batches[b];
+                let shells = &shells.all();
                 let middle: [f64; 3] = std::array::from_fn(|e| pts.iter().map(|p| p[e]).sum::<f64>() / pts.len() as f64);
                 let near = |x: [f64; 3]| {
                     let x: [f64; 3] = std::array::from_fn(|e| x[e] - middle[e]);

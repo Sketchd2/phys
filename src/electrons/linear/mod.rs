@@ -31,6 +31,7 @@ pub mod images;
 pub mod coulomb;
 pub mod poisson;
 pub mod inverse;
+pub mod aside;
 pub mod purify;
 pub mod box_coulomb;
 pub mod box_vdw;
@@ -48,6 +49,7 @@ use super::grid::molecular_pruned;
 use super::integrals::one_electron;
 use super::linalg::Matrix;
 use super::scf::{Batches, Fitted, Problem, Repulsion, Solution, COMMUTATOR_CONVERGED};
+use aside::Aside;
 use sparse::{Layout, Sparse};
 use std::path::PathBuf;
 
@@ -138,6 +140,10 @@ pub struct Settings {
     /// (`periodic::Cell::turned`), the density being the mean over them all
     /// ([`sampled`]). None is the Gamma point.
     pub turns: Vec<[bool; 3]>,
+    /// A box at the Gamma point by the solver for turning functions ([`sampled`]), with none that turn. It is for
+    /// closed shells, holds each matrix once, puts aside in files what it will not
+    /// want soon ([`aside`]), and keeps no breakpoint: for a box too large for the other solver's memory.
+    pub once: bool,
     /// Other exchanges and kernels' constants to be asked of the finished density, each in place of the
     /// problem's own (`Report::others`): a molecule alone, or a box with ways to turn, and
     /// a problem with a non-local correlation. The energy is least at its own functional's density, so what
@@ -309,7 +315,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), others: Vec::new() }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), once: false, others: Vec::new() }
     }
 }
 
@@ -872,20 +878,26 @@ impl CoarseLevel {
 /// for at 27 waters a matrix is 109 MB and twelve are.
 struct Half {
     n: usize,
-    a: Vec<f64>,
+    a: Aside,
 }
 
 impl Half {
     fn of(m: &Matrix) -> Half {
-        Half { n: m.n, a: (0..m.n).flat_map(|i| &m.a[i * m.n..i * m.n + i + 1]).copied().collect() }
+        let mut a = Vec::with_capacity(m.n * (m.n + 1) / 2);
+        (0..m.n).for_each(|i| a.extend_from_slice(&m.a[i * m.n..i * m.n + i + 1]));
+        Half { n: m.n, a: Aside::of(a) }
     }
 
     fn whole(&self) -> Matrix {
-        let mut m = Matrix::zeros(self.n);
+        Half::both(self.n, &self.a.get())
+    }
+
+    fn both(n: usize, a: &[f64]) -> Matrix {
+        let mut m = Matrix::zeros(n);
         let mut from = 0;
-        for i in 0..self.n {
-            for (j, x) in self.a[from..from + i + 1].iter().enumerate() {
-                (m.a[i * self.n + j], m.a[j * self.n + i]) = (*x, *x);
+        for i in 0..n {
+            for (j, x) in a[from..from + i + 1].iter().enumerate() {
+                (m.a[i * n + j], m.a[j * n + i]) = (*x, *x);
             }
             from += i + 1;
         }
@@ -894,11 +906,12 @@ impl Half {
 
     /// The combination of `of` with the weights `c`.
     fn mixed(c: &[f64], of: &[&Half]) -> Matrix {
-        let mut sum = Half { n: of[0].n, a: vec![0.0; of[0].a.len()] };
+        let n = of[0].n;
+        let mut sum = vec![0.0; n * (n + 1) / 2];
         for (c, h) in c.iter().zip(of) {
-            sum.a.iter_mut().zip(&h.a).for_each(|(x, y)| *x += c * y);
+            sum.iter_mut().zip(h.a.get().iter()).for_each(|(x, y)| *x += c * y);
         }
-        sum.whole()
+        Half::both(n, &sum)
     }
 }
 
@@ -906,7 +919,9 @@ impl Half {
 /// `e`: they are antisymmetric, so it is all of them, and a sum of products over it
 /// is half the whole's.
 fn below(e: &[f64], n: usize) -> Vec<f64> {
-    e.chunks_exact((n * n).max(1)).flat_map(|e| (1..n).flat_map(move |i| &e[i * n..i * n + i])).copied().collect()
+    let mut out = Vec::with_capacity(e.len() / (n * n).max(1) * (n * n.saturating_sub(1) / 2));
+    e.chunks_exact((n * n).max(1)).for_each(|e| (1..n).for_each(|i| out.extend_from_slice(&e[i * n..i * n + i])));
+    out
 }
 
 /// A density a settling has been at, and the matrix it gave, without a shift; the
@@ -948,7 +963,7 @@ const COARSE_STEPS: usize = 30;
 /// and `smallest_overlap` as zero (the overlap is not diagonalised); `timing[4]`
 /// is the purification's time where the dense solver's is diagonalisation's.
 pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report) {
-    if !settings.turns.is_empty() {
+    if !settings.turns.is_empty() || settings.once {
         let (solution, report, _) = sampled::solve(problem, max_iterations, tolerance, settings, false);
         return (solution, report);
     }
@@ -961,7 +976,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
 /// the electrostatics the solve already has, where `gradient` by itself has to
 /// make them again.
 pub fn solve_with_gradient(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report, Vec<[f64; 3]>) {
-    if !settings.turns.is_empty() {
+    if !settings.turns.is_empty() || settings.once {
         let (solution, report, g) = sampled::solve(problem, max_iterations, tolerance, settings, true);
         return (solution, report, g.expect("asked for"));
     }
@@ -1431,7 +1446,7 @@ pub enum CoulombGradient {
 /// read). The local fit and the exact four-index Coulomb have no gradient yet.
 pub fn gradient(problem: &Problem, solution: &Solution, settings: &Settings, coulomb: CoulombGradient) -> Vec<[f64; 3]> {
     use super::gradient::{function_owners, gradient as dense_gradient, gradient_with_coulomb};
-    assert!(settings.turns.is_empty(), "the ways' own densities are the solve's alone: `solve_with_gradient`");
+    assert!(settings.turns.is_empty() && !settings.once, "the ways' own densities are the solve's alone: `solve_with_gradient`");
     if let Some(p) = settings.periodic {
         return box_gradient(problem, solution, settings, p, None);
     }
@@ -1632,6 +1647,45 @@ fn inverse_factor_checked(dense: &Matrix, s: &Sparse, settings: &Settings) -> (O
     (Orthonormal { z, zt, spaces, out: left_out, dropped, smallest }, it, whitening)
 }
 
+/// [`inverse_factor_checked`] of an overlap with nothing to skip, by [`Inverse::WithoutRedundant`], holding no
+/// more matrices at once than it must: neither the factor's transpose, which is itself, nor the projectors.
+fn inverse_factor_held_once(s: &Matrix, layout: &Layout, least: f64) -> (Orthonormal, purify::Iterated, f64) {
+    use super::linalg::{product_nt_shared, symmetric_product};
+    let n = s.n;
+    let (z, out, values) = {
+        let (values, vectors) = super::linalg::eigh(s);
+        let first = values.iter().take_while(|v| **v < least).count();
+        let mut w = vec![0.0; n * (n - first)];
+        for (to, from) in w.chunks_exact_mut(n - first).zip(vectors.a.chunks_exact(n)) {
+            to.iter_mut().zip(from[first..].iter().zip(&values[first..])).for_each(|(w, (x, v))| *w = x / v.sqrt().sqrt());
+        }
+        let out: Vec<f64> = vectors.a.chunks_exact(n).flat_map(|row| &row[..first]).copied().collect();
+        drop(vectors);
+        let mut z = Matrix::zeros(n);
+        symmetric_product(&w, &w, n, n - first, &mut z.a);
+        (z, out, values)
+    };
+    let dropped = out.len() / n;
+    if std::env::var_os("PHYS_PROFILE").is_some() {
+        eprintln!("  overlap: {dropped} of {n} directions left out below {least:.0e}; eigenvalues {:.2e} to {:.2e}", values[0], values[n - 1]);
+    }
+    // Z^T S Z less the projector onto what is kept.
+    let whitening = {
+        let (mut half, mut e) = (vec![0.0; n * n], vec![0.0; n * n]);
+        product_nt_shared(&z.a, &s.a, n, n, n, &mut half);
+        product_nt_shared(&half, &z.a, n, n, n, &mut e);
+        drop(half);
+        (0..n).for_each(|i| e[i * n + i] -= 1.0);
+        if dropped > 0 {
+            e.iter_mut().zip(&occupied::between(&out, &out, dropped)).for_each(|(e, o)| *e += o);
+        }
+        e.iter().fold(0.0f64, |a, x| a.max(x.abs()))
+    };
+    assert!(whitening < ORTHONORMAL, "the overlap's inverse factor leaves Z^T S Z off the identity by {whitening:.1e}: the basis is too nearly dependent for this solver");
+    let z = Sparse::from_dense(&z, layout, 0.0);
+    (Orthonormal { z, zt: Sparse::none(layout), spaces: None, out: (dropped > 0).then_some(out), dropped, smallest: values[0] }, purify::Iterated { steps: 1, products: 0, residual: 0.0 }, whitening)
+}
+
 /// `V v^(-1/2) V^T` and `V V^T` over the eigenvectors of `s` with eigenvalue at
 /// least `least`, the others' vectors, and all the eigenvalues, ascending.
 fn without_redundant(s: &Matrix, least: f64) -> (Matrix, Matrix, Vec<f64>, Vec<f64>) {
@@ -1727,7 +1781,7 @@ mod tests {
         let e = |by: f64| -> Vec<f64> { (0..n * n).map(|k| ((k / n) as f64 - (k % n) as f64) * (1.0 + by * ((k / n) * (k % n)) as f64).cos()).collect() };
         let ms = [m(0.3), m(0.7), m(1.9)];
         let halves: Vec<Half> = ms.iter().map(Half::of).collect();
-        assert!(ms.iter().zip(&halves).all(|(m, h)| h.whole() == *m && h.a.len() == n * (n + 1) / 2));
+        assert!(ms.iter().zip(&halves).all(|(m, h)| h.whole() == *m && h.a.get().len() == n * (n + 1) / 2));
         let es = [e(0.1), e(0.2), e(0.5)];
         let two: Vec<Vec<f64>> = es.iter().map(|e| [&e[..], &e[..]].concat()).collect();
         let whole = super::super::scf::diis_weights(&es.iter().map(|e| &e[..]).collect::<Vec<_>>()).expect("weights");

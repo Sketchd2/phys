@@ -83,6 +83,11 @@ impl Sparse {
         Sparse { layout: layout.clone(), rows: vec![Vec::new(); layout.blocks()] }
     }
 
+    /// With no block.
+    pub(super) fn none(layout: &Layout) -> Sparse {
+        Sparse { layout: layout.clone(), rows: vec![Vec::new(); layout.blocks()] }
+    }
+
     pub fn identity(layout: &Layout) -> Sparse {
         Sparse::scaled_identity(layout, 1.0)
     }

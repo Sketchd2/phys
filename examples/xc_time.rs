@@ -72,7 +72,7 @@ pub fn main() {
                                     let Some((pts, _, f, shells)) = batches.batches.get(bi) else { break };
                                     v.iter_mut().for_each(|v| v.resize(pts.len() * f.len(), 0.0));
                                     let [phi, x, y, z] = &mut v;
-                                    values::over_points(basis, shells, batches.slots_of(bi), pts, phi, grad.then_some([x, y, z]));
+                                    values::over_points(basis, &shells.all(), batches.slots_of(bi), pts, phi, grad.then_some([x, y, z]));
                                 }
                             });
                         }

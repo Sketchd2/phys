@@ -60,7 +60,7 @@ fn main() {
                     }
                 }
                 let mut k = 0;
-                for &is in shells {
+                for is in shells.all() {
                     let sh = &basis.shells[is];
                     let d2: f64 = (0..3)
                         .map(|d| {

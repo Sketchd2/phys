@@ -120,3 +120,23 @@ fn another_functional_is_asked_of_the_same_electrons() {
         assert!(over > differ && over - differ < 0.02 * differ.abs(), "{over} {differ}");
     }
 }
+
+/// The same solver with nothing that turns is the Gamma point's, and its answer is the same to the bit whether
+/// what it puts aside is in memory or in files.
+#[test]
+fn a_box_solved_with_each_matrix_once_is_the_same_box() {
+    let p = water([1; 3], 0.0, true);
+    let solved = |once: bool| {
+        let s = Settings { once, ..settings([1; 3], &[]) };
+        solve_with_gradient(&p, 60, 1e-11, &s)
+    };
+    let (other, _, h) = solved(false);
+    let (one, _, g) = solved(true);
+    let was = phys::electrons::linear::aside::set_least_in_a_file(0);
+    let (filed, _, f) = solved(true);
+    phys::electrons::linear::aside::set_least_in_a_file(was);
+    println!("{:.12} and by the other solver {:.1e} more; forces off {:.1e}", one.energy, other.energy - one.energy, far(&g, &h));
+    assert!(one.converged && other.converged && filed.converged);
+    assert!((one.energy - other.energy).abs() < 1e-9 && far(&g, &h) < 1e-7);
+    assert!(one.energy.to_bits() == filed.energy.to_bits() && g == f && one.density_alpha == filed.density_alpha && one.weighted_alpha == filed.weighted_alpha);
+}

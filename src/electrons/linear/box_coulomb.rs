@@ -35,6 +35,7 @@
 //! convention and the total would move with `sigma`; that it does not is
 //! measured (`tests/periodic.rs`).
 
+use std::sync::Arc;
 use super::super::basis::Basis;
 #[cfg(not(target_arch = "wasm32"))]
 use super::super::gradient::columns;
@@ -745,7 +746,7 @@ fn places(these: &[Wave], all: &[Wave]) -> Vec<usize> {
 struct Turned {
     cell: Cell,
     images: Basis,
-    overlap: Matrix,
+    overlap: Arc<Matrix>,
 }
 
 /// Part of a box's density: a matrix `d` between the functions of one way of turning.
@@ -767,8 +768,8 @@ pub struct BoxCoulomb {
     charges: Vec<f64>,
     /// The cell's functions and their images that reach either grid.
     images: BoxBasis,
-    /// The cell's overlap, for the constants.
-    overlap: Matrix,
+    /// The cell's overlap, for the constants: shared with whoever solves with it.
+    overlap: Arc<Matrix>,
     /// The same functions turning along some sides of the cell (`Cell::turned`),
     /// where the density has those too ([`BoxCoulomb::turning`]).
     others: Vec<Turned>,
@@ -875,7 +876,7 @@ impl BoxCoulomb {
         lap("its batches");
         let ebatches = periodic::box_batches(&images, &egrid);
         lap("the matrix grid's batches");
-        let overlap = periodic::overlap_kinetic(basis, &cell).0;
+        let overlap = Arc::new(periodic::overlap_kinetic(basis, &cell).0);
         lap("the overlap");
         let sigma = spec.width;
         let (waves, span) = reciprocal_vectors(&cell, sigma, ps.lmax);
@@ -941,7 +942,7 @@ impl BoxCoulomb {
             let cell = self.cell.turning(t);
             let images = periodic::box_basis(basis, &cell, lo, hi);
             debug_assert!(images.cell_function == self.images.cell_function);
-            Turned { cell, images: images.basis, overlap: periodic::overlap_kinetic(basis, &cell).0 }
+            Turned { cell, images: images.basis, overlap: Arc::new(periodic::overlap_kinetic(basis, &cell).0) }
         }));
         self
     }
@@ -953,6 +954,18 @@ impl BoxCoulomb {
             0 => (&self.images.basis, &self.overlap),
             k => (&self.others[k - 1].images, &self.others[k - 1].overlap),
         }
+    }
+
+    /// The overlap of the `k`th way, to be held no more than once.
+    pub(super) fn overlap_of(&self, k: usize) -> Arc<Matrix> {
+        if k == 0 { self.overlap.clone() } else { self.others[k - 1].overlap.clone() }
+    }
+
+    /// Takes the overlaps of `other`, the same functions' on other grids, for its own.
+    pub(super) fn overlaps_as(&mut self, other: &BoxCoulomb) {
+        assert!(*self.overlap == *other.overlap && self.others.len() == other.others.len(), "the same functions' overlap");
+        self.overlap = other.overlap.clone();
+        self.others.iter_mut().zip(&other.others).for_each(|(a, b)| a.overlap = b.overlap.clone());
     }
 
     fn way_cell(&self, k: usize) -> Cell {
@@ -1800,6 +1813,7 @@ impl BoxCoulomb {
         let part_fields = |s: &PartOf, batches: &Batches, bi: usize, pts: &[[f64; 3]]| -> (Vec<f64>, Vec<f64>) {
             let (d, factor) = (s.d, s.factor.as_ref());
             let (_, _, funcs, shells) = &batches.batches[bi];
+            let shells = &shells.all();
             let k = funcs.len();
             let np = pts.len();
             let mut phi = vec![0.0; np * k];
@@ -1851,7 +1865,7 @@ impl BoxCoulomb {
         // point, they were most of what making and reading them cost.
         let pull = |g: &mut [[f64; 3]], batches: &Batches, bi: usize, pts: &[[f64; 3]], xs: Vec<Vec<f64>>, t: &[f64], at: &dyn Fn(usize) -> usize| for (s, mut x) in parts.iter().zip(xs) {
             let np = t.len();
-            let shells = &batches.batches[bi].3;
+            let shells = &batches.batches[bi].3.all();
             for row in x.chunks_exact_mut(np) {
                 for (x, t) in row.iter_mut().zip(t) {
                     *x *= 2.0 * t;

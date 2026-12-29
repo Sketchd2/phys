@@ -789,6 +789,7 @@ impl GridCoulomb {
             let mut g = vec![[0.0; 3]; atoms];
             for bi in idx {
                 let (pts, ws, funcs, shells) = &batches.batches[bi];
+                let shells = &shells.all();
                 let k = funcs.len();
                 let np = pts.len();
                 if k == 0 {
@@ -927,6 +928,7 @@ impl GridCoulomb {
             let mut yb = vec![0.0; nlm];
             for bi in idx {
                 let (pts, _, funcs, shells) = &eb.batches[bi];
+                let shells = &shells.all();
                 let k = funcs.len();
                 if k == 0 {
                     continue;
@@ -1047,6 +1049,7 @@ impl GridCoulomb {
             let mut g = vec![[0.0; 3]; na];
             for bi in idx {
                 let (pts, _, funcs, shells) = &pb.batches[bi];
+                let shells = &shells.all();
                 let k = funcs.len();
                 if k == 0 {
                     continue;
@@ -1153,6 +1156,7 @@ pub fn potential_matrix_sized(basis: &Basis, batches: &Batches, v: &[f64], n: us
         let (mut phi, mut weighted, mut block) = (Vec::new(), Vec::new(), Vec::new());
         for bi in it {
             let (pts, ws, funcs, shells) = &batches.batches[bi];
+            let shells = &shells.all();
             let (k, np) = (funcs.len(), pts.len());
             if k == 0 {
                 continue;
