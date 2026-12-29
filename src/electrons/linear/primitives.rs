@@ -30,7 +30,7 @@ use super::super::boys::{boys_lanes, LANES};
 use super::super::integrals::{screened_reach_to, PULL_TAIL};
 use super::super::linalg::Matrix;
 use super::super::scf::parallel_interleaved;
-use super::periodic::Cell;
+use super::periodic::{of_parts, Cell, Part};
 use std::sync::OnceLock;
 
 /// A product of two primitives whose overlap has fallen by `exp(-36)` is no
@@ -981,6 +981,8 @@ fn matrices<const N: usize>(basis: &Basis, sites: &[Site], cell: &Cell, fill: &(
             }
         }
     }
+    // The other order of a pair is the image the other way, whose sine is the opposite.
+    let odd = matches!(cell.wave, Some((_, Part::Sine)));
     let mut out: [Matrix; N] = std::array::from_fn(|_| Matrix::zeros(basis.size));
     for (i, j, blocks) in parallel_interleaved(work.len(), &job).into_iter().flatten() {
         let (a, b) = (&sites[i], &sites[j]);
@@ -993,7 +995,7 @@ fn matrices<const N: usize>(basis: &Basis, sites: &[Site], cell: &Cell, fill: &(
                         for (to, m) in out.iter_mut().zip(&blocks) {
                             let x = m[(fa + ka) * b.contracted + fb + kb];
                             to.a[row * basis.size + col] += x;
-                            to.a[col * basis.size + row] += x;
+                            to.a[col * basis.size + row] += if odd { -x } else { x };
                         }
                     }
                 }
@@ -1003,8 +1005,22 @@ fn matrices<const N: usize>(basis: &Basis, sites: &[Site], cell: &Cell, fill: &(
     out
 }
 
+/// What `of` makes of a wave's cosines and of its sines, where the cell's functions are both.
+fn parts_of_wave<T>(cell: &Cell, of: impl Fn(&Cell) -> T) -> Option<[T; 2]> {
+    let (by, _) = cell.wave.filter(|w| w.1 == Part::Both)?;
+    Some([Part::Cosine, Part::Sine].map(|part| of(&Cell { wave: Some((by, part)), ..*cell })))
+}
+
+/// The functions a wave's basis has twice.
+fn half_of(basis: &Basis) -> Basis {
+    Basis::new(basis.shells[..basis.shells.len() / 2].to_vec())
+}
+
 /// The overlap and kinetic matrices ([`super::periodic::overlap_kinetic`]).
 pub(super) fn overlap_kinetic(basis: &Basis, cell: &Cell) -> (Matrix, Matrix) {
+    if let Some([(s, t), (si, ti)]) = parts_of_wave(cell, |cell| overlap_kinetic(&half_of(basis), cell)) {
+        return (of_parts(&s, &si), of_parts(&t, &ti));
+    }
     let sites = sites(basis);
     let [s, t] = matrices(basis, &sites, cell, &|i, j, t, to| {
         let (a, b) = (&sites[i], &sites[j]);
@@ -1038,6 +1054,9 @@ pub(super) fn overlap_kinetic(basis: &Basis, cell: &Cell) -> (Matrix, Matrix) {
 /// nuclei and of the functions; pairs of primitives both below `skip_below` in
 /// exponent left out.
 pub(super) fn screened_attraction(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, reach: f64, skip_below: f64) -> Matrix {
+    if let Some([v, vi]) = parts_of_wave(cell, |cell| screened_attraction(&half_of(basis), cell, atoms, charges, omega, reach, skip_below)) {
+        return of_parts(&v, &vi);
+    }
     let sites = sites(basis);
     let lattice = Lattice::new(cell, atoms, charges, omega, reach, &asked(&sites, 0, |x, y| {
         let mut e = Expansion::default();
@@ -1110,6 +1129,24 @@ fn near(l: &Lattice, a: &Site, b: &Site, of: &[Couple], ab: [f64; 3], ab2: f64, 
 /// charge, whose pull on the nuclei is one sum.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn gradient(basis: &Basis, cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], omega: f64, reach: f64, skip_below: f64, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
+    if let Some((by, _)) = cell.wave.filter(|w| w.1 == Part::Both) {
+        // tr(D M) with M of `of_parts`: what D has against C, and against S.
+        let (half, n) = (half_of(basis), basis.size / 2);
+        let against = |m: &Matrix, sine: bool| {
+            let mut out = Matrix::zeros(n);
+            for i in 0..n {
+                for j in 0..n {
+                    let at = |k: usize, l: usize| m.a[(k * n + i) * 2 * n + l * n + j];
+                    out.a[i * n + j] = if sine { at(0, 1) - at(1, 0) } else { at(0, 0) + at(1, 1) };
+                }
+            }
+            out
+        };
+        let mut g = gradient(&half, &Cell { wave: Some((by, Part::Cosine)), ..*cell }, atoms, charges, omega, reach, skip_below, &owner[..half.shells.len()], &against(d, false), &against(w, false));
+        let more = gradient(&half, &Cell { wave: Some((by, Part::Sine)), ..*cell }, atoms, charges, omega, reach, skip_below, &owner[..half.shells.len()], &against(d, true), &against(w, true));
+        g.iter_mut().zip(&more).for_each(|(g, m)| (0..3).for_each(|k| g[k] += m[k]));
+        return g;
+    }
     let sites = sites(basis);
     let owners: Vec<usize> = sites.iter().map(|s| owner[s.shells[0].0]).collect();
     for (s, o) in sites.iter().zip(&owners) {

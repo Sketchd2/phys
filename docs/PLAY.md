@@ -5560,11 +5560,19 @@ the start of the phase, ahead of the renderer**. In order:
      branch `claude/heavy-relativity`, heavy atoms and metals through the solver on
      `claude/heavy-solver`; their reports will be in `runs/e8f/heavy/`. *Measured the same day
      (`relativity.md`):* the free atoms the engine derived were wrong for iron, nickel, silver and tin before any
-     relativity, and are mended on `claude/heavy-solver`; relativity matters from iron on and not from Z = 36 (iron's ionisation energy
+     relativity, and are mended; relativity matters from iron on and not from Z = 36 (iron's ionisation energy
      1.5%, copper's 3%, silver's 8%; 0.2 kcal/mol of a bond at oxygen; 0.003 to 0.006 between two waters). Four treatments with nothing fitted were held against the
      Dirac equation: the exact two-component operator decoupled in each free atom is within 0.002 mHa of it, the
      others within 0.4 to 0.6. **Put to the owner:** that one, for every element; when to switch it
      on, since it changes every stored answer (water's binding by 0.23 kcal/mol); no relativistic exchange; a nucleus of its measured size.
+     *And a metal through the solver (`solver.md`, 30 December):* levels filled in part and waves of any length
+     (`Settings::smearing`, `Settings::waves`, both off by default; not on the card). Copper with PBE and no relativity
+     has a lattice constant of 3.670 A and a bulk modulus of 126.5 GPa, where an all-electron calculation published without
+     relativity has 3.663 and 127 (read through search excerpts only); that paper's relativity takes off 0.040 A and adds
+     15 GPa. Copper wants a finer grid than water. A solve of 32 atoms of the liquid is reckoned at about an hour on the
+     owner's PC, so a liquid metal needs a derived law and not dynamics from the solver. **Put to the owner:** relativity in
+     this solver first, then small cells (4 to 16 atoms) of copper and tin to derive that law from; not done: magnetic
+     metals (iron, nickel), and a curve for tin or bronze.
    - **E11, condensed matter that is not molecular: oxide melts, metals, and
      the melting and boiling points a planet needs.** *Put on the plan by the
      owner, 2026-10-11: a final goal of the project is simulating a planet from

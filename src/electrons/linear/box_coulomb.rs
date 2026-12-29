@@ -947,6 +947,22 @@ impl BoxCoulomb {
         self
     }
 
+    /// These electrostatics for a density of waves in place of the cell's own functions, `cells` being
+    /// the cell with each wave: of a basis that has every shell twice, which these were made for with functions that
+    /// repeat. The batches stay, for no image counts for less there than here.
+    pub(super) fn waving(self, basis: &Basis, cells: &[Cell]) -> BoxCoulomb {
+        let ((lo, hi), (elo, ehi)) = (periodic::extent(&self.pgrid), periodic::extent(&self.egrid));
+        let (lo, hi) = (std::array::from_fn(|k| lo[k].min(elo[k])), std::array::from_fn(|k| hi[k].max(ehi[k])));
+        let mut others: Vec<Turned> = cells.iter().map(|&cell| {
+            let images = periodic::box_basis(basis, &cell, lo, hi);
+            debug_assert!(images.cell_function == self.images.cell_function);
+            Turned { cell, images: images.basis, overlap: Arc::new(periodic::overlap_kinetic(basis, &cell).0) }
+        }).collect();
+        let first = others.remove(0);
+        let images = BoxBasis { basis: first.images, cell_function: self.images.cell_function };
+        BoxCoulomb { cell: first.cell, images, overlap: first.overlap, others, ..self }
+    }
+
     /// The images of the `k`th way of turning, the cell's own being the first, and the
     /// functions' overlap.
     pub(super) fn way(&self, k: usize) -> (&Basis, &Matrix) {

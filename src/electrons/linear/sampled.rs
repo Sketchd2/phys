@@ -32,7 +32,9 @@
 //! The solve is `super::solve`'s with the ways' matrices side by side: coarse
 //! iterations corrected to the full grids', the extrapolation over all the ways at once.
 //! It is for closed shells: `n / 2` orbitals of every way are full, which is so where
-//! there is a gap.
+//! there is a gap; without one, [`smeared`].
+
+pub mod smeared;
 
 use super::super::basis::Basis;
 use super::super::linalg::{DensityFactor, Matrix, DENSITY_CUTOFF};
@@ -140,7 +142,8 @@ impl Grids {
         let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, x), r)| (*x, *r)).collect();
         let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
         let turns: Vec<[bool; 3]> = cells[1..].iter().map(|c| c.turned).collect();
-        let coulomb = BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid.clone(), BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 }).turning(basis, &turns);
+        let coulomb = BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid.clone(), BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 });
+        let coulomb = if cells[0].wave.is_some() { coulomb.waving(basis, cells) } else { coulomb.turning(basis, &turns) };
         let (on, there) = ((0..cells.len()).map(|k| coulomb.way(k).0).collect::<Vec<_>>(), coulomb.grids()[0].0);
         let on_grid = Followed::of_ways(&on, coulomb.grids()[1].0, basis.size, exact, problem.functional.needs_gradient());
         let on_poisson = if exact || !super::follow::engine().is_some_and(|e| e.makes_densities()) {
@@ -667,7 +670,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
         smallest_overlap: ways.all.iter().map(|w| w.ortho.smallest).fold(f64::INFINITY, f64::min),
         fitted: Vec::new(),
     };
-    let report = Report { inverse_sqrt: inverse, purified: [how; 2], fill, resumed_from: None, whitening, gradient_seconds: if forces { clock.elapsed().as_secs_f64() } else { 0.0 }, coarse_steps, others };
+    let report = Report { inverse_sqrt: inverse, purified: [how; 2], fill, resumed_from: None, whitening, gradient_seconds: if forces { clock.elapsed().as_secs_f64() } else { 0.0 }, coarse_steps, others, smeared: None };
     (solution, report, g)
 }
 
