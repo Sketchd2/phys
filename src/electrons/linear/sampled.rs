@@ -32,7 +32,9 @@
 //! The solve is `super::solve`'s with the ways' matrices side by side: coarse
 //! iterations corrected to the full grids', the extrapolation over all the ways at once.
 //! It is for closed shells: `n / 2` orbitals of every way are full, which is so where
-//! there is a gap.
+//! there is a gap; without one, [`smeared`].
+
+pub mod smeared;
 
 use super::super::basis::Basis;
 use super::super::linalg::{DensityFactor, Matrix, DENSITY_CUTOFF};
@@ -667,7 +669,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
         smallest_overlap: ways.all.iter().map(|w| w.ortho.smallest).fold(f64::INFINITY, f64::min),
         fitted: Vec::new(),
     };
-    let report = Report { inverse_sqrt: inverse, purified: [how; 2], fill, resumed_from: None, whitening, gradient_seconds: if forces { clock.elapsed().as_secs_f64() } else { 0.0 }, coarse_steps, others };
+    let report = Report { inverse_sqrt: inverse, purified: [how; 2], fill, resumed_from: None, whitening, gradient_seconds: if forces { clock.elapsed().as_secs_f64() } else { 0.0 }, coarse_steps, others, smeared: None };
     (solution, report, g)
 }
 

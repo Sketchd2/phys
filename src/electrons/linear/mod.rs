@@ -149,6 +149,10 @@ pub struct Settings {
     /// a problem with a non-local correlation. The energy is least at its own functional's density, so what
     /// is missed by not solving anew is of the second order in how the density would have moved.
     pub others: Vec<(super::functional::Functional, f64)>,
+    /// How wide, in energy, the levels' filling falls from full to empty (`kT` of Fermi and Dirac's law, hartree):
+    /// for a box without a gap ([`sampled::smeared`]). Zero, the default, fills whole orbitals. With it the
+    /// solution's energy is the free energy, whose slope the forces are, and `Report::smeared` has the cold one.
+    pub smearing: f64,
 }
 
 /// Where a solve on coarse grids ends (`Settings::finish`).
@@ -315,7 +319,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), once: false, others: Vec::new() }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), once: false, others: Vec::new(), smearing: 0.0 }
     }
 }
 
@@ -343,6 +347,8 @@ pub struct Report {
     pub coarse_steps: usize,
     /// How much higher each of `Settings::others` has the energy, hartree.
     pub others: Vec<f64>,
+    /// Of a solve with `Settings::smearing`.
+    pub smeared: Option<sampled::smeared::Smeared>,
 }
 
 enum Coulomb {
@@ -963,6 +969,10 @@ const COARSE_STEPS: usize = 30;
 /// and `smallest_overlap` as zero (the overlap is not diagonalised); `timing[4]`
 /// is the purification's time where the dense solver's is diagonalisation's.
 pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report) {
+    if settings.smearing > 0.0 {
+        let (solution, report, _) = sampled::smeared::solve(problem, max_iterations, tolerance, settings, false);
+        return (solution, report);
+    }
     if !settings.turns.is_empty() || settings.once {
         let (solution, report, _) = sampled::solve(problem, max_iterations, tolerance, settings, false);
         return (solution, report);
@@ -976,6 +986,10 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
 /// the electrostatics the solve already has, where `gradient` by itself has to
 /// make them again.
 pub fn solve_with_gradient(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report, Vec<[f64; 3]>) {
+    if settings.smearing > 0.0 {
+        let (solution, report, g) = sampled::smeared::solve(problem, max_iterations, tolerance, settings, true);
+        return (solution, report, g.expect("asked for"));
+    }
     if !settings.turns.is_empty() || settings.once {
         let (solution, report, g) = sampled::solve(problem, max_iterations, tolerance, settings, true);
         return (solution, report, g.expect("asked for"));
@@ -1393,7 +1407,7 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         (Coulomb::Box(coulomb), Some(images)) => Some(Kept { grid, batches, images, coulomb }),
         _ => None,
     };
-    (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening, gradient_seconds: 0.0, coarse_steps, others }, kept)
+    (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening, gradient_seconds: 0.0, coarse_steps, others, smeared: None }, kept)
 }
 
 /// How much higher `others` have the energy of one density than `own` has: each a functional and

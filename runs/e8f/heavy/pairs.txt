@@ -32,3 +32,5 @@
 29 29 1e-4 grid 100 24 16 0.1 size Some(1.0) unpaired None | 2.30 | energy -3280.672029816 force 0.0069112 0.0069113 settled true in 24 functions 140 kept 140, 15 s
 50 50 1e-4 grid 100 24 16 0.1 size Some(1.0) unpaired Some(2) | 2.75 | energy -12049.850258256 force -0.0098960 -0.0098960 settled true in 11 functions 274 kept 274, 35 s
 50 50 1e-4 grid 100 24 16 0.1 size Some(1.0) unpaired Some(2) | atoms | energy -12049.749454927 force 0 settled true functions 274, 12 s
+50 50 1e-4 grid 100 24 16 0.1 size Some(1.0) unpaired Some(2) | 2.70 | energy -12049.848753675 force -0.0217383 -0.0217383 settled true in 11 functions 274 kept 274, 48 s
+50 50 1e-4 grid 100 24 16 0.1 size Some(1.0) unpaired Some(2) | 2.80 | energy -12049.850674277 force 0.0003835 0.0003835 settled true in 10 functions 274 kept 274, 43 s

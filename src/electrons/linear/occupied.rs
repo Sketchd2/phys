@@ -60,11 +60,11 @@ pub const NO_GAP: f64 = 1e-6;
 const WHOLE: usize = 12;
 
 /// The levels and orbitals of a whole matrix.
-struct Reference {
-    levels: Vec<f64>,
+pub(super) struct Reference {
+    pub(super) levels: Vec<f64>,
     /// `T`, a row for each function, and on its side, a row for each level.
     by_function: Vec<f64>,
-    by_level: Vec<f64>,
+    pub(super) by_level: Vec<f64>,
 }
 
 /// The lowest space of one matrix.
@@ -182,7 +182,7 @@ impl Space {
 }
 
 impl Reference {
-    fn of(f: &Matrix, metric: &Metric) -> Reference {
+    pub(super) fn of(f: &Matrix, metric: &Metric) -> Reference {
         let n = f.n;
         let z = metric.factor.to_dense().a;
         let mut on_side = vec![0.0; n * n];
