@@ -121,7 +121,7 @@ Two atoms and one wave, cut 0.2, millihartree an atom above 300 points at a scal
 | 300, 1 | 0.01 | 0.01 | 0.01 | 0.01 | 0.002 |
 
 A lone atom is 0.5 out at 100 and scale 1 and says nothing of this: with twelve neighbours at 4.8 bohr each atom's share of space ends steeply, and that is where points are
-wanted. More of them near the nucleus (scale 0.5) makes it worse. The angular grid (24 for 16) and the nearly dependent functions (1e-6 for 1e-8) move all four alike, by 0.13 to 0.22 and 0.02 to 0.04.
+wanted. More of them near the nucleus (scale 0.5) makes it worse. The angular grid (24 for 16) and the nearly dependent functions (1e-6 for 1e-8) move all four alike, by 0.19 to 0.22 and 0.02 to 0.04.
 The first curves (100 points, scale 1) are in `metal.txt` and are not used below.
 
 ## 5. The cost
@@ -150,4 +150,4 @@ The first curves (100 points, scale 1) are in `metal.txt` and are not used below
 | Cu2 at 2.25 A | 1s to 3p, 18 of 29 electrons | 0.017 mH | 0.053 | **0.04 mH** |
 | Sn2 at 2.80 A | 1s to 4p less 3d, 26 of 50 | 0.014 mH | 0.039 | **0.025 mH** |
 
-To second order and at the field as it is; what lies above zero in the orbitals mixed in is not counted, so it is the size and not the number. It is a hundredth of a kcal/mol, nearly all from 3s and 3p.
+To second order and at the field as it is; what lies above zero in the orbitals mixed in is not counted, so it is the size and not the number. It is some 0.02 kcal/mol, nearly all from 3s and 3p.
