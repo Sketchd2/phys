@@ -900,3 +900,6 @@ a step: rings and their own molecules 75.31 ms, between molecules 53.62, of it t
 gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
 gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
 gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+l00: -455.5383023112 in 2 steps, 383 s
+l01: -455.5437757592 in 2 steps, 388 s
+l02: -455.5506488454 in 2 steps, 392 s
