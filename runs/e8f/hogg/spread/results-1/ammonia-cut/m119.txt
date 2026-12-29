@@ -1,0 +1,5 @@
+box m119 edge 0.0000000000 atoms 4
+energy -56.908739142110
+converged true steps 2 coarse 12 kept 202 of 205 gate 1.7e-10 resumed None ways 1
+seconds solve 5 forces 0
+dipole -0.429124677 0.276731161 0.238638339

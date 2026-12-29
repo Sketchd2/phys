@@ -1,0 +1,12 @@
+box m271 edge 0.0000000000 atoms 4
+energy -56.919657057161
+converged true steps 2 coarse 11 kept 170 of 170 gate 3.0e-9 resumed None ways 1
+seconds solve 10 forces 0
+other pbe-df1 0.215000476665
+other df1 0.158572910128
+other cx 0.544553108006
+other df2 0.000000000000
+other rev-df2 0.466490296633
+other optb88 0.307898212620
+other optb86b 0.468066502837
+dipole -0.215449326 0.458661775 0.315382134

@@ -1,0 +1,5 @@
+box m278 edge 0.0000000000 atoms 4
+energy -56.924193341976
+converged true steps 2 coarse 12 kept 202 of 205 gate 4.1e-10 resumed None ways 1
+seconds solve 5 forces 0
+dipole 0.278405617 -0.333970710 0.103678707

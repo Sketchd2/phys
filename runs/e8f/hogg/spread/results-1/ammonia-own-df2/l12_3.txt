@@ -1,0 +1,12 @@
+box l12_3 edge 0 atoms 4
+energy -56.932853398976
+converged true steps 2 coarse 11 kept 170 of 170 gate 2.1e-9 resumed None ways 1
+seconds solve 9 forces 0
+other pbe-df1 0.214209640762
+other df1 0.157711603465
+other cx 0.542176710598
+other df2 0.000000000000
+other rev-df2 0.464434779646
+other optb88 0.306900732056
+other optb86b 0.466095458352
+dipole -0.255276074 -0.418764573 -0.009811927
