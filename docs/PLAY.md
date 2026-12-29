@@ -5617,7 +5617,12 @@ the start of the phase, ahead of the renderer**. In order:
      for metals (cohesive energies and lattice constants a few per cent) are
      measured against the elements' known values and PBEsol held as the
      alternative if they matter; the Earth's core is an iron-nickel alloy with a
-     light element (sulphur, oxygen, silicon), so alloys are part of the target.
+     light element (sulphur, oxygen, silicon), so alloys are part of the target. **Copper and tin
+     are on the list too** (*the owner, 2026-12-29*), and bronze, the two together:
+     Phase 12 works them before iron. Wanted of them: melting and boiling points,
+     strength, and what tin does to both in copper. Neither is in the engine yet. The heaviest
+     atom a basis has been grown for is chlorine (17 electrons); copper has 29 and tin 50, whose
+     inner ones are fast enough for relativity to count, which `electrons/` does not have.
      *What is stored:* **the melting and boiling points as formulas per compound,
      which the world uses without ever running the molecular simulation** - the
      'derive once, store the shortcut' axiom, at intern and memoised by the
