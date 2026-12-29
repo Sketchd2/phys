@@ -98,6 +98,7 @@ They are the same as a doubled cell to every digit shown (two lithium atoms out 
 
 Planted defects, each caught by `tests/smeared.rs`: a Fermi level for each way; the energy without the heat; half the filling in the weighted density;
 a sine's other order without its sign; the matrix not made a wave's; forces without the sines.
+`tests/heavy.rs`, likewise: levels never shared (both tests fail); the spin asked of s and p alone (the second fails).
 
 **Not on the card yet:** `gpu/` serves ways that differ by a sign alone (`signs_of_ways`), and answers waves with none, so they run on the processor.
 What it would take: a factor for each way and image in place of the sign bit. Not done here: it cannot be tried without a card.
