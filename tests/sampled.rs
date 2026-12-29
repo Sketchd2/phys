@@ -30,7 +30,7 @@ fn water(times: [usize; 3], moved: f64, dispersion: bool) -> Problem {
     }
     let pairs = 5.0 * (nuclei.len() / 3) as f64;
     let nonlocal = dispersion.then(|| NonlocalSpec { far: Some(FarSpec::default()), ..NonlocalSpec::in_the_field(-1.887) });
-    Problem { basis: Basis::new(shells), nuclei, sizes, alpha: pairs, beta: pairs, functional: if dispersion { Functional::Rpw86XLdaC } else { Functional::Pbe }, radial: 50, theta: 10, auxiliary: None, prune: true, guess: None, nonlocal }
+    Problem { basis: Basis::new(shells), nuclei, sizes, alpha: pairs, beta: pairs, functional: if dispersion { Functional::Rpw86XLdaC } else { Functional::Pbe }, radial: 50, theta: 10, auxiliary: None, prune: true, guess: None, nonlocal, relativistic: false }
 }
 
 fn settings(times: [usize; 3], turns: &[[bool; 3]]) -> Settings {

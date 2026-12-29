@@ -10,7 +10,8 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 use super::basis::{Basis, Shell};
-use super::element::{derive, ElementBasis};
+use super::dressed;
+use super::element::{derive_with, ElementBasis};
 use super::functional::Functional;
 use super::gradient::gradient;
 use super::linalg::Matrix;
@@ -19,25 +20,30 @@ use super::scf::{solve, Problem, Solution};
 /// Bohr per metre.
 const BOHR_PER_METRE: f64 = 1.0 / 0.529177210903e-10;
 
-fn known() -> &'static Mutex<HashMap<(u32, u8), ElementBasis>> {
-    static CACHE: OnceLock<Mutex<HashMap<(u32, u8), ElementBasis>>> = OnceLock::new();
+fn known() -> &'static Mutex<HashMap<(u32, u8, bool), ElementBasis>> {
+    static CACHE: OnceLock<Mutex<HashMap<(u32, u8, bool), ElementBasis>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 /// Has every molecule from here on use `basis` for its element, one derived earlier: a metal's takes
 /// minutes, or was derived to another tolerance than [`element_basis`]'s.
 pub fn use_basis(basis: ElementBasis, f: Functional) {
-    known().lock().expect("element cache").insert((basis.z, f as u8), basis);
+    known().lock().expect("element cache").insert((basis.z, f as u8, basis.relativistic), basis);
 }
 
 /// An element's derived basis, derived the first time any molecule needs it.
 pub fn element_basis(z: u32, f: Functional) -> ElementBasis {
-    let key = (z, f as u8);
+    element_basis_with(z, f, dressed::BY_DEFAULT)
+}
+
+/// [`element_basis`] with relativity or without. The two are never one entry.
+pub fn element_basis_with(z: u32, f: Functional, relativistic: bool) -> ElementBasis {
+    let key = (z, f as u8, relativistic);
     let cache = known();
     if let Some(b) = cache.lock().expect("element cache").get(&key) {
         return b.clone();
     }
-    let b = derive(z, f, 1e-5);
+    let b = derive_with(z, f, 1e-5, relativistic);
     cache.lock().expect("element cache").insert(key, b.clone());
     b
 }
@@ -92,7 +98,12 @@ impl Molecule {
     /// one) and to the primitives the auxiliary set is derived from. For asking
     /// what a function the basis lacks is worth.
     pub fn problem_plus(&self, f: Functional, extra: Option<&[Vec<(usize, f64)>]>, more: Option<&[Vec<(usize, f64)>]>) -> Problem {
-        let bases: Vec<ElementBasis> = self.z.iter().map(|&z| element_basis(z, f)).collect();
+        self.problem_of(f, extra, more, dressed::BY_DEFAULT)
+    }
+
+    /// [`Molecule::problem_plus`] with relativity or without, in its bases and in its operator.
+    pub fn problem_of(&self, f: Functional, extra: Option<&[Vec<(usize, f64)>]>, more: Option<&[Vec<(usize, f64)>]>, relativistic: bool) -> Problem {
+        let bases: Vec<ElementBasis> = self.z.iter().map(|&z| element_basis_with(z, f, relativistic)).collect();
         let per_atom: Vec<(Vec<Shell>, Vec<(usize, f64)>)> = bases.iter().zip(&self.positions).enumerate().map(|(i, (b, p))| match extra {
             None => {
                 let mut prims = b.contracted_primitives();
@@ -171,6 +182,7 @@ impl Molecule {
             prune: true,
             guess: Some((da, db)),
             nonlocal: None,
+            relativistic,
         }
     }
 

@@ -33,13 +33,13 @@ pub struct Cell {
     pub turned: [bool; 3],
     /// The functions as waves over the crystal ([`super::sampled::smeared::waves`]): how much of a turn
     /// they are further on a cell away along each side, and which part of the wave.
-    pub(super) wave: Option<([f64; 3], Part)>,
+    pub(in crate::electrons) wave: Option<([f64; 3], Part)>,
 }
 
 /// The real parts a function that turns by any angle from cell to cell has, `cos(k.T)` and `sin(k.T)`
 /// of its image at `T`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum Part {
+pub(in crate::electrons) enum Part {
     /// The cosines in the first half of a basis's shells and the sines in the second, which are the same shells.
     Both,
     Cosine,
@@ -193,7 +193,7 @@ impl Cell {
 /// lattice vector: `atoms` are positions in the cell. A row of images is taken
 /// only where the sphere cuts it, a little wider than it does; the distance
 /// itself then decides.
-pub(super) fn atoms_near(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], reach: f64) -> Vec<(usize, [f64; 3], f64)> {
+pub(in crate::electrons) fn atoms_near(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], reach: f64) -> Vec<(usize, [f64; 3], f64)> {
     let mut out = Vec::new();
     let r2max = reach * reach * (1.0 + 1e-9);
     let l = cell.lengths;

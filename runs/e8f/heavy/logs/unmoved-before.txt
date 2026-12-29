@@ -1,0 +1,6 @@
+a water, dense: energy -76.387625726 c05318cedc21e02c, first force 0.0148483, all forces 49f5a57b0f25507b
+a water, linear: energy -76.385718888 c05318af9e4641cc, first force 0.0160981, all forces bb8f53c9f3d764bd
+a water in a box: energy -76.379282362 c053184629872dd8, first force 0.0150077, all forces bb8d2058ab7976cf
+a water in a box, turning: energy -76.385935815 c05318b32c224103, first force 0.0173595, all forces 68f12fc747a49e17
+a water in a box, waves: energy -76.386442732 c05318bb7a4c3aa2, first force 0.0185231, all forces e07b8cb2bf21a3be
+eight waters in a box: energy -611.047656870 c083186199ecc036, first force 0.0112225, all forces a1e8a3280526fc8b

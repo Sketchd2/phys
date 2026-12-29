@@ -21,7 +21,8 @@
 //! alone iron came out with no unpaired electrons, silver with three and tin
 //! with none (they have four, one and two).
 
-use super::atom::{response, response_functions, solve, solve_functions, Atom};
+use super::atom::{response, response_functions, solve_dressed, Atom};
+use super::dressed::{self, Dressing};
 use super::functional::Functional;
 
 /// A derived basis for one element: exponents per angular momentum.
@@ -56,6 +57,8 @@ pub struct ElementBasis {
     /// over (and said so on standard error). **Not harmless**: this is how iron
     /// once came to have no d electrons.
     pub unsettled: usize,
+    /// Derived with relativity in the electrons' operator ([`super::dressed`]).
+    pub relativistic: bool,
 }
 
 impl ElementBasis {
@@ -205,15 +208,15 @@ impl Range {
     }
 }
 
-fn atom_energy(z: u32, ranges: &[(usize, Range)], unpaired: u32, f: Functional) -> Atom {
+fn atom_energy(z: u32, ranges: &[(usize, Range)], unpaired: u32, f: Functional, dressing: Option<&Dressing>) -> Atom {
     // Exponents per l, l = 0.. in order; an l absent from `ranges` gets none.
     let lmax = ranges.iter().map(|(l, _)| *l).max().unwrap_or(0);
-    let mut exps: Vec<Vec<f64>> = vec![Vec::new(); lmax + 1];
+    let mut exps: Vec<Vec<Vec<(f64, f64)>>> = vec![Vec::new(); lmax + 1];
     for (l, r) in ranges {
-        exps[*l] = r.exponents();
+        exps[*l] = r.exponents().into_iter().map(|a| vec![(a, 1.0)]).collect();
     }
     let n = z as f64;
-    solve(n, (n + unpaired as f64) / 2.0, (n - unpaired as f64) / 2.0, &exps, f, 500, 1e-10)
+    solve_dressed(n, (n + unpaired as f64) / 2.0, (n - unpaired as f64) / 2.0, &exps, f, 500, 1e-10, dressing)
 }
 
 /// The highest angular momentum an atom's electrons are looked for in.
@@ -221,6 +224,15 @@ const HIGHEST: usize = 4;
 
 /// Derive the basis of element `z` to `tolerance` hartree per refinement.
 pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
+    derive_with(z, f, tolerance, dressed::BY_DEFAULT)
+}
+
+/// [`derive`] with relativity or without. With it a heavy atom has tighter primitives, and its orbitals are other sums of them: a
+/// contraction made without is 2.8 hartree out for copper and 48 for tin. The polarisation functions' own response is reckoned without,
+/// in the relativistic atom's field: they are where relativity is not.
+pub fn derive_with(z: u32, f: Functional, tolerance: f64, relativistic: bool) -> ElementBasis {
+    let dressing = relativistic.then(|| Dressing::of(z));
+    let dressing = dressing.as_deref();
     let mut evaluations = 0;
     let zf = z as f64;
     // A starting range for any l: from a diffuse exponent that suits a valence
@@ -238,7 +250,7 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
     };
     let mut eval = |ranges: &[(usize, Range)], unpaired: u32| {
         evaluations += 1;
-        let s = atom_energy(z, ranges, unpaired, f);
+        let s = atom_energy(z, ranges, unpaired, f, dressing);
         if settled(&s, unpaired, "the atom in a trial basis") { s.energy } else { f64::INFINITY }
     };
     // Spin: the lowest of the multiplicities the count allows, on a starting
@@ -330,7 +342,7 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
     // atom's response to one: one step up from a uniform field (dipole), two
     // from a field gradient (quadrupole). Each set is extended while that
     // response still grows by more than a part in a thousand.
-    let atom = atom_energy(z, &ranges, unpaired, f);
+    let atom = atom_energy(z, &ranges, unpaired, f, dressing);
     evaluations += 1;
     let top = ranges.iter().map(|(l, _)| *l).max().unwrap_or(0);
     for order in 1..=2 {
@@ -409,7 +421,7 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
     let full: Vec<Vec<Vec<(f64, f64)>>> = radial_functions(&[], &occupied.iter().map(|(l, r)| (*l, r.exponents())).collect::<Vec<_>>(), top);
     let ions: Vec<Atom> = [0.5, -0.5].iter().map(|&q| {
         let (a, b) = ion(q);
-        solve_functions(zf, a, b, &full, f, 500, 1e-10)
+        solve_dressed(zf, a, b, &full, f, 500, 1e-10, dressing)
     }).collect();
     for ion in &ions {
         settled(ion, unpaired, "its ion");
@@ -425,7 +437,7 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
         [0.5, -0.5].iter().zip(&reference).map(|(&q, r)| {
             *evaluations += 1;
             let (a, b) = ion(q);
-            let s = solve_functions(zf, a, b, &funcs, f, 500, 1e-10);
+            let s = solve_dressed(zf, a, b, &funcs, f, 500, 1e-10, dressing);
             settled(&s, unpaired, "its ion in the contracted basis");
             (s.energy - r).abs()
         }).fold(0.0, f64::max)
@@ -503,5 +515,6 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
         polarisation,
         contraction_error: err,
         unsettled: unsettled.get(),
+        relativistic,
     }
 }

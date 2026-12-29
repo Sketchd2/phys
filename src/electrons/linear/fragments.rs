@@ -204,7 +204,8 @@ fn inverse_root(m: &[f64], r: usize) -> Option<Vec<f64>> {
 fn by_itself(p: &Problem, level: &CoarseLevel, settings: &Settings) -> Option<Vec<f64>> {
     let layout = Layout::of_basis(&p.basis);
     let (s, t, v) = one_electron(&p.basis, &p.nuclei);
-    let h = Matrix { n: s.n, a: t.a.iter().zip(&v.a).map(|(t, v)| t + v).collect() };
+    let mut h = Matrix { n: s.n, a: t.a.iter().zip(&v.a).map(|(t, v)| t + v).collect() };
+    crate::electrons::dressed::add_to(&mut h, p);
     let ss = Sparse::from_dense(&s, &layout, settings.filter);
     let (ortho, _, _) = super::inverse_factor_checked(&s, &ss, settings);
     let (da, db) = p.guess.clone().unwrap_or_else(|| {
@@ -542,7 +543,7 @@ mod tests {
         let of = |across: f64| {
             let at = [(8.0, [11.5, 2.0, 2.0]), (1.0, [12.8 - across, 3.1, 2.0]), (1.0, [10.2, 3.1, 2.3]), (8.0, [6.1, 8.0, 7.0]), (1.0, [7.5, 9.1, 7.0]), (1.0, [4.7, 9.1, 7.3])];
             let shells = at.iter().flat_map(|&(z, x)| (0..if z > 1.0 { 5 } else { 3 }).map(move |k| Shell::primitive(x, 0, 0.3 * 3f64.powi(k))).chain((0..2).map(move |k| Shell::primitive(x, 1, 0.5 * 3f64.powi(k))))).collect();
-            let problem = Problem { basis: Basis::new(shells), nuclei: at.to_vec(), sizes: at.iter().map(|a| if a.0 > 1.0 { 1.0 } else { 0.6 }).collect(), alpha: 10.0, beta: 10.0, functional: Functional::Pbe, radial: 50, theta: 10, auxiliary: None, prune: true, guess: None, nonlocal: None };
+            let problem = Problem { basis: Basis::new(shells), nuclei: at.to_vec(), sizes: at.iter().map(|a| if a.0 > 1.0 { 1.0 } else { 0.6 }).collect(), alpha: 10.0, beta: 10.0, functional: Functional::Pbe, radial: 50, theta: 10, auxiliary: None, prune: true, guess: None, nonlocal: None, relativistic: false };
             let settings = Settings { grid_coulomb: Some(PoissonSpec::default()), inverse: Inverse::WithoutRedundant(1e-8), periodic: Some(Periodic::new(Cell::cubic(EDGE), 1.5)), coarse: Coarse::At(CoarseGrid { radial: 50, angular: 10, lmax: 8 }), ..Settings::default() };
             let own = periodic::overlap_kinetic(&problem.basis, &Cell::cubic(EDGE)).0;
             let molecules = Molecules::new(&problem, &own, &settings).expect("two waters");

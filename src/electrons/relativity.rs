@@ -1,9 +1,8 @@
 //! Relativity in a spherical atom: the exact answer, and the short cuts to it.
 //!
-//! **Nothing in the engine calls this.** It measures what stage E10 of
-//! `docs/PLAY.md` rests on: which relativistic treatment the electrons get is
-//! the owner's decision, and this file is where the candidates are held
-//! against the Dirac equation, in one basis, one grid and one functional, so
+//! It measures what stage E10 of `docs/PLAY.md` rests on: which relativistic
+//! treatment the electrons get was the owner's decision (30 December 2026), and
+//! this file is where the candidates were held against the Dirac equation, in one basis, one grid and one functional, so
 //! that the treatment is the only thing that differs between two numbers.
 //!
 //! # One matrix, many ways to use it
@@ -236,7 +235,7 @@ fn nuclear_potential(z: f64, r: f64, nucleus: Nucleus) -> f64 {
 }
 
 /// The error function to round-off: its series below 3, its continued fraction above.
-fn erf(x: f64) -> f64 {
+pub(super) fn erf(x: f64) -> f64 {
     if x < 3.0 {
         let mut term = x;
         let mut sum = x;
@@ -350,6 +349,41 @@ struct Channel {
     /// The nucleus between the upper functions, and between the lower.
     v: Matrix,
     w: Matrix,
+}
+
+/// Between normalised `r^l exp(-a r^2)`: overlap, kinetic energy, the potential `sum q erf(b^(1/2) r) / r` of the
+/// Gaussian charges `(b, q)` (`b` infinite for a point), and `p V p` without spin.
+pub(super) fn radial_matrices(l: usize, exponents: &[f64], charges: &[(f64, f64)]) -> [Matrix; 4] {
+    let n = exponents.len();
+    let (li, lf) = (l as i32, l as f64);
+    let norm: Vec<f64> = exponents.iter().map(|a| 1.0 / gaussian(2 * li + 2, 2.0 * a).sqrt()).collect();
+    // Of the slope of a function of `l`, `(l + 1) / (2 l + 1)` is of `l + 1` and the rest of `l - 1`.
+    let parts = [((lf + 1.0) / (2.0 * lf + 1.0), 0.0), (lf / (2.0 * lf + 1.0), 2.0 * lf + 1.0)];
+    let of = |k: i32, q: f64| -> f64 {
+        charges.iter().map(|&(b, z)| z * attraction(k, q, if b.is_infinite() { Nucleus::Point } else { Nucleus::Gaussian { rms: (1.5 / b).sqrt() } })).sum()
+    };
+    let mut out = std::array::from_fn(|_| Matrix::zeros(n));
+    for i in 0..n {
+        for j in 0..n {
+            let (a, b) = (exponents[i], exponents[j]);
+            let (q, c) = (a + b, norm[i] * norm[j]);
+            let (here, above) = (of(li, q), of(li + 1, q));
+            let (mut t, mut w) = (0.0, 0.0);
+            for (weight, lead) in parts {
+                t += weight * 4.0 * a * b * gaussian(2 * li + 4, q);
+                w += weight * 4.0 * a * b * above;
+                if lead > 0.0 {
+                    t += weight * (lead * lead * gaussian(2 * li, q) - 2.0 * lead * q * gaussian(2 * li + 2, q));
+                    w += weight * (lead * lead * of(li - 1, q) - 2.0 * lead * q * here);
+                }
+            }
+            out[0].set(i, j, c * gaussian(2 * li + 2, q));
+            out[1].set(i, j, 0.5 * c * t);
+            out[2].set(i, j, c * here);
+            out[3].set(i, j, c * w);
+        }
+    }
+    out
 }
 
 fn channel(l: usize, j2: usize, share: f64, parts: &[(f64, f64)], exponents: &[f64], z: f64, nucleus: Nucleus, g: &Radial) -> Channel {
@@ -562,18 +596,22 @@ fn positive_levels(p: &[f64], v: &Matrix, w: &Matrix, c: f64) -> (Vec<f64>, Matr
     (e[m..].to_vec(), a, b)
 }
 
-/// The exact two-component operator in any basis, one atom's or a molecule's:
-/// from the overlap, kinetic energy, potential and `w = <p i| V . |p j>` (the
-/// spin-free `p V p`), the coupling `X` and renormalisation `R` such that
-///
-/// ```text
-/// h = R^T [ V + T X + X^T T + X^T (W / 4 c^2 - T) X ] R
-/// ```
-///
-/// has the positive levels of the spin-free Dirac equation. `X` and `R` may be
-/// made here for a molecule at once, or atom by atom and put on the
-/// diagonal: [`transformed`] takes either.
-pub fn decouple(s: &Matrix, t: &Matrix, v: &Matrix, w: &Matrix, light: f64) -> (Matrix, Matrix) {
+/// The atom's operator and what couples its two components, over the orthonormal functions `c` (`n x m`) that diagonalise the
+/// kinetic energy.
+struct Coupled {
+    c: Vec<f64>,
+    m: usize,
+    /// Each one's momentum.
+    p: Vec<f64>,
+    v: Matrix,
+    /// `p V p` over both momenta.
+    low: Matrix,
+    /// From the upper rows to the lower ones, over their momenta.
+    y: Matrix,
+    r: Matrix,
+}
+
+fn coupled(s: &Matrix, t: &Matrix, v: &Matrix, w: &Matrix, light: f64) -> Coupled {
     let n = s.n;
     let (x, m) = orthogonaliser(s, 1e-10);
     let two: Matrix = Matrix { n, a: t.a.iter().map(|y| 2.0 * y).collect() };
@@ -597,6 +635,67 @@ pub fn decouple(s: &Matrix, t: &Matrix, v: &Matrix, w: &Matrix, light: f64) -> (
     let (_, a, b) = positive_levels(&p, &up, &low, light);
     let y = solve_linear(&a.transpose(), &b.transpose()).transpose();
     let r = inverse_root(&y);
+    Coupled { c, m, p, v: up, low, y, r }
+}
+
+/// What the decoupled operator has between the functions `over` (`n x k`, over the primitives) that `taken` has not, nor,
+/// where `kinetic` says so, the kinetic energy. As
+/// [`transformed`] less that, made between orthonormal functions: tight primitives close together cancel to more than a
+/// matrix over the primitives themselves has digits for, and copper's lost all of them.
+pub(super) fn added(s: &Matrix, t: &Matrix, v: &Matrix, w: &Matrix, taken: &Matrix, kinetic: bool, light: f64, over: &[f64]) -> Matrix {
+    let Coupled { c, m, p, v, low, y, r } = coupled(s, t, v, w, light);
+    let mut x = y;
+    let mut inner = low;
+    let mut across = Matrix::zeros(m);
+    for i in 0..m {
+        for j in 0..m {
+            across.set(i, j, light * p[i] * x.get(i, j));
+            inner.set(i, j, inner.get(i, j) - if i == j { 2.0 * light * light } else { 0.0 });
+        }
+    }
+    let low = x.transpose().mul(&inner.mul(&x));
+    x = Matrix::zeros(m);
+    for i in 0..m {
+        for j in 0..m {
+            x.set(i, j, v.get(i, j) + across.get(i, j) + across.get(j, i) + low.get(i, j));
+        }
+    }
+    let mut h = r.transpose().mul(&x.mul(&r));
+    let u = congruence(&c, m, taken);
+    for i in 0..m {
+        for j in 0..m {
+            h.add(i, j, -u.get(i, j) - if kinetic && i == j { 0.5 * p[i] * p[i] } else { 0.0 });
+        }
+    }
+    // c^T S f.
+    let n = s.n;
+    let k = over.len() / n;
+    let mut parts = vec![0.0; m * k];
+    for i in 0..n {
+        let sf: Vec<f64> = (0..k).map(|j| (0..n).map(|q| s.get(i, q) * over[q * k + j]).sum()).collect();
+        for a in 0..m {
+            for j in 0..k {
+                parts[a * k + j] += c[i * m + a] * sf[j];
+            }
+        }
+    }
+    congruence(&parts, k, &h)
+}
+
+/// The exact two-component operator in any basis, one atom's or a molecule's:
+/// from the overlap, kinetic energy, potential and `w = <p i| V . |p j>` (the
+/// spin-free `p V p`), the coupling `X` and renormalisation `R` such that
+///
+/// ```text
+/// h = R^T [ V + T X + X^T T + X^T (W / 4 c^2 - T) X ] R
+/// ```
+///
+/// has the positive levels of the spin-free Dirac equation. `X` and `R` may be
+/// made here for a molecule at once, or atom by atom and put on the
+/// diagonal: [`transformed`] takes either.
+pub fn decouple(s: &Matrix, t: &Matrix, v: &Matrix, w: &Matrix, light: f64) -> (Matrix, Matrix) {
+    let n = s.n;
+    let Coupled { c, m, p, y, r, .. } = coupled(s, t, v, w, light);
     // Back: a lower function over its momentum is 2 c / p of `sigma.p chi / 2 c`.
     let mut y = y;
     for i in 0..m {

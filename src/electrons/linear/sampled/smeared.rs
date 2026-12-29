@@ -312,14 +312,20 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
     let clock = Instant::now();
     let layout = Layout::of_basis(basis);
     let (mut inverse, mut whitening) = (purify::Iterated { steps: 0, products: 0, residual: 0.0 }, 0.0f64);
+    let relativity = problem.relativistic.then(|| crate::electrons::dressed::Relativity::new(basis, &problem.nuclei, Some(&cells[0])));
+    let relativity = relativity.as_ref().map(|r| r.blocks());
     let all = cells.iter().enumerate().map(|(k, cell)| {
         let (t, s) = (periodic::overlap_kinetic(basis, cell).1, full.coulomb.overlap_of(k));
         let mut h = full.coulomb.nuclear_short(basis, k);
         add(&mut h.a, &t.a, 1.0);
+        if let Some(r) = &relativity {
+            add(&mut h.a, &r.matrix(Some(cell)).a, 1.0);
+        }
         let (way, how, off) = Way::new(*cell, s, h, &layout, settings);
         (inverse, whitening) = (how, whitening.max(off));
         way
     }).collect();
+    drop(relativity);
     let ways = Ways { problem, settings, layout, all, share: 1.0 / (cells.len() * (1 + waving as usize)) as f64, pairs: problem.alpha.ceil() as usize * (1 + waving as usize) };
     timing[0] = clock.elapsed().as_secs_f64();
     if profile() {

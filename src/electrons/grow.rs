@@ -155,7 +155,11 @@ fn union_fock(problem: &Problem, solution: &Solution, cands: &[Shell]) -> UnionF
     // were most of the one-electron and Coulomb work.
     let n_cur_shells = problem.basis.shells.len();
     let needed = |a: usize, b: usize| b < n_cur_shells || a == b;
-    let (s, t, v) = one_electron_where(&union, &problem.nuclei, &needed);
+    let (s, mut t, v) = one_electron_where(&union, &problem.nuclei, &needed);
+    if problem.relativistic {
+        // Between two candidates too, where nothing reads it.
+        super::dressed::add(&mut t, &super::dressed::Relativity::new(&union, &problem.nuclei, None).blocks().matrix(None));
+    }
     let aux = problem.auxiliary.as_ref().expect("a grown basis is solved with fitted Coulomb");
     let c = &solution.fitted;
     let unit = Shell::unit();
@@ -631,7 +635,8 @@ impl Resume {
     /// As text, one record a line — what a run writes after every round so
     /// that it can be started again from the end of it.
     pub fn to_text(&self) -> String {
-        let mut s = String::new();
+        // A basis grown with relativity is none for a build without, nor the other way.
+        let mut s = String::from(if super::dressed::BY_DEFAULT { "relativistic\n" } else { "" });
         for l in &self.ladders {
             s += &format!("ladder {} {} {:e} {:e} {} {}\n", l.atom, l.l, l.first, l.ratio, l.lo, l.hi);
         }
@@ -650,6 +655,9 @@ impl Resume {
     /// Read back what [`Resume::to_text`] wrote; `None` if any line does not
     /// parse.
     pub fn from_text(text: &str) -> Option<Resume> {
+        if (text.lines().next() == Some("relativistic")) != super::dressed::BY_DEFAULT {
+            return None;
+        }
         let mut r = Resume { ladders: Vec::new(), chosen: Vec::new(), positions: Vec::new(), history: Vec::new() };
         for line in text.lines() {
             let w: Vec<&str> = line.split_whitespace().collect();
@@ -658,7 +666,7 @@ impl Resume {
                 Some("chosen") if w.len() == 3 => r.chosen.push(Rung { ladder: w[1].parse().ok()?, k: w[2].parse().ok()? }),
                 Some("pos") if w.len() == 4 => r.positions.push([w[1].parse().ok()?, w[2].parse().ok()?, w[3].parse().ok()?]),
                 Some("hist") => r.history.push(w[1..].iter().map(|x| x.parse().ok()).collect::<Option<Vec<f64>>>()?),
-                None => {}
+                None | Some("relativistic") => {}
                 _ => return None,
             }
         }

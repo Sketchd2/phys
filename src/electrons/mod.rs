@@ -23,6 +23,7 @@ pub mod integrals;
 pub mod linear;
 mod eigen;
 mod share;
+pub mod dressed;
 pub mod linalg;
 pub mod localise;
 pub mod molecule;

@@ -1,0 +1,53 @@
+1: dressed in 0.3 s with 9 charges; settled true true
+  total -0.478719, Dirac's -0.478717; ionisation 0.000000, Dirac's 0.000000: +0.000 mHa
+  relativity on the ionisation +0.000 mHa
+  l 0: -0.2690 (+0.016)
+2: dressed in 0.3 s with 10 charges; settled true true
+  total -2.834635, Dirac's -2.834585; ionisation 0.892725, Dirac's 0.892722: +0.002 mHa
+  relativity on the ionisation +0.031 mHa
+  l 0: -0.5703 (-0.013)
+8: dressed in 0.8 s with 13 charges; settled true true
+  total -74.586168, Dirac's -74.580450; ionisation 0.510453, Dirac's 0.510459: -0.006 mHa
+  relativity on the ionisation -0.305 mHa
+  l 0: -18.7822 (+0.016) -0.9170 (-0.006)
+  l 1: -0.3806 (-0.008)
+10: dressed in 0.8 s with 14 charges; settled true true
+  total -128.386943, Dirac's -128.374836; ionisation 0.814605, Dirac's 0.814605: +0.000 mHa
+  relativity on the ionisation -0.560 mHa
+  l 0: -30.3462 (-0.003) -1.3272 (-0.011)
+  l 1: -0.4973 (-0.011)
+18: dressed in 1.1 s with 15 charges; settled true true
+  total -527.897555, Dirac's -527.809576; ionisation 0.585060, Dirac's 0.585060: -0.000 mHa
+  relativity on the ionisation -0.609 mHa
+  l 0: -114.2895 (+0.036) -10.8750 (-0.003) -0.8916 (-0.007)
+  l 1: -8.4460 (-0.008) -0.3816 (-0.007)
+26: dressed in 9.2 s with 16 charges; settled true true
+  total -1270.626736, Dirac's -1270.329250; ionisation 0.302176, Dirac's 0.302179: -0.002 mHa
+  relativity on the ionisation +0.412 mHa
+  l 0: -256.5094 (+0.113) -30.0079 (+0.019) -3.4413 (-0.003) -0.2054 (+0.001)
+  l 1: -25.5949 (+0.023) -2.2077 (-0.002)
+  l 2: -0.2923 (-0.003)
+28: dressed in 2.9 s with 16 charges; settled true true
+  total -1518.532603, Dirac's -1518.153360; ionisation 0.378324, Dirac's 0.378327: -0.003 mHa
+  relativity on the ionisation -7.792 mHa
+  l 0: -300.9059 (+0.127) -35.7982 (+0.017) -3.8898 (-0.003) -0.1873 (-0.001)
+  l 1: -30.8128 (+0.012) -2.4525 (-0.001)
+  l 2: -0.1954 (-0.000)
+29: dressed in 1.5 s with 16 charges; settled true true
+  total -1652.715508, Dirac's -1652.289930; ionisation 0.422303, Dirac's 0.422304: -0.001 mHa
+  relativity on the ionisation -8.778 mHa
+  l 0: -324.5352 (+0.129) -38.9526 (+0.003) -4.1909 (-0.009) -0.1903 (-0.001)
+  l 1: -33.6630 (-0.007) -2.6439 (-0.006)
+  l 2: -0.1961 (-0.003)
+47: dressed in 1.5 s with 17 charges; settled true true
+  total -5313.762011, Dirac's -5311.634036; ionisation 0.479939, Dirac's 0.479937: +0.002 mHa
+  relativity on the ionisation -19.820 mHa
+  l 0: -929.1710 (+0.548) -136.8078 (+0.061) -25.0636 (+0.019) -3.4904 (+0.011) -0.1830 (-0.001)
+  l 1: -122.8473 (-0.019) -20.4716 (-0.008) -2.1556 (+0.001)
+  l 2: -13.1755 (-0.020) -0.2833 (-0.003)
+50: dressed in 1.9 s with 17 charges; settled true true
+  total -6175.240459, Dirac's -6172.618303; ionisation 0.507888, Dirac's 0.507891: -0.003 mHa
+  relativity on the ionisation +32.742 mHa
+  l 0: -1064.2888 (+0.803) -160.6562 (+0.100) -30.9810 (+0.027) -4.9042 (+0.011) -0.4098 (-0.001)
+  l 1: -144.3945 (-0.002) -25.6565 (-0.008) -3.2887 (-0.000) -0.1558 (-0.003)
+  l 2: -17.3851 (-0.019) -0.9494 (-0.006)

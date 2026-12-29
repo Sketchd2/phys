@@ -48,7 +48,7 @@ fn main() {
         }
     }
     let waters = side * side * side;
-    let p = Problem { basis: Basis::new(shells), nuclei, sizes, alpha: 5.0 * waters as f64, beta: 5.0 * waters as f64, functional: Functional::Pbe, radial: 50, theta: 12, auxiliary: Some(Basis::new(aux)), prune: true, guess: None, nonlocal: None };
+    let p = Problem { basis: Basis::new(shells), nuclei, sizes, alpha: 5.0 * waters as f64, beta: 5.0 * waters as f64, functional: Functional::Pbe, radial: 50, theta: 12, auxiliary: Some(Basis::new(aux)), prune: true, guess: None, nonlocal: None, relativistic: false };
     println!("{waters} waters, {} functions", p.basis.size);
     let t = std::time::Instant::now();
     let d = solve(&p, 100, 1e-9);

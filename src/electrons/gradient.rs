@@ -187,7 +187,17 @@ pub fn gradient_parts(problem: &Problem, solution: &Solution) -> [Vec<[f64; 3]>;
         Some(_) => nonlocal_gradient(problem, &owner, &d),
         None => vec![[0.0; 3]; nuc.len()],
     };
-    [g, one_electron_gradient(basis, nuc, &owner, &d, &w), coulomb_gradient(problem, &owner, &d, &solution.fitted), xc_gradient(problem, &owner, solution), nl]
+    [g, one_electron(problem, &owner, &d, &w), coulomb_gradient(problem, &owner, &d, &solution.fitted), xc_gradient(problem, &owner, solution), nl]
+}
+
+/// The one-electron terms and the overlap's, with relativity where the problem has it.
+fn one_electron(problem: &Problem, owner: &[usize], d: &Matrix, w: &Matrix) -> Vec<[f64; 3]> {
+    let mut g = one_electron_gradient(&problem.basis, &problem.nuclei, owner, d, w);
+    if problem.relativistic {
+        let more = super::dressed::Relativity::new(&problem.basis, &problem.nuclei, None).gradient(&[(None, d)]);
+        g.iter_mut().zip(&more).for_each(|(g, m)| (0..3).for_each(|k| g[k] += m[k]));
+    }
+    g
 }
 
 /// [`gradient`] with the Coulomb term supplied by the caller, for a solve
@@ -223,7 +233,7 @@ pub fn gradient_with_coulomb(problem: &Problem, solution: &Solution, coulomb: &[
         Some(_) => nonlocal_gradient(problem, &owner, &d),
         None => vec![[0.0; 3]; nuc.len()],
     };
-    for part in [one_electron_gradient(basis, nuc, &owner, &d, &w), xc_gradient(problem, &owner, solution), nl] {
+    for part in [one_electron(problem, &owner, &d, &w), xc_gradient(problem, &owner, solution), nl] {
         for (a, b) in g.iter_mut().zip(&part) {
             for k in 0..3 {
                 a[k] += b[k];

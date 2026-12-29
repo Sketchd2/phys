@@ -41,7 +41,7 @@ fn waters(edge: f64, copies: usize) -> Problem {
         }
     }
     let n = (copies * copies * copies) as f64;
-    Problem { basis: Basis::new(sh), nuclei, sizes, alpha: 5.0 * n, beta: 5.0 * n, functional: Functional::Pbe, radial: 100, theta: 16, auxiliary: None, prune: true, guess: None, nonlocal: None }
+    Problem { basis: Basis::new(sh), nuclei, sizes, alpha: 5.0 * n, beta: 5.0 * n, functional: Functional::Pbe, radial: 100, theta: 16, auxiliary: None, prune: true, guess: None, nonlocal: None, relativistic: false }
 }
 
 fn main() {

@@ -1,0 +1,895 @@
+//! Relativity in a molecule or a box: what it adds to the electrons' one-electron operator.
+//!
+//! The owner's decision on E10 (30 December 2026, `docs/PLAY.md`): the exact two-component operator without spin, decoupled in
+//! each free atom's own field and carried over atom by atom, for every element. **Off** unless
+//! [`scf::Problem::relativistic`](super::scf::Problem::relativistic) says so. `runs/e8f/heavy/relativity.md` has what it was
+//! chosen over, and by how much.
+//!
+//! # One matrix
+//!
+//! The Dirac equation without spin couples an electron's large part to a small one. In an atom the coupling `X` and what it does to
+//! the norm, `R`, are found once ([`super::relativity::decouple`]), over the atom's own primitives. A function `c` of that atom is
+//! then two functions, its large part `f = R c` and its small one `g = X R c`, both plain sums of the same primitives, and between
+//! any two functions, of one atom or two,
+//!
+//! ```text
+//! h = <f|V|f'> + <f|T|g'> + <g|T|f'> - <g|T|g'> + <p g|V|p g'> / 4 c^2
+//! ```
+//!
+//! What is added to the solvers' own `T - Z/r` is `h` less that and less the field that the live repulsion puts back:
+//!
+//! ```text
+//! C = h - <c| T + U |c'>
+//! ```
+//!
+//! `V` is the free atoms' whole potential, of a nucleus of its size and of the spin-free Dirac atom's electrons; `U` that of a point
+//! nucleus, which is what the solvers have, and of the *two-component* density's electrons.
+//!
+//! **Both are neutral, and that is what makes this one matrix serve everywhere.** Nothing in `C` reaches further than an
+//! atom does, so in a box it is a plain sum over images, whatever the box does about its electrostatics, and nothing in a
+//! solver changes but the matrix it starts from. `X` and `R` do not change as atoms move, so the slope of `C` is the slope of
+//! the integrals in it.
+//!
+//! # An atom's field as Gaussians
+//!
+//! The electrons' field is kept as Gaussian charges on the nucleus, `sum_k s_k erf(a_k^(1/2) r) / r`, whose integrals are the
+//! nucleus's own with another exponent. **How well they fit hardly matters.** `X` and `R` are made in the *fitted* field, so the
+//! decoupling is exact for the potential it is given; what is left of the misfit is what relativity does to it, some
+//! `(Z/c)^2` of it. It is the difference between `V` and `U` that has to be right, and the fit is linear in the field, so the two
+//! are misfitted alike.
+//!
+//! The field is LDA's whatever the functional: it differs from PBE's by a potential of a few hundredths of a hartree, which again
+//! only matters by what relativity does to it (measured: [`tests`]). So an element is dressed once and for every functional.
+
+use super::atom;
+use super::basis::{component_scale, components, primitive_norm, Basis};
+use super::boys::boys_tabulated;
+use super::functional::{evaluate, Functional};
+use super::integrals::hermite_from_seeds;
+use super::linalg::{eigh, Matrix};
+use super::linear::periodic::{atoms_near, Cell, Part};
+use super::relativity::{self, decouple, even_tempered, Nucleus, Occupation, Treatment, LIGHT};
+use super::scf::{parallel_interleaved, Problem};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// Whether what does not say has relativity: the elements' bases, the molecules made of them, and a basis grown on one. **The one
+/// switch.** Off until the functional is changed, when everything stored is made again anyway (the owner's decision).
+pub const BY_DEFAULT: bool = false;
+
+/// Adds what relativity does to an isolated problem's one-electron matrix, where it is asked for.
+pub(super) fn add_to(h: &mut Matrix, problem: &Problem) {
+    if problem.relativistic {
+        add(h, &Relativity::new(&problem.basis, &problem.nuclei, None).blocks().matrix(None));
+    }
+}
+
+pub(super) fn add(to: &mut Matrix, what: &Matrix) {
+    to.a.iter_mut().zip(&what.a).for_each(|(x, y)| *x += y);
+}
+
+/// A charge on a nucleus: its Gaussian's exponent (infinite for a point), and how much of it is in the
+/// potential the electrons are decoupled in and in the one that is taken away. Repulsive is positive.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Charge {
+    pub exponent: f64,
+    pub decoupled: f64,
+    pub taken: f64,
+}
+
+/// What an element's free atom brings to the operator. It does not depend on a basis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Dressing {
+    pub z: u32,
+    /// The nucleus's root-mean-square radius, bohr.
+    pub radius: f64,
+    pub charges: Vec<Charge>,
+}
+
+/// A nucleus's root-mean-square charge radius, bohr: `0.836 A^(1/3) + 0.570` femtometre, `A` the measured
+/// atomic weight.
+///
+/// The line through the measured radii (electron scattering and muonic atoms) of Johnson and Soff, At. Data Nucl. Data Tables 33, 405
+/// (1985), which the finite nuclei of relativistic chemistry are usually given (Visscher and Dyall, At. Data Nucl. Data Tables 67, 207, 1997).
+/// A measured input, like the weight. Hydrogen's own is 0.84 fm and this says 1.41; hydrogen's energy does not feel either.
+pub fn nuclear_radius(z: u32) -> f64 {
+    let weight = crate::chem::elements::Element(z as u8).weight().expect("an element whose weight is known");
+    (0.836 * weight.cbrt() + 0.570) / 52917.721_054_4
+}
+
+/// The most diffuse of an atom's charges and their ratio; the tightest is this many times `Z^2`.
+const SOFTEST: f64 = 0.2;
+const APART: f64 = 2.5;
+const TIGHTEST: f64 = 20.0;
+
+impl Dressing {
+    /// An element's, made the first time it is asked for. The key is the element alone: nothing about
+    /// the functional or the basis is in it.
+    pub fn of(z: u32) -> Arc<Dressing> {
+        static KNOWN: OnceLock<Mutex<HashMap<u32, Arc<Dressing>>>> = OnceLock::new();
+        let known = KNOWN.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Some(d) = known.lock().expect("dressings").get(&z) {
+            return d.clone();
+        }
+        let made = Arc::new(Dressing::derive(z));
+        known.lock().expect("dressings").entry(z).or_insert(made).clone()
+    }
+
+    /// The free atom: its filling from the atom without relativity, on a generous basis; its field from the Dirac
+    /// equation without spin at that filling; and the field its two-component density has.
+    pub fn derive(z: u32) -> Dressing {
+        let zf = z as f64;
+        let mut electrons = ground(z);
+        // One field for both spins, so the electrons in it are as many of either: what `own` finds in it is then the density it
+        // is the field of. With copper's one s electron left on its own side that was 1 mHa out at every level.
+        electrons.iter_mut().flatten().for_each(|x| *x = [0.5 * (x[0] + x[1]); 2]);
+        let nucleus = Nucleus::Gaussian { rms: nuclear_radius(z) };
+        let exponents: Vec<Vec<f64>> = (0..electrons.len()).map(|l| even_tempered(0.02, zf * zf * f64::min([1e6, 1e5, 1e3, 1e2, 1e2][l], 1e10 / (zf * zf)), 1.8)).collect();
+        let lda = |a: f64, b: f64, x: f64, y: f64, w: f64| evaluate(Functional::Lda, a, b, x, y, w);
+        const POINTS: usize = 300;
+        let q = |treatment, frozen| relativity::Problem { z: zf, nucleus, light: LIGHT, treatment, exponents: &exponents, electrons: &electrons, xc: Some(&lda), frozen, replaced: None, contracted: None, points: POINTS };
+        let whole = relativity::solve(&q(Treatment::SpinFree, None));
+        assert!(whole.converged, "element {z}: the spin-free Dirac atom did not settle");
+        let own = relativity::decoupled_field(&q(Treatment::TwoComponentInAtom, Some(&whole.field)));
+        let r = relativity::radii(POINTS);
+        let count = ((TIGHTEST * zf * zf / SOFTEST).ln() / APART.ln()).ceil() as i32;
+        let exponents: Vec<f64> = (0..=count).map(|k| SOFTEST * APART.powi(k)).collect();
+        let (v, u) = (fitted(&exponents, &r, &whole.field.v, zf), fitted(&exponents, &r, &own.v, zf));
+        let mut charges: Vec<Charge> = exponents.iter().zip(v.iter().zip(&u)).map(|(&exponent, (&decoupled, &taken))| Charge { exponent, decoupled, taken }).collect();
+        let radius = nuclear_radius(z);
+        charges.push(Charge { exponent: 1.5 / (radius * radius), decoupled: -zf, taken: 0.0 });
+        charges.push(Charge { exponent: f64::INFINITY, decoupled: 0.0, taken: -zf });
+        Dressing { z, radius, charges }
+    }
+
+    /// What is added to `T - Z/r` between the free atom's own radial functions of angular momentum `l`,
+    /// each `[(exponent, c)]` over normalised primitives.
+    pub fn between(&self, l: usize, functions: &[Vec<(f64, f64)>]) -> Matrix {
+        self.over(l, functions, true).1
+    }
+
+    /// Their overlap, and the whole operator but the electrons' repulsion: `T - Z/r` and [`Dressing::between`]. By formula, since a
+    /// relativistic atom has functions tighter than the atom solver's radial points can integrate the kinetic energy of.
+    pub fn operator(&self, l: usize, functions: &[Vec<(f64, f64)>]) -> (Matrix, Matrix) {
+        self.over(l, functions, false)
+    }
+
+    fn over(&self, l: usize, functions: &[Vec<(f64, f64)>], added: bool) -> (Matrix, Matrix) {
+        let mut exponents: Vec<f64> = functions.iter().flatten().map(|t| t.0).collect();
+        exponents.sort_by(f64::total_cmp);
+        exponents.dedup();
+        let (n, m) = (exponents.len(), functions.len());
+        let decoupled: Vec<(f64, f64)> = self.charges.iter().filter(|c| c.decoupled != 0.0).map(|c| (c.exponent, c.decoupled)).collect();
+        let taken: Vec<(f64, f64)> = self.charges.iter().filter(|c| c.taken != 0.0 && (added || c.exponent.is_finite())).map(|c| (c.exponent, c.taken)).collect();
+        let [s, t, v, w] = relativity::radial_matrices(l, &exponents, &decoupled);
+        let u = &relativity::radial_matrices(l, &exponents, &taken)[2];
+        let mut over = vec![0.0; n * m];
+        for (j, f) in functions.iter().enumerate() {
+            for (a, c) in f {
+                over[exponents.partition_point(|e| e < a) * m + j] += c;
+            }
+        }
+        (super::linalg::congruence(&over, m, &s), relativity::added(&s, &t, &v, &w, u, added, LIGHT, &over))
+    }
+}
+
+/// The electrons in each shell of the free atom, of the spin whose energy is least.
+fn ground(z: u32) -> Occupation {
+    let zf = z as f64;
+    let exponents: Vec<Vec<f64>> = [(0.02, 1e4), (0.03, 1e2), (0.04, 10.0), (0.05, 2.0)].iter().map(|&(first, last)| even_tempered(first, last * zf * zf, 2.2)).collect();
+    // As `element::derive` looks for it.
+    let (mut best, mut u) = (None::<atom::Atom>, z % 2);
+    while u <= z.min(8) {
+        let a = atom::solve(zf, 0.5 * (zf + u as f64), 0.5 * (zf - u as f64), &exponents, Functional::Lda, 500, 1e-9);
+        assert!(a.converged, "element {z} with {u} unpaired electrons did not settle");
+        if best.as_ref().is_some_and(|b| a.energy > b.energy - 1e-7) {
+            break;
+        }
+        best = Some(a);
+        u += 2;
+    }
+    let mut out: Occupation = Vec::new();
+    for (l, spin, _, share) in best.expect("some spin").levels.iter().filter(|x| x.3 > 0.0) {
+        if out.len() <= *l {
+            out.resize(l + 1, Vec::new());
+        }
+        let electrons = share * (2 * l + 1) as f64;
+        // Levels come lowest first in each spin.
+        match out[*l].iter_mut().find(|x| x[*spin] == 0.0) {
+            Some(x) => x[*spin] = electrons,
+            None => out[*l].push(if *spin == 0 { [electrons, 0.0] } else { [0.0, electrons] }),
+        }
+    }
+    out
+}
+
+/// The amounts of Gaussian charges with these exponents, adding up to `z`, whose potential is nearest to `v` at the radii `r`.
+fn fitted(exponents: &[f64], r: &[f64], v: &[f64], z: f64) -> Vec<f64> {
+    let k = exponents.len() - 1;
+    let erf = |a: f64, r: f64| relativity::erf(a.sqrt() * r);
+    // Each against the last, so that what they add up to stays.
+    let row = |x: f64| -> Vec<f64> { (0..k).map(|i| erf(exponents[i], x) - erf(exponents[k], x)).collect() };
+    let (mut a, mut b) = (Matrix::zeros(k), vec![0.0; k]);
+    // Evenly in ln r, over where an atom is.
+    for (&x, &v) in r.iter().zip(v).filter(|(x, _)| **x > 1e-4 / z && **x < 30.0) {
+        let (f, target) = (row(x), x * v - z * erf(exponents[k], x));
+        for i in 0..k {
+            b[i] += f[i] * target;
+            for j in 0..k {
+                a.add(i, j, f[i] * f[j]);
+            }
+        }
+    }
+    let (e, u) = eigh(&a);
+    let mut s = vec![0.0; k + 1];
+    for q in (0..k).filter(|&q| e[q] > 1e-12 * e[k - 1]) {
+        let along: f64 = (0..k).map(|i| u.get(i, q) * b[i]).sum::<f64>() / e[q];
+        (0..k).for_each(|i| s[i] += along * u.get(i, q));
+    }
+    s[k] = z - s.iter().sum::<f64>();
+    s
+}
+
+/// One shell of an atom's primitives.
+#[derive(Debug, Clone, Copy)]
+struct Primitive {
+    l: usize,
+    exponent: f64,
+    norm: f64,
+    at: usize,
+}
+
+/// An atom's functions: the large and small parts of each over its primitives.
+struct Site {
+    atom: usize,
+    centre: [f64; 3],
+    primitives: Vec<Primitive>,
+    /// Primitive functions, and the basis's: which of the basis each is.
+    n: usize,
+    functions: Vec<usize>,
+    /// `n` rows of a number a function.
+    whole: Vec<f64>,
+    large: Vec<f64>,
+    small: Vec<f64>,
+}
+
+/// `a^T b`, `a` of `n x m`, `b` of `n x k`.
+fn tn(a: &[f64], b: &[f64], n: usize) -> Vec<f64> {
+    let (m, k) = (a.len() / n.max(1), b.len() / n.max(1));
+    let mut out = vec![0.0; m * k];
+    for i in 0..n {
+        for p in 0..m {
+            let x = a[i * m + p];
+            if x != 0.0 {
+                out[p * k..(p + 1) * k].iter_mut().zip(&b[i * k..(i + 1) * k]).for_each(|(o, b)| *o += x * b);
+            }
+        }
+    }
+    out
+}
+
+/// `a b`, `a` of `m x n`, `b` of `n x k`.
+fn nn(a: &[f64], b: &[f64], n: usize) -> Vec<f64> {
+    let (m, k) = (a.len() / n.max(1), b.len() / n.max(1));
+    let mut out = vec![0.0; m * k];
+    for p in 0..m {
+        for i in 0..n {
+            let x = a[p * n + i];
+            if x != 0.0 {
+                out[p * k..(p + 1) * k].iter_mut().zip(&b[i * k..(i + 1) * k]).for_each(|(o, b)| *o += x * b);
+            }
+        }
+    }
+    out
+}
+
+/// `a b^T`, `a` of `m x k`, `b` of `n x k`.
+fn nt(a: &[f64], b: &[f64], k: usize) -> Vec<f64> {
+    let (m, n) = (a.len() / k.max(1), b.len() / k.max(1));
+    let mut out = vec![0.0; m * n];
+    for p in 0..m {
+        for q in 0..n {
+            out[p * n + q] = a[p * k..(p + 1) * k].iter().zip(&b[q * k..(q + 1) * k]).map(|(x, y)| x * y).sum();
+        }
+    }
+    out
+}
+
+/// The nuclei whose neighbourhood a sum is over: where each is, which atom, and its charges.
+struct Near<'a> {
+    atom: usize,
+    centre: [f64; 3],
+    charges: &'a [Charge],
+}
+
+/// A term of the potentials between two primitives below this, hartree, is left out. What is left out acts on a function and
+/// on its large part alike, so what `C` misses is this times how little the two differ.
+const LEAST: f64 = 1e-10;
+
+/// A pair of primitives whose product is everywhere below this is left out.
+const NO_PRODUCT: f64 = 1e-13;
+
+/// Beyond this many times `1/2 F(T)`'s argument a Gaussian charge is a point to the last digit.
+const POINT: f64 = 45.0;
+
+/// One axis's expansions of a pair of primitives over Hermite Gaussians, `[i][j][t]`.
+struct Axis {
+    /// `i` to `la + 2`, `j` to `lb + 1`.
+    e: Vec<f64>,
+    rows: usize,
+    long: usize,
+    /// The product, and that of the two slopes, and with `forces` both with the first function's own slope by
+    /// its centre in its place: `i` to `la`, `j` to `lb`.
+    s: [Vec<f64>; 4],
+}
+
+impl Axis {
+    fn new() -> Axis {
+        Axis { e: Vec::new(), rows: 0, long: 0, s: Default::default() }
+    }
+
+    fn fill(&mut self, la: usize, lb: usize, a: f64, b: f64, ab: f64, forces: bool) {
+        let p = a + b;
+        let (imax, jmax) = (la + 1 + forces as usize, lb + 1);
+        let (rows, long) = (jmax + 1, imax + jmax + 2);
+        (self.rows, self.long) = (rows, long);
+        self.e.clear();
+        self.e.resize((imax + 1) * rows * long, 0.0);
+        let e = &mut self.e;
+        let at = |i: usize, j: usize| (i * rows + j) * long;
+        e[0] = (-a * b / p * ab * ab).exp();
+        let (pa, pb) = (-b / p * ab, a / p * ab);
+        for i in 0..=imax {
+            for j in 0..=jmax {
+                if i + j == 0 {
+                    continue;
+                }
+                let (from, x) = if i > 0 { (at(i - 1, j), pa) } else { (at(0, j - 1), pb) };
+                for t in 0..=i + j {
+                    let below = if t > 0 { e[from + t - 1] / (2.0 * p) } else { 0.0 };
+                    e[at(i, j) + t] = below + x * e[from + t] + (t + 1) as f64 * e[from + t + 1];
+                }
+            }
+        }
+        let e = &self.e;
+        // The first function's derivative by its coordinate, `i x^(i-1) - 2 a x^(i+1)`, the second's likewise; by the centre it is
+        // the opposite.
+        let slopes = |i: usize, j: usize, t: usize| {
+            let (fi, fj) = (i as f64, j as f64);
+            let low = |i: usize, j: usize| e[at(i, j) + t];
+            let mut x = 4.0 * a * b * low(i + 1, j + 1);
+            if i > 0 {
+                x -= 2.0 * b * fi * low(i - 1, j + 1);
+            }
+            if j > 0 {
+                x -= 2.0 * a * fj * low(i + 1, j - 1);
+            }
+            if i > 0 && j > 0 {
+                x += fi * fj * low(i - 1, j - 1);
+            }
+            x
+        };
+        for (k, s) in self.s.iter_mut().enumerate().take(if forces { 4 } else { 2 }) {
+            s.clear();
+            s.resize((la + 1) * (lb + 1) * long, 0.0);
+            for i in 0..=la {
+                for j in 0..=lb {
+                    for t in 0..(i + j + 4).min(long) {
+                        let of = |i: usize| match k % 2 {
+                            0 => e[at(i, j) + t],
+                            _ => slopes(i, j, t),
+                        };
+                        s[(i * (lb + 1) + j) * long + t] = if k < 2 { of(i) } else { 2.0 * a * of(i + 1) - if i > 0 { i as f64 * of(i - 1) } else { 0.0 } };
+                    }
+                }
+            }
+        }
+    }
+
+    /// The numbers of kind `k` between components `i` and `j`, those that can differ from nothing.
+    fn of(&self, k: usize, lb: usize, i: usize, j: usize) -> &[f64] {
+        let from = (i * (lb + 1) + j) * self.long;
+        &self.s[k][from..from + (i + j + 1 + 2 * (k % 2) + k / 2).min(self.long)]
+    }
+}
+
+/// Working space of one worker.
+struct Work {
+    axes: [Axis; 3],
+    seeds: [[f64; 32]; 2],
+    scratch: Vec<f64>,
+    one: Vec<f64>,
+    tables: [Vec<f64>; 2],
+}
+
+impl Work {
+    fn new() -> Work {
+        Work { axes: std::array::from_fn(|_| Axis::new()), seeds: [[0.0; 32]; 2], scratch: Vec::new(), one: Vec::new(), tables: Default::default() }
+    }
+
+    /// The seeds of the two potentials' Hermite integrals for a product of exponent `p` centred `pc` from the charges, to order
+    /// `most`; whether there is anything. `size` is how large the product is.
+    fn seed(&mut self, most: usize, p: f64, pc: [f64; 3], charges: &[Charge], size: f64) -> bool {
+        let d2 = pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2];
+        self.seeds = [[0.0; 32]; 2];
+        let mut any = false;
+        // Where every charge is seen as spread they are summed as they are. Where some are points already the others
+        // are summed as what they differ from points by, since all together are none.
+        let theta = |c: &Charge| if c.exponent.is_infinite() { p } else { p * c.exponent / (p + c.exponent) };
+        let near = charges.iter().all(|c| theta(c) * d2 < 1.0);
+        let mut f = [0.0f64; 32];
+        for c in charges {
+            let th = theta(c);
+            let x = th * d2;
+            let share = c.decoupled.abs().max(c.taken.abs());
+            if !near && (x > POINT || size * share * (-x).exp() * (1.0 + x).powi(most as i32 / 2) < LEAST) {
+                continue;
+            }
+            any = true;
+            boys_tabulated(most, x, &mut f);
+            let mut by = (th / p).sqrt();
+            // `(2n - 1)!! (-1)^n / d^(2n+1)`, a point's, over the prefactor every term has.
+            let mut point = if near { 0.0 } else { 0.5 * (std::f64::consts::PI / (p * d2)).sqrt() };
+            for n in 0..=most {
+                let y = by * f[n] - point;
+                self.seeds[0][n] += c.decoupled * y;
+                self.seeds[1][n] += c.taken * y;
+                by *= -2.0 * th;
+                point *= -((2 * n + 1) as f64) / d2.max(1e-300);
+            }
+        }
+        any
+    }
+
+    fn table(&mut self, k: usize, most: usize, pc: [f64; 3]) -> &[f64] {
+        hermite_from_seeds(most, pc, &self.seeds[k], &mut self.scratch, &mut self.one);
+        &self.one
+    }
+}
+
+/// How large a product of two primitives is, for deciding what to leave out.
+fn size(x: &Primitive, y: &Primitive, r2: f64) -> f64 {
+    let p = x.exponent + y.exponent;
+    // Of normalised functions the slopes' product is larger by the momenta, over `4 c^2`.
+    let momenta = 1.0 + x.exponent.sqrt() * y.exponent.sqrt() / (LIGHT * LIGHT);
+    x.norm * y.norm * (std::f64::consts::PI / p).powf(1.5) * p.powf(-0.5 * (x.l + y.l) as f64) * momenta * (-x.exponent * y.exponent / p * r2).exp()
+}
+
+/// The images a pair of sites is met at. `ab2` is their distance squared.
+fn met(x: &Primitive, y: &Primitive, ab2: f64) -> bool {
+    let mu = x.exponent * y.exponent / (x.exponent + y.exponent);
+    mu * ab2 < 40.0 && size(x, y, ab2) * (1.0 + mu * ab2).powi((x.l + y.l) as i32 / 2) > NO_PRODUCT
+}
+
+/// The kinetic energy, `V`, `p V p` and `U` between the primitives of `a` and of `b` moved by `shift`.
+fn between(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], work: &mut Work) -> [Vec<f64>; 4] {
+    let mut out: [Vec<f64>; 4] = std::array::from_fn(|_| vec![0.0; a.n * b.n]);
+    let ab: [f64; 3] = std::array::from_fn(|k| a.centre[k] - b.centre[k] - shift[k]);
+    let ab2 = ab.iter().map(|x| x * x).sum::<f64>();
+    let parts: Vec<Vec<[usize; 3]>> = (0..=a.primitives.iter().chain(&b.primitives).map(|x| x.l).max().unwrap_or(0)).map(components).collect();
+    for x in &a.primitives {
+        for y in &b.primitives {
+            if !met(x, y, ab2) {
+                continue;
+            }
+            let p = x.exponent + y.exponent;
+            for k in 0..3 {
+                work.axes[k].fill(x.l, y.l, x.exponent, y.exponent, ab[k], false);
+            }
+            let centre: [f64; 3] = std::array::from_fn(|k| a.centre[k] - y.exponent / p * ab[k]);
+            let most = x.l + y.l + 2;
+            let w = most + 1;
+            work.tables.iter_mut().for_each(|t| {
+                t.clear();
+                t.resize(w * w * w, 0.0);
+            });
+            let large = size(x, y, ab2) * p.sqrt();
+            for c in near {
+                let pc = std::array::from_fn(|k| centre[k] - c.centre[k]);
+                if work.seed(most, p, pc, c.charges, large) {
+                    for k in 0..2 {
+                        work.table(k, most, pc);
+                        let (one, table) = (&work.one, &mut work.tables[k]);
+                        table.iter_mut().zip(one).for_each(|(t, o)| *t += o);
+                    }
+                }
+            }
+            let (volume, attraction) = ((std::f64::consts::PI / p).powf(1.5), 2.0 * std::f64::consts::PI / p);
+            for (ka, ca) in parts[x.l].iter().enumerate() {
+                for (kb, cb) in parts[y.l].iter().enumerate() {
+                    let norm = x.norm * y.norm * component_scale(x.l, *ca) * component_scale(y.l, *cb);
+                    let of: [[&[f64]; 2]; 3] = std::array::from_fn(|k| [work.axes[k].of(0, y.l, ca[k], cb[k]), work.axes[k].of(1, y.l, ca[k], cb[k])]);
+                    let sum = |table: &[f64], x: &[f64], y: &[f64], z: &[f64]| -> f64 {
+                        let mut s = 0.0;
+                        for (t, x) in x.iter().enumerate() {
+                            for (u, y) in y.iter().enumerate() {
+                                let row = &table[(t * w + u) * w..];
+                                s += x * y * z.iter().zip(row).map(|(z, r)| z * r).sum::<f64>();
+                            }
+                        }
+                        s
+                    };
+                    let [sx, sy, sz] = of;
+                    let at = (x.at + ka) * b.n + y.at + kb;
+                    out[0][at] = 0.5 * norm * volume * (sx[1][0] * sy[0][0] * sz[0][0] + sx[0][0] * sy[1][0] * sz[0][0] + sx[0][0] * sy[0][0] * sz[1][0]);
+                    out[1][at] = norm * attraction * sum(&work.tables[0], sx[0], sy[0], sz[0]);
+                    out[2][at] = norm * attraction * (sum(&work.tables[0], sx[1], sy[0], sz[0]) + sum(&work.tables[0], sx[0], sy[1], sz[0]) + sum(&work.tables[0], sx[0], sy[0], sz[1]));
+                    out[3][at] = norm * attraction * sum(&work.tables[1], sx[0], sy[0], sz[0]);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The slope of `sum P_T T + P_V V + P_W pVp + P_U U` between two sites' primitives, by the first one's
+/// centre and by each nucleus near; by the second's it is less all of those.
+fn slope(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], density: &[Vec<f64>; 4], work: &mut Work, pull: &mut [[f64; 3]]) -> [f64; 3] {
+    let mut first = [0.0; 3];
+    let ab: [f64; 3] = std::array::from_fn(|k| a.centre[k] - b.centre[k] - shift[k]);
+    let ab2 = ab.iter().map(|x| x * x).sum::<f64>();
+    let parts: Vec<Vec<[usize; 3]>> = (0..=a.primitives.iter().chain(&b.primitives).map(|x| x.l).max().unwrap_or(0)).map(components).collect();
+    // Hermite densities seen by `V` and by `U`: as they are, and with the first centre moving along each axis.
+    let mut seen: [[Vec<f64>; 4]; 2] = Default::default();
+    for x in &a.primitives {
+        for y in &b.primitives {
+            if !met(x, y, ab2) {
+                continue;
+            }
+            let p = x.exponent + y.exponent;
+            for k in 0..3 {
+                work.axes[k].fill(x.l, y.l, x.exponent, y.exponent, ab[k], true);
+            }
+            let centre: [f64; 3] = std::array::from_fn(|k| a.centre[k] - y.exponent / p * ab[k]);
+            let most = x.l + y.l + 3;
+            let w = most + 1;
+            seen.iter_mut().flatten().for_each(|s| {
+                s.clear();
+                s.resize(w * w * w, 0.0);
+            });
+            let (volume, attraction) = ((std::f64::consts::PI / p).powf(1.5), 2.0 * std::f64::consts::PI / p);
+            let mut heaviest = 0.0f64;
+            for (ka, ca) in parts[x.l].iter().enumerate() {
+                for (kb, cb) in parts[y.l].iter().enumerate() {
+                    let norm = x.norm * y.norm * component_scale(x.l, *ca) * component_scale(y.l, *cb);
+                    let at = (x.at + ka) * b.n + y.at + kb;
+                    let [dt, dv, dw, du] = std::array::from_fn(|k| norm * density[k][at]);
+                    heaviest = heaviest.max(density.iter().map(|d| d[at].abs()).fold(0.0, f64::max));
+                    let of = |axis: usize, kind: usize| work.axes[axis].of(kind, y.l, ca[axis], cb[axis]);
+                    for moving in 0..4 {
+                        // Which expansion each axis has, with one axis's slopes or none, and the moving one's own.
+                        let kind = |axis: usize, sloped: usize| (axis == sloped) as usize + if moving == axis + 1 { 2 } else { 0 };
+                        let mut put = |to: usize, by: f64, sloped: usize| {
+                            let [x, y, z] = std::array::from_fn(|k| of(k, kind(k, sloped)));
+                            for (t, x) in x.iter().enumerate() {
+                                for (u, y) in y.iter().enumerate() {
+                                    let row = &mut seen[to][moving][(t * w + u) * w..];
+                                    row.iter_mut().zip(z).for_each(|(r, z)| *r += by * x * y * z);
+                                }
+                            }
+                        };
+                        put(0, dv, 3);
+                        put(1, du, 3);
+                        (0..3).for_each(|sloped| put(0, dw, sloped));
+                        if moving > 0 {
+                            let kinetic: f64 = (0..3).map(|sloped| (0..3).map(|k| of(k, kind(k, sloped))[0]).product::<f64>()).sum();
+                            first[moving - 1] += 0.5 * volume * dt * kinetic;
+                        }
+                    }
+                }
+            }
+            let large = size(x, y, ab2) * p.sqrt() * heaviest;
+            if large < LEAST {
+                continue;
+            }
+            for c in near {
+                let pc = std::array::from_fn(|k| centre[k] - c.centre[k]);
+                if !work.seed(most, p, pc, c.charges, large) {
+                    continue;
+                }
+                for (k, seen) in seen.iter().enumerate() {
+                    let table = work.table(k, most, pc);
+                    for (e, moved) in seen[1..].iter().enumerate() {
+                        first[e] += attraction * moved.iter().zip(table).map(|(d, r)| d * r).sum::<f64>();
+                    }
+                    // The nucleus moving: the product's centre moving the other way.
+                    let next = [w * w, w, 1];
+                    for (at, d) in seen[0].iter().enumerate().filter(|(_, d)| **d != 0.0) {
+                        for e in 0..3 {
+                            if at + next[e] < table.len() {
+                                pull[c.atom][e] -= attraction * d * table[at + next[e]];
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    first
+}
+
+/// What relativity adds between two atoms' functions, one image of the second.
+struct Block {
+    a: usize,
+    b: usize,
+    shift: [f64; 3],
+    values: Vec<f64>,
+}
+
+/// What relativity adds to a problem's one-electron operator ([`self`]).
+pub struct Relativity {
+    sites: Vec<Site>,
+    centres: Vec<[f64; 3]>,
+    dressings: Vec<Option<Arc<Dressing>>>,
+    /// The box, its functions' turning set aside.
+    cell: Option<Cell>,
+    /// The basis's functions, a wave's once.
+    size: usize,
+    work: Vec<(usize, usize, [f64; 3])>,
+}
+
+impl Relativity {
+    /// Of `basis` round `nuclei`, in a box or not. Of functions that are waves over a crystal the basis is given as the
+    /// solver has it, every shell twice.
+    pub fn new(basis: &Basis, nuclei: &[(f64, [f64; 3])], cell: Option<&Cell>) -> Relativity {
+        let shells = if cell.is_some_and(|c| c.wave.is_some()) { basis.shells.len() / 2 } else { basis.shells.len() };
+        let size = basis.offsets.get(shells).copied().unwrap_or(basis.size);
+        let dressings: Vec<Option<Arc<Dressing>>> = nuclei.iter().map(|(z, _)| (*z > 0.0).then(|| Dressing::of(z.round() as u32))).collect();
+        let mut on: Vec<Vec<usize>> = vec![Vec::new(); nuclei.len()];
+        for (i, sh) in basis.shells[..shells].iter().enumerate() {
+            on[nuclei.iter().position(|(_, x)| *x == sh.centre).expect("every shell on a nucleus")].push(i);
+        }
+        // Atoms of one element with the same functions are the same.
+        let mut made: Vec<(usize, Site)> = Vec::new();
+        for (atom, of) in on.iter().enumerate().filter(|(_, of)| !of.is_empty()) {
+            let functions: Vec<usize> = of.iter().flat_map(|&i| basis.offsets[i]..basis.offsets[i] + basis.shells[i].size()).collect();
+            let alike = made.iter().find(|(other, _)| {
+                nuclei[*other].0 == nuclei[atom].0 && on[*other].len() == of.len() && on[*other].iter().zip(of).all(|(&i, &j)| {
+                    let (x, y) = (&basis.shells[i], &basis.shells[j]);
+                    x.l == y.l && x.exponents == y.exponents && x.coefficients == y.coefficients
+                })
+            });
+            let site = match alike {
+                Some((_, s)) => Site { atom, centre: nuclei[atom].1, functions, primitives: s.primitives.clone(), whole: s.whole.clone(), large: s.large.clone(), small: s.small.clone(), ..*s },
+                None => Site::new(basis, of, atom, nuclei[atom].1, functions, dressings[atom].as_deref()),
+            };
+            made.push((atom, site));
+        }
+        let sites: Vec<Site> = made.into_iter().map(|x| x.1).collect();
+        let cell = cell.map(|c| Cell::of(c.lengths));
+        let mut work = Vec::new();
+        for (i, a) in sites.iter().enumerate() {
+            for (j, b) in sites.iter().enumerate().skip(i) {
+                let least = |s: &Site| s.primitives.iter().map(|p| p.exponent).fold(f64::INFINITY, f64::min);
+                let (x, y) = (least(a), least(b));
+                let d: [f64; 3] = std::array::from_fn(|k| b.centre[k] - a.centre[k]);
+                let reach = (40.0 * (x + y) / (x * y)).sqrt();
+                let shifts = match &cell {
+                    Some(c) => c.images_within(d, reach),
+                    None => if d.iter().map(|x| x * x).sum::<f64>() <= reach * reach { vec![[0.0; 3]] } else { Vec::new() },
+                };
+                work.extend(shifts.into_iter().filter(|t| {
+                    let ab2 = (0..3).map(|k| (d[k] + t[k]).powi(2)).sum();
+                    a.primitives.iter().any(|x| b.primitives.iter().any(|y| met(x, y, ab2)))
+                }).map(|t| (i, j, t)));
+            }
+        }
+        Relativity { sites, centres: nuclei.iter().map(|x| x.1).collect(), dressings, cell, size, work }
+    }
+
+    /// The nuclei whose charges can be told from points by a product of two sites' functions.
+    fn near(&self, a: &Site, b: &Site, shift: [f64; 3]) -> Vec<Near> {
+        let least = |s: &Site| s.primitives.iter().map(|p| p.exponent).fold(f64::INFINITY, f64::min);
+        let p = least(a) + least(b);
+        let ab: [f64; 3] = std::array::from_fn(|k| a.centre[k] - b.centre[k] - shift[k]);
+        let mid: [f64; 3] = std::array::from_fn(|k| a.centre[k] - 0.5 * ab[k]);
+        // Terms fall as exp(-theta d^2) from no more than a few hundred hartree: 30 is past LEAST.
+        let reach = 0.5 * ab.iter().map(|x| x * x).sum::<f64>().sqrt() + (30.0 * (p + SOFTEST) / (p * SOFTEST)).sqrt();
+        let found: Vec<(usize, [f64; 3])> = match &self.cell {
+            Some(c) => atoms_near(c, &self.centres, mid, reach).into_iter().map(|x| (x.0, x.1)).collect(),
+            None => self.centres.iter().enumerate().filter(|(_, x)| (0..3).map(|k| (x[k] - mid[k]).powi(2)).sum::<f64>() <= reach * reach).map(|(i, x)| (i, *x)).collect(),
+        };
+        found.into_iter().filter_map(|(atom, centre)| self.dressings[atom].as_ref().map(|d| Near { atom, centre, charges: &d.charges })).collect()
+    }
+
+    /// Every pair's block. In a box these serve all its ways of turning.
+    pub fn blocks(&self) -> Blocks {
+        let job = |idx: &mut dyn Iterator<Item = usize>| {
+            let mut w = Work::new();
+            idx.map(|k| {
+                let (i, j, shift) = self.work[k];
+                let (a, b) = (&self.sites[i], &self.sites[j]);
+                let [t, v, pvp, u] = between(a, b, shift, &self.near(a, b, shift), &mut w);
+                let on_large: Vec<f64> = nn(&v, &b.large, b.n).iter().zip(nn(&t, &b.small, b.n)).map(|(x, y)| x + y).collect();
+                let low: Vec<f64> = pvp.iter().zip(&t).map(|(w, t)| w / (4.0 * LIGHT * LIGHT) - t).collect();
+                let on_small: Vec<f64> = nn(&t, &b.large, b.n).iter().zip(nn(&low, &b.small, b.n)).map(|(x, y)| x + y).collect();
+                let plain: Vec<f64> = t.iter().zip(&u).map(|(t, u)| t + u).collect();
+                let mut values = tn(&a.large, &on_large, a.n);
+                let (s, p) = (tn(&a.small, &on_small, a.n), tn(&a.whole, &nn(&plain, &b.whole, b.n), a.n));
+                values.iter_mut().zip(s.iter().zip(&p)).for_each(|(x, (s, p))| *x += s - p);
+                (k, Block { a: i, b: j, shift, values })
+            }).collect::<Vec<_>>()
+        };
+        let mut all: Vec<(usize, Block)> = parallel_interleaved(self.work.len(), &job).into_iter().flatten().collect();
+        all.sort_by_key(|x| x.0);
+        Blocks { of: self, all: all.into_iter().map(|x| x.1).collect() }
+    }
+
+    /// The slope of `sum_ways tr(D C)` by where each atom is: `ways` are the cells the functions turn by, or none, and each
+    /// way's density of both spins, already weighed.
+    pub fn gradient(&self, ways: &[(Option<Cell>, &Matrix)]) -> Vec<[f64; 3]> {
+        let n = self.size;
+        let atoms = self.centres.len();
+        let job = |idx: &mut dyn Iterator<Item = usize>| {
+            let mut w = Work::new();
+            idx.map(|k| {
+                let (i, j, shift) = self.work[k];
+                let (a, b) = (&self.sites[i], &self.sites[j]);
+                let (ma, mb) = (a.functions.len(), b.functions.len());
+                // The density between these two, an image at `shift` away.
+                let mut d = vec![0.0; ma * mb];
+                for (cell, of) in ways {
+                    let (cos, sin) = turned(cell, shift);
+                    for (p, &f) in a.functions.iter().enumerate() {
+                        for (q, &g) in b.functions.iter().enumerate() {
+                            d[p * mb + q] += match sin {
+                                None => cos * of.a[f * n + g],
+                                Some(sin) => cos * (of.a[f * 2 * n + g] + of.a[(n + f) * 2 * n + n + g]) + sin * (of.a[f * 2 * n + n + g] - of.a[(n + f) * 2 * n + g]),
+                            };
+                        }
+                    }
+                }
+                if i != j {
+                    d.iter_mut().for_each(|x| *x *= 2.0);
+                }
+                let onto = |left: &[f64], right: &[f64]| nt(&nn(left, &d, ma), right, mb);
+                let (ll, ls, sl, ss, whole) = (onto(&a.large, &b.large), onto(&a.large, &b.small), onto(&a.small, &b.large), onto(&a.small, &b.small), onto(&a.whole, &b.whole));
+                let density = [
+                    (0..ll.len()).map(|k| ls[k] + sl[k] - ss[k] - whole[k]).collect(),
+                    ll,
+                    ss.iter().map(|x| x / (4.0 * LIGHT * LIGHT)).collect(),
+                    whole.iter().map(|x| -x).collect(),
+                ];
+                let mut g = vec![[0.0; 3]; atoms];
+                let first = slope(a, b, shift, &self.near(a, b, shift), &density, &mut w, &mut g);
+                for e in 0..3 {
+                    let nuclei: f64 = g.iter().map(|x| x[e]).sum();
+                    g[a.atom][e] += first[e];
+                    g[b.atom][e] -= first[e] + nuclei;
+                }
+                (k, g)
+            }).collect::<Vec<_>>()
+        };
+        let mut all: Vec<(usize, Vec<[f64; 3]>)> = parallel_interleaved(self.work.len(), &job).into_iter().flatten().collect();
+        all.sort_by_key(|x| x.0);
+        let mut out = vec![[0.0; 3]; atoms];
+        for (_, g) in &all {
+            out.iter_mut().zip(g).for_each(|(o, g)| (0..3).for_each(|e| o[e] += g[e]));
+        }
+        out
+    }
+}
+
+/// What a function's image `t` away is times: the cosine, and of a wave the sine as well.
+fn turned(cell: &Option<Cell>, t: [f64; 3]) -> (f64, Option<f64>) {
+    match cell {
+        None => (1.0, None),
+        Some(c) => match c.wave {
+            None => (c.sign(t), None),
+            Some((by, _)) => {
+                let part = |part| Cell { wave: Some((by, part)), ..*c }.sign(t);
+                (part(Part::Cosine), Some(part(Part::Sine)))
+            }
+        },
+    }
+}
+
+/// Every pair of atoms' block of what relativity adds.
+pub struct Blocks<'a> {
+    of: &'a Relativity,
+    all: Vec<Block>,
+}
+
+impl Blocks<'_> {
+    /// The matrix over the basis, for functions that turn as the cell says.
+    pub fn matrix(&self, cell: Option<&Cell>) -> Matrix {
+        let n = self.of.size;
+        let twice = cell.is_some_and(|c| c.wave.is_some());
+        let mut out = Matrix::zeros(if twice { 2 * n } else { n });
+        let width = out.n;
+        for block in &self.all {
+            let (a, b) = (&self.of.sites[block.a], &self.of.sites[block.b]);
+            let (cos, sin) = turned(&cell.copied(), block.shift);
+            for (p, &f) in a.functions.iter().enumerate() {
+                for (q, &g) in b.functions.iter().enumerate() {
+                    let x = block.values[p * b.functions.len() + q];
+                    // An atom with its own images has each pair from either side already.
+                    for (f, g, side) in [(f, g, 1.0), (g, f, -1.0)].into_iter().take(1 + (block.a != block.b) as usize) {
+                        out.a[f * width + g] += cos * x;
+                        if let Some(sin) = sin {
+                            out.a[(n + f) * width + n + g] += cos * x;
+                            out.a[f * width + n + g] += side * sin * x;
+                            out.a[(n + f) * width + g] -= side * sin * x;
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+impl Site {
+    fn new(basis: &Basis, shells: &[usize], atom: usize, centre: [f64; 3], functions: Vec<usize>, dressing: Option<&Dressing>) -> Site {
+        let mut primitives: Vec<Primitive> = Vec::new();
+        let mut n = 0;
+        for &i in shells {
+            let sh = &basis.shells[i];
+            for &exponent in &sh.exponents {
+                if !primitives.iter().any(|p| p.l == sh.l && p.exponent == exponent) {
+                    primitives.push(Primitive { l: sh.l, exponent, norm: primitive_norm(exponent, sh.l), at: n });
+                    n += sh.size();
+                }
+            }
+        }
+        let m = functions.len();
+        let mut whole = vec![0.0; n * m];
+        let mut from = 0;
+        for &i in shells {
+            let sh = &basis.shells[i];
+            for (exponent, c) in sh.exponents.iter().zip(&sh.coefficients) {
+                let p = primitives.iter().find(|p| p.l == sh.l && p.exponent == *exponent).expect("put there above");
+                for k in 0..sh.size() {
+                    whole[(p.at + k) * m + from + k] += c / p.norm;
+                }
+            }
+            from += sh.size();
+        }
+        let mut site = Site { atom, centre, primitives, n, functions, whole, large: Vec::new(), small: Vec::new() };
+        // The atom by itself. A place without a nucleus has free electrons' functions.
+        let near: Vec<Near> = dressing.iter().map(|d| Near { atom, centre, charges: &d.charges }).collect();
+        let mut work = Work::new();
+        let [t, v, w, _] = between(&site, &site, [0.0; 3], &near, &mut work);
+        let s = overlap(&site);
+        // Nothing couples functions that a mirror through the atom changes differently.
+        let kinds: Vec<usize> = site.primitives.iter().flat_map(|p| components(p.l)).map(|c| c[0] % 2 + 2 * (c[1] % 2) + 4 * (c[2] % 2)).collect();
+        let (mut large, mut small) = (vec![0.0; n * m], vec![0.0; n * m]);
+        for kind in 0..8 {
+            let of: Vec<usize> = (0..n).filter(|&i| kinds[i] == kind).collect();
+            if of.is_empty() {
+                continue;
+            }
+            let k = of.len();
+            let cut = |x: &[f64]| Matrix { n: k, a: of.iter().flat_map(|&i| of.iter().map(move |&j| x[i * n + j])).collect() };
+            let (x, r) = decouple(&cut(&s), &cut(&t), &cut(&v), &cut(&w), LIGHT);
+            let c: Vec<f64> = of.iter().flat_map(|&i| site.whole[i * m..(i + 1) * m].iter().copied()).collect();
+            let f = nn(&r.a, &c, k);
+            let g = nn(&x.a, &f, k);
+            for (p, &i) in of.iter().enumerate() {
+                large[i * m..(i + 1) * m].copy_from_slice(&f[p * m..(p + 1) * m]);
+                small[i * m..(i + 1) * m].copy_from_slice(&g[p * m..(p + 1) * m]);
+            }
+        }
+        (site.large, site.small) = (large, small);
+        site
+    }
+}
+
+/// The overlap of a site's primitives with each other.
+fn overlap(a: &Site) -> Vec<f64> {
+    let mut out = vec![0.0; a.n * a.n];
+    let mut axis = Axis::new();
+    for x in &a.primitives {
+        for y in &a.primitives {
+            axis.fill(x.l, y.l, x.exponent, y.exponent, 0.0, false);
+            let volume = (std::f64::consts::PI / (x.exponent + y.exponent)).powf(1.5);
+            for (ka, ca) in components(x.l).iter().enumerate() {
+                for (kb, cb) in components(y.l).iter().enumerate() {
+                    let each: f64 = (0..3).map(|k| axis.of(0, y.l, ca[k], cb[k])[0]).product();
+                    out[(x.at + ka) * a.n + y.at + kb] = x.norm * y.norm * component_scale(x.l, *ca) * component_scale(y.l, *cb) * volume * each;
+                }
+            }
+        }
+    }
+    out
+}
