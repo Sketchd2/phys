@@ -292,7 +292,7 @@ mod tests {
         println!("heat {:.3} for {whole:.3} and {want:.2}; gives {:.2e}", f.holds(t, r), f.gives(t, r));
         assert!((f.holds(t, r) / whole - 1.0).abs() < 0.005 && (f.holds(t, r) / want - 1.0).abs() < 0.15);
         let gives = Free::bar(MOLAR, t, r) / k;
-let by = 0.002 / (f.pressure(t, 1.001 * r) - f.pressure(t, 0.999 * r)));
+        let by = 0.002 / (f.pressure(t, 1.001 * r) - f.pressure(t, 0.999 * r));
         assert!((f.gives(t, r) / by - 1.0).abs() < 0.005 && (f.gives(t, r) / gives - 1.0).abs() < 0.1, "{by}");
     }
 
