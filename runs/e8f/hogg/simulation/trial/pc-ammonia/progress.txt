@@ -1,0 +1,44 @@
+  0.245 h  200 of molecules.txt solved, 4 s each
+  0.322 h  60 of molecules-0.txt solved, 5 s each
+  0.398 h  60 of molecules-1.txt solved, 4 s each
+  0.399 h  the molecule's own energy is fitted
+  0.403 h  1 of rest.txt solved, 15 s each
+  0.403 h  its charges are [-0.7906, 0.2635, 0.2635, 0.2635]
+  0.668 h  48 of pairs.txt solved, 20 s each
+  0.668 h  44 of 48 pairs are taught; none nearer than [2.33, 1.40, 1.40, 1.20] A by kinds
+  0.693 h  a first network is taught them, and is off them by 0.89 meV an atom, forces 12 meV/A
+  0.694 h  Boyle's temperature is 735 K, and his volume 2.952 cm3/g
+  0.776 h  round 0: the arrangements are drawn
+  1.455 h  6 of round-0.txt solved, 407 s each
+  1.518 h  round 0: taught 6 boxes
+  1.608 h  round 1: the arrangements are drawn
+  2.209 h  6 of round-1.txt solved, 361 s each
+  2.209 h  round 1: before it was taught them the network was off its 6 boxes by -3.13, scattered 2.57 meV an atom, forces 70 meV/A; 1 at two sizes push off -1351, 1351 bar
+  2.272 h  round 1: taught 12 boxes
+  2.445 h  a look at the liquid: it boils near 252 K, at 0.798 g/cm3; the states are laid by that
+  2.608 h  round 2: the arrangements are drawn
+  3.720 h  10 of round-2.txt solved, 400 s each
+  3.720 h  round 2: before it was taught them the network was off its 10 boxes by -4.58, scattered 4.80 meV an atom, forces 99 meV/A; 2 at two sizes push off -8359, 8370 bar
+  3.789 h  round 2: taught 22 boxes
+  4.035 h  round 3: the arrangements are drawn
+  5.710 h  14 of round-3.txt solved, 431 s each
+  5.711 h  round 3: before it was taught them the network was off its 14 boxes by -2.60, scattered 3.05 meV an atom, forces 56 meV/A; 3 at two sizes push off -4285, 4946 bar
+  5.785 h  round 3: taught 36 boxes
+  5.932 h  a look at the liquid: it boils near 265 K, at 0.710 g/cm3; the states are laid by that
+  6.132 h  round 4: the arrangements are drawn
+  7.601 h  14 of round-4.txt solved, 378 s each
+  7.601 h  round 4: before it was taught them the network was off its 14 boxes by +0.83, scattered 1.51 meV an atom, forces 36 meV/A; 3 at two sizes push off -471, 822 bar
+  7.675 h  round 4: taught 50 boxes
+  7.880 h  round 5: the arrangements are drawn
+  9.361 h  14 of round-5.txt solved, 381 s each
+  9.362 h  round 5: before it was taught them the network was off its 14 boxes by -0.49, scattered 1.28 meV an atom, forces 40 meV/A; 3 at two sizes push off +70, 353 bar
+  9.510 h  start 1: off by +0.10, scattered 1.13 meV an atom, forces 33 meV/A on 8 boxes kept back
+  9.661 h  start 2: off by +0.23, scattered 1.14 meV an atom, forces 34 meV/A on 8 boxes kept back
+  9.812 h  start 3: off by -0.12, scattered 1.62 meV an atom, forces 35 meV/A on 8 boxes kept back
+  9.812 h  round 5: taught 56 boxes
+  9.959 h  the small network is taught 12024 arrangements
+ 10.012 h  every state is run on it, eight molecules each
+ 10.392 h  small-0 is taught 20024 arrangements
+ 10.873 h  small-0: every state is run, 0 lost
+ 14.704 h  36 of last.txt solved, 374 s each
+ 14.734 h  done
