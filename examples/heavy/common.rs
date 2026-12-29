@@ -1,0 +1,52 @@
+//! What the heavy-atom measurements share: an element's derived basis kept in a
+//! file, because deriving one takes minutes and a measurement is run many times
+//! (`runs/e8f/heavy/solver.md`). Not a library: nothing in the engine reads these files.
+use phys::electrons::element::{derive, ElementBasis};
+use phys::electrons::functional::Functional;
+use std::fmt::Write;
+
+/// The basis of element `z` derived to `tolerance`, from `runs/e8f/heavy/basis` if it is there.
+pub fn basis_of(z: u32, tolerance: f64) -> ElementBasis {
+    let path = format!("{}/runs/e8f/heavy/basis/{z}-{tolerance:e}.txt", env!("CARGO_MANIFEST_DIR"));
+    if let Ok(t) = std::fs::read_to_string(&path) {
+        return read(&t);
+    }
+    let b = derive(z, Functional::Pbe, tolerance);
+    std::fs::write(&path, written(&b)).expect("the basis file");
+    b
+}
+
+/// Rust prints the shortest decimal that reads back as the same bits, so nothing is lost.
+fn written(b: &ElementBasis) -> String {
+    let mut s = format!("z {} unpaired {} energy {:?} evaluations {} error {:?}\n", b.z, b.unpaired, b.energy, b.evaluations, b.contraction_error);
+    for (name, list) in [("shell", &b.shells), ("free", &b.free), ("polarisation", &b.polarisation)] {
+        for (l, e) in list {
+            writeln!(s, "{name} {l} {}", e.iter().map(|x| format!("{x:?}")).collect::<Vec<_>>().join(" ")).unwrap();
+        }
+    }
+    for ((l, t), (a, bb)) in b.contracted.iter().zip(&b.occupation) {
+        writeln!(s, "contracted {l} {a:?} {bb:?} {}", t.iter().map(|x| format!("{:?} {:?}", x.0, x.1)).collect::<Vec<_>>().join(" ")).unwrap();
+    }
+    s
+}
+
+fn read(t: &str) -> ElementBasis {
+    let mut lines = t.lines();
+    let h: Vec<&str> = lines.next().expect("a head").split(' ').collect();
+    let mut b = ElementBasis { z: h[1].parse().unwrap(), shells: vec![], unpaired: h[3].parse().unwrap(), energy: h[5].parse().unwrap(), evaluations: h[7].parse().unwrap(), contracted: vec![], occupation: vec![], free: vec![], polarisation: vec![], contraction_error: h[9].parse().unwrap() };
+    for line in lines {
+        let w: Vec<&str> = line.split_whitespace().collect();
+        let l: usize = w[1].parse().unwrap();
+        let n: Vec<f64> = w[2..].iter().map(|x| x.parse().unwrap()).collect();
+        match w[0] {
+            "shell" => b.shells.push((l, n)),
+            "free" => b.free.push((l, n)),
+            "polarisation" => b.polarisation.push((l, n)),
+            _ => {
+                b.occupation.push((n[0], n[1]));
+                b.contracted.push((l, n[2..].chunks(2).map(|c| (c[0], c[1])).collect()));
+            }
+        }
+    }
+    b
+}

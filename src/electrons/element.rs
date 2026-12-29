@@ -221,21 +221,34 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
         if s.converged { s.energy } else { f64::INFINITY }
     };
     // Spin: the lowest of the multiplicities the count allows, on a starting
-    // basis with s and p (a p shell is needed for an open p shell to show).
+    // basis with s and p (a p shell is needed for an open p shell to show),
+    // and again with each further angular momentum for as long as one lowers
+    // the energy. Asked of s and p alone, iron, nickel and tin came out with
+    // their spins paired: electrons that belong in a d shell had filled a p shell
+    // (iron [Ar] 4s2 4p6), and the d functions, tried at that spin only, were
+    // then given up because the atom would not settle.
     let parity = z % 2;
-    let probe: Vec<(usize, Range)> = (0..=1).map(|l| (l, start(l))).collect();
     let mut unpaired = parity;
-    let mut best = f64::INFINITY;
-    let mut u = parity;
-    while u <= z.min(8) {
-        let e = eval(&probe, u);
-        if e < best - 1e-7 {
-            best = e;
-            unpaired = u;
-        } else if e > best {
+    let mut known = f64::INFINITY;
+    for top in 1..=4 {
+        let probe: Vec<(usize, Range)> = (0..=top).map(|l| (l, start(l))).collect();
+        let mut best = f64::INFINITY;
+        let mut spin = parity;
+        let mut u = parity;
+        while u <= z.min(8) {
+            let e = eval(&probe, u);
+            if e < best - 1e-7 {
+                best = e;
+                spin = u;
+            } else if e > best {
+                break;
+            }
+            u += 2;
+        }
+        if top > 1 && !(best < known - tolerance) {
             break;
         }
-        u += 2;
+        (known, unpaired) = (best, spin);
     }
     // Angular momenta: add l while it helps.
     let mut ranges: Vec<(usize, Range)> = vec![(0, start(0))];

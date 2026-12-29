@@ -19,11 +19,21 @@ use super::scf::{solve, Problem, Solution};
 /// Bohr per metre.
 const BOHR_PER_METRE: f64 = 1.0 / 0.529177210903e-10;
 
+fn known() -> &'static Mutex<HashMap<(u32, u8), ElementBasis>> {
+    static CACHE: OnceLock<Mutex<HashMap<(u32, u8), ElementBasis>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Has every molecule from here on use `basis` for its element, one derived earlier: a metal's takes
+/// minutes, or was derived to another tolerance than [`element_basis`]'s.
+pub fn use_basis(basis: ElementBasis, f: Functional) {
+    known().lock().expect("element cache").insert((basis.z, f as u8), basis);
+}
+
 /// An element's derived basis, derived the first time any molecule needs it.
 pub fn element_basis(z: u32, f: Functional) -> ElementBasis {
-    static CACHE: OnceLock<Mutex<HashMap<(u32, u8), ElementBasis>>> = OnceLock::new();
     let key = (z, f as u8);
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let cache = known();
     if let Some(b) = cache.lock().expect("element cache").get(&key) {
         return b.clone();
     }
