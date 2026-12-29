@@ -14,7 +14,7 @@ fn atom(z: f64, treatment: Treatment, electrons: &Occupation) -> Solution {
     let exponents: Vec<Vec<f64>> = (0..electrons.len()).map(|l| even_tempered(0.01, z * z * [1e6, 1e5, 1e3][l], 1.8)).collect();
     let light = if treatment == Treatment::None { None } else { Some(NIST_LIGHT) };
     let xc = move |a: f64, b: f64, _: f64, _: f64, _: f64| lda_vwn(a, b, light);
-    let s = solve(&Problem { z, nucleus: Nucleus::Point, light: NIST_LIGHT, treatment, exponents: &exponents, electrons, xc: Some(&xc), frozen: None, points: 400 });
+    let s = solve(&Problem { z, nucleus: Nucleus::Point, light: NIST_LIGHT, treatment, exponents: &exponents, electrons, xc: Some(&xc), frozen: None, replaced: None, contracted: None, points: 400 });
     assert!(s.converged);
     s
 }

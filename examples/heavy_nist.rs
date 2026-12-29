@@ -33,7 +33,7 @@ fn main() {
             let b: Vec<Vec<f64>> = (0..o.len()).map(|l| even_tempered(0.01, z * z * [1e6, 1e5, 1e3][l], 1.8)).collect();
             for t in [Treatment::None, Treatment::Dirac, Treatment::SpinFree] {
                 let xc = |a: f64, b: f64, _: f64, _: f64, _: f64| lda_vwn(a, b, if t == Treatment::None { None } else { Some(c) });
-                let r = solve(&Problem { z: *z, nucleus: Nucleus::Point, light: c, treatment: t, exponents: &b, electrons: o, xc: Some(&xc), frozen: None, points: 400 });
+                let r = solve(&Problem { z: *z, nucleus: Nucleus::Point, light: c, treatment: t, exponents: &b, electrons: o, xc: Some(&xc), frozen: None, replaced: None, contracted: None, points: 400 });
                 text += &format!("{name} {t:?} E={:.6} converged={} {}\n   ", r.energy, r.converged, r.iterations);
                 for x in r.levels.iter().filter(|x| x.spin == 0 && x.electrons > 0.0) {
                     text += &format!(" {}{}{} {:.6}", x.k + x.l + 1, ["s", "p", "d"][x.l], if x.j2 > 0 && x.l > 0 { format!("{}/2", x.j2) } else { String::new() }, x.energy);

@@ -30,6 +30,11 @@
 //! * [`Treatment::TwoComponentInAtom`]: the same, but decoupled in the free
 //!   atom's own potential rather than its bare nucleus's, which puts the
 //!   repulsion's share back. The atom is something the engine derives anyway.
+//!   What is then taken away, for the live repulsion to replace, is the field
+//!   of the *two-component* density ([`decoupled_field`]): the free atom comes
+//!   out with the spin-free levels exactly, and only a change from it is
+//!   approximate. Taking away the four-component field instead left copper's
+//!   ionisation 9e-5 hartree off.
 //! * [`Treatment::DouglasKroll`]: the decoupling as a series in `V`, to second
 //!   order.
 //! * [`Treatment::Zora`]: the regular approximation, `p c^2/(2 c^2 - V) p`. Its
@@ -108,6 +113,16 @@ pub struct Problem<'a> {
     /// The free atom's own field, for the treatments that decouple in it: what
     /// a [`SpinFree`](Treatment::SpinFree) solution of it holds.
     pub frozen: Option<&'a Field>,
+    /// The field that [`decoupled_field`] gives, for
+    /// [`TwoComponentInAtom`](Treatment::TwoComponentInAtom); without it the
+    /// frozen one is taken for it.
+    pub replaced: Option<&'a Field>,
+    /// Functions the orbitals are confined to, per `l`, each as coefficients
+    /// over the normalised primitives: a contracted basis. The decoupling is
+    /// still done in all the primitives, since it is what happens near the
+    /// nucleus; only the self-consistent field is confined. Not for the
+    /// four-component treatments.
+    pub contracted: Option<&'a [Vec<Vec<f64>>]>,
     pub points: usize,
 }
 
@@ -132,6 +147,8 @@ pub struct Level {
     pub electrons: f64,
     /// Mean radius, bohr.
     pub radius: f64,
+    /// The (upper) orbital over the normalised primitives.
+    pub coefficients: Vec<f64>,
 }
 
 #[derive(Debug, Clone)]
@@ -316,6 +333,10 @@ struct Channel {
     j2: usize,
     /// The share of a shell's electrons that are this channel's.
     share: f64,
+    /// This basis over the normalised primitives, a column each, and the
+    /// primitives' overlap.
+    made: Vec<f64>,
+    overlap: Matrix,
     /// Momentum of each function; the basis diagonalises its square.
     p: Vec<f64>,
     upper: Rows,
@@ -406,10 +427,41 @@ fn channel(l: usize, j2: usize, share: f64, parts: &[(f64, f64)], exponents: &[f
             d: gather(&|a, r| pw(lead * (lf - 1.0), r, li - 2) - 2.0 * a * (lead + lf + 1.0) * r.powi(li) + 4.0 * a * a * r.powi(li + 2), &mom),
         })
     }).collect();
-    Channel { l, j2, share, p, upper, lower, v, w }
+    Channel { l, j2, share, made: c, overlap: s, p, upper, lower, v, w }
 }
 
 impl Channel {
+    /// `m x k` orthonormal columns spanning the given functions.
+    fn confine(&self, functions: &[Vec<f64>]) -> (Vec<f64>, usize) {
+        let (m, n, k) = (self.p.len(), self.overlap.n, functions.len());
+        // made^T S f, the components of each function.
+        let mut raw = vec![0.0; m * k];
+        for (j, f) in functions.iter().enumerate() {
+            for a in 0..n {
+                let sf: f64 = (0..n).map(|b| self.overlap.get(a, b) * f[b]).sum();
+                for i in 0..m {
+                    raw[i * k + j] += self.made[a * m + i] * sf;
+                }
+            }
+        }
+        let mut s = Matrix::zeros(k);
+        for i in 0..k {
+            for j in 0..k {
+                s.set(i, j, (0..m).map(|a| raw[a * k + i] * raw[a * k + j]).sum());
+            }
+        }
+        let (x, kept) = orthogonaliser(&s, 1e-10);
+        let mut out = vec![0.0; m * kept];
+        for a in 0..m {
+            for i in 0..k {
+                for j in 0..kept {
+                    out[a * kept + j] += raw[a * k + i] * x[i * kept + j];
+                }
+            }
+        }
+        (out, kept)
+    }
+
     fn lower_matrix(&self, g: &Radial, v: &[f64], w: &[f64]) -> Matrix {
         let mut out = Matrix::zeros(self.p.len());
         for (weight, rows) in &self.lower {
@@ -550,22 +602,15 @@ fn solve_linear(a: &Matrix, b: &Matrix) -> Matrix {
     b
 }
 
-/// Solve the atom.
-pub fn solve(q: &Problem) -> Solution {
-    let g = grid(q.points);
-    let n = q.points;
-    let table = Series::new(n);
-    let c = q.light;
-    let four = matches!(q.treatment, Treatment::Dirac | Treatment::SpinFree);
-    let zero = vec![0.0; n];
-
+/// The channels a treatment solves: one for each `j`, or one for each `l`.
+fn channels(q: &Problem, g: &Radial) -> Vec<Channel> {
     let mut channels = Vec::new();
     for l in 0..q.electrons.len() {
         let lf = l as f64;
         // j = l + 1/2 has 2l + 2 states, j = l - 1/2 has 2l.
         let (above, below) = ((lf + 1.0) / (2.0 * lf + 1.0), lf / (2.0 * lf + 1.0));
         let mut push = |j2, share, parts: &[(f64, f64)]| {
-            channels.push(channel(l, j2, share, parts, &q.exponents[l], q.z, q.nucleus, &g));
+            channels.push(channel(l, j2, share, parts, &q.exponents[l], q.z, q.nucleus, g));
         };
         if q.treatment == Treatment::Dirac {
             if l > 0 {
@@ -578,9 +623,13 @@ pub fn solve(q: &Problem) -> Solution {
             push(0, 1.0, &[(1.0, 0.0)]);
         }
     }
+    channels
+}
 
-    // What of the Hamiltonian stays put as the field changes.
-    let still: Vec<Matrix> = channels.iter().map(|ch| match q.treatment {
+/// What of a channel's Hamiltonian stays put as the field changes.
+fn fixed(ch: &Channel, q: &Problem, g: &Radial, bare: bool) -> Matrix {
+    let c = q.light;
+    match q.treatment {
         Treatment::None => {
             let mut h = ch.v.clone();
             for i in 0..ch.p.len() {
@@ -591,8 +640,8 @@ pub fn solve(q: &Problem) -> Solution {
         Treatment::TwoComponent => ch.two_component(&ch.v, &ch.w, c),
         Treatment::TwoComponentInAtom => {
             let f = q.frozen.expect("decoupling in the atom needs its field");
-            let up = ch.upper.matrix(&g, &f.v, &f.w);
-            let low = ch.lower_matrix(&g, &f.v, &f.w);
+            let up = ch.upper.matrix(g, &f.v, &f.w);
+            let low = ch.lower_matrix(g, &f.v, &f.w);
             let (mut v, mut w) = (ch.v.clone(), ch.w.clone());
             for (o, x) in v.a.iter_mut().zip(&up.a) {
                 *o += x;
@@ -602,20 +651,93 @@ pub fn solve(q: &Problem) -> Solution {
             }
             let mut h = ch.two_component(&v, &w, c);
             // The frozen field came in to be decoupled; the live one replaces it.
-            for (o, x) in h.a.iter_mut().zip(&up.a) {
-                *o -= x;
+            if !bare {
+                let out = q.replaced.map(|f| ch.upper.matrix(g, &f.v, &f.w));
+                for (o, x) in h.a.iter_mut().zip(&out.as_ref().unwrap_or(&up).a) {
+                    *o -= x;
+                }
             }
             h
         }
         Treatment::DouglasKroll => ch.douglas_kroll(c),
         _ => ch.v.clone(),
-    }).collect();
+    }
+}
+
+/// What relativity adds to a free atom's one-electron operator, as numbers
+/// `D^l_ij` over its own normalised primitives, one matrix per `l`:
+///
+/// ```text
+/// correction = sum_lm sum_ij |chi_i lm> D^l_ij <chi_j lm|
+/// ```
+///
+/// This is what a molecule or a crystal would be given: the atom's answer,
+/// derived once and stored, acting on any function through its overlaps with
+/// the atom's primitives. Two-centre overlaps are the only integrals it wants,
+/// it is short-ranged because it is a property of the region near one nucleus,
+/// and its force is their derivative. `q` states a decoupled treatment
+/// ([`TwoComponent`](Treatment::TwoComponent), [`TwoComponentInAtom`](Treatment::TwoComponentInAtom) or
+/// [`DouglasKroll`](Treatment::DouglasKroll)).
+pub fn correction(q: &Problem) -> Vec<Matrix> {
+    let g = grid(q.points);
+    channels(q, &g).iter().map(|ch| {
+        let m = ch.p.len();
+        let mut d = fixed(ch, q, &g, false);
+        for (o, x) in d.a.iter_mut().zip(&ch.v.a) {
+            *o -= x;
+        }
+        for i in 0..m {
+            d.add(i, i, -0.5 * ch.p[i] * ch.p[i]);
+        }
+        // made^T S chi_i are the components of a primitive, so made D made^T
+        // is what stands between two overlaps.
+        let n = ch.overlap.n;
+        let mut out = Matrix::zeros(n);
+        for i in 0..n {
+            let row: Vec<f64> = (0..m).map(|b| (0..m).map(|a| ch.made[i * m + a] * d.get(a, b)).sum()).collect();
+            for j in 0..n {
+                out.set(i, j, (0..m).map(|b| row[b] * ch.made[j * m + b]).sum());
+            }
+        }
+        out
+    }).collect()
+}
+
+/// Solve the atom.
+pub fn solve(q: &Problem) -> Solution {
+    run(q, false)
+}
+
+/// The field of the two-component density an atom has when its whole
+/// potential, `q.frozen`, is decoupled: the orbitals of the operator that
+/// [`Treatment::TwoComponentInAtom`] starts from, before anything is replaced.
+pub fn decoupled_field(q: &Problem) -> Field {
+    run(q, true).field
+}
+
+/// As [`solve`]; or, `bare`, two steps of it with nothing taken out of the
+/// two-component operator: the first has no density, so its orbitals are that
+/// operator's own, and the second works out their field.
+fn run(q: &Problem, bare: bool) -> Solution {
+    let g = grid(q.points);
+    let n = q.points;
+    let table = Series::new(n);
+    let c = q.light;
+    let four = matches!(q.treatment, Treatment::Dirac | Treatment::SpinFree);
+    let zero = vec![0.0; n];
+
+    let channels = channels(q, &g);
+
+    // What of the Hamiltonian stays put as the field changes.
+    let still: Vec<Matrix> = channels.iter().map(|ch| fixed(ch, q, &g, bare)).collect();
+
+    let confined: Vec<Option<(Vec<f64>, usize)>> = channels.iter().map(|ch| q.contracted.map(|c| ch.confine(&c[ch.l]))).collect();
 
     let mut rho = [zero.clone(), zero.clone()];
     let mut drho = [zero.clone(), zero.clone()];
     let mut out = Solution { energy: 0.0, converged: false, iterations: 0, levels: Vec::new(), field: Field { v: zero.clone(), w: zero.clone() } };
     let spins = if q.treatment == Treatment::Dirac { 1 } else { 2 };
-    let limit = if q.xc.is_some() { 400 } else { 1 };
+    let limit = if bare { 2 } else if q.xc.is_some() { 400 } else { 1 };
     for it in 0..limit {
         out.iterations = it + 1;
         // The field of the density as it stands.
@@ -641,7 +763,7 @@ pub fn solve(q: &Problem) -> Solution {
         let mut new_drho = [zero.clone(), zero.clone()];
         let mut one = 0.0;
         out.levels.clear();
-        for (ch, still) in channels.iter().zip(&still) {
+        for (at, (ch, still)) in channels.iter().zip(&still).enumerate() {
             let m = ch.p.len();
             let shells = &q.electrons[ch.l];
             for spin in 0..spins {
@@ -653,7 +775,7 @@ pub fn solve(q: &Problem) -> Solution {
                 }
                 let mut low = None;
                 let mut weigh = None;
-                let (e, a, b) = if four {
+                let (e, a, b) = 'levels: { if four {
                     let lw = ch.lower_matrix(&g, &v[spin], &w[spin]);
                     let mut fw = ch.w.clone();
                     for (o, x) in fw.a.iter_mut().zip(&lw.a) {
@@ -687,10 +809,25 @@ pub fn solve(q: &Problem) -> Solution {
                             weigh = Some(s);
                         }
                     }
-                    let (e, u) = eigh(&f);
-                    (e, u, None)
-                };
+                    let Some((x, kept)) = &confined[at] else {
+                        let (e, u) = eigh(&f);
+                        break 'levels (e, u, None);
+                    };
+                    let (mut e, u) = eigh(&congruence(x, *kept, &f));
+                    let mut a = Matrix::zeros(m);
+                    for i in 0..m {
+                        for j in 0..*kept {
+                            a.set(i, j, (0..*kept).map(|b| x[i * kept + b] * u.get(b, j)).sum());
+                        }
+                    }
+                                        (e, a, None)
+                } };
                 for k in 0..=shells.len() {
+                    // The empty one is not there to report in a basis of the full ones.
+                    if confined[at].as_ref().map_or(false, |c| k >= c.1) {
+                        assert!(k == shells.len(), "fewer functions than occupied shells");
+                        break;
+                    }
                     let electrons = shells.get(k).map_or(0.0, |x| if spins == 1 { ch.share * (x[0] + x[1]) } else { x[spin] });
                     let ca: Vec<f64> = (0..m).map(|i| a.get(i, k)).collect();
                     let form = |x: &Matrix, c: &[f64]| -> f64 { (0..m).map(|i| c[i] * (0..m).map(|j| x.get(i, j) * c[j]).sum::<f64>()).sum() };
@@ -719,7 +856,7 @@ pub fn solve(q: &Problem) -> Solution {
                         }
                     }
                     one += electrons * (level - repulsion);
-                    out.levels.push(Level { l: ch.l, j2: ch.j2, spin, k, energy: level, electrons, radius });
+                    out.levels.push(Level { l: ch.l, j2: ch.j2, spin, k, energy: level, electrons, radius, coefficients: (0..ch.overlap.n).map(|i| (0..m).map(|j| ch.made[i * m + j] * ca[j]).sum()).collect() });
                 }
             }
         }
@@ -767,7 +904,7 @@ mod tests {
     fn ion(z: f64, l: usize, treatment: Treatment, light: f64, exponents: &[Vec<f64>]) -> Solution {
         let mut electrons: Occupation = vec![Vec::new(); l + 1];
         electrons[l] = vec![[1.0, 0.0], [0.0, 0.0]];
-        solve(&Problem { z, nucleus: Nucleus::Point, light, treatment, exponents, electrons: &electrons, xc: None, frozen: None, points: 400 })
+        solve(&Problem { z, nucleus: Nucleus::Point, light, treatment, exponents, electrons: &electrons, xc: None, frozen: None, replaced: None, contracted: None, points: 400 })
     }
 
     fn sommerfeld(z: f64, n: f64, j: f64) -> f64 {
@@ -863,13 +1000,81 @@ mod tests {
     fn a_nucleus_has_a_size() {
         let b = wide(50.0);
         let electrons: Occupation = vec![vec![[1.0, 0.0]]];
-        let of = |nucleus| solve(&Problem { z: 50.0, nucleus, light: LIGHT, treatment: Treatment::Dirac, exponents: &b, electrons: &electrons, xc: None, frozen: None, points: 400 }).levels[0].energy;
+        let of = |nucleus| solve(&Problem { z: 50.0, nucleus, light: LIGHT, treatment: Treatment::Dirac, exponents: &b, electrons: &electrons, xc: None, frozen: None, replaced: None, contracted: None, points: 400 }).levels[0].energy;
         let point = of(Nucleus::Point);
         assert!((of(Nucleus::Gaussian { rms: 1e-9 }) - point).abs() < 1e-3);
         // First order, on the density of the exact orbital near the nucleus:
         // positive, and a few hundredths of a hartree.
         let lift = of(Nucleus::Gaussian { rms: 4.65e-5 * 1.88973 }) - point;
         assert!(lift > 0.0 && lift < 1.0, "lifted by {lift}");
+    }
+
+    /// Decoupled in its own field, the free atom has the spin-free levels, and
+    /// ionised it keeps them nearly. Planted: the four-component field taken
+    /// away in place of the two-component one moved argon's 1s by 0.04 hartree.
+    #[test]
+    fn an_atom_decoupled_in_itself_is_exact() {
+        use crate::electrons::functional::{evaluate, Functional};
+        let xc = |a: f64, b: f64, x: f64, y: f64, z: f64| evaluate(Functional::Pbe, a, b, x, y, z);
+        let electrons: Occupation = vec![vec![[1.0; 2]; 3], vec![[3.0; 2]; 2]];
+        let b = [even_tempered(0.02, 3e8, 2.0), even_tempered(0.02, 3e7, 2.0)];
+        let mut q = Problem { z: 18.0, nucleus: Nucleus::Point, light: LIGHT, treatment: Treatment::SpinFree, exponents: &b, electrons: &electrons, xc: Some(&xc), frozen: None, replaced: None, contracted: None, points: 300 };
+        let exact = solve(&q);
+        q.treatment = Treatment::TwoComponentInAtom;
+        q.frozen = Some(&exact.field);
+        let own = decoupled_field(&q);
+        q.replaced = Some(&own);
+        let s = solve(&q);
+        // Confined to its own orbitals the atom does not notice.
+        let orbitals: Vec<Vec<Vec<f64>>> = (0..2).map(|l| s.levels.iter().filter(|x| x.l == l && x.spin == 0 && x.electrons > 0.0).map(|x| x.coefficients.clone()).collect()).collect();
+        let few = solve(&Problem { contracted: Some(&orbitals), ..q });
+        assert!((few.energy - s.energy).abs() < 1e-6, "{} against {}", few.energy, s.energy);
+        for (l, k) in [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1)] {
+            assert!((s.level(l, k) - exact.level(l, k)).abs() < 1e-5, "l={l} k={k}: {} against {}", s.level(l, k), exact.level(l, k));
+        }
+    }
+
+    /// The correction as numbers over the atom's primitives acts on a function
+    /// that is none of them as if it were one: here Gaussians between the
+    /// atom's own, as a neighbour's tail would be, against the atom decoupled
+    /// again with that function among its primitives.
+    ///
+    /// **It asks for a denser set than the energy does.** At the spacing 2 that
+    /// `element::derive` settles on, a whole function is up to 2.7e-4 hartree
+    /// off, because what little of it the set cannot follow is multiplied by
+    /// the correction's enormous elements between tight functions; at 1.6 the
+    /// valence ones are 1e-6 off. The set is only ever used for overlaps.
+    ///
+    /// And its size is right: hydrogen's 1s falls by `1 / 8 c^2`, to the 0.8% that
+    /// an orbital not yet relaxed leaves (6% for oxygen's). Planted:
+    /// the nucleus not taken out of the correction, and the spacing 2, each fail.
+    #[test]
+    fn the_correction_serves_other_functions() {
+        let own = even_tempered(0.03, 1e7, 1.6);
+        let of = |z: f64, exponents: &[f64]| -> (Channel, Matrix) {
+            let set = [exponents.to_vec()];
+            let electrons: Occupation = vec![Vec::new()];
+            let q = Problem { z, nucleus: Nucleus::Point, light: LIGHT, treatment: Treatment::TwoComponent, exponents: &set, electrons: &electrons, xc: None, frozen: None, replaced: None, contracted: None, points: 100 };
+            (channels(&q, &grid(100)).remove(0), correction(&q).remove(0))
+        };
+        let (ch, d) = of(1.0, &own);
+        let orbital = ion(1.0, 0, Treatment::None, LIGHT, &[own.clone()]).levels[0].coefficients.clone();
+        let s: Vec<f64> = (0..own.len()).map(|i| (0..own.len()).map(|j| ch.overlap.get(i, j) * orbital[j]).sum()).collect();
+        let fall: f64 = (0..own.len()).map(|i| (0..own.len()).map(|j| s[i] * d.get(i, j) * s[j]).sum::<f64>()).sum();
+        let expected = -1.0 / (8.0 * LIGHT * LIGHT);
+        assert!((fall / expected - 1.0).abs() < 0.015, "{fall} against {expected}");
+        let (_, d) = of(29.0, &own);
+        for a in [0.1, 0.7, 4.0, 30.0] {
+            let mut more = own.clone();
+            more.push(a);
+            let (ch, e) = of(29.0, &more);
+            let n = own.len();
+            let form = |d: &Matrix| -> f64 {
+                (0..d.n).map(|i| (0..d.n).map(|j| ch.overlap.get(n, i) * d.get(i, j) * ch.overlap.get(n, j)).sum::<f64>()).sum()
+            };
+            let (stored, again) = (form(&d), form(&e));
+            assert!((stored - again).abs() < 3e-6 + 4e-3 * again.abs(), "exponent {a}: {stored} against {again}");
+        }
     }
 
     #[test]
