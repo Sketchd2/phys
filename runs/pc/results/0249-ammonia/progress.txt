@@ -39,3 +39,4 @@
   9.959 h  the small network is taught 12024 arrangements
  10.012 h  every state is run on it, eight molecules each
  10.392 h  small-0 is taught 20024 arrangements
+ 10.873 h  small-0: every state is run, 0 lost
