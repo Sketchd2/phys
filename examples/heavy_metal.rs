@@ -39,13 +39,16 @@ fn main() {
     });
     let forces = shift.is_some() || given("FORCES").is_some();
     let single = |x: Option<f64>| x.map_or("-".to_string(), |x| x.to_string());
-    let head = format!("{z} {tol:e} cut {cut} {} {} width {width} grid {} size {} shift {}", a[3], a[4], a[6], single(size), single(shift));
-    for given in &a[8..] {
-        let tag = format!("{head} | {given} |");
+    let mut head = format!("{z} {tol:e} cut {cut} {} {} width {width} grid {} size {} shift {}", a[3], a[4], a[6], single(size), single(shift));
+    if let Some(x) = given("LEAST") {
+        head += &format!(" least {x:e}");
+    }
+    for given_a in &a[8..] {
+        let tag = format!("{head} | {given_a} |");
         if std::fs::read_to_string(&a[7]).is_ok_and(|t| t.contains(&tag)) {
             continue;
         }
-        let edge = given.parse::<f64>().unwrap() * ANGSTROM;
+        let edge = given_a.parse::<f64>().unwrap() * ANGSTROM;
         let (unit, places): ([f64; 3], Vec<[f64; 3]>) = match kind {
             "cube" => ([edge; 3], vec![[0.0; 3], [0.0, 0.5, 0.5], [0.5, 0.0, 0.5], [0.5, 0.5, 0.0]]),
             "post" => ([edge / 2f64.sqrt(), edge / 2f64.sqrt(), edge], vec![[0.0; 3], [0.5; 3]]),
@@ -65,7 +68,7 @@ fn main() {
             p.sizes = vec![x; n];
         }
         let settings = Settings {
-            inverse: Inverse::WithoutRedundant(1e-8),
+            inverse: Inverse::WithoutRedundant(given("LEAST").unwrap_or(1e-8)),
             grid_coulomb: Some(PoissonSpec { radial: grid[0], theta: grid[1], lmax: grid[2], matrix_radial: grid[0], ..PoissonSpec::default() }),
             coarse: if std::env::var_os("FULL").is_some() { Coarse::Never } else { Coarse::Derived },
             periodic: Some(Periodic::new(Cell::of([0, 1, 2].map(|k| unit[k] * times[k] as f64)), 1.5)),
