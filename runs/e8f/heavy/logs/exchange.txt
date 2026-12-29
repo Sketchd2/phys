@@ -1,0 +1,8 @@
+O: relativistic exchange moves the total +0.0201 Ha, the ionisation +0.000031, the outermost level -0.000037, its radius +0.0023%
+Cl: relativistic exchange moves the total +0.2472 Ha, the ionisation +0.000015, the outermost level -0.000031, its radius +0.0088%
+Fe: relativistic exchange moves the total +0.9958 Ha, the ionisation -0.000418, the outermost level +0.000296, its radius +0.1015%
+Ni: relativistic exchange moves the total +1.2661 Ha, the ionisation -0.000504, the outermost level +0.000354, its radius +0.1137%
+Cu: relativistic exchange moves the total +1.4174 Ha, the ionisation -0.000650, the outermost level +0.000467, its radius +0.1481%
+Kr: relativistic exchange moves the total +2.8724 Ha, the ionisation -0.000070, the outermost level +0.000010, its radius +0.0344%
+Ag: relativistic exchange moves the total +6.8696 Ha, the ionisation -0.000935, the outermost level +0.000679, its radius +0.2104%
+Sn: relativistic exchange moves the total +8.4180 Ha, the ionisation -0.000012, the outermost level -0.000040, its radius +0.0411%

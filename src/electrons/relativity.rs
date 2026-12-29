@@ -284,6 +284,11 @@ fn grid(n: usize) -> Radial {
     g
 }
 
+/// Where a [`Field`] of `points` points holds its values, bohr, falling.
+pub fn radii(points: usize) -> Vec<f64> {
+    grid(points).r
+}
+
 /// Radial functions on the grid with their slopes, one row per function.
 struct Rows {
     f: Vec<Vec<f64>>,
@@ -473,31 +478,8 @@ impl Channel {
         out
     }
 
-    /// The positive-energy solutions of the Dirac matrix in upper potential `v`
-    /// and lower potential `w`: levels and `(A, B)` as columns.
     fn dirac(&self, v: &Matrix, w: &Matrix, c: f64) -> (Vec<f64>, Matrix, Matrix) {
-        let m = self.p.len();
-        let mut h = Matrix::zeros(2 * m);
-        for i in 0..m {
-            for j in 0..m {
-                h.set(i, j, v.get(i, j));
-                h.set(m + i, m + j, w.get(i, j));
-            }
-            h.add(m + i, m + i, -2.0 * c * c);
-            h.set(i, m + i, c * self.p[i]);
-            h.set(m + i, i, c * self.p[i]);
-        }
-        let (e, u) = eigh(&h);
-        // Half the solutions are the negative-energy sea; the electrons begin
-        // above it.
-        let (mut a, mut b) = (Matrix::zeros(m), Matrix::zeros(m));
-        for i in 0..m {
-            for k in 0..m {
-                a.set(i, k, u.get(i, m + k));
-                b.set(i, k, u.get(m + i, m + k));
-            }
-        }
-        (e[m..].to_vec(), a, b)
+        positive_levels(&self.p, v, w, c)
     }
 
     /// The exact two-component Hamiltonian of potential `(v, w)`.
@@ -519,18 +501,7 @@ impl Channel {
                 *o += y;
             }
         }
-        let mut s = xt.mul(&x);
-        for i in 0..m {
-            s.add(i, i, 1.0);
-        }
-        let (e, u) = eigh(&s);
-        let mut half = u.clone();
-        for i in 0..m {
-            for k in 0..m {
-                half.set(i, k, u.get(i, k) / e[k].sqrt());
-            }
-        }
-        let r = half.mul(&u.transpose());
+        let r = inverse_root(&x);
         r.mul(&h.mul(&r))
     }
 
@@ -561,6 +532,140 @@ impl Channel {
         }
         h
     }
+}
+
+/// The positive-energy solutions of the Dirac matrix for functions of momenta
+/// `p` in upper potential `v` and lower potential `w`: levels, and `(A, B)` as
+/// columns.
+fn positive_levels(p: &[f64], v: &Matrix, w: &Matrix, c: f64) -> (Vec<f64>, Matrix, Matrix) {
+    let m = p.len();
+    let mut h = Matrix::zeros(2 * m);
+    for i in 0..m {
+        for j in 0..m {
+            h.set(i, j, v.get(i, j));
+            h.set(m + i, m + j, w.get(i, j));
+        }
+        h.add(m + i, m + i, -2.0 * c * c);
+        h.set(i, m + i, c * p[i]);
+        h.set(m + i, i, c * p[i]);
+    }
+    let (e, u) = eigh(&h);
+    // Half the solutions are the negative-energy sea; the electrons begin
+    // above it.
+    let (mut a, mut b) = (Matrix::zeros(m), Matrix::zeros(m));
+    for i in 0..m {
+        for k in 0..m {
+            a.set(i, k, u.get(i, m + k));
+            b.set(i, k, u.get(m + i, m + k));
+        }
+    }
+    (e[m..].to_vec(), a, b)
+}
+
+/// The exact two-component operator in any basis, one atom's or a molecule's:
+/// from the overlap, kinetic energy, potential and `w = <p i| V . |p j>` (the
+/// spin-free `p V p`), the coupling `X` and renormalisation `R` such that
+///
+/// ```text
+/// h = R^T [ V + T X + X^T T + X^T (W / 4 c^2 - T) X ] R
+/// ```
+///
+/// has the positive levels of the spin-free Dirac equation. `X` and `R` may be
+/// made here for a molecule at once, or atom by atom and put on the
+/// diagonal: [`transformed`] takes either.
+pub fn decouple(s: &Matrix, t: &Matrix, v: &Matrix, w: &Matrix, light: f64) -> (Matrix, Matrix) {
+    let n = s.n;
+    let (x, m) = orthogonaliser(s, 1e-10);
+    let two: Matrix = Matrix { n, a: t.a.iter().map(|y| 2.0 * y).collect() };
+    let (p2, u) = eigh(&congruence(&x, m, &two));
+    let p: Vec<f64> = p2.iter().map(|y| y.sqrt()).collect();
+    let mut c = vec![0.0; n * m];
+    for i in 0..n {
+        for k in 0..m {
+            for j in 0..m {
+                c[i * m + j] += x[i * m + k] * u.get(k, j);
+            }
+        }
+    }
+    let up = congruence(&c, m, v);
+    let mut low = congruence(&c, m, w);
+    for i in 0..m {
+        for j in 0..m {
+            low.set(i, j, low.get(i, j) / (p[i] * p[j]));
+        }
+    }
+    let (_, a, b) = positive_levels(&p, &up, &low, light);
+    let y = solve_linear(&a.transpose(), &b.transpose()).transpose();
+    let r = inverse_root(&y);
+    // Back: a lower function over its momentum is 2 c / p of `sigma.p chi / 2 c`.
+    let mut y = y;
+    for i in 0..m {
+        for j in 0..m {
+            y.set(i, j, y.get(i, j) * 2.0 * light / p[i]);
+        }
+    }
+    // c M c^T S.
+    let back = |q: &Matrix| -> Matrix {
+        let mut cs = vec![0.0; m * n]; // c^T S
+        for i in 0..n {
+            for k in 0..n {
+                let f = s.get(i, k);
+                for j in 0..m {
+                    cs[j * n + k] += c[i * m + j] * f;
+                }
+            }
+        }
+        let mut cq = vec![0.0; n * m];
+        for i in 0..n {
+            for k in 0..m {
+                for j in 0..m {
+                    cq[i * m + j] += c[i * m + k] * q.get(k, j);
+                }
+            }
+        }
+        let mut out = Matrix::zeros(n);
+        for i in 0..n {
+            for k in 0..m {
+                for j in 0..n {
+                    out.add(i, j, cq[i * m + k] * cs[k * n + j]);
+                }
+            }
+        }
+        out
+    };
+    (back(&y), back(&r))
+}
+
+/// The operator [`decouple`] describes, of any `X` and `R`.
+pub fn transformed(t: &Matrix, v: &Matrix, w: &Matrix, light: f64, x: &Matrix, r: &Matrix) -> Matrix {
+    let n = t.n;
+    let tx = t.mul(x);
+    let low = Matrix { n, a: w.a.iter().zip(&t.a).map(|(w, t)| w / (4.0 * light * light) - t).collect() };
+    let xlx = x.transpose().mul(&low.mul(x));
+    let mut h = Matrix::zeros(n);
+    for i in 0..n {
+        for j in 0..n {
+            h.set(i, j, v.get(i, j) + tx.get(i, j) + tx.get(j, i) + xlx.get(i, j));
+        }
+    }
+    r.transpose().mul(&h.mul(r))
+}
+
+/// `(1 + X^T X)^(-1/2)`.
+fn inverse_root(x: &Matrix) -> Matrix {
+    let m = x.n;
+    let mut s = x.transpose().mul(x);
+    for i in 0..m {
+        s.add(i, i, 1.0);
+    }
+    let (e, u) = eigh(&s);
+    let mut half = u.clone();
+    for i in 0..m {
+        for k in 0..m {
+            half.set(i, k, u.get(i, k) / e[k].sqrt());
+        }
+    }
+    half.mul(&u.transpose())
 }
 
 /// `A X = B` by elimination with pivoting.
@@ -671,11 +776,13 @@ fn fixed(ch: &Channel, q: &Problem, g: &Radial, bare: bool) -> Matrix {
 /// correction = sum_lm sum_ij |chi_i lm> D^l_ij <chi_j lm|
 /// ```
 ///
-/// This is what a molecule or a crystal would be given: the atom's answer,
-/// derived once and stored, acting on any function through its overlaps with
-/// the atom's primitives. Two-centre overlaps are the only integrals it wants,
-/// it is short-ranged because it is a property of the region near one nucleus,
-/// and its force is their derivative. `q` states a decoupled treatment
+/// **Not to be given to a molecule through overlaps**, which is what it was
+/// written for and what measuring it ruled out: a relativistic electron's
+/// kinetic energy is not local to a nucleus, so *hydrogen's* correction, let act
+/// on any function through its overlaps with hydrogen's primitives, acts on
+/// chlorine's core, and moved HCl's binding by 11 kcal/mol where relativity is
+/// worth a few tenths (`examples/heavy_molecules.rs`). Between an atom's own
+/// functions it is right. `q` states a decoupled treatment
 /// ([`TwoComponent`](Treatment::TwoComponent), [`TwoComponentInAtom`](Treatment::TwoComponentInAtom) or
 /// [`DouglasKroll`](Treatment::DouglasKroll)).
 pub fn correction(q: &Problem) -> Vec<Matrix> {
@@ -1035,8 +1142,7 @@ mod tests {
     }
 
     /// The correction as numbers over the atom's primitives acts on a function
-    /// that is none of them as if it were one: here Gaussians between the
-    /// atom's own, as a neighbour's tail would be, against the atom decoupled
+    /// of the same atom that is none of them as if it were one, against the atom decoupled
     /// again with that function among its primitives.
     ///
     /// **It asks for a denser set than the energy does.** At the spacing 2 that
@@ -1074,6 +1180,43 @@ mod tests {
             };
             let (stored, again) = (form(&d), form(&e));
             assert!((stored - again).abs() < 3e-6 + 4e-3 * again.abs(), "exponent {a}: {stored} against {again}");
+        }
+    }
+
+    /// The general form in the atom's raw primitives is the radial solver's:
+    /// the same levels as the spin-free Dirac equation, from `X` and `R`
+    /// carried back to a basis that is not orthogonal. Planted: `R` left out,
+    /// and `X` not carried back, each fail.
+    #[test]
+    fn the_general_form_is_the_atoms() {
+        let b = [vec![1.0], even_tempered(0.3, 3e5, 2.0)];
+        let g = grid(50);
+        let z = 20.0;
+        let ch = channel(1, 0, 1.0, &[(2.0 / 3.0, -1.0), (1.0 / 3.0, 2.0)], &b[1], z, Nucleus::Point, &g);
+        // Its matrices over the primitives: made^-1 = made^T S.
+        let (n, m) = (b[1].len(), ch.p.len());
+        let mut inverse = vec![0.0; m * n];
+        for i in 0..m {
+            for k in 0..n {
+                inverse[i * n + k] = (0..n).map(|a| ch.made[a * m + i] * ch.overlap.get(a, k)).sum();
+            }
+        }
+        let mut t = Matrix::zeros(m);
+        let mut w = Matrix::zeros(m);
+        for i in 0..m {
+            t.set(i, i, 0.5 * ch.p[i] * ch.p[i]);
+            for j in 0..m {
+                w.set(i, j, ch.w.get(i, j) * ch.p[i] * ch.p[j]);
+            }
+        }
+        let [t, v, w] = [&t, &ch.v, &w].map(|q| congruence(&inverse, n, q));
+        let (x, r) = decouple(&ch.overlap, &t, &v, &w, LIGHT);
+        let h = transformed(&t, &v, &w, LIGHT, &x, &r);
+        let (o, kept) = orthogonaliser(&ch.overlap, 1e-10);
+        let (e, _) = eigh(&congruence(&o, kept, &h));
+        let exact = ch.dirac(&ch.v, &ch.w, LIGHT).0;
+        for k in 0..2 {
+            assert!(((e[k] - exact[k]) / exact[k]).abs() < 1e-8, "{} against {}", e[k], exact[k]);
         }
     }
 

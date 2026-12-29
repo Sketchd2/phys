@@ -68,9 +68,15 @@ fn main() {
                     }
                     if e == before { break; }
                 }
+                let four = treatment == Treatment::SpinFree;
                 let mut text = format!("{name} {label}: E {e:.5}");
                 for (l, (a, b, n)) in ranges.iter().enumerate() {
                     text += &format!("  {} {n} from {a:.2e} to {:.2e} by {b:.3}", ["s", "p", "d"][l], a * b.powi(*n as i32 - 1));
+                }
+                if four {
+                    // Four components are not contracted here.
+                    println!("{text}");
+                    return;
                 }
                 // The contraction: the atom's own orbitals, and diffuse
                 // primitives freed until both ions are within 1e-4.
@@ -97,7 +103,19 @@ fn main() {
                     err = best;
                 }
                 let functions: usize = (0..3).map(|l| (2 * l + 1) * (own[l].len() + free[l])).sum();
-                println!("{text}\n    contracted {:?} + free {free:?} = {functions} functions without polarisation, ions within {err:.1e}", own.iter().map(|x| x.len()).collect::<Vec<_>>());
+                // The same, had the orbitals been contracted without relativity.
+                let stale = {
+                    let e = exps(&ranges);
+                    let plain = solve(&Problem { z, nucleus, light: LIGHT, treatment: Treatment::None, exponents: &e, electrons: neutral, xc: Some(xc), frozen: None, replaced: None, contracted: None, points: 300 });
+                    let c: Vec<Vec<Vec<f64>>> = (0..3).map(|l| {
+                        let mut c: Vec<Vec<f64>> = plain.levels.iter().filter(|x| x.l == l && x.spin == 0 && x.electrons > 0.0).map(|x| x.coefficients.clone()).collect();
+                        for k in 0..free[l] { let mut u = vec![0.0; ranges[l].2]; u[k] = 1.0; c.push(u); }
+                        c
+                    }).collect();
+                    let q = solve_in(&ranges, neutral, Some(&c));
+                    format!("orbitals contracted without relativity: energy {:.4} too high, last s level {:+.5} off", q.energy - atom.energy, q.level(0, own[0].len() - 1) - atom.level(0, own[0].len() - 1))
+                };
+                println!("{text}\n    {stale}\n    contracted {:?} + free {free:?} = {functions} functions without polarisation, ions within {err:.1e}", own.iter().map(|x| x.len()).collect::<Vec<_>>());
             });
         }
     });

@@ -1,0 +1,7 @@
+HCl stretched from 1.2746 to 1.40 A: 3.4587 kcal/mol; relativity: whole +0.0040, by atom +0.0047, own blocks -0.0547, bare -0.0021, projected +0.3477
+HCl taken apart: 108.9005 kcal/mol; relativity: whole -0.2111, by atom -0.2103, own blocks -0.3583, bare -0.2274, projected +0.4530
+water bent from 104.5 to 110 degrees: 0.4007 kcal/mol; relativity: whole +0.0113, by atom +0.0113, own blocks +0.0270, bare +0.0108, projected +0.0166
+water taken to three atoms, spherical: 242.6600 kcal/mol; relativity: whole -0.2290, by atom -0.2267, own blocks -0.7722, bare -0.2600, projected +0.1230
+Cl2 stretched from 1.988 to 2.10 A: 1.5963 kcal/mol; relativity: whole -0.0381, by atom -0.0388, own blocks -0.0642, bare -0.0465, projected +38.0172
+Cl2 taken apart: 70.5312 kcal/mol; relativity: whole -0.1866, by atom -0.2027, own blocks -0.3684, bare -0.2047, projected +101.9697
+water pair at 2.7 A, less two waters: -3.0885 kcal/mol; relativity: whole +0.0026, by atom -0.0004, own blocks -0.0861, bare +0.0136, projected -2.8758

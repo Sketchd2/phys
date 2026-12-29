@@ -27,6 +27,25 @@ fn main() {
         ("Sn", 50.0, shells(&[5, 3, 2], &[(1, 2.0)])),
     ];
     let c = 137.0359895;
+    // What relativity in the *exchange* is worth to the valence: the Dirac
+    // atom and its ion with and without it.
+    if std::env::args().nth(1).as_deref() == Some("exchange") {
+        for (name, z, o) in &atoms {
+            let b: Vec<Vec<f64>> = (0..o.len()).map(|l| even_tempered(0.01, z * z * [1e6, 1e5, 1e3][l], 1.8)).collect();
+            let mut ion = o.clone();
+            // The outermost electron: p where the atom ends in p, else s.
+            let l = if o[1].len() + 1 >= o[0].len() { 1 } else { 0 };
+            for x in ion[l].last_mut().unwrap() { *x -= 0.5; }
+            let found = [None, Some(c)].map(|light| {
+                let xc = move |a: f64, b: f64, _: f64, _: f64, _: f64| lda_vwn(a, b, light);
+                let run = |o: &Occupation| solve(&Problem { z: *z, nucleus: Nucleus::Point, light: c, treatment: Treatment::Dirac, exponents: &b, electrons: o, xc: Some(&xc), frozen: None, replaced: None, contracted: None, points: 300 });
+                let (n, i) = (run(o), run(&ion));
+                (n.energy, i.energy - n.energy, n.level(l, o[l].len() - 1), n.radius(l, o[l].len() - 1))
+            });
+            println!("{name}: relativistic exchange moves the total {:+.4} Ha, the ionisation {:+.6}, the outermost level {:+.6}, its radius {:+.4}%", found[1].0 - found[0].0, found[1].1 - found[0].1, found[1].2 - found[0].2, 100.0 * (found[1].3 / found[0].3 - 1.0));
+        }
+        return;
+    }
     std::thread::scope(|s| {
         let runs: Vec<_> = atoms.iter().map(|(name, z, o)| s.spawn(move || {
             let mut text = String::new();
