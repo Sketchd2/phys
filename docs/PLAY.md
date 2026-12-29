@@ -5903,6 +5903,11 @@ has when hot and which holds far more carbon, and the hard one it is caught in w
 it does not model. Smelting ore with charcoal comes before all of them and has not been tried. It stands on Phase 6's metals
 and alloys, which are to give iron its melting point and its strength. *Moved here from the wishlist by the owner, the same day.*
 
+**Copper and bronze come first, then iron** (*the owner, 2026-12-29*). Copper melts at 1,358 K and bronze lower still, where iron wants 1,811; neither
+needs iron's second crystal or its trapped carbon. What they need of the list above: smelting ore with charcoal, casting, hot metal giving way, and **working it
+cold**, which is how a bronze edge is hardened and so comes before iron's laws and not after. One law is theirs and not yet named: **what tin does in copper**, which
+makes it melt lower and hold harder than either by itself.
+
 *Done when*, for the smith's part: the owner's to state when the phase starts.
 
 **Phase 13 — Sessions.** *Was Phase 12, and Phase 11 before that.* Unchanged,
