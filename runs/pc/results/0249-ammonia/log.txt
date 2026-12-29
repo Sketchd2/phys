@@ -467,3 +467,7 @@ round 1: the arrangements are drawn
 gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
 gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
 gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+r1n0: -455.4274951656 in 2 steps, 356 s
+r1n1: -455.4673269197 in 2 steps, 350 s
+r1n2: -455.4826024597 in 2 steps, 352 s
+r1n3: -455.4494078708 in 2 steps, 353 s
