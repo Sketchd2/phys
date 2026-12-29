@@ -5894,6 +5894,17 @@ that.* Unchanged.
 Unchanged in content, and now standing on D15: a player-built thing is a recipe that grows as it is built,
 rather than a pile of placed nodes.
 
+**Blacksmithing.** *Added by the owner, 2026-12-29: "blacksmithing will matter, as one of the goals would be to allow for civilisations to develop within
+this engine, and blacksmithing is important for civilisation."* What the engine has of it: iron is one pure substance, `Material::steel` is that iron
+cooled slowly, and its yield is `G/100` and a grain's part, 288 MPa and 0.6 (`Material::yield_stress`), so how fast it was cooled barely shows. What a
+smith's work rests on, each a law the engine lacks: **carbon in iron**, how much it holds and how fast carbon moves through it hot; **iron's other crystal**, which it
+has when hot and which holds far more carbon, and the hard one it is caught in when quenched; **tempering**, the carbon coming out again as it is warmed;
+**hot metal giving way**, strength falling with temperature and a shape that flows and stays; and **working it cold**, which D14 says
+it does not model. Smelting ore with charcoal comes before all of them and has not been tried. It stands on Phase 6's metals
+and alloys, which are to give iron its melting point and its strength. *Moved here from the wishlist by the owner, the same day.*
+
+*Done when*, for the smith's part: the owner's to state when the phase starts.
+
 **Phase 13 — Sessions.** *Was Phase 12, and Phase 11 before that.* Unchanged,
 apart from standing on the program Phase 7 builds, which is already a server and a client in one process.
 
@@ -5905,13 +5916,6 @@ apart from standing on the program Phase 7 builds, which is already a server and
   knocked. It wants the energy of the face between solid and liquid, which `material::grain_scale` takes from Turnbull's relation and nothing computes, and
   what a wall, dust or a knock takes off the barrier. The other half is already there: the same nucleation sets a frozen solid's grain by how
   fast it cooled (D14), with seeds of its own only and none on walls or impurities.
-- **Blacksmithing.** *The owner, 2026-12-29: "blacksmithing will matter, as one of the goals would be to allow for civilisations to develop within
-  this engine, and blacksmithing is important for civilisation."* What the engine has of it: iron is one pure substance, `Material::steel` is that iron
-  cooled slowly, and its yield is `G/100` and a grain's part, 288 MPa and 0.6 (`Material::yield_stress`), so how fast it was cooled barely shows. What a
-  smith's work rests on, each a law the engine lacks: **carbon in iron**, how much it holds and how fast carbon moves through it hot; **iron's other crystal**, which it
-  has when hot and which holds far more carbon, and the hard one it is caught in when quenched; **tempering**, the carbon coming out again as it is warmed;
-  **hot metal giving way**, strength falling with temperature and a shape that flows and stays; and **working it cold**, which D14 says
-  it does not model. Smelting ore with charcoal comes before all of them and has not been tried. It leans on metals and alloys in Phase 6 and on Phase 12.
 
 ---
 
