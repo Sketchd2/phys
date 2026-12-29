@@ -1,0 +1,12 @@
+# Ordinary ice by the electrons (the owner, 29 December: go ahead with the ice): two orders of the hydrogens in eight waters and one in sixteen, at rest on
+# the network and swung as at 100, 200 and 273 K, at two densities; every other functional asked too.
+commit 9db60f1ad4bf38ced9b043aa1f55c586de31ad6e
+crate gpu
+program box_on_card
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/ice.txt
+arg OUT
+arg partner/df2
+arg with/TURNS/faces
+arg with/OTHERS/1
+arg i
