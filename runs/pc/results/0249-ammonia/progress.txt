@@ -4,3 +4,8 @@
   0.399 h  the molecule's own energy is fitted
   0.403 h  1 of rest.txt solved, 15 s each
   0.403 h  its charges are [-0.7906, 0.2635, 0.2635, 0.2635]
+  0.668 h  48 of pairs.txt solved, 20 s each
+  0.668 h  44 of 48 pairs are taught; none nearer than [2.33, 1.40, 1.40, 1.20] A by kinds
+  0.693 h  a first network is taught them, and is off them by 0.89 meV an atom, forces 12 meV/A
+  0.694 h  Boyle's temperature is 735 K, and his volume 2.952 cm3/g
+  0.776 h  round 0: the arrangements are drawn

@@ -390,3 +390,41 @@ p43: -113.8411423309 in 2 steps, 19 s
 p44: -113.8573221436 in 2 steps, 18 s
 p45: -113.8453076410 in 2 steps, 19 s
 p46: -113.8489347587 in 2 steps, 20 s
+p47: -113.8393710190 in 2 steps, 20 s
+48 of pairs.txt solved, 20 s each
+44 of 48 pairs are taught; none nearer than [2.33, 1.40, 1.40, 1.20] A by kinds
+a first network is taught them, and is off them by 0.89 meV an atom, forces 12 meV/A
+Boyle's temperature is 735 K, and his volume 2.952 cm3/g
+12 boxes, 6 of them lone molecules; eased in 1 s
+0.0 ps of 0.8, 14 s, 272 to go; 717.0 ms a step of 2 fs
+0.1 ps of 0.8, 29 s, 257 to go; 713.9 ms a step of 2 fs
+0.1 ps of 0.8, 43 s, 244 to go; 717.1 ms a step of 2 fs
+0.2 ps of 0.8, 57 s, 229 to go; 716.5 ms a step of 2 fs
+0.2 ps of 0.8, 72 s, 215 to go; 717.2 ms a step of 2 fs
+0.2 ps of 0.8, 86 s, 201 to go; 718.6 ms a step of 2 fs
+0.3 ps of 0.8, 101 s, 187 to go; 718.1 ms a step of 2 fs
+0.3 ps of 0.8, 115 s, 173 to go; 720.1 ms a step of 2 fs
+0.4 ps of 0.8, 130 s, 159 to go; 722.4 ms a step of 2 fs
+0.4 ps of 0.8, 145 s, 145 to go; 723.6 ms a step of 2 fs
+0.4 ps of 0.8, 159 s, 130 to go; 724.9 ms a step of 2 fs
+0.5 ps of 0.8, 174 s, 116 to go; 726.8 ms a step of 2 fs
+0.5 ps of 0.8, 189 s, 102 to go; 728.5 ms a step of 2 fs
+0.6 ps of 0.8, 204 s, 88 to go; 729.8 ms a step of 2 fs
+0.6 ps of 0.8, 219 s, 73 to go; 730.4 ms a step of 2 fs
+0.6 ps of 0.8, 234 s, 58 to go; 730.9 ms a step of 2 fs
+0.7 ps of 0.8, 248 s, 44 to go; 730.8 ms a step of 2 fs
+0.7 ps of 0.8, 263 s, 29 to go; 731.1 ms a step of 2 fs
+0.8 ps of 0.8, 278 s, 15 to go; 731.3 ms a step of 2 fs
+0.8 ps of 0.8, 293 s, 0 to go; 731.5 ms a step of 2 fs
+a step: rings and their own molecules 24.64 ms, between molecules 706.45, of it the network 703.71
+111.7 0.5680 8 0.6 | -4.7598 0.3154 | -7693.3 306.1 | 0.9927
+141.8 0.5914 8 0.6 | -4.0408 0.3728 | -7231.0 454.6 | 0.9898
+180.0 0.5623 8 0.6 | -4.7273 0.5839 | -4240.7 692.6 | 0.9881
+235.8 0.3770 8 0.6 | -2.2417 0.4735 | -949.0 512.9 | 0.9887
+308.6 0.2899 8 0.6 | -2.1709 0.7504 | 163.4 111.0 | 0.9957
+429.1 0.3770 8 0.6 | -1.9662 0.8077 | -512.7 182.4 | 0.9904
+round 0: the arrangements are drawn
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+r0n0: -455.4721162334 in 2 steps, 384 s
