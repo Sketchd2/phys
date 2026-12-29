@@ -78,7 +78,7 @@ No cut at all (280 functions) changes the forces by under 7e-5.
 
 Triplet (the p2 pairs of two atoms), cut 0.1, Poisson 100, 24, 16, scale 1. Energies at 2.70, 2.75, 2.80 A and the slopes there (0.0217, 0.0099, -0.0004 hartree/bohr):
 **r_e 2.80 A, D_e 2.75 eV** without relativity. The published PBE value was not found in the search, so this stands uncompared.
-It settles with no trouble, f and g functions and 172 functions an atom included.
+It settles with no trouble, its 137 functions an atom and their f and g included.
 
 ## 4. A metal in a box
 
