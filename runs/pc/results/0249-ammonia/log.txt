@@ -702,3 +702,8 @@ r5n9: -455.4454239823 in 2 steps, 408 s
 r5n10: -455.4082863441 in 2 steps, 335 s
 r5w1: -455.4072032755 in 2 steps, 390 s
 r5w3: -455.4302850760 in 2 steps, 386 s
+r5w9: -455.4367095435 in 2 steps, 368 s
+14 of round-5.txt solved, 381 s each
+round 5: before it was taught them the network was off its 14 boxes by -0.49, scattered 1.28 meV an atom, forces 40 meV/A; 3 at two sizes push off +70, 353 bar
+start 1: off by +0.10, scattered 1.13 meV an atom, forces 33 meV/A on 8 boxes kept back
+start 2: off by +0.23, scattered 1.14 meV an atom, forces 34 meV/A on 8 boxes kept back
