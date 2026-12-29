@@ -782,3 +782,21 @@ pass 5, 538 s: 2290 kept back, energy off -0.25 scattered 0.92 meV an atom, forc
 pass 10, 703 s: 2290 kept back, energy off -0.17 scattered 0.85 meV an atom, forces 30 meV/A
 pass 15, 868 s: 2290 kept back, energy off -0.11 scattered 0.81 meV an atom, forces 29 meV/A
 pass 20, 1033 s: 2290 kept back, energy off -0.06 scattered 0.76 meV an atom, forces 27 meV/A
+pass 25, 1198 s: 2290 kept back, energy off -0.04 scattered 0.73 meV an atom, forces 27 meV/A
+pass 30, 1363 s: 2290 kept back, energy off -0.02 scattered 0.73 meV an atom, forces 27 meV/A
+  0.0 to 0.30 g/cm3: 247 kept back, energy off -0.03 scattered 0.55 meV an atom, forces 17 meV/A
+  0.3 to 0.70 g/cm3: 1403 kept back, energy off -0.01 scattered 0.73 meV an atom, forces 25 meV/A
+  0.7 to 0.95 g/cm3: 548 kept back, energy off -0.05 scattered 0.83 meV an atom, forces 34 meV/A
+small-0 is taught 20024 arrangements
+410 boxes, 378 of them lone molecules; eased in 1 s
+0.6 ps of 12.0, 86 s, 1630 to go; 285.9 ms a step of 2 fs
+1.2 ps of 12.0, 172 s, 1547 to go; 286.4 ms a step of 2 fs
+1.8 ps of 12.0, 259 s, 1465 to go; 287.2 ms a step of 2 fs
+2.4 ps of 12.0, 345 s, 1381 to go; 287.7 ms a step of 2 fs
+3.0 ps of 12.0, 432 s, 1295 to go; 287.7 ms a step of 2 fs
+3.6 ps of 12.0, 518 s, 1209 to go; 287.8 ms a step of 2 fs
+4.2 ps of 12.0, 604 s, 1123 to go; 287.9 ms a step of 2 fs
+4.8 ps of 12.0, 691 s, 1036 to go; 287.9 ms a step of 2 fs
+5.4 ps of 12.0, 777 s, 950 to go; 287.9 ms a step of 2 fs
+6.0 ps of 12.0, 864 s, 864 to go; 288.0 ms a step of 2 fs
+6.6 ps of 12.0, 951 s, 778 to go; 288.1 ms a step of 2 fs
