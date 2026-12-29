@@ -8,7 +8,10 @@ with one recommendation. The relativity is off: nothing in the engine calls
 come out the same to the bit in LDA and PBE, and iron -1261.218795 (LDA), tin -6019.951346 (LDA) and -6024.875784 (PBE), with 4, 2 and 2 unpaired. It is slow on some:
 iron in PBE to 1e-5 had not finished in 300 s, its ion still unsettled after about 550 rounds.
 
-**Next step:** none open on this branch. What would come next if E10 is decided is in section 6.
+**Next step:** the owner decided E10 on 30 December: option A, built into the solver, off until the functional is changed.
+Being built: `src/electrons/dressed.rs`, one correction matrix added to the one-electron part of every solver and one term to every
+gradient. Order: the atoms' fields as Gaussian charges; pair integrals and their gradient; `scf`; `linear`; the box, its turning
+functions and waves; `derive`; then the measurements of section 8.
 
 Energies in hartree unless said; 1 mHa = 0.63 kcal/mol = 0.027 eV. Programs: `examples/heavy_*.rs`; raw output: `logs/`;
 all treatments on all atoms: `tables.md` (made by `tables.py`).
