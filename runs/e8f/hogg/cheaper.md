@@ -786,8 +786,11 @@ and a fourth part to `phys-properties`): what a functional changes of a molecule
 
 - **Asked:** the unfitted PBE exchange, vdW-DF1, vdW-DF-cx and rev-vdW-DF2, which the engine had, and optB88-vdW and optB86b-vdW, new, whose exchange their authors fitted to pairs of molecules. Those last are here to be measured; nothing is adopted.
 - **Tried on an answer that is known:** every energy 5% larger has to boil 5% hotter at 5% more pressure, some 410 K for 391.9: it gives 410.7, and 500.8 at 10 bar. Itself moves nothing, and neither does a constant.
-- **A water by itself, 30 shapes solved anew:** asking is 0.86 to 1.02 kcal/mol over rev-vdW-DF2's own energy and 0.51 to 0.59 over optB88's, nearly one number, and what is one number for every molecule falls out. Between molecules it is to be seen from six boxes
-  solved anew with each of the two.
+- **A water by itself, 30 shapes solved anew:** asking is 0.86 to 1.02 kcal/mol over rev-vdW-DF2's own energy and 0.51 to 0.59 over optB88's, nearly one number, and what is one number for every molecule falls out.
+- **Between molecules it is not quite enough by itself.** One box (`l12`, 330 K, 0.87 g/cm3, held together by 9.77 kcal/mol a molecule), solved with vdW-DF2 and with rev-vdW-DF2: the second holds it 0.275 less, and asking says 0.346. The 0.07 is some 3 K. Asked the
+  other way round it is 0.204, and the mean of the two is 0.275: what is left out is the second order and nothing more. So six boxes are solved anew with each likely one, and what they show is taken off the rest.
+- **What that one box says of the others, asked and not solved** (kcal/mol a molecule, more is weaker): PBE exchange -2.46, optB88 -0.51, optB86b -0.47, cx +0.07, rev-vdW-DF2 +0.35, vdW-DF1 +0.57. By simple proportion the 19 K want about +0.5. vdW-DF1 bound carbon dioxide twice too strongly
+  (`partners.md`), so being right for water would not make it right.
 - **What it does not move:** the gas's second virial coefficient stays vdW-DF2's. By `partners.md` that is worth about a degree at 10 bar and little at 1.
-- **On the PC after ammonia:** `02491` (252 shapes), `02492` (the 36 boxes, some 1.7 hours), `02493` twice (six boxes each with rev-vdW-DF2 and optB88 themselves, some 0.6 hours). Then the same for ammonia.
+- **On the PC after ammonia:** `02491` (252 shapes), `02492` (the 36 boxes, some 1.7 hours), `02493` three times (six boxes each with vdW-DF1, rev-vdW-DF2 and optB88 themselves, some 0.9 hours). Then the same for ammonia.
 
