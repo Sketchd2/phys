@@ -5897,6 +5897,15 @@ rather than a pile of placed nodes.
 **Phase 13 — Sessions.** *Was Phase 12, and Phase 11 before that.* Unchanged,
 apart from standing on the program Phase 7 builds, which is already a server and a client in one process.
 
+**Wishlist, after Phase 13.** Wanted and not scheduled, in no order.
+
+- **Seeds of a solid, and a liquid that stays liquid below its freezing point.** *The owner, 2026-12-29: "put the seed formation on the
+  wishlist much later in the plan. It will probably not come up for ice during the simulation."* What freezes does so at
+  its melting point (`chem::react`); real liquids wait for a seed, which is why very pure water stays liquid far below freezing until it is
+  knocked. It wants the energy of the face between solid and liquid, which `material::grain_scale` takes from Turnbull's relation and nothing computes, and
+  what a wall, dust or a knock takes off the barrier. The other half is already there: the same nucleation sets a frozen solid's grain by how
+  fast it cooled (D14), with seeds of its own only and none on walls or impurities.
+
 ---
 
 ### What was deliberately not reordered
