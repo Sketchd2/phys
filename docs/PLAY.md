@@ -5555,7 +5555,12 @@ the start of the phase, ahead of the renderer**. In order:
      fingerprint so a test suite or a world pays once per substance, persisted.
    - **E10, heavy elements.** Beyond about Z = 36 a scalar-relativistic
      treatment is needed for the answer to be right. **Open, the owner's**,
-     at that stage: which one.
+     at that stage: which one. *Checks begun, 2026-12-29, at the owner's
+     word* (copper and tin are wanted for Phase 12): relativity in single atoms on
+     branch `claude/heavy-relativity`, heavy atoms and metals through the solver on
+     `claude/heavy-solver`; their reports will be in `runs/e8f/heavy/`. Found on the first day, before any relativity: the
+     free atom the engine derives is right for copper and wrong for iron and tin (no unpaired
+     electron in either, where they have four and two).
    - **E11, condensed matter that is not molecular: oxide melts, metals, and
      the melting and boiling points a planet needs.** *Put on the plan by the
      owner, 2026-10-11: a final goal of the project is simulating a planet from
