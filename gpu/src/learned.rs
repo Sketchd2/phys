@@ -19,7 +19,9 @@ struct Atom {
     edge: f32,
     first: u32,
     count: u32,
-    pad: u32,
+    wide: f32,
+    high: f32,
+    pad: [u32; 3],
 }
 
 #[repr(C)]
@@ -188,12 +190,13 @@ impl Between for GpuNetwork {
     fn answers(&self, a: &[Arrangement]) -> Vec<Answer> {
         let mut atoms = Vec::new();
         for a in a {
-            assert!(self.reach < 1.5 * a.edge, "a box so small that an atom sees past its nearest images");
+            let sides = a.box_of();
+            assert!(sides.iter().all(|l| self.reach < 1.5 * l), "a box so small that an atom sees past its nearest images");
             let first = atoms.len() as u32;
             for (x, k) in a.at.iter().zip(a.kinds.iter()) {
                 // Into the box, so that single precision is spent on where in it.
-                let at = x.map(|x| (x - a.edge * (x / a.edge).floor()) as f32);
-                atoms.push(Atom { at, kind: *k as u32, edge: a.edge as f32, first, count: a.at.len() as u32, pad: 0 });
+                let at = std::array::from_fn(|e| (x[e] - sides[e] * (x[e] / sides[e]).floor()) as f32);
+                atoms.push(Atom { at, kind: *k as u32, edge: sides[0] as f32, first, count: a.at.len() as u32, wide: sides[1] as f32, high: sides[2] as f32, pad: [0; 3] });
             }
         }
         if atoms.is_empty() {

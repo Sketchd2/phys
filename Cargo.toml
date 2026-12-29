@@ -218,6 +218,10 @@ name = "phys-learned"
 path = "src/bin/learned.rs"
 
 [[bin]]
+name = "phys-crystal"
+path = "src/bin/crystal.rs"
+
+[[bin]]
 name = "phys-properties"
 path = "src/bin/properties.rs"
 

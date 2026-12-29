@@ -1,6 +1,6 @@
 //! The small network on the card is the one on the processor, to what single precision holds.
 
-use phys::learned::{Arrangement, Between, Surface};
+use phys::learned::{CUBE, Arrangement, Between, Surface};
 use phys::rng::{Purpose, Stream};
 use phys_gpu::GpuNetwork;
 
@@ -21,9 +21,12 @@ fn the_cards_network_is_the_processors() {
                 let c: [f64; 3] = std::array::from_fn(|_| r.range(-0.3, 1.2) * edge);
                 s.own.shape.iter().map(|x| std::array::from_fn(|i| c[i] + x[i] + 0.1 * r.normal())).collect::<Vec<[f64; 3]>>()
             });
-            Arrangement { edge, kinds: s.kinds(n), at: at.collect() }
+            Arrangement { sides: CUBE, edge, kinds: s.kinds(n), at: at.collect() }
         })
         .collect();
+    // And one that is no cube.
+    let long = Arrangement { sides: phys::learned::sides([13.0, 9.5, 16.0]).1, edge: phys::learned::sides([13.0, 9.5, 16.0]).0, ..boxes[1].clone() };
+    let boxes = [boxes, vec![long]].concat();
     let (here, there) = (s.network.answers(&boxes), card.answers(&boxes));
     for ((b, h), t) in boxes.iter().zip(&here).zip(&there) {
         let size = h.forces.iter().flatten().map(|f| f * f).sum::<f64>().sqrt() / (b.at.len() as f64).sqrt();

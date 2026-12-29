@@ -43,7 +43,7 @@
 //! once more, and the same properties are read off for it ([`other`](super::other)).
 
 use super::large::Large;
-use super::{shared, Arrangement, Surface};
+use super::{shared, Arrangement, Surface, CUBE};
 use crate::rng::{Purpose, Stream};
 
 /// kcal/mol a kelvin, and in a hartree.
@@ -262,7 +262,7 @@ impl Virial {
                 let mut one = || turned(&surface.own.shape, &mut stream);
                 let mut at = one();
                 at.extend(one().into_iter().map(|x| [x[0] + r, x[1], x[2]]));
-                (r, Arrangement { edge: f64::INFINITY, kinds: kinds.clone(), at })
+                (r, Arrangement { sides: CUBE, edge: f64::INFINITY, kinds: kinds.clone(), at })
             })
             .collect();
         let shut = |a: &Arrangement| (0..atoms).any(|i| (atoms..2 * atoms).any(|j| (0..3).map(|k| (a.at[i][k] - a.at[j][k]).powi(2)).sum::<f64>().sqrt() < surface.walls.nearest[kinds[i] * all + kinds[j]]));

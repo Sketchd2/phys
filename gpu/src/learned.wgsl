@@ -14,7 +14,8 @@ struct Atom {
     edge: f32,
     first: u32,
     count: u32,
-    pad: u32,
+    wide: f32,
+    high: f32,
 };
 struct Near {
     d: vec3<f32>,
@@ -154,8 +155,9 @@ fn atoms(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) 
         let j = a.first + c / 27u;
         let m = c % 27u;
         var d = atoms_in[j].at - a.at;
-        d -= a.edge * round(d / a.edge);
-        d += a.edge * (vec3(f32(m % 3u), f32(m / 3u % 3u), f32(m / 9u)) - 1.0);
+        let sides = vec3(a.edge, a.wide, a.high);
+        d -= sides * round(d / sides);
+        d += sides * (vec3(f32(m % 3u), f32(m / 3u % 3u), f32(m / 9u)) - 1.0);
         let r2 = dot(d, d);
         if (r2 < REACH * REACH && r2 > 1e-6) {
             let e = atomicAdd(&found, 1u);

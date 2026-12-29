@@ -30,7 +30,7 @@
 //! along the forces' misses ([`Large::lesson`]).
 
 use super::network::{harmonics, pairs};
-use super::{Answer, Arrangement};
+use super::{Answer, Arrangement, CUBE};
 use std::fmt::Write;
 use std::ops::{Add, AddAssign, Mul, Range, Sub};
 use std::sync::OnceLock;
@@ -933,7 +933,7 @@ mod tests {
         let at: Vec<[f64; 3]> = (0..kinds.len()).map(|_| three(next())).collect();
         let e = next();
         let forces = at.iter().map(|_| three(next())).collect();
-        (net, Arrangement { edge, kinds: kinds.into(), at }, Answer { energy: e[0], stretch: e[1], forces })
+        (net, Arrangement { sides: CUBE, edge, kinds: kinds.into(), at }, Answer { energy: e[0], stretch: e[1], forces })
     }
 
     #[test]

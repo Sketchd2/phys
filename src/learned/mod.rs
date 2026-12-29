@@ -21,6 +21,7 @@
 pub mod any;
 pub mod boiling;
 pub mod charges;
+pub mod crystal;
 pub mod free;
 pub mod large;
 pub mod network;
@@ -40,10 +41,37 @@ use std::sync::Arc;
 /// Atoms in a box that repeats, or in a box so wide that it does not.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Arrangement {
+    /// The box's edge, or that of the cube that holds as much.
     pub edge: f64,
+    /// Each side over that: a crystal's box is seldom a cube.
+    pub sides: [f64; 3],
     /// Each atom's kind, as the surface's file numbers them.
     pub kinds: Arc<[usize]>,
     pub at: Vec<[f64; 3]>,
+}
+
+/// The sides of a cube.
+pub const CUBE: [f64; 3] = [1.0; 3];
+
+/// The edge of the cube that holds as much as a box, and its sides over that.
+pub fn sides(of: [f64; 3]) -> (f64, [f64; 3]) {
+    if of[0] == of[1] && of[1] == of[2] {
+        return (of[0], CUBE);
+    }
+    let edge = (of[0] * of[1] * of[2]).cbrt();
+    (edge, of.map(|x| x / edge))
+}
+
+impl Arrangement {
+    /// How long the box is along each axis.
+    pub fn box_of(&self) -> [f64; 3] {
+        self.sides.map(|s| s * self.edge)
+    }
+
+    /// The box as a file of arrangements says it: one edge, or `a,b,c`.
+    pub fn box_said(&self) -> String {
+        if self.sides == CUBE { format!("{:.10}", self.edge) } else { self.box_of().map(|x| format!("{x:.10}")).join(",") }
+    }
 }
 
 /// What a part of the surface says of an arrangement.

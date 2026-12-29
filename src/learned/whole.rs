@@ -47,7 +47,7 @@ use super::run::{go, How};
 use super::teach::{arrangements, boxes, miss, push, sound, teach, teach_small, Box, Course, Small};
 use super::free::turned;
 use super::ring::{Boxes, Pace, Vessel};
-use super::{Answer, Arrangement, Between, Surface};
+use super::{Answer, Arrangement, Between, Surface, CUBE};
 use crate::rng::{Purpose, Stream};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -105,7 +105,7 @@ impl TwoByTwo<'_> {
         // Which two molecules, and how many boxes from the first the second is.
         let mut met = std::collections::BTreeSet::new();
         for p in super::network::pairs(a, self.net.reach) {
-            let shift: [i32; 3] = std::array::from_fn(|k| if a.edge.is_finite() { ((p.d[k] - (a.at[p.j][k] - a.at[p.i][k])) / a.edge).round() as i32 } else { 0 });
+            let shift: [i32; 3] = std::array::from_fn(|k| if a.edge.is_finite() { ((p.d[k] - (a.at[p.j][k] - a.at[p.i][k])) / (a.edge * a.sides[k])).round() as i32 } else { 0 });
             let (i, j) = (p.i / n, p.j / n);
             if i != j || shift != [0; 3] {
                 // A molecule and its own image are met from both sides, and are one meeting.
@@ -114,9 +114,9 @@ impl TwoByTwo<'_> {
         }
         for (i, j, shift) in met {
             let mut at = a.at[i * n..][..n].to_vec();
-            at.extend(a.at[j * n..][..n].iter().map(|x| -> [f64; 3] { std::array::from_fn(|k| if shift[k] == 0 { x[k] } else { x[k] + a.edge * shift[k] as f64 }) }));
+            at.extend(a.at[j * n..][..n].iter().map(|x| -> [f64; 3] { std::array::from_fn(|k| if shift[k] == 0 { x[k] } else { x[k] + a.edge * a.sides[k] * shift[k] as f64 }) }));
             let kinds = a.kinds[i * n..][..n].iter().chain(&a.kinds[j * n..][..n]).copied().collect();
-            let said = self.net.answer(&Arrangement { edge: f64::INFINITY, kinds, at });
+            let said = self.net.answer(&Arrangement { sides: CUBE, edge: f64::INFINITY, kinds, at });
             out.energy += said.energy;
             out.stretch += said.stretch;
             for (f, m) in said.forces.iter().zip((i * n..(i + 1) * n).chain(j * n..(j + 1) * n)) {
@@ -311,7 +311,7 @@ fn about(surface: &Surface) -> String {
                 break at;
             }
         };
-        put(&mut out, surface, &format!("m{i:03}"), &Arrangement { edge: 0.0, kinds: surface.kinds(1), at });
+        put(&mut out, surface, &format!("m{i:03}"), &Arrangement { sides: CUBE, edge: 0.0, kinds: surface.kinds(1), at });
     }
     out
 }
@@ -348,7 +348,7 @@ fn pairs(surface: &Surface, kelvin: f64) -> String {
         }
         let mut at = one.clone();
         at.extend(moved(by));
-        put(&mut out, surface, &format!("p{i:02}"), &Arrangement { edge: 0.0, kinds: surface.kinds(2), at });
+        put(&mut out, surface, &format!("p{i:02}"), &Arrangement { sides: CUBE, edge: 0.0, kinds: surface.kinds(2), at });
     }
     out
 }
@@ -415,7 +415,7 @@ fn charged(surface: &Surface, solved: &str) -> Result<Vec<f64>, String> {
 }
 
 fn put(out: &mut String, surface: &Surface, name: &str, a: &Arrangement) {
-    writeln!(out, "box {name} {:.10} {}", a.edge, a.at.len()).expect("text");
+    writeln!(out, "box {name} {} {}", a.box_said(), a.at.len()).expect("text");
     a.at.iter().zip(a.kinds.iter()).for_each(|(x, k)| writeln!(out, "{} {:.8} {:.8} {:.8}", surface.elements[*k], x[0], x[1], x[2]).expect("text"));
 }
 
@@ -473,7 +473,7 @@ pub fn run(args: Vec<String>) {
                     let own = w.surface("lone.surface");
                     let mut out = String::new();
                     for (i, at) in shapes(&own, HOT, SHAPES[1], 7 + again).into_iter().enumerate() {
-                        put(&mut out, &own, &format!("n{again}s{i:02}"), &Arrangement { edge: 0.0, kinds: own.kinds(1), at });
+                        put(&mut out, &own, &format!("n{again}s{i:02}"), &Arrangement { sides: CUBE, edge: 0.0, kinds: own.kinds(1), at });
                     }
                     w.write(list, &out);
                 }
@@ -487,7 +487,7 @@ pub fn run(args: Vec<String>) {
     let mut own = w.surface("own.surface");
     if !w.has("rest.txt") {
         let mut out = String::new();
-        put(&mut out, &own, "rest", &Arrangement { edge: 0.0, kinds: own.kinds(1), at: own.own.shape.clone() });
+        put(&mut out, &own, "rest", &Arrangement { sides: CUBE, edge: 0.0, kinds: own.kinds(1), at: own.own.shape.clone() });
         w.write("rest.txt", &out);
     }
     w.solve("rest.txt");
@@ -722,7 +722,7 @@ mod tests {
 
     #[test]
     fn a_wider_box_has_its_molecules_whole() {
-        let a = Arrangement { edge: 10.0, kinds: [0, 1, 1, 0, 1, 1].into(), at: vec![[1.0, 2.0, 3.0], [2.0, 2.0, 3.0], [1.0, 3.0, 3.0], [6.0, 7.0, 8.0], [7.0, 7.0, 8.0], [6.0, 8.0, 8.0]] };
+        let a = Arrangement { sides: CUBE, edge: 10.0, kinds: [0, 1, 1, 0, 1, 1].into(), at: vec![[1.0, 2.0, 3.0], [2.0, 2.0, 3.0], [1.0, 3.0, 3.0], [6.0, 7.0, 8.0], [7.0, 7.0, 8.0], [6.0, 8.0, 8.0]] };
         let b = wider(&a, 3, 1.1);
         assert_eq!(b.edge, 11.0);
         for m in [0, 3] {
@@ -775,10 +775,10 @@ mod tests {
         let two = TwoByTwo { net: &net, atoms: 3 };
         let kinds: Vec<usize> = [0, 1, 1].repeat(3);
         let at: Vec<[f64; 3]> = [[0.0, 0.0, 0.0], [4.0, 3.0, 1.0], [2.0, 6.5, 5.5]].iter().flat_map(|m: &[f64; 3]| [[0.0; 3], [1.8, 0.1, 0.0], [-0.5, 1.7, 0.2]].map(|x: [f64; 3]| std::array::from_fn(|k| x[k] + m[k]))).collect();
-        let some = Arrangement { edge: f64::INFINITY, kinds: kinds[..6].into(), at: at[..6].to_vec() };
+        let some = Arrangement { sides: CUBE, edge: f64::INFINITY, kinds: kinds[..6].into(), at: at[..6].to_vec() };
         let (a, b) = (two.answer(&some), net.answer(&some));
         assert!(a.energy.abs() > 1e-6 && (a.energy - b.energy).abs() < 1e-12 && (a.stretch - b.stretch).abs() < 1e-12);
-        let a = Arrangement { edge: 7.5, kinds: kinds.into(), at };
+        let a = Arrangement { sides: CUBE, edge: 7.5, kinds: kinds.into(), at };
         let said = two.answer(&a);
         let h = 1e-4;
         for (i, k) in [(0, 0), (4, 1), (8, 2)] {
@@ -796,7 +796,7 @@ mod tests {
         let mut s = Surface::read(include_str!("../../tests/data/small.surface")).expect("a surface");
         s.walls.nearest = vec![3.8, 2.7, 2.7, 2.3];
         // Eight molecules on a loose grid, many times over.
-        let a = Arrangement { edge: 13.0, kinds: s.kinds(8), at: (0..8).flat_map(|i| s.own.shape.iter().map(|x| std::array::from_fn(|k| x[k] + 6.5 * (i >> k & 1) as f64)).collect::<Vec<[f64; 3]>>()).collect() };
+        let a = Arrangement { sides: CUBE, edge: 13.0, kinds: s.kinds(8), at: (0..8).flat_map(|i| s.own.shape.iter().map(|x| std::array::from_fn(|k| x[k] + 6.5 * (i >> k & 1) as f64)).collect::<Vec<[f64; 3]>>()).collect() };
         let met = vec![a.clone(); 400];
         let got = jostled(&s, &met);
         assert!(got.len() > 25 && got.len() <= 40, "{}", got.len());
@@ -831,7 +831,7 @@ mod tests {
 
     #[test]
     fn what_judges_has_no_twin_among_the_taught() {
-        let named = |n: &str| Box { name: n.into(), solved: super::super::large::Solved { a: Arrangement { edge: 1.0, kinds: [].into(), at: vec![] }, energy: 0.0, forces: vec![] } };
+        let named = |n: &str| Box { name: n.into(), solved: super::super::large::Solved { a: Arrangement { sides: CUBE, edge: 1.0, kinds: [].into(), at: vec![] }, energy: 0.0, forces: vec![] } };
         let all: Vec<Box> = ["r0n0", "r0n1", "r1n0", "r1n1", "r1n2", "r1w1", "r2n0", "r2n1", "r2n2", "r2w0"].map(named).into();
         assert_eq!(judges(&all, 2), ["r1n0", "r2n1"]);
     }

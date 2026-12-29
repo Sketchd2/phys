@@ -131,16 +131,17 @@ impl Charges {
     /// change as everything grows, so that slope is each term times `(k w)^2 - 1`.
     fn smooth(&self, a: &Arrangement) -> Answer {
         let (n, m) = (a.at.len(), self.each.len());
-        let step = 2.0 * PI / a.edge;
+        let step = a.box_of().map(|l| 2.0 * PI / l);
         let most = (-2.0 * FAINT.ln()).sqrt() / self.width;
-        let top = (most / step).floor() as i32;
+        let tops = step.map(|s| (most / s).floor() as i32);
+        let top = tops.into_iter().max().expect("three");
         let before = 4.0 * PI / a.edge.powi(3); // both k and -k
         // e^{i k x} for each atom, axis and whole number of waves.
         let mut waves = vec![(1.0, 0.0); n * 3 * (top as usize + 1)];
         for i in 0..n {
             for x in 0..3 {
                 let row = &mut waves[(i * 3 + x) * (top as usize + 1)..][..top as usize + 1];
-                let (s, c) = (step * a.at[i][x]).sin_cos();
+                let (s, c) = (step[x] * a.at[i][x]).sin_cos();
                 for k in 1..row.len() {
                     let (p, q) = row[k - 1];
                     row[k] = (p * c - q * s, p * s + q * c);
@@ -153,20 +154,20 @@ impl Charges {
         };
         let mut out = Answer { energy: 0.0, forces: vec![[0.0; 3]; n], stretch: 0.0 };
         let (mut two, mut own) = (vec![(0.0, 0.0); n], vec![(0.0, 0.0); n]);
-        for kx in 0..=top {
-            for ky in -top..=top {
-                if (kx == 0 && ky < 0) || step * step * (kx * kx + ky * ky) as f64 > most * most {
+        for kx in 0..=tops[0] {
+            for ky in -tops[1]..=tops[1] {
+                if (kx == 0 && ky < 0) || (step[0] * kx as f64).powi(2) + (step[1] * ky as f64).powi(2) > most * most {
                     continue;
                 }
                 for i in 0..n {
                     let ((a, b), (c, d)) = (wave(i, 0, kx), wave(i, 1, ky));
                     two[i] = (a * c - b * d, a * d + b * c);
                 }
-                for kz in -top..=top {
+                for kz in -tops[2]..=tops[2] {
                     if kx == 0 && ky == 0 && kz <= 0 {
                         continue;
                     }
-                    let k = [step * kx as f64, step * ky as f64, step * kz as f64];
+                    let k = [step[0] * kx as f64, step[1] * ky as f64, step[2] * kz as f64];
                     let k2 = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
                     if k2 > most * most {
                         continue;

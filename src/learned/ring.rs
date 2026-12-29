@@ -47,6 +47,8 @@ pub fn beads(kelvin: f64) -> (usize, usize) {
 pub struct Vessel {
     pub kelvin: f64,
     pub edge: f64,
+    /// The box's sides over that ([`Arrangement::sides`]): a cube's until they are set.
+    pub sides: [f64; 3],
     pub molecules: usize,
     pub beads: usize,
     pub seen: usize,
@@ -152,6 +154,7 @@ impl Vessel {
         Vessel {
             kelvin,
             edge,
+            sides: super::CUBE,
             molecules,
             beads: p,
             seen: q,
@@ -187,7 +190,7 @@ self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
         if self.edge.is_infinite() || self.stopped {
             return Vec::new();
         }
-        self.few().into_iter().map(|at| Arrangement { edge: self.edge, kinds: self.kinds.clone(), at }).collect()
+        self.few().into_iter().map(|at| Arrangement { sides: self.sides, edge: self.edge, kinds: self.kinds.clone(), at }).collect()
     }
 
     /// The drawn beads' places, of a molecule alone too.
@@ -222,7 +225,7 @@ self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
         if self.edge.is_infinite() || self.stopped {
             return Vec::new();
         }
-        self.whole().into_iter().map(|at| Arrangement { edge: self.edge, kinds: self.kinds.clone(), at }).collect()
+        self.whole().into_iter().map(|at| Arrangement { sides: self.sides, edge: self.edge, kinds: self.kinds.clone(), at }).collect()
     }
 
     /// Every bead's place.

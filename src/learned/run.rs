@@ -120,7 +120,7 @@ pub fn go(surface: &Surface, engine: &dyn Between, out: &std::path::Path, given:
     let settle = how.settle.unwrap_or(longest / 5.0);
     let whole = how.beads;
     let put = |out: &mut String, name: &str, a: &super::Arrangement| {
-        writeln!(out, "box {name} {:.10} {}", a.edge, a.at.len()).expect("text");
+        writeln!(out, "box {name} {} {}", a.box_said(), a.at.len()).expect("text");
         a.at.iter().zip(a.kinds.iter()).for_each(|(x, k)| writeln!(out, "{} {:.8} {:.8} {:.8}", surface.elements[*k], x[0], x[1], x[2]).expect("text"));
     };
     let covers = all.covers();

@@ -51,25 +51,25 @@ pub(super) struct Pair {
 
 /// Every pair of images nearer than `reach`, each once.
 pub(super) fn pairs(a: &Arrangement, reach: f64) -> Vec<Pair> {
-    let (n, l) = (a.at.len(), a.edge);
-    let span = (reach / l + 0.5).floor() as i32;
+    let (n, sides) = (a.at.len(), a.box_of());
     let mut out = Vec::with_capacity(n * 32);
     // One axis at a time: the images of this separation that could be near enough.
-    let near = |d: f64, out: &mut Vec<f64>| {
+    let near = |d: f64, l: f64, out: &mut Vec<f64>| {
         out.clear();
         if l.is_infinite() {
             out.extend(Some(d).filter(|x| x.abs() < reach));
             return;
         }
+        let span = (reach / l + 0.5).floor() as i32;
         let d = d - l * (d / l).round();
         out.extend((-span..=span).map(|k| d + l * k as f64).filter(|x| x.abs() < reach));
     };
     let (mut xs, mut ys, mut zs) = (Vec::new(), Vec::new(), Vec::new());
     for i in 0..n {
         for j in i..n {
-            near(a.at[j][0] - a.at[i][0], &mut xs);
-            near(a.at[j][1] - a.at[i][1], &mut ys);
-            near(a.at[j][2] - a.at[i][2], &mut zs);
+            near(a.at[j][0] - a.at[i][0], sides[0], &mut xs);
+            near(a.at[j][1] - a.at[i][1], sides[1], &mut ys);
+            near(a.at[j][2] - a.at[i][2], sides[2], &mut zs);
             for &x in &xs {
                 for &y in &ys {
                     let two = x * x + y * y;

@@ -827,3 +827,16 @@ The owner, 29 December: a solve of 64 waters on the PC, timed and checked, befor
 On the PC, after the other functionals: `02498`, eight waters (`l12`) repeated twice along every side, whose energy must be eight times what the eight have when their functions turn in all seven other ways, so the solver is checked on the size itself; and `02499`, 64 waters of a liquid
 at 330 K and 0.95 g/cm3, for the networks taught on boxes of 8 to be scored on. Both with forces. Arrangements: `surface/hundred/sixtyfour.txt`.
 
+## Ice
+
+The owner, 29 December: freezing begins with ordinary (hexagonal) ice, its hydrogens in no order. `runs/substances/water/crystals/ice.py` puts oxygens where that crystal has them and draws an order of the hydrogens with two to every oxygen, one on every bond and no dipole; every length, angle and side is then the
+engine's to find.
+
+- **Boxes with three sides.** The simulation knew only cubes. A box is now an edge (of the cube that holds as much) and three sides over it (`Arrangement::sides`), in the networks, the charges, the walls, the rings' files and on the card; a cube's arithmetic is as it was, and a box of six cubes is six times
+  the cube to 1e-10.
+- **A crystal comes to rest** (`src/learned/crystal.rs`, `phys-crystal`): atoms and sides together, then its waves, and arrangements as they would be met at a temperature.
+- **The networks hold it, though they were taught no ice.** Eight and sixteen waters: no wave grows, the lowest is 83 to 88 K. At rest 15.6 to 15.7 kcal/mol a molecule and 0.966 g/cm3 on the large network, 15.7 to 15.8 and 0.992 to 0.995 on the small one. The two disagree on the density by 3%, and neither has been shown to be right:
+  `024995` has the electrons solve sixteen boxes of it.
+- **What a freezing point will ask.** Freezing takes some 5.3 cal/mol/K, so a degree is 0.005 kcal/mol between liquid and ice, where the liquid's free energy is known to about 0.04 (1.5 K of boiling). As things stand freezing would come out to some 8 K. Within a degree wants the two
+  set against each other directly, or far longer runs.
+
