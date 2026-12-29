@@ -37,3 +37,4 @@
   9.812 h  start 3: off by -0.12, scattered 1.62 meV an atom, forces 35 meV/A on 8 boxes kept back
   9.812 h  round 5: taught 56 boxes
   9.959 h  the small network is taught 12024 arrangements
+ 10.012 h  every state is run on it, eight molecules each
