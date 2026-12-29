@@ -782,20 +782,20 @@ beginnings (`states-again.txt`).
 
 The owner, 29 December: anything to work on meanwhile? The goal is a range of pressures and names heat capacity first, and the runs so far had been read at two pressures. `src/learned/boiling.rs` follows liquid and gas side by side out of the one free energy, the gas no more
 taken for ideal than the liquid is, up to where they are one; no new run was needed. On van der Waals's fluid, whose every answer is known, it is within 0.4 K from 3 to 200 bar and 5 K over at the critical point. Water, both runs, on the electrons (vdW-DF2);
-measured in brackets, from the steam tables as remembered and not looked up:
+measured in brackets, by the standard equation of state (IAPWS-95, CoolProp):
 
 | bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas, g/cm3 | liquid's heat capacity, cal/mol/K |
 |---|---|---|---|---|---|
 | 1.013 | 391.9 +- 1.5 (373.1) | 10.03 +- 0.06 (9.72) | 0.958 (0.958) | 0.00057 (0.00060) | 17.9 +- 1.0 (18.2) |
 | 10 | 477.7 +- 2.2 (453.0) | 9.05 +- 0.05 (8.67) | 0.888 (0.887) | 0.0049 (0.0051) | 17.3 +- 0.7 (19.0) |
 | 50 | 568.0 +- 3.1 (537.1) | 7.61 +- 0.10 (7.06) | 0.800 (0.777) | 0.0232 (0.0254) | 19.4 +- 1.0 (21.7) |
-| 100 | 619.1 +- 3.9 (584.1) | 6.49 +- 0.14 (5.67) | 0.740 (0.688) | 0.048 (0.055) | 21.5 +- 1.4 (26) |
-| 150 | 653.3 +- 4.5 (615.3) | 5.57 +- 0.19 (4.31) | 0.693 (0.603) | 0.076 (0.097) | 23.7 +- 2.1 |
-| 200 | 679.7 +- 5.2 (638.9) | 4.72 +- 0.26 (2.52) | 0.651 (0.49) | 0.109 (0.17) | 26.8 +- 3.4 |
+| 100 | 619.1 +- 3.9 (584.1) | 6.49 +- 0.14 (5.67) | 0.740 (0.688) | 0.048 (0.055) | 21.5 +- 1.4 (26.4) |
+| 150 | 653.3 +- 4.5 (615.3) | 5.57 +- 0.19 (4.31) | 0.693 (0.603) | 0.076 (0.097) | 23.7 +- 2.1 (36.7) |
+| 200 | 679.7 +- 5.2 (638.9) | 4.72 +- 0.26 (2.52) | 0.651 (0.49) | 0.109 (0.17) | 26.8 +- 3.4 (99) |
 
 - **It is 5.0 to 6.4% too hot all the way**: 19 K at 1 atm, 41 at 200 bar, so a functional that is right at one pressure would be nearly right at the rest.
 - **Not good near the critical point**: 757 +- 25 K and 424 +- 79 bar for 647 and 221. Some of that is the functional (6% is 40 K). Boxes of 27 cannot swing in density as far as a fluid does there, which is known to put it too high; how much is not measured.
-- **Heat capacity at the boiling point is right within its error at 1 atm** (the gas's too, 8.3 cal/mol/K), a tenth low at 10 and 50 bar. **At 313 K it is 24.4 +- 2.9 for 18.0**, which is not good: it is a second slope, taken near the coldest states.
+- **Heat capacity at the boiling point is right within its error at 1 atm** (the gas's is 8.3 for 9.0), a tenth low at 10 and 50 bar, and it does not rise as it should on the way to the critical point: a third low at 150 bar. **At 313 K it is 24.4 +- 2.9 for 18.0**, which is not good: it is a second slope, taken near the coldest states.
 - **The liquid is stiffer than it should be**: a bar takes off 24 millionths at 313 K and 30 at 371 where 44 and 49 are measured. The states' own pressures say so (330 K, 0.96 to 1.02 g/cm3) and not the fit alone. Not explained: vdW-DF2, the size of the box and the networks' push are all possible.
 
 ## The other functionals
