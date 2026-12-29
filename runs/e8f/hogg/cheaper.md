@@ -914,4 +914,7 @@ engine's to find.
 
   The two are 0.035 apart for 0.22 before: **the liquid now leaves some 4 K** and no longer leads. What does: the crystal beyond its waves, the size of its box, and the network on ice. Melting comes out at 2.3 kcal/mol for 1.44 measured, too much, which is what a crystal with too little freedom would do
   (or a functional that holds ice too well), so the step from waves to the real crystal is next. This is all on the small network and vdW-DF2, whose boiling point is 19 K high itself.
+- **The ice's box: settled to a degree.** 216 waters, found at rest and their waves at four rooms in seven minutes (`simulation/trial/pc-water/cold/ice-sizes.txt`). Free energy at 280 K at the room ice likes best, kcal/mol a molecule over 8, 16, 64 and 216 waters: 7.069, 7.093, 7.028, 7.011. From 64 to 216 it falls
+  0.017, some 0.004 of it chance in how the hydrogens lie, and by 1/N another 0.007 to a crystal without end: ice 0.02 to 0.025 better held than the 64 above, and **freezing some 3 K higher, near 299 K**.
+- **What is left is the crystal beyond its waves**, for ice and, in the same breath, for a molecule by itself: the liquid's free energy starts from a lone molecule's by waves too, and the anharmonic part of a bond's own motion is some tenths of a kcal/mol in each and cancels only in part.
 
