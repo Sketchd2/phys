@@ -1,0 +1,12 @@
+# Every other functional asked about the electrons vdW-DF2 finds (the owner, 29 December: the other functionals behind ammonia).
+# First the shapes of a water by itself.
+commit 56bbebc32818d906d29d84741a05677580d6e440
+crate gpu
+program box_on_card
+env TOL 1e-6
+env ENERGY 1
+arg runs/e8f/hogg/simulation/trial/pc-water/molecules.txt
+arg OUT
+arg partner/df2
+arg with/OTHERS/1
+arg m
