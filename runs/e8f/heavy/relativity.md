@@ -4,6 +4,9 @@ Branch `claude/heavy-relativity`, 29 December 2026. **E10 is the owner's and is 
 with one recommendation. Everything new is off: nothing in the engine calls `src/electrons/relativity.rs`, and
 `atom.rs` changed only in which of its helpers that file may see.
 
+**Since (the orchestrator, the same evening):** section 1's fix was made on `claude/heavy-solver` (ddb8303b) and checked against this report's own minima: iron -1261.21880
+(LDA; -1261.2189 here), silver -5195.01757 and tin -6019.95135, with 4, 1 and 2 unpaired; H, C, N, O, Ne, Cl and Ar come out the same to the bit, LDA and PBE.
+
 **Next step:** none open on this branch. What would come next if E10 is decided is in section 6.
 
 Energies in hartree unless said; 1 mHa = 0.63 kcal/mol = 0.027 eV. Programs: `examples/heavy_*.rs`; raw output: `logs/`;

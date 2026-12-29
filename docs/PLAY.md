@@ -5558,9 +5558,13 @@ the start of the phase, ahead of the renderer**. In order:
      at that stage: which one. *Checks begun, 2026-12-29, at the owner's
      word* (copper and tin are wanted for Phase 12): relativity in single atoms on
      branch `claude/heavy-relativity`, heavy atoms and metals through the solver on
-     `claude/heavy-solver`; their reports will be in `runs/e8f/heavy/`. Found on the first day, before any relativity: the
-     free atom the engine derives is right for copper and wrong for iron and tin (no unpaired
-     electron in either, where they have four and two).
+     `claude/heavy-solver`; their reports will be in `runs/e8f/heavy/`. *Measured the same day
+     (`relativity.md`):* the free atoms the engine derived were wrong for iron, nickel, silver and tin before any
+     relativity, and are mended on `claude/heavy-solver`; relativity matters from iron on and not from Z = 36 (iron's ionisation energy
+     1.5%, copper's 3%, silver's 8%; 0.2 kcal/mol of a bond at oxygen; 0.003 to 0.006 between two waters). Four treatments with nothing fitted were held against the
+     Dirac equation: the exact two-component operator decoupled in each free atom is within 0.002 mHa of it, the
+     others within 0.4 to 0.6. **Put to the owner:** that one, for every element; when to switch it
+     on, since it changes every stored answer (water's binding by 0.23 kcal/mol); no relativistic exchange; a nucleus of its measured size.
    - **E11, condensed matter that is not molecular: oxide melts, metals, and
      the melting and boiling points a planet needs.** *Put on the plan by the
      owner, 2026-10-11: a final goal of the project is simulating a planet from
