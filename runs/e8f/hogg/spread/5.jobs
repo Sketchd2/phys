@@ -1,0 +1,3 @@
+# results directory | settings | arrangements | partner | which
+ammonia-df1 | OTHERS=1 ENERGY=1 TURNS=faces | runs/e8f/hogg/simulation/trial/pc-ammonia/last.txt | df1 | l04 l08 l12 l18 l22 l26
+ammonia-rev-df2 | OTHERS=1 ENERGY=1 TURNS=faces | runs/e8f/hogg/simulation/trial/pc-ammonia/last.txt | rev-df2 | l04 l08 l12 l18 l22 l26

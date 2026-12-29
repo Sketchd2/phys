@@ -1,0 +1,8 @@
+# results directory | settings | arrangements | partner | which
+ammonia-said | OTHERS=1 ENERGY=1 | runs/e8f/hogg/simulation/trial/pc-ammonia/molecules.txt | df2 | m
+ammonia-own-df2 | OTHERS=1 ENERGY=1 TOL=1e-7 | runs/e8f/hogg/spread/ammonia-own.txt | df2 | l
+ammonia-own-df1 | OTHERS=1 ENERGY=1 TOL=1e-7 | runs/e8f/hogg/spread/ammonia-own.txt | df1 | l
+ammonia-own-rev-df2 | OTHERS=1 ENERGY=1 TOL=1e-7 | runs/e8f/hogg/spread/ammonia-own.txt | rev-df2 | l
+ammonia-own-optb88 | OTHERS=1 ENERGY=1 TOL=1e-7 | runs/e8f/hogg/spread/ammonia-own.txt | optb88 | l
+ammonia-cut | CUT=0.05 ENERGY=1 | runs/e8f/hogg/simulation/trial/pc-ammonia/molecules.txt | df2 | m
+water-cut | CUT=0.05 ENERGY=1 | runs/e8f/hogg/simulation/trial/pc-water/molecules.txt | df2 | m
