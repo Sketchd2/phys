@@ -825,7 +825,8 @@ The owner, 29 December: a solve of 64 waters on the PC, timed and checked, befor
 **64 waters now come to 10.4 GB** here through the set-up and the first densities, with the processor alone. The steps after that were not run here (its matrices are made in eight parts without a card, 5 GB more). Set-up is some four minutes on four threads.
 
 On the PC, after the other functionals: `02498`, eight waters (`l12`) repeated twice along every side, whose energy must be eight times what the eight have when their functions turn in all seven other ways, so the solver is checked on the size itself; and `02499`, 64 waters of a liquid
-at 330 K and 0.95 g/cm3, for the networks taught on boxes of 8 to be scored on. Both with forces. Arrangements: `surface/hundred/sixtyfour.txt`.
+at 330 K and 0.95 g/cm3, for the networks taught on boxes of 8 to be scored on. Both with forces. Arrangements: `surface/hundred/sixtyfour.txt`. The eight by themselves, in every way, solved here to 1e-7: **-614.98160259** hartree
+(`simulation/trial/pc-water/l12-every-way.txt`), so the sixty-four must come to **-4919.852821**. The four ways the boxes are usually solved in have -614.981475 for the eight, 1.3e-4 above it: 0.01 kcal/mol a water.
 
 ## Ice
 
