@@ -1,0 +1,24 @@
+Z=28 pbe E=-1495.865263 unpaired=0 evals=68 9s contraction_error=5.8e-5
+  l=0 n=34 5.5556e-3 .. 2.5949e7 ratio 1.963
+  l=1 n=24 8.3333e-3 .. 4.5719e4 ratio 1.963
+  l=2 n=9 1.0000e-1 .. 1.7556e2 ratio 2.544
+  l=3 n=5 1.0000e-1 .. 4.1900e0 ratio 2.544
+  functions in a molecule: 26 contracted + 64 free = 90
+  free [(0, 4), (1, 4)] polarisation [(2, 4), (3, 4)]
+  l=0 spin=0 e=-302.445270 electrons=1.000
+  l=0 spin=0 e=-39.766466 electrons=1.000
+  l=1 spin=0 e=-35.246222 electrons=3.000
+  l=0 spin=0 e=-7.262213 electrons=1.000
+  l=1 spin=0 e=-5.838915 electrons=3.000
+  l=0 spin=0 e=-1.107544 electrons=1.000
+  l=1 spin=0 e=-0.713659 electrons=3.000
+  l=0 spin=0 e=-0.113864 electrons=1.000
+  l=0 spin=1 e=-302.445270 electrons=1.000
+  l=0 spin=1 e=-39.766466 electrons=1.000
+  l=1 spin=1 e=-35.246222 electrons=3.000
+  l=0 spin=1 e=-7.262213 electrons=1.000
+  l=1 spin=1 e=-5.838915 electrons=3.000
+  l=0 spin=1 e=-1.107544 electrons=1.000
+  l=1 spin=1 e=-0.713659 electrons=3.000
+  l=0 spin=1 e=-0.113864 electrons=1.000
+  converged=true in 27

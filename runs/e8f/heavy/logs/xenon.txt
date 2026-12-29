@@ -1,0 +1,5 @@
+NIST's functional -7228.856095 (NIST -7228.856107) converged true
+PBE from 0.01 range x1 ratio 1.8 points 300: -7234.233146 converged true
+PBE from 0.01 range x1 ratio 1.6 points 300: -7234.233194 converged true
+PBE from 0.01 range x1 ratio 1.8 points 600: -7234.233146 converged true
+PBE from 0.005 range x10 ratio 1.8 points 400: -7234.233156 converged true

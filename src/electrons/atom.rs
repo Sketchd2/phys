@@ -45,12 +45,12 @@ const PI: f64 = std::f64::consts::PI;
 
 /// The radial grid: points `r`, angle variables `t`, and weights for
 /// `integral f(r) r^2 dr`.
-struct Radial {
-    r: Vec<f64>,
-    t: Vec<f64>,
-    w: Vec<f64>,
+pub(super) struct Radial {
+    pub(super) r: Vec<f64>,
+    pub(super) t: Vec<f64>,
+    pub(super) w: Vec<f64>,
     /// `dr/dt`, for the spectral integrals.
-    drdt: Vec<f64>,
+    pub(super) drdt: Vec<f64>,
 }
 
 fn radial_grid(n: usize, scale: f64) -> Radial {
@@ -89,13 +89,13 @@ fn cumulative(g: &[f64], table: &Series) -> Vec<f64> {
 }
 
 /// The sine-series tables for `n` points.
-struct Series {
+pub(super) struct Series {
     sin: Vec<f64>,
     cum: Vec<f64>,
 }
 
 impl Series {
-    fn new(n: usize) -> Series {
+    pub(super) fn new(n: usize) -> Series {
         let h = PI / (n + 1) as f64;
         let mut sin = vec![0.0; n * n];
         let mut cum = vec![0.0; n * n];
@@ -112,7 +112,7 @@ impl Series {
 }
 
 /// The Hartree potential of a spherical density, `4 pi [Q(<r)/r + integral_r^inf rho r' dr']`.
-fn hartree(g: &Radial, table: &Series, rho: &[f64]) -> Vec<f64> {
+pub(super) fn hartree(g: &Radial, table: &Series, rho: &[f64]) -> Vec<f64> {
     let n = g.r.len();
     // t runs from r = infinity (t -> 0) to r = 0 (t -> pi).
     let q: Vec<f64> = (0..n).map(|i| 4.0 * PI * rho[i] * g.r[i] * g.r[i] * g.drdt[i]).collect();
