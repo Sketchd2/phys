@@ -1,0 +1,11 @@
+box l16 edge 13.2136856462 atoms 24
+energy -614.938348881999
+converged true steps 2 coarse 14 kept 1096 of 1096 gate 4.9e-8 resumed None ways 4
+seconds solve 175 forces 0
+other pbe-df1 1.930266523584
+other df1 1.485499302922
+other cx 4.978997522864
+other df2 0.000000000000
+other rev-df2 4.265226640676
+other optb88 2.790972654322
+other optb86b 4.269426130799
