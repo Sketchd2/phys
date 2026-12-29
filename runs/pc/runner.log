@@ -202,3 +202,6 @@
 14:55:34 UTC   done after 534 s 
 14:55:47 UTC 02492-others-boxes
 14:55:48 UTC   the card: 49 C, 300 of 2145 MHz, 15.38 of 170.00 W, 0% busy, 549 MB held, held back by 0x0000000000000001
+14:55:51 UTC   building box_on_card at 56bbebc3
+14:55:53 UTC   running
+15:15:54 UTC   the card: 54 C, 1200 of 2145 MHz, 44.35 of 170.00 W, 99% busy, 4418 MB held, held back by 0x0000000000000001
