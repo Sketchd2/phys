@@ -27,7 +27,7 @@ Silver, which the relativity child also found wrong (3 unpaired, -5199.274), is 
 its much larger basis's -5199.582. Its totals for iron, nickel and tin (`relativity.md`), found by itself, are ours: -1263.436, -1508.077, -6024.8757.
 
 **The mend in the tree is the relativity child's** (`electrons/share.rs`, 00fa891d), taken over this branch's at the orchestrator's word: the same idea made
-apart, and it counts the atoms that do not settle. With it copper's, nickel's and tin's bases at 1e-4 are the same to the bit as the ones measured with here.
+apart, and it counts the atoms that do not settle. With it copper's, nickel's and tin's bases at 1e-4 are the same to the bit as the ones measured with here; iron's has the same exponents and energy, its contractions within 2e-4.
 
 ### Functions an atom brings (tolerance 1e-4), by the cut of diffuse primitives
 
