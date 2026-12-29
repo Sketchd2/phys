@@ -1,0 +1,11 @@
+# 64 waters of a liquid at 330 K and 0.95 g/cm3, out of the small network: what the networks, taught on boxes of 8, say of it.
+commit 6a6c3c004877fa12960bf95cb9ee64e1aa264237
+crate gpu
+program box_on_card
+env PHYS_PROFILE 1
+env TOL 1e-6
+arg runs/e8f/hogg/surface/hundred/sixtyfour.txt
+arg OUT
+arg partner/df2
+arg with/TURNS/none
+arg u0
