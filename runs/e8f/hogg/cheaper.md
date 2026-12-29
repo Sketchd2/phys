@@ -839,4 +839,16 @@ engine's to find.
   `024995` has the electrons solve sixteen boxes of it.
 - **What a freezing point will ask.** Freezing takes some 5.3 cal/mol/K, so a degree is 0.005 kcal/mol between liquid and ice, where the liquid's free energy is known to about 0.04 (1.5 K of boiling). As things stand freezing would come out to some 8 K. Within a degree wants the two
   set against each other directly, or far longer runs.
+- **A first freezing point: about 290 K, and not yet to be leaned on** (measured 273.15). Ice's free energy by its waves alone, at the room it likes best at each temperature, with R ln 1.5 for the hydrogens' disorder; the liquid's from the runs of water; both on the small network, vdW-DF2. A lone molecule's own free energy joins them
+  (`Waves::free`; a water's entropy at 298 K comes out 45.17 cal/mol/K for 45.10 measured). The ice has 0.919 g/cm3 at 273 K (0.917 measured), and melting takes 1.6 kcal/mol (1.44).
+
+  | what is not certain | how much | in degrees |
+  |---|---|---|
+  | the liquid's free energy at 280 K, one run of it or the other | 0.22 kcal/mol apart | some 20 |
+  | the ice's box: 16 waters or 64 | 0.09 | 16; 64 to a large one some 5 more, by 1/N |
+  | the order of its hydrogens, two at 64 | 0.004 | under 1 |
+  | the step from waves to the real crystal | not run; -0.04 classical, at 150 K, cubic | |
+  | the network against the electrons on ice | not known until `024995` | |
+
+  The liquid is the worst of it: its free energy is carried from the gas by way of 1000 K and is least known where it is coldest. Longer runs of the cold liquid are the first thing to buy.
 

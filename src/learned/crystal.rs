@@ -31,9 +31,9 @@ fn grown(a: &Arrangement, by: [f64; 3]) -> Arrangement {
     Arrangement { edge, sides, kinds: a.kinds.clone(), at: a.at.iter().map(|x| std::array::from_fn(|k| x[k] * by[k].exp())).collect() }
 }
 
-/// Where the atoms and the three sides come to rest under no pressure, the energy there (hartree, above molecules at rest
+/// Where the atoms and the three sides come to rest under no pressure, or, `held`, the atoms and the sides' shares of a box that keeps its room, the energy there (hartree, above molecules at rest
 /// by themselves), and the hardest push left, hartree/bohr. By the last steps' curvature (L-BFGS).
-pub fn still(of: &(dyn Fn(&Arrangement) -> Answer + Sync), from: &Arrangement, gentle: f64) -> (Arrangement, f64, f64) {
+pub fn still(of: &(dyn Fn(&Arrangement) -> Answer + Sync), from: &Arrangement, held: bool, gentle: f64) -> (Arrangement, f64, f64) {
     const REMEMBERED: usize = 20;
     const MOST: usize = 2000;
     let n = from.at.len();
@@ -46,6 +46,10 @@ pub fn still(of: &(dyn Fn(&Arrangement) -> Answer + Sync), from: &Arrangement, g
         let said = shared(&asked, |a| of(a));
         let mut g: Vec<f64> = said[0].forces.iter().flatten().map(|f| -f).collect();
         (0..3).for_each(|k| g.push((said[1 + 2 * k].energy - said[2 + 2 * k].energy) / (2.0 * H) / size));
+        if held {
+            let mean = g[3 * n..].iter().sum::<f64>() / 3.0;
+            g[3 * n..].iter_mut().for_each(|g| *g -= mean);
+        }
         (said[0].energy, g)
     };
     let moved = |a: &Arrangement, step: &[f64]| -> Arrangement {
@@ -176,7 +180,7 @@ pub fn run(args: Vec<String>) {
     let mut text = String::new();
     for (name, a) in super::teach::arrangements(&surface, &read(given)).expect("arrangements") {
         let clock = std::time::Instant::now();
-        let (b, e, left) = still(&of, &a, 2e-5);
+        let (b, e, left) = still(&of, &a, false, 2e-5);
         let molecules = (b.at.len() / surface.own.atoms) as f64;
         println!(
             "{name}: {:.3} kcal/mol a molecule below molecules at rest apart; {:.4} g/cm3, sides {:.4} {:.4} {:.4} A; hardest push left {left:.1e}; {:.0} s",
@@ -234,7 +238,7 @@ mod tests {
         let s = water();
         let of = |a: &Arrangement| whole(&s, &|a| s.network.answer(a), a);
         let ice = super::super::teach::arrangements(&s, include_str!("../../runs/substances/water/crystals/ice-8.txt")).expect("ice").remove(0).1;
-        let (rest, e, left) = still(&of, &ice, 1e-5);
+        let (rest, e, left) = still(&of, &ice, false, 1e-5);
         assert!(left < 1e-5 && e < of(&ice).energy, "{left}");
         // The slope by each side, by itself.
         for k in 0..3 {
@@ -242,6 +246,15 @@ mod tests {
             let push = (by(1e-3) - by(-1e-3)) / 2e-3;
             assert!(push.abs() < 3e-4, "side {k}: {push}");
         }
+        // In a box that keeps its room the sides still find theirs: each is pushed as hard as the others.
+        let wide = grown(&rest, [0.03, 0.02, 0.01]);
+        let (kept, _, _) = still(&of, &wide, true, 1e-5);
+        let push: Vec<f64> = (0..3).map(|k| {
+            let by = |h: f64| of(&grown(&kept, std::array::from_fn(|j| if j == k { h } else { 0.0 }))).energy;
+            (by(1e-3) - by(-1e-3)) / 2e-3
+        }).collect();
+        println!("kept at its room: pushes {push:?}");
+        assert!((kept.edge / wide.edge - 1.0).abs() < 1e-6 && push[0] > 3e-3 && (push[1] - push[0]).abs() < 3e-4 && (push[2] - push[0]).abs() < 3e-4);
         let held = waves(&of, &rest, &s.masses);
         let mut w = held.0.clone();
         w.sort_by(|a, b| a.abs().total_cmp(&b.abs()));

@@ -34,7 +34,7 @@ pub struct Curve {
 
 impl Free {
     /// The pressure over `kT` a molecule's mass, g/cm3, and the chemical potential over `kT`, but for what is the same at any density.
-    fn there(&self, t: f64, r: f64) -> [f64; 2] {
+    pub(super) fn there(&self, t: f64, r: f64) -> [f64; 2] {
         let push = self.at(t, r, Of::Push);
         [r * (1.0 + push), r.ln() + self.at(t, r, Of::Whole) + push]
     }
@@ -150,6 +150,13 @@ impl Free {
         self.enthalpy(b.kelvin, b.gas) - self.enthalpy(b.kelvin, b.liquid)
     }
 
+    /// A molecule's chemical potential at a temperature and a density, kcal/mol above one at rest by itself: `alike` as in [`Waves::free`].
+    pub fn potential(&self, surface: &Surface, waves: &Waves, t: f64, r: f64, alike: f64) -> f64 {
+        let grams = surface.masses.iter().sum::<f64>() / super::run::GRAM;
+        let density = r / grams * super::run::CM.powi(3);
+        waves.free(surface, t, density, alike) + R * t * (self.at(t, r, Of::Whole) + self.at(t, r, Of::Push))
+    }
+
     /// What the molecules' hold on each other adds to the heat capacity at one pressure, cal/mol/K.
     pub fn holds(&self, t: f64, r: f64) -> f64 {
         const STEP: f64 = 0.01;
@@ -219,6 +226,35 @@ impl Waves {
         all.sort_by(|a, b| b.total_cmp(a));
         all.truncate((3 * n).saturating_sub(if n == 1 { 3 } else if line { 5 } else { 6 }));
         Waves { kelvins: all.into_iter().map(|w| w.max(0.0).sqrt() / crate::liquid::K_B).collect(), line: line && n > 1 }
+    }
+
+    /// The free energy of a molecule of the ideal gas, kcal/mol above one at rest, at a density in molecules a cubic bohr: it moves
+    /// and turns as things do that are not very cold, its waves are quantum ones, and `alike` is how many ways of turning it
+    /// leave it as it was. (An anharmonic molecule's own waves are not in it; a crystal's waves leave out the same.)
+    pub fn free(&self, surface: &Surface, t: f64, density: f64, alike: f64) -> f64 {
+        const PI: f64 = std::f64::consts::PI;
+        let kt = crate::liquid::K_B * t;
+        let whole: f64 = surface.masses.iter().sum();
+        // In atomic units h is 2 pi.
+        let moving = (whole * kt / (2.0 * PI)).powf(1.5) / density;
+        let shape = &surface.own.shape;
+        let middle: [f64; 3] = std::array::from_fn(|k| shape.iter().zip(&surface.masses).map(|(x, m)| m * x[k]).sum::<f64>() / whole);
+        let mut heavy = Matrix::zeros(3);
+        for (x, m) in shape.iter().zip(&surface.masses) {
+            let d: [f64; 3] = std::array::from_fn(|k| x[k] - middle[k]);
+            let size = d.iter().map(|x| x * x).sum::<f64>();
+            for i in 0..3 {
+                (0..3).for_each(|j| heavy.a[3 * i + j] += m * (if i == j { size } else { 0.0 } - d[i] * d[j]));
+            }
+        }
+        let about = eigh(&heavy).0;
+        let turning = match (shape.len(), self.line) {
+            (1, _) => 1.0,
+            (_, true) => 2.0 * about[2] * kt / alike,
+            _ => PI.sqrt() / alike * about.iter().map(|i| (2.0 * i * kt).sqrt()).product::<f64>(),
+        };
+        let own: f64 = self.kelvins.iter().map(|w| 0.5 * w + t * (1.0 - (-w / t).exp()).ln()).sum();
+        R * (own - t * (moving * turning).ln())
     }
 
     /// The ideal gas's heat capacity at one pressure, cal/mol/K; `atoms` in a molecule.
@@ -308,5 +344,11 @@ mod tests {
         }
         // Measured: 8.14 and 9.87 cal/mol/K.
         assert!(!w.line && (w.heat(373.0, 3) - 8.14).abs() < 0.1 && (w.heat(1000.0, 3) - 9.87).abs() < 0.3);
+        // Its entropy at 298.15 K and a bar, all but the waves' rest: measured, 45.1 cal/mol/K.
+        let density = |t: f64| 1.0 / crate::liquid::BAR_PER_HARTREE_PER_BOHR3 / (crate::liquid::K_B * t);
+        let g = |t: f64| w.free(&surface, t, density(t), 2.0);
+        let entropy = -1000.0 * (g(298.65) - g(297.65));
+        println!("entropy {entropy:.2} cal/mol/K");
+        assert!((entropy - 45.10).abs() < 0.15, "{entropy}");
     }
 }
