@@ -920,7 +920,7 @@ fn run(q: &Problem, bare: bool) -> Solution {
                         let (e, u) = eigh(&f);
                         break 'levels (e, u, None);
                     };
-                    let (mut e, u) = eigh(&congruence(x, *kept, &f));
+                    let (e, u) = eigh(&congruence(x, *kept, &f));
                     let mut a = Matrix::zeros(m);
                     for i in 0..m {
                         for j in 0..*kept {

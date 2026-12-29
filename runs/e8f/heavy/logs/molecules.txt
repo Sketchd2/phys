@@ -5,3 +5,4 @@ water taken to three atoms, spherical: 242.6600 kcal/mol; relativity: whole -0.2
 Cl2 stretched from 1.988 to 2.10 A: 1.5963 kcal/mol; relativity: whole -0.0381, by atom -0.0388, own blocks -0.0642, bare -0.0465, projected +38.0172
 Cl2 taken apart: 70.5312 kcal/mol; relativity: whole -0.1866, by atom -0.2027, own blocks -0.3684, bare -0.2047, projected +101.9697
 water pair at 2.7 A, less two waters: -3.0885 kcal/mol; relativity: whole +0.0026, by atom -0.0004, own blocks -0.0861, bare +0.0136, projected -2.8758
+water pair at 2.9 A, less two waters: -3.9992 kcal/mol; relativity: whole +0.0060, by atom +0.0015, own blocks +0.2396, bare +0.0144, projected -3.0945
