@@ -583,3 +583,20 @@ r3n9: -455.4203037615 in 2 steps, 480 s
 r3n10: -455.4004142362 in 2 steps, 328 s
 r3w4: -455.4390162208 in 2 steps, 459 s
 r3w6: -455.4404368089 in 2 steps, 404 s
+r3w1: -455.4942374312 in 2 steps, 388 s
+14 of round-3.txt solved, 431 s each
+round 3: before it was taught them the network was off its 14 boxes by -2.60, scattered 3.05 meV an atom, forces 56 meV/A; 3 at two sizes push off -4285, 4946 bar
+round 3: taught 36 boxes
+  at 143 K it is 0.753 g/cm3, and a molecule holds 26.9 kT
+  at 198 K it is 0.755 g/cm3, and a molecule holds 18.5 kT
+  at 264 K it is 0.710 g/cm3, and a molecule holds 12.3 kT
+  at 341 K it is 0.663 g/cm3, and a molecule holds 8.2 kT
+a look at the liquid: it boils near 265 K, at 0.710 g/cm3; the states are laid by that
+21 boxes, 7 of them lone molecules; eased in 1 s
+0.1 ps of 2.4, 36 s, 685 to go; 601.1 ms a step of 2 fs
+0.2 ps of 2.4, 72 s, 649 to go; 600.9 ms a step of 2 fs
+0.4 ps of 2.4, 108 s, 613 to go; 601.0 ms a step of 2 fs
+0.5 ps of 2.4, 144 s, 576 to go; 600.2 ms a step of 2 fs
+0.6 ps of 2.4, 180 s, 540 to go; 599.7 ms a step of 2 fs
+0.7 ps of 2.4, 216 s, 503 to go; 599.3 ms a step of 2 fs
+0.8 ps of 2.4, 252 s, 468 to go; 599.7 ms a step of 2 fs
