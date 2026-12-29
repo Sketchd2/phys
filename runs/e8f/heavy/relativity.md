@@ -17,3 +17,9 @@ causes, both probed (`examples/heavy_spin.rs`, `logs/spin-probe.txt`):
    (Fe with none unpaired: not converged in 500 steps). `derive` takes "not converged" as infinite energy, and so
    "d does not help". It has no way to put a fraction of an electron in each of two levels that meet, which is what the
    minimum is.
+
+## 2. The exact reference
+
+`src/electrons/relativity.rs` solves the radial Dirac equation for each j in a kinetically balanced basis of the same
+`r^l exp(-a r^2)`. Against NIST (their functional, their speed of light) in `logs/nist.txt` and `tests/relativity.rs`:
+tin's Dirac total -6165.265490 against -6165.265632, valence levels equal to the last printed digit (1e-6 hartree).

@@ -26,6 +26,7 @@ pub mod linalg;
 pub mod localise;
 pub mod molecule;
 pub mod partition;
+pub mod relativity;
 pub mod scf;
 pub mod values;
 pub mod vdw;
