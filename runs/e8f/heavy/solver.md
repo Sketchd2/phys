@@ -23,6 +23,9 @@ Two small changes: the spin is asked again with each further angular momentum wh
 whole filling has no answer the levels that cross share electrons until they are level (`atom.rs`, `Shared`: iron's 3d and 4s).
 Hydrogen to argon are the same to the bit at 1e-5 (`basis/light-before.txt`, `examples/heavy_fingerprint.rs`). Tests: `tests/heavy.rs`.
 
+Silver, which the relativity child also found wrong (3 unpaired, -5199.274), is mended by the same: 1 unpaired, -5199.5815 against
+its much larger basis's -5199.582. Its totals for iron, nickel and tin (`relativity.md`), found by itself, are ours: -1263.436, -1508.077, -6024.8757.
+
 ### Functions an atom brings (tolerance 1e-4), by the cut of diffuse primitives
 
 | cut | none | 0.05 | 0.1 | 0.2 |
