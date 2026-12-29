@@ -1,2 +1,6 @@
   0.245 h  200 of molecules.txt solved, 4 s each
   0.322 h  60 of molecules-0.txt solved, 5 s each
+  0.398 h  60 of molecules-1.txt solved, 4 s each
+  0.399 h  the molecule's own energy is fitted
+  0.403 h  1 of rest.txt solved, 15 s each
+  0.403 h  its charges are [-0.7906, 0.2635, 0.2635, 0.2635]
