@@ -520,3 +520,6 @@ gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and
 r2n0: -455.4226446685 in 2 steps, 436 s
 r2n1: -455.4693231749 in 2 steps, 387 s
 r2n2: -455.4476830397 in 2 steps, 464 s
+r2n3: -455.4695993925 in 2 steps, 386 s
+r2n4: -455.4287877638 in 2 steps, 363 s
+r2n5: -455.4385353501 in 2 steps, 378 s
