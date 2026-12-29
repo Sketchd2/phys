@@ -33,10 +33,10 @@
 //! # An atom's field as Gaussians
 //!
 //! The electrons' field is kept as Gaussian charges on the nucleus, `sum_k s_k erf(a_k^(1/2) r) / r`, whose integrals are the
-//! nucleus's own with another exponent. **How well they fit hardly matters.** `X` and `R` are made in the *fitted* field, so the
+//! nucleus's own with another exponent. **How well they fit matters little.** `X` and `R` are made in the *fitted* field, so the
 //! decoupling is exact for the potential it is given; what is left of the misfit is what relativity does to it, some
-//! `(Z/c)^2` of it. It is the difference between `V` and `U` that has to be right, and the fit is linear in the field, so the two
-//! are misfitted alike.
+//! `(Z/c)^2` of it. It is the difference between `V` and `U` that has to be right, and it is fitted by itself: fitted each for itself they
+//! left a force on a water's hydrogens that changed sign with the exponents.
 //!
 //! The field is LDA's whatever the functional: it differs from PBE's by a potential of a few hundredths of a hartree, which again
 //! only matters by what relativity does to it (measured: [`tests`]). So an element is dressed once and for every functional.
@@ -97,7 +97,9 @@ pub fn nuclear_radius(z: u32) -> f64 {
     (0.836 * weight.cbrt() + 0.570) / 52917.721_054_4
 }
 
-/// The most diffuse of an atom's charges and their ratio; the tightest is this many times `Z^2`.
+/// The most diffuse of an atom's charges and their ratio; the tightest is this many times `Z^2`. The levels of copper and tin and what
+/// ionises them do not feel twice as many; a water's forces feel it by 2.5e-6 hartree a bohr, the density of a neighbour's fitted cloud at the core
+/// being what the sum of charges has least right. From 0.5 it is 1.5e-5 (`runs/e8f/heavy/relativity.md`, section 8).
 const SOFTEST: f64 = 0.2;
 const APART: f64 = 2.5;
 const TIGHTEST: f64 = 20.0;
@@ -134,8 +136,13 @@ impl Dressing {
         let r = relativity::radii(POINTS);
         let count = ((TIGHTEST * zf * zf / SOFTEST).ln() / APART.ln()).ceil() as i32;
         let exponents: Vec<f64> = (0..=count).map(|k| SOFTEST * APART.powi(k)).collect();
-        let (v, u) = (fitted(&exponents, &r, &whole.field.v, zf), fitted(&exponents, &r, &own.v, zf));
-        let mut charges: Vec<Charge> = exponents.iter().zip(v.iter().zip(&u)).map(|(&exponent, (&decoupled, &taken))| Charge { exponent, decoupled, taken }).collect();
+        // Its miss does harm at the nucleus, where a core function and its large part differ, as a potential; so `r V` is held harder there.
+        let v = fitted(&exponents, &r, &whole.field.v, zf, |_, x| 1.0 / x.sqrt());
+        // What the two differ by acts on the electrons as it is, so it is fitted by itself, and to what its miss is worth: the density
+        // there, by Thomas and Fermi, and never less than a bond's.
+        let by: Vec<f64> = own.v.iter().zip(&whole.field.v).map(|(u, v)| u - v).collect();
+        let more = fitted(&exponents, &r, &by, 0.0, |k, x| x * x * (1.0 + (2.0 * (zf / x - whole.field.v[k]).max(0.0)).powf(1.5) / (3.0 * std::f64::consts::PI.powi(2))));
+        let mut charges: Vec<Charge> = exponents.iter().zip(v.iter().zip(&more)).map(|(&exponent, (&decoupled, &more))| Charge { exponent, decoupled, taken: decoupled + more }).collect();
         let radius = nuclear_radius(z);
         charges.push(Charge { exponent: 1.5 / (radius * radius), decoupled: -zf, taken: 0.0 });
         charges.push(Charge { exponent: f64::INFINITY, decoupled: 0.0, taken: -zf });
@@ -203,16 +210,18 @@ fn ground(z: u32) -> Occupation {
     out
 }
 
-/// The amounts of Gaussian charges with these exponents, adding up to `z`, whose potential is nearest to `v` at the radii `r`.
-fn fitted(exponents: &[f64], r: &[f64], v: &[f64], z: f64) -> Vec<f64> {
+/// The amounts of Gaussian charges with these exponents, adding up to `z`, whose potential is nearest to `v` at the radii `r`,
+/// each miss of `r v` counted `weight` times.
+fn fitted(exponents: &[f64], r: &[f64], v: &[f64], z: f64, weight: impl Fn(usize, f64) -> f64) -> Vec<f64> {
     let k = exponents.len() - 1;
     let erf = |a: f64, r: f64| relativity::erf(a.sqrt() * r);
     // Each against the last, so that what they add up to stays.
     let row = |x: f64| -> Vec<f64> { (0..k).map(|i| erf(exponents[i], x) - erf(exponents[k], x)).collect() };
     let (mut a, mut b) = (Matrix::zeros(k), vec![0.0; k]);
     // Evenly in ln r, over where an atom is.
-    for (&x, &v) in r.iter().zip(v).filter(|(x, _)| **x > 1e-4 / z && **x < 30.0) {
-        let (f, target) = (row(x), x * v - z * erf(exponents[k], x));
+    for (at, (&x, &v)) in r.iter().zip(v).enumerate().filter(|(_, (x, _))| **x > 1e-7 && **x < 30.0) {
+        let w = weight(at, x);
+        let (f, target): (Vec<f64>, f64) = (row(x).iter().map(|f| w * f).collect(), w * (x * v - z * erf(exponents[k], x)));
         for i in 0..k {
             b[i] += f[i] * target;
             for j in 0..k {
@@ -302,12 +311,12 @@ struct Near<'a> {
     charges: &'a [Charge],
 }
 
-/// A term of the potentials between two primitives below this, hartree, is left out. What is left out acts on a function and
-/// on its large part alike, so what `C` misses is this times how little the two differ.
-const LEAST: f64 = 1e-10;
+/// A term of the potentials between two primitives below this, hartree, is left out. The matrix has its parts against each other and
+/// would do with less; the slope has not: at 1e-10 it was 1e-8 hartree a bohr out, next to copper.
+const LEAST: f64 = 1e-11;
 
 /// A pair of primitives whose product is everywhere below this is left out.
-const NO_PRODUCT: f64 = 1e-13;
+const NO_PRODUCT: f64 = 1e-11;
 
 /// Beyond this many times `1/2 F(T)`'s argument a Gaussian charge is a point to the last digit.
 const POINT: f64 = 45.0;
@@ -413,29 +422,37 @@ impl Work {
         let d2 = pc[0] * pc[0] + pc[1] * pc[1] + pc[2] * pc[2];
         self.seeds = [[0.0; 32]; 2];
         let mut any = false;
-        // Where every charge is seen as spread they are summed as they are. Where some are points already the others
-        // are summed as what they differ from points by, since all together are none.
         let theta = |c: &Charge| if c.exponent.is_infinite() { p } else { p * c.exponent / (p + c.exponent) };
-        let near = charges.iter().all(|c| theta(c) * d2 < 1.0);
         let mut f = [0.0f64; 32];
+        // The charges seen as points, whose potential has a form of its own. All of them together are none. (Each spread one
+        // was summed less a point at first, to the same end: a loose charge a hundredth of its own width away is there the
+        // difference of two numbers 1e18 times it.)
+        let mut points = [0.0; 2];
         for c in charges {
             let th = theta(c);
             let x = th * d2;
             let share = c.decoupled.abs().max(c.taken.abs());
-            if !near && (x > POINT || size * share * (-x).exp() * (1.0 + x).powi(most as i32 / 2) < LEAST) {
+            if x > POINT || x > 1.0 && size * share * (-x).exp() * (1.0 + x).powi(most as i32 / 2) < LEAST {
+                points[0] += c.decoupled;
+                points[1] += c.taken;
                 continue;
             }
             any = true;
             boys_tabulated(most, x, &mut f);
             let mut by = (th / p).sqrt();
-            // `(2n - 1)!! (-1)^n / d^(2n+1)`, a point's, over the prefactor every term has.
-            let mut point = if near { 0.0 } else { 0.5 * (std::f64::consts::PI / (p * d2)).sqrt() };
             for n in 0..=most {
-                let y = by * f[n] - point;
-                self.seeds[0][n] += c.decoupled * y;
-                self.seeds[1][n] += c.taken * y;
+                self.seeds[0][n] += c.decoupled * by * f[n];
+                self.seeds[1][n] += c.taken * by * f[n];
                 by *= -2.0 * th;
-                point *= -((2 * n + 1) as f64) / d2.max(1e-300);
+            }
+        }
+        if any && points != [0.0; 2] {
+            // `(2n - 1)!! (-1)^n / d^(2n+1)`, over the prefactor every term has.
+            let mut point = 0.5 * (std::f64::consts::PI / (p * d2)).sqrt();
+            for n in 0..=most {
+                self.seeds[0][n] += points[0] * point;
+                self.seeds[1][n] += points[1] * point;
+                point *= -((2 * n + 1) as f64) / d2;
             }
         }
         any
@@ -447,18 +464,19 @@ impl Work {
     }
 }
 
-/// How large a product of two primitives is, for deciding what to leave out.
+/// How large a product of two primitives is, for deciding what to leave out, their centres `r2` squared apart.
 fn size(x: &Primitive, y: &Primitive, r2: f64) -> f64 {
     let p = x.exponent + y.exponent;
     // Of normalised functions the slopes' product is larger by the momenta, over `4 c^2`.
     let momenta = 1.0 + x.exponent.sqrt() * y.exponent.sqrt() / (LIGHT * LIGHT);
-    x.norm * y.norm * (std::f64::consts::PI / p).powf(1.5) * p.powf(-0.5 * (x.l + y.l) as f64) * momenta * (-x.exponent * y.exponent / p * r2).exp()
+    // A loose function's angular factor at a tight one elsewhere is what it is there, not what it is over the product's width.
+    let angular = |l: usize, other: f64| (1.0 / p + (other / p).powi(2) * r2).powf(0.5 * l as f64);
+    x.norm * y.norm * (std::f64::consts::PI / p).powf(1.5) * angular(x.l, y.exponent) * angular(y.l, x.exponent) * momenta * (-x.exponent * y.exponent / p * r2).exp()
 }
 
-/// The images a pair of sites is met at. `ab2` is their distance squared.
+/// Whether two primitives have a product to speak of, `ab2` their centres' distance squared.
 fn met(x: &Primitive, y: &Primitive, ab2: f64) -> bool {
-    let mu = x.exponent * y.exponent / (x.exponent + y.exponent);
-    mu * ab2 < 40.0 && size(x, y, ab2) * (1.0 + mu * ab2).powi((x.l + y.l) as i32 / 2) > NO_PRODUCT
+    x.exponent * y.exponent / (x.exponent + y.exponent) * ab2 < 40.0 && size(x, y, ab2) > NO_PRODUCT
 }
 
 /// The kinetic energy, `V`, `p V p` and `U` between the primitives of `a` and of `b` moved by `shift`.
@@ -578,7 +596,8 @@ fn slope(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], density: &[Vec<f64>
                     }
                 }
             }
-            let large = size(x, y, ab2) * p.sqrt() * heaviest;
+            // A tight function's own slope is steeper.
+            let large = size(x, y, ab2) * p.sqrt() * heaviest * (1.0 + x.exponent).sqrt();
             if large < LEAST {
                 continue;
             }
@@ -683,8 +702,8 @@ impl Relativity {
         let p = least(a) + least(b);
         let ab: [f64; 3] = std::array::from_fn(|k| a.centre[k] - b.centre[k] - shift[k]);
         let mid: [f64; 3] = std::array::from_fn(|k| a.centre[k] - 0.5 * ab[k]);
-        // Terms fall as exp(-theta d^2) from no more than a few hundred hartree: 30 is past LEAST.
-        let reach = 0.5 * ab.iter().map(|x| x * x).sum::<f64>().sqrt() + (30.0 * (p + SOFTEST) / (p * SOFTEST)).sqrt();
+        // Terms fall as exp(-theta d^2) from no more than a few hundred hartree: 40 is past LEAST.
+        let reach = 0.5 * ab.iter().map(|x| x * x).sum::<f64>().sqrt() + (40.0 * (p + SOFTEST) / (p * SOFTEST)).sqrt();
         let found: Vec<(usize, [f64; 3])> = match &self.cell {
             Some(c) => atoms_near(c, &self.centres, mid, reach).into_iter().map(|x| (x.0, x.1)).collect(),
             None => self.centres.iter().enumerate().filter(|(_, x)| (0..3).map(|k| (x[k] - mid[k]).powi(2)).sum::<f64>() <= reach * reach).map(|(i, x)| (i, *x)).collect(),
@@ -698,7 +717,7 @@ impl Relativity {
             let mut w = Work::new();
             idx.map(|k| {
                 let (i, j, shift) = self.work[k];
-                let (a, b) = (&self.sites[i], &self.sites[j]);
+                let (a, b) = (&self.sites[i].beside(&self.sites[j], shift, 1.0), &self.sites[j].beside(&self.sites[i], shift, -1.0));
                 let [t, v, pvp, u] = between(a, b, shift, &self.near(a, b, shift), &mut w);
                 let on_large: Vec<f64> = nn(&v, &b.large, b.n).iter().zip(nn(&t, &b.small, b.n)).map(|(x, y)| x + y).collect();
                 let low: Vec<f64> = pvp.iter().zip(&t).map(|(w, t)| w / (4.0 * LIGHT * LIGHT) - t).collect();
@@ -724,7 +743,7 @@ impl Relativity {
             let mut w = Work::new();
             idx.map(|k| {
                 let (i, j, shift) = self.work[k];
-                let (a, b) = (&self.sites[i], &self.sites[j]);
+                let (a, b) = (&self.sites[i].beside(&self.sites[j], shift, 1.0), &self.sites[j].beside(&self.sites[i], shift, -1.0));
                 let (ma, mb) = (a.functions.len(), b.functions.len());
                 // The density between these two, an image at `shift` away.
                 let mut d = vec![0.0; ma * mb];
@@ -820,6 +839,23 @@ impl Blocks<'_> {
 }
 
 impl Site {
+    /// This one with only the primitives that have a product with any of `other`'s, which is `way` times `shift` from where it is stated.
+    /// Most of a box's images meet by their loosest functions alone.
+    fn beside(&self, other: &Site, shift: [f64; 3], way: f64) -> Site {
+        let ab2 = (0..3).map(|k| (other.centre[k] + way * shift[k] - self.centre[k]).powi(2)).sum();
+        let m = self.functions.len();
+        let mut out = Site { atom: self.atom, centre: self.centre, primitives: Vec::new(), n: 0, functions: self.functions.clone(), whole: Vec::new(), large: Vec::new(), small: Vec::new() };
+        for p in self.primitives.iter().filter(|x| other.primitives.iter().any(|y| met(x, y, ab2))) {
+            let rows = p.at * m..(p.at + (p.l + 1) * (p.l + 2) / 2) * m;
+            out.whole.extend(&self.whole[rows.clone()]);
+            out.large.extend(&self.large[rows.clone()]);
+            out.small.extend(&self.small[rows]);
+            out.primitives.push(Primitive { at: out.n, ..*p });
+            out.n += (p.l + 1) * (p.l + 2) / 2;
+        }
+        out
+    }
+
     fn new(basis: &Basis, shells: &[usize], atom: usize, centre: [f64; 3], functions: Vec<usize>, dressing: Option<&Dressing>) -> Site {
         let mut primitives: Vec<Primitive> = Vec::new();
         let mut n = 0;
@@ -892,4 +928,54 @@ fn overlap(a: &Site) -> Vec<f64> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each of the four integrals' slope, by each centre, against its differences: apart, so that one's miss is not hidden among the others.
+    #[test]
+    fn each_integral_has_its_slope() {
+        let d = Dressing::of(8);
+        let site = |centre: [f64; 3], atom: usize| {
+            let mut n = 0;
+            let mut primitives = Vec::new();
+            for (l, exponent) in [(0, 900.0), (0, 0.7), (1, 40.0), (1, 0.5), (2, 1.1)] {
+                primitives.push(Primitive { l, exponent, norm: primitive_norm(exponent, l), at: n });
+                n += components(l).len();
+            }
+            Site { atom, centre, primitives, n, functions: Vec::new(), whole: Vec::new(), large: Vec::new(), small: Vec::new() }
+        };
+        let centres = [[0.1, 0.2, 0.3], [0.5, 1.4, -0.2], [-0.4, 0.9, 0.8]];
+        let all = |x: &[[f64; 3]; 3]| {
+            let near: Vec<Near> = x.iter().enumerate().map(|(atom, &centre)| Near { atom, centre, charges: &d.charges }).collect();
+            between(&site(x[0], 0), &site(x[1], 1), [0.0; 3], &near, &mut Work::new())
+        };
+        let n = site(centres[0], 0).n;
+        let weight: Vec<f64> = (0..n * n).map(|k| (k as f64 * 1.7).sin()).collect();
+        for (which, name) in ["kinetic", "V", "p V p", "U"].iter().enumerate() {
+            let mut density: [Vec<f64>; 4] = std::array::from_fn(|_| vec![0.0; n * n]);
+            density[which] = weight.clone();
+            let near: Vec<Near> = centres.iter().enumerate().map(|(atom, &centre)| Near { atom, centre, charges: &d.charges }).collect();
+            let mut g = vec![[0.0; 3]; 3];
+            let first = slope(&site(centres[0], 0), &site(centres[1], 1), [0.0; 3], &near, &density, &mut Work::new(), &mut g);
+            for e in 0..3 {
+                let nuclei: f64 = g.iter().map(|x| x[e]).sum();
+                g[0][e] += first[e];
+                g[1][e] -= first[e] + nuclei;
+            }
+            for (a, e) in [(0, 0), (1, 1), (2, 2)] {
+                let of = |by: f64| {
+                    let mut x = centres;
+                    x[a][e] += by;
+                    all(&x)[which].iter().zip(&weight).map(|(m, w)| m * w).sum::<f64>()
+                };
+                const H: f64 = 1e-3;
+                let slope = (8.0 * (of(H) - of(-H)) - (of(2.0 * H) - of(-2.0 * H))) / (12.0 * H);
+                println!("  {name}, atom {a}: {:.8} and {slope:.8}", g[a][e]);
+                assert!((g[a][e] - slope).abs() < 1e-6 * (1.0 + slope.abs()), "{name}, atom {a}: {} against {slope}", g[a][e]);
+            }
+        }
+    }
 }

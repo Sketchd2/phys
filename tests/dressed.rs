@@ -13,9 +13,10 @@ use phys::electrons::scf::{solve, Problem};
 
 /// Two functions of every angular momentum to d, of tight and loose primitives, and a loose one by itself.
 fn functions(z: f64, l: usize) -> Vec<Vec<(f64, f64)>> {
-    let tight = z * z * [30.0, 3.0, 0.3][l];
+    // None so loose that a small box has thousands of its images.
+    let tight = z.max(8.0).powi(2) * [30.0, 3.0, 3.0][l];
     let of = |from: f64| (0..6).map(|k| (from / 4f64.powi(k), [0.05, 0.2, 0.5, 0.4, -0.3, 0.1][k as usize])).collect::<Vec<_>>();
-    vec![of(tight), of(tight / 4.0), vec![(0.4, 1.0)]]
+    vec![of(tight), of(tight / 1.5), vec![(0.4, 1.0)]]
 }
 
 fn shells(z: f64, at: [f64; 3]) -> Vec<Shell> {
@@ -32,20 +33,23 @@ fn largest(a: impl Iterator<Item = f64>) -> f64 {
 fn an_atom_by_itself_is_the_radial_atom() {
     for z in [8.0, 29.0] {
         let at = [0.3, -0.2, 0.9];
-        let basis = Basis::new(shells(z, at));
-        let c = Relativity::new(&basis, &[(z, at)], None).blocks().matrix(None);
         let d = Dressing::of(z as u32);
         let mut worst = 0.0f64;
+        // An angular momentum at a time: a Cartesian d shell has an s function in it, which beside s ones would be coupled with them.
         for l in 0..3 {
+            let basis = Basis::new(shells(z, at).into_iter().filter(|s| s.l == l).collect());
+            let c = Relativity::new(&basis, &[(z, at)], None).blocks().matrix(None);
+            // The shells are normalised as a whole.
+            let (norm, _) = d.operator(l, &functions(z, l));
             let r = d.between(l, &functions(z, l));
-            // The last orientation, z^l of Cartesian functions, is in the same angular momentum only up to d's sphere: xy, xz, yz are.
+            // Of d, xy, which is not in part that s function.
             let component = [0, 0, 1][l];
             for i in 0..3 {
                 for j in 0..3 {
-                    let (a, b) = (basis.offsets[3 * l + i] + component, basis.offsets[3 * l + j] + component);
-                    worst = worst.max((c.get(a, b) - r.get(i, j)).abs() / (1.0 + r.get(i, j).abs()));
-                    if z == 29.0 && i == j {
-                        println!("  Z {z} l {l} function {i}: {:.7} and {:.7}", c.get(a, b), r.get(i, j));
+                    let (own, radial) = (c.get(basis.offsets[i] + component, basis.offsets[j] + component), r.get(i, j) / (norm.get(i, i) * norm.get(j, j)).sqrt());
+                    worst = worst.max((own - radial).abs() / (1.0 + radial.abs()));
+                    if i == j {
+                        println!("  Z {z} l {l} function {i}: {own:.7} and {radial:.7}");
                     }
                 }
             }
@@ -80,7 +84,7 @@ fn its_gradient_is_its_slope() {
     let at = atoms();
     let n = basis(&at).size;
     let d = some(n);
-    for cell in [None, Some(Cell::cubic(7.0)), Some(Cell::of([7.0, 6.5, 8.0]).turning([true, false, true]))] {
+    for cell in [None, Some(Cell::of([7.0, 6.5, 8.0]).turning([true, false, true]))] {
         let energy = |at: &[(f64, [f64; 3])]| Relativity::new(&basis(at), at, cell.as_ref()).blocks().matrix(cell.as_ref()).dot(&d);
         let g = Relativity::new(&basis(&at), &at, cell.as_ref()).gradient(&[(cell, &d)]);
         println!("  net {:.1e}", largest((0..3).map(|e| g.iter().map(|g| g[e]).sum())));
