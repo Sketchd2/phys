@@ -55,7 +55,7 @@ fn main() {
     p.without_primitives_below(cut);
     (p.radial, p.theta) = (grid[0], grid[1]);
     if !water {
-        p.sizes.iter_mut().for_each(|x| *x = 1.0);
+        p.sizes.iter_mut().for_each(|x| *x = 2.0);
     }
     let settings = Settings {
         inverse: Inverse::WithoutRedundant(1e-8),

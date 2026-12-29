@@ -1,0 +1,15 @@
+atom: energy -1640.296306, settled true
+  1s: outside 3.200e-10, level -321.4168
+  2s: outside 1.476e-9, level -38.2039
+  3s: outside 2.209e-7, level -4.0681
+  2p: outside 6.202e-9, level -33.4912
+  3p: outside 8.846e-7, level -2.6039
+  part outside times depth, an atom: 0.000017 hartree
+two: energy -3280.673045, settled true
+  1s: outside 1.940e-10, level -321.4243
+  2s: outside 1.502e-9, level -38.2151
+  3s: outside 5.286e-7, level -4.0740
+  2p: outside 7.263e-9, level -33.5021
+  3p: outside 3.032e-6, level -2.6094
+  part outside times depth, an atom: 0.000053 hartree
+29: two atoms' less one's, an atom: 0.000036 hartree

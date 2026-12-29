@@ -105,3 +105,49 @@ a sine's other order without its sign; the matrix not made a wave's; forces with
 
 **Not on the card yet:** `gpu/` serves ways that differ by a sign alone (`signs_of_ways`), and answers waves with none, so they run on the processor.
 What it would take: a factor for each way and image in place of the sign bit. Not done here: it cannot be tried without a card.
+
+### The radial grid between close neighbours
+
+Two atoms and one wave, cut 0.2, millihartree an atom above 300 points at a scale of 2 bohr:
+
+| points, scale (bohr) | 3.5 A | 3.6 | 3.7 | 3.8 | spread |
+|---|---|---|---|---|---|
+| 100, 0.5 | 13.9 | 16.0 | 15.2 | 13.8 | 2.2 |
+| 100, 1 | 5.96 | 5.62 | 6.05 | 6.13 | 0.5 |
+| 100, 2 | 2.89 | 3.05 | 2.83 | 2.98 | 0.22 |
+| 150, 1 | 1.12 | 1.20 | 1.16 | 1.19 | 0.08 |
+| 200, 1 | 0.32 | 0.33 | 0.34 | 0.33 | 0.03 |
+| **200, 2** | 0.26 | 0.26 | 0.26 | 0.25 | **0.004** |
+| 300, 1 | 0.01 | 0.01 | 0.01 | 0.01 | 0.002 |
+
+A lone atom is 0.5 out at 100 and scale 1 and says nothing of this: with twelve neighbours at 4.8 bohr each atom's share of space ends steeply, and that is where points are
+wanted. More of them near the nucleus (scale 0.5) makes it worse. The angular grid (24 for 16) and the nearly dependent functions (1e-6 for 1e-8) move all four alike, by 0.13 to 0.22 and 0.02 to 0.04.
+The first curves (100 points, scale 1) are in `metal.txt` and are not used below.
+
+## 5. The cost
+
+`examples/heavy_cost.rs`, this machine's four cores, no card, the Gamma point, one full step and six to ten coarse ones, cut 0.1 for both (`cost.txt`). Water at 100, 16, 12; copper at 200, 16, 12.
+
+| box | functions | s | GB | Coulomb | exchange-correlation and matrix |
+|---|---|---|---|---|---|
+| 1 water | 137 | 16 | 0.16 | 9 | 5 |
+| 2 | 274 | 36 | 0.34 | 19 | 12 |
+| 4 | 548 | 64 | 0.69 | 30 | 26 |
+| 8 | 1,096 | 167 | 1.42 | 63 | 85 |
+| 4 copper | 280 | 35 | 0.59 | 10 | 19 |
+| 8 | 560 | 84 | 1.23 | 24 | 46 |
+| 8, 100 radial points | 560 | 45 | 0.75 | 12 | 22 |
+| 8, cut 0.2 | 400 | 64 | 0.57 | 28 | 27 |
+| **16** | 1,120 | **284** | 2.95 | 91 | 159 |
+| 3 copper and 1 tin | 347 | 39 | 0.62 | 10 | 22 |
+
+### The inner electrons held as in the free atom
+
+`examples/heavy_core.rs`: how much of each inner orbital of the free atom lies outside what is filled in the pair, times its depth, summed over both spins and every component.
+
+| | held | the atom itself | in the pair | what holding costs, an atom |
+|---|---|---|---|---|
+| Cu2 at 2.25 A | 1s to 3p, 18 of 29 electrons | 0.017 mH | 0.053 | **0.04 mH** |
+| Sn2 at 2.80 A | 1s to 4p less 3d, 26 of 50 | 0.014 mH | 0.039 | **0.025 mH** |
+
+To second order and at the field as it is; what lies above zero in the orbitals mixed in is not counted, so it is the size and not the number. It is a hundredth of a kcal/mol, nearly all from 3s and 3p.
