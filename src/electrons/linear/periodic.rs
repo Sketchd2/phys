@@ -31,6 +31,19 @@ pub struct Cell {
     /// Along which sides the functions change sign from a cell to the next. It is
     /// theirs alone: atoms, potentials and densities repeat.
     pub turned: [bool; 3],
+    /// The functions as waves over the crystal ([`super::sampled::smeared::waves`]): how much of a turn
+    /// they are further on a cell away along each side, and which part of the wave.
+    pub(super) wave: Option<([f64; 3], Part)>,
+}
+
+/// The real parts a function that turns by any angle from cell to cell has, `cos(k.T)` and `sin(k.T)`
+/// of its image at `T`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Part {
+    /// The cosines in the first half of a basis's shells and the sines in the second, which are the same shells.
+    Both,
+    Cosine,
+    Sine,
 }
 
 /// Beyond this a primitive pair's overlap `exp(-mu R^2)` is below about
@@ -44,7 +57,7 @@ impl Cell {
 
     /// The cell of these edges, its functions repeating.
     pub fn of(lengths: [f64; 3]) -> Cell {
-        Cell { lengths, turned: [false; 3] }
+        Cell { lengths, turned: [false; 3], wave: None }
     }
 
     /// This cell with its functions changing sign along the sides that are `true`.
@@ -54,6 +67,14 @@ impl Cell {
 
     /// What a function's image is times in the cell `t` away, `t` a lattice vector.
     pub fn sign(&self, t: [f64; 3]) -> f64 {
+        if let Some((by, part)) = self.wave {
+            let angle = 2.0 * std::f64::consts::PI * (0..3).map(|k| by[k] * (t[k] / self.lengths[k]).round()).sum::<f64>();
+            return match part {
+                Part::Cosine => angle.cos(),
+                Part::Sine => angle.sin(),
+                Part::Both => panic!("which part of the wave"),
+            };
+        }
         let odd = (0..3).filter(|&k| self.turned[k] && (t[k] / self.lengths[k]).round() as i64 % 2 != 0).count();
         if odd % 2 == 0 { 1.0 } else { -1.0 }
     }
@@ -119,6 +140,20 @@ impl Cell {
         }
         out
     }
+}
+
+/// The matrix between a wave's cosines and sines, `[[C, S], [-S, C]]`, of the sums over the images
+/// with each, `C` symmetric and `S` not at all.
+pub(super) fn of_parts(c: &Matrix, s: &Matrix) -> Matrix {
+    let n = c.n;
+    let mut m = Matrix::zeros(2 * n);
+    for i in 0..n {
+        for j in 0..n {
+            (m.a[i * 2 * n + j], m.a[(n + i) * 2 * n + n + j]) = (c.a[i * n + j], c.a[i * n + j]);
+            (m.a[i * 2 * n + n + j], m.a[(n + i) * 2 * n + j]) = (s.a[i * n + j], -s.a[i * n + j]);
+        }
+    }
+    m
 }
 
 /// How far apart two shells' centres can be before every primitive pair's
@@ -587,7 +622,9 @@ pub fn box_basis(basis: &Basis, cell: &Cell, lo: [f64; 3], hi: [f64; 3]) -> BoxB
     let mut cell_function = Vec::new();
     for t in lattice {
         let tv = [t[0] as f64 * cell.lengths[0], t[1] as f64 * cell.lengths[1], t[2] as f64 * cell.lengths[2]];
-        let sign = cell.sign(tv);
+        // A wave's two parts share its charge: each is 2^(1/2) of what `sign` says.
+        let waves = cell.wave.map(|(by, _)| [Part::Cosine, Part::Sine].map(|part| 2f64.sqrt() * Cell { wave: Some((by, part)), ..*cell }.sign(tv)));
+        let sign = if waves.is_some() { 1.0 } else { cell.sign(tv) };
         for (is, sh) in basis.shells.iter().enumerate() {
             let c = [sh.centre[0] + tv[0], sh.centre[1] + tv[1], sh.centre[2] + tv[2]];
             if to_box(c) > reach[is] {
@@ -597,6 +634,10 @@ pub fn box_basis(basis: &Basis, cell: &Cell, lo: [f64; 3], hi: [f64; 3]) -> BoxB
             moved.centre = c;
             if sign < 0.0 {
                 moved.coefficients.iter_mut().for_each(|c| *c = -*c);
+            }
+            if let Some(parts) = waves {
+                let part = parts[2 * is / basis.shells.len()];
+                moved.coefficients.iter_mut().for_each(|c| *c *= part);
             }
             shells.push(moved);
             for k in 0..sh.size() {

@@ -92,3 +92,17 @@ fn with_a_gap_it_is_the_other_solvers_answer() {
     assert!(filled.converged && whole.converged && r.smeared.unwrap().heat < 1e-12);
     assert!((filled.energy - whole.energy).abs() < 1e-9 && far < 1e-6);
 }
+
+/// Waves of none, a quarter, a half and three quarters of a turn are the functions of the cell doubled along
+/// that side, repeating and turning. Two atoms out of true, that no mirror hides a sine's sign.
+#[test]
+fn waves_are_the_larger_cells_functions() {
+    let waves = (0..4).map(|k| [0.25 * k as f64, 0.0, 0.0]).collect();
+    let (one, few, g) = solve_with_gradient(&metal([1; 3], 0.4), 40, 1e-10, &Settings { waves, ..settings([1; 3], &[], WIDTH) });
+    let (all, many, h) = solve_with_gradient(&metal([2, 1, 1], 0.4), 40, 1e-10, &settings([2, 1, 1], &[[true, false, false]], WIDTH));
+    let (few, many) = (few.smeared.unwrap(), many.smeared.unwrap());
+    let far = g.iter().cycle().zip(&h).flat_map(|(a, b)| (0..3).map(move |e| (a[e] - b[e]).abs())).fold(0.0, f64::max);
+    println!("free {:.9} against {:.9}, heat {:.7} against {:.7}, Fermi {:.6} against {:.6}, forces {:.6?} off {far:.1e}", one.energy, all.energy / 2.0, few.heat, many.heat / 2.0, few.fermi, many.fermi, g[0]);
+    assert!(one.converged && all.converged);
+    assert!((one.energy - all.energy / 2.0).abs() < 1e-7 && (few.fermi - many.fermi).abs() < 1e-5 && far < 2e-6);
+}

@@ -142,7 +142,8 @@ impl Grids {
         let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, x), r)| (*x, *r)).collect();
         let charges: Vec<f64> = problem.nuclei.iter().map(|(z, _)| *z).collect();
         let turns: Vec<[bool; 3]> = cells[1..].iter().map(|c| c.turned).collect();
-        let coulomb = BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid.clone(), BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 }).turning(basis, &turns);
+        let coulomb = BoxCoulomb::new(basis, p.cell, &atoms, &charges, grid.clone(), BoxSpec { poisson: spec, width: p.width, nuclear_width: p.nuclear_width, grid_below: 0.0 });
+        let coulomb = if cells[0].wave.is_some() { coulomb.waving(basis, cells) } else { coulomb.turning(basis, &turns) };
         let (on, there) = ((0..cells.len()).map(|k| coulomb.way(k).0).collect::<Vec<_>>(), coulomb.grids()[0].0);
         let on_grid = Followed::of_ways(&on, coulomb.grids()[1].0, basis.size, exact, problem.functional.needs_gradient());
         let on_poisson = if exact || !super::follow::engine().is_some_and(|e| e.makes_densities()) {

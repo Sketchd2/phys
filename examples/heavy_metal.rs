@@ -6,7 +6,7 @@
 //! `CELL` is `cube:i,j,k`, so many of the cube of four atoms along each side, or `post:i,j,k` of the
 //! upright cell of two (`a/2^(1/2)`, `a/2^(1/2)`, `a`), its second atom in the middle. `WAYS` is
 //! `none`, or `all` for the functions turning along every choice of sides (eight ways: the points of a grid twice as
-//! fine). `WIDTH` is the smearing, hartree. Lattice constants `A` in angstrom. Each result is a line of
+//! fine), or `waves:i,j,k@q`, the waves `(n + q) / i` of a turn along each side (`smeared::waves`). `WIDTH` is the smearing, hartree. Lattice constants `A` in angstrom. Each result is a line of
 //! `OUT`, energies an atom; one already there is skipped. `SIZE=x` as in `heavy_atom`; `SHIFT=x` moves the
 //! first atom x bohr along the first side and prints the force on it; `FORCES=1` without moving it.
 #[path = "heavy/common.rs"]
@@ -14,6 +14,7 @@ mod common;
 use phys::electrons::functional::Functional;
 use phys::electrons::linear::periodic::Cell;
 use phys::electrons::linear::poisson::PoissonSpec;
+use phys::electrons::linear::sampled::smeared::waves;
 use phys::electrons::linear::{solve, solve_with_gradient, Coarse, Inverse, Periodic, Settings};
 use phys::electrons::molecule::{use_basis, Molecule};
 use std::io::Write;
@@ -31,6 +32,11 @@ fn main() {
     let given = |name: &str| std::env::var(name).ok().map(|x| x.parse::<f64>().unwrap());
     let (size, shift) = (given("SIZE"), given("SHIFT"));
     let turns: Vec<[bool; 3]> = if a[4] == "all" { (1..8).map(|k| [k & 1 > 0, k & 2 > 0, k & 4 > 0]).collect() } else { Vec::new() };
+    let waves = a[4].strip_prefix("waves:").map_or(Vec::new(), |w| {
+        let (times, by) = w.split_once('@').expect("waves:i,j,k@q");
+        let times = list(times);
+        waves([times[0], times[1], times[2]], by.parse().unwrap())
+    });
     let forces = shift.is_some() || given("FORCES").is_some();
     let single = |x: Option<f64>| x.map_or("-".to_string(), |x| x.to_string());
     let head = format!("{z} {tol:e} cut {cut} {} {} width {width} grid {} size {} shift {}", a[3], a[4], a[6], single(size), single(shift));
@@ -64,6 +70,7 @@ fn main() {
             coarse: if std::env::var_os("FULL").is_some() { Coarse::Never } else { Coarse::Derived },
             periodic: Some(Periodic::new(Cell::of([0, 1, 2].map(|k| unit[k] * times[k] as f64)), 1.5)),
             turns: turns.clone(),
+            waves: waves.clone(),
             smearing: width,
             ..Settings::default()
         };

@@ -28,6 +28,16 @@
 //! potential). The differences are weighed by the fraction above at a width of [`WEIGHED`], where that is wider than the levels': at the
 //! levels' own the few of them at the Fermi level count for everything, far from the answer where they say nothing.
 //!
+//! **Waves of any length.** Functions that repeat or change sign are the waves of half a turn a cell and none; copper wants dozens of
+//! others between. One turning by `2 pi q` a cell is `C + i S` with `C = sum_T cos(k.T) f(r - T)` and `S` likewise with sines,
+//! and both are real functions made of the same images: so a way is a basis with every shell twice, its cosines and its
+//! sines, and all that makes densities and matrices on a grid serves as it stands. An orbital `(a + i b) (C + i S)` and the same times `i` are the two rows
+//! `(a, -b)` and `(b, a)` over `(C, S)`, which together have the orbital's density; the matrix `[[R, I], [-I, R]]` they are
+//! the levels of, each level twice, has `R = CC + SS` and `I = CS - SC`, which is the grid's matrix `M` and the same
+//! turned a quarter, `J M J^T`, together ([`quarters`]). Sums over images, of overlap, kinetic energy and attraction, are
+//! made in that form at once (`periodic::of_parts`). With `C` and `S` each `2^(1/2)` larger the pair of rows counts as two electrons do, and a way
+//! has half its share of the density.
+//!
 //! In its own file, with its own loop, so that nothing here can move an answer of the solvers for gaps.
 
 use super::super::occupied::{applied, between, Reference};
@@ -42,10 +52,44 @@ pub struct Smeared {
     pub heat: f64,
     /// The energy with the electrons cold, hartree.
     pub cold: f64,
-    /// Each way's levels up to some way above the Fermi level.
+    /// Each way's levels up to some way above the Fermi level, a wave's twice each.
     pub levels: Vec<Vec<f64>>,
     /// The largest number in the density's last change ([`self`]).
     pub left: f64,
+}
+
+/// The waves of a grid of `times` along the box's sides, `Settings::waves`: `(n + by) / times` of a turn a cell.
+///
+/// `by` a quarter is worth having in a crystal whose cell is its own mirror image: with the wave turning the other
+/// way along any side, which are then the same to it, these are the grid of twice as many along every side, `(n + 1/2) / 2 times`.
+pub fn waves(times: [usize; 3], by: f64) -> Vec<[f64; 3]> {
+    let [a, b, c] = times;
+    let all = (0..a).flat_map(|i| (0..b).flat_map(move |j| (0..c).map(move |k| [i, j, k])));
+    all.map(|n| std::array::from_fn(|k| (n[k] as f64 + by) / times[k] as f64)).collect()
+}
+
+/// `(M + J M J^T) / 2` of each way's matrix, `J` a quarter turn between cosines and sines: what of it
+/// a wave's levels see.
+fn quarters(all: &mut [Matrix]) {
+    for m in all {
+        let (n, two) = (m.n / 2, m.n);
+        for i in 0..n {
+            for j in 0..n {
+                let at = [i * two + j, (n + i) * two + n + j, i * two + n + j, (n + i) * two + j];
+                let (r, s) = (0.5 * (m.a[at[0]] + m.a[at[1]]), 0.5 * (m.a[at[2]] - m.a[at[3]]));
+                (m.a[at[0]], m.a[at[1]], m.a[at[2]], m.a[at[3]]) = (r, r, s, -s);
+            }
+        }
+    }
+}
+
+/// Every way's matrix of `grids` at the densities `p` and the energies, as [`Grids::matrices`].
+fn matrices(grids: &mut Grids, ways: &Ways, p: &[Matrix], timing: &mut [f64; 5]) -> (Vec<Matrix>, [f64; 3]) {
+    let (mut f, energies) = grids.matrices(ways, p, timing);
+    if ways.all[0].cell.wave.is_some() {
+        quarters(&mut f);
+    }
+    (f, energies)
 }
 
 /// The part of a level `x` widths above the Fermi level that is filled.
@@ -211,7 +255,7 @@ impl Loop<'_> {
         }
         let mut known = first;
         for step in 1.. {
-            let f = known.take().unwrap_or_else(|| coarse.matrices(self.ways, &from.densities(self.ways.n()).0, timing).0);
+            let f = known.take().unwrap_or_else(|| matrices(coarse, self.ways, &from.densities(self.ways.n()).0, timing).0);
             let clock = Instant::now();
             let half: Vec<Half> = f.iter().map(Half::of).collect();
             let (error, most) = self.error(&Self::whole(&half, shift), &from);
@@ -237,9 +281,23 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
     assert!(p.grid_below == 0.0 && settings.xc_skip == 0.0 && settings.others.is_empty(), "the hybrid attraction, the screened exchange-correlation and other functionals are the other solvers'");
     let spec = settings.coulomb_spec().expect("a box needs the grid Coulomb's settings");
     assert!(spec.matrix_radial == problem.radial, "both potentials are on one grid");
+    let waving = !settings.waves.is_empty();
+    let twice;
+    let problem = if waving {
+        assert!(settings.turns.is_empty(), "waves are in place of turning functions");
+        // A density of atoms is the same among the cosines and among the sines.
+        let guess = problem.guess.as_ref().map(|(a, b)| {
+            let none = Matrix::zeros(a.n);
+            (periodic::of_parts(a, &none), periodic::of_parts(b, &none))
+        });
+        twice = Problem { basis: super::super::super::basis::Basis::new(problem.basis.shells.iter().chain(&problem.basis.shells).cloned().collect()), guess, ..problem.clone() };
+        &twice
+    } else {
+        problem
+    };
     let basis = &problem.basis;
     let mut timing = [0.0f64; 5];
-    let cells: Vec<Cell> = std::iter::once(p.cell).chain(settings.turns.iter().map(|&t| p.cell.turning(t))).collect();
+    let cells: Vec<Cell> = if waving { settings.waves.iter().map(|&by| Cell { wave: Some((by, periodic::Part::Both)), ..p.cell }).collect() } else { std::iter::once(p.cell).chain(settings.turns.iter().map(|&t| p.cell.turning(t))).collect() };
     let atoms: Vec<([f64; 3], f64)> = problem.nuclei.iter().zip(&problem.sizes).map(|((_, x), r)| (*x, *r)).collect();
     let clock = Instant::now();
     let (mut full, grid) = Grids::new(problem, p, &cells, periodic::grid(&p.cell, &atoms, problem.radial, problem.theta, problem.prune), spec, true);
@@ -262,7 +320,7 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
         (inverse, whitening) = (how, whitening.max(off));
         way
     }).collect();
-    let ways = Ways { problem, settings, layout, all, share: 1.0 / cells.len() as f64, pairs: problem.alpha.ceil() as usize };
+    let ways = Ways { problem, settings, layout, all, share: 1.0 / (cells.len() * (1 + waving as usize)) as f64, pairs: problem.alpha.ceil() as usize * (1 + waving as usize) };
     timing[0] = clock.elapsed().as_secs_f64();
     if profile() {
         eprintln!("  set-up: grids {:.1} s, what is between the functions {:.1} s", timing[1], timing[0]);
@@ -270,7 +328,7 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
     let filled = |f: &[Matrix]| std::rc::Rc::new(Filling::of(&ways, f, settings.smearing, problem.alpha));
     // The first matrices are the given density's, which no levels were filled to make.
     let begin = ways.start(None, &full.coulomb);
-    let mut now = filled(&coarse.as_mut().unwrap_or(&mut full).matrices(&ways, &begin, &mut timing).0);
+    let mut now = filled(&matrices(coarse.as_mut().unwrap_or(&mut full), &ways, &begin, &mut timing).0);
     drop(begin);
     let run = Loop { ways: &ways, width: settings.smearing, pairs: problem.alpha, basis: now.clone() };
     let (mut past, mut whole): (Vec<Seen>, Vec<Seen>) = Default::default();
@@ -287,9 +345,12 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
     for it in 0..max_iterations {
         iterations = it + 1;
         (p_now, weighted) = now.densities(ways.n());
-        let (mut f, [ej, exc, smooth]) = full.matrices(&ways, &p_now, &mut timing);
+        let (mut f, [ej, exc, smooth]) = matrices(&mut full, &ways, &p_now, &mut timing);
         last_nonlocal = dispersion.as_mut().map_or(0.0, |d| {
-            let (e, v) = d.matrices(&p.cell, &p_now, ways.share);
+            let (e, mut v) = d.matrices(&p.cell, &p_now, ways.share);
+            if waving {
+                quarters(&mut v);
+            }
             f.iter_mut().zip(v).for_each(|(f, v)| add(&mut f.a, &v.a, 1.0));
             e
         });
@@ -315,7 +376,7 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
         }
         if let Some(c) = &mut coarse {
             // What the full grids' matrices have that the coarse ones' lack, at this density.
-            let on_coarse = c.matrices(&ways, &p_now, &mut timing).0;
+            let on_coarse = matrices(c, &ways, &p_now, &mut timing).0;
             let mut shift: Vec<Matrix> = f.clone();
             shift.iter_mut().zip(&on_coarse).for_each(|(f, c)| add(&mut f.a, &c.a, -1.0));
             let (made, steps, settled) = run.settle(c, Some(&shift), now.clone(), Some(on_coarse), &mut past, (SETTLED * most).max(COMMUTATOR_CONVERGED), &mut timing);

@@ -3,7 +3,7 @@
 Started 29 December 2026, branch `claude/heavy-solver`. Non-relativistic PBE throughout. Programs: `examples/heavy_*.rs`;
 an element's derived basis is kept in `basis/Z-TOLERANCE.txt` (the example's own cache; the engine reads none of it).
 
-**Next step:** a metal in a box (section 3): smearing in `linear::sampled`, off by default.
+**Next step:** copper's lattice constant and bulk modulus over grids of waves (`metal.txt`, by `heavy_metal`; a result there is skipped), then the cost (section 5).
 
 ## 1. One atom
 
@@ -73,3 +73,28 @@ network, so whether [1] is all-electron and relativistic is not confirmed.** No 
 Force against slope at 2.25 A (Poisson, 100, 16, 12): 7.150e-4 against 7.125e-4 hartree/bohr from energies at +-0.01 A.
 Copper needs **angular 24 and lmax 16** where water uses 16 and 12: the force at 2.20 A goes -0.0068, -0.0079, -0.0082 (200 points) towards the fitted route's -0.00845.
 No cut at all (280 functions) changes the forces by under 7e-5.
+
+## 3. Two tin atoms
+
+Triplet (the p2 pairs of two atoms), cut 0.1, Poisson 100, 24, 16, scale 1. Energies at 2.70, 2.75, 2.80 A and the slopes there (0.0217, 0.0099, -0.0004 hartree/bohr):
+**r_e 2.80 A, D_e 2.75 eV** without relativity. The published PBE value was not found in the search, so this stands uncompared.
+It settles with no trouble, f and g functions and 172 functions an atom included.
+
+## 4. A metal in a box
+
+### What stood in the way, and what was built
+
+| in the way | what was done |
+|---|---|
+| no gap: whole orbitals never settle | `Settings::smearing`, off by default: Fermi and Dirac's filling, one Fermi level over all ways, the free energy (its slope is the force) and the cold one, `A + T S / 2` |
+| charge going to and fro between 3d and 4s | the matrix is mixed, 0.3 of what is left at a step, with differences weighed by what the density feels of them: 3 or 4 full and 9 to 15 coarse steps |
+| functions that repeat or change sign are too few | `Settings::waves`, none by default: waves of any length. Real arithmetic throughout: each shell twice, its cosines and its sines, so the grid code serves unchanged |
+
+A grid of waves at a quarter turn off, `(n + 1/4) / N`, is by the crystal's mirrors the grid of `2 N` a side at a half: eight waves for a 4 x 4 x 4 grid.
+They are the same as a doubled cell to every digit shown (two lithium atoms out of true: free energy, heat, Fermi level; forces to 3.9e-10).
+
+Planted defects, each caught by `tests/smeared.rs`: a Fermi level for each way; the energy without the heat; half the filling in the weighted density;
+a sine's other order without its sign; the matrix not made a wave's; forces without the sines.
+
+**Not on the card yet:** `gpu/` serves ways that differ by a sign alone (`signs_of_ways`), and answers waves with none, so they run on the processor.
+What it would take: a factor for each way and image in place of the sign bit. Not done here: it cannot be tried without a card.
