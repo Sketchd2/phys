@@ -1,0 +1,2 @@
+  0.245 h  200 of molecules.txt solved, 4 s each
+  0.322 h  60 of molecules-0.txt solved, 5 s each
