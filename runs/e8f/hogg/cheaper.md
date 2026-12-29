@@ -816,17 +816,17 @@ and a fourth part to `phys-properties`): what a functional changes of a molecule
 
 ## Ammonia on the PC, from nothing (0249, 29 December)
 
-The same road for the second molecule, vdW-DF2, nothing by hand but the grown molecule. Results in `simulation/trial/pc-ammonia`; measured in brackets, by the standard equation of state (CoolProp). One run of the states so far; a second from other beginnings is going here.
+The same road for the second molecule, vdW-DF2, nothing by hand but the grown molecule. Results in `simulation/trial/pc-ammonia`; measured in brackets, by the standard equation of state (CoolProp). Both runs of the states, the PC's and one here from other beginnings, which agree: 268.5 K from the first alone.
 
 | bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas, g/cm3 | liquid's heat capacity, cal/mol/K |
 |---|---|---|---|---|---|
-| 1.013 | **268.5 +- 1.6** (239.8) | 6.01 +- 0.07 (5.58) | 0.652 (0.682) | 0.00079 (0.00089) | 15.5 +- 1.1 (18.2) |
-| 10 | **336.8 +- 2.7** (298.1) | 5.34 +- 0.04 (4.75) | 0.602 (0.603) | 0.0067 (0.0078) | 15.7 +- 1.0 (19.5) |
-| 50 | 412.2 +- 4.4 (362.0) | 4.24 +- 0.11 (3.29) | 0.538 (0.486) | 0.032 (0.042) | 17.6 +- 1.8 (25.2) |
-| 100 | 456.9 +- 6.0 (398.4) | 3.4 +- 0.4 (1.57) | 0.490 (0.356) | 0.066 (0.12) | not to be had |
+| 1.013 | **268.3 +- 1.7** (239.8) | 5.99 +- 0.04 (5.58) | 0.651 (0.682) | 0.00079 (0.00089) | 15.8 +- 0.3 (18.2) |
+| 10 | **337.0 +- 2.5** (298.1) | 5.30 +- 0.03 (4.75) | 0.599 (0.603) | 0.0067 (0.0078) | 16.0 +- 0.4 (19.5) |
+| 50 | 413.6 +- 3.9 (362.0) | 4.19 +- 0.04 (3.29) | 0.531 (0.486) | 0.032 (0.042) | 17.8 +- 0.5 (25.2) |
+| 100 | 459.4 +- 4.9 (398.4) | 3.34 +- 0.06 (1.57) | 0.481 (0.356) | 0.065 (0.12) | 20.3 +- 1.0 (73) |
 
 - **It is 12 to 15% too hot, 29 K at 1 atm, where water is 5 to 6%.** At one temperature (268 K) ammonia is held 6.0 kcal/mol for 5.20 measured. The liquid at 254 K is right (0.662 for 0.664), at 214 K 3% too thin (0.690 for 0.713).
-- **The road itself is sound**: every solve converged, no state lost a molecule, and the corrections move the boiling point by 1 K. The heat capacity is a sixth low. The dense states do not lie well with the rest (676 K, 0.742: its pressure off by 17 of its errors; 176 K, 0.777: its energy by 6).
+- **The road itself is sound**: every solve converged, no state lost a molecule, and the corrections move the boiling point by 1 K. The heat capacity is a seventh low. In the first run three dense states did not lie well with the rest (676 K, 0.742: its pressure off by 17 of its errors); with both, every state is foretold by the others to 1.0 and 1.1 of its errors, so it was that run's luck and its errors said too small.
 - **A pair is not where it goes wrong.** The S22 pair is held 3.00 kcal/mol with each among the other's functions where the accurate value is 3.17 (CCSD(T)): 5% too weak. (No published vdW-DF2 value was found to hold it to; with the first kernel, revPBE and PBE exchange, a published table, arXiv:0910.1250, has 2.44 and 3.71, and ours are 2.37 and 3.73.) A pair is 5% too weak, and the liquid 15% too strong. So it is what many molecules do together, or pairs that lie otherwise.
 - **14.7 hours** for the 8 wanted: 64 boxes 7.0, the last 36 3.8, everything else 3.9. A box took 361 to 431 s, a third more than water's 239 to twice it, with the card at 1200 of its 2145 MHz throughout.
 
