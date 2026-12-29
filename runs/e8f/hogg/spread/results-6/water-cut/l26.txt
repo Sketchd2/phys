@@ -1,0 +1,4 @@
+box l26 edge 12.2432230039 atoms 24
+energy -614.978430409358
+converged true steps 2 coarse 13 kept 1115 of 1320 gate 7.8e-9 resumed None ways 4
+seconds solve 910 forces 0
