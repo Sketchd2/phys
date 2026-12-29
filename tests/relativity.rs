@@ -40,3 +40,27 @@ fn tin_is_nists() {
     holds(&atom(50.0, Treatment::None, &o), -6019.953353, 3e-5, &[(0, 0, 4, -0.369349), (1, 0, 3, -0.144450), (2, 0, 1, -1.004952)]);
     holds(&atom(50.0, Treatment::Dirac, &o), -6165.265632, 3e-4, &[(0, 1, 0, -1059.406319), (0, 1, 4, -0.395936), (1, 1, 3, -0.153892), (1, 3, 3, -0.136895), (2, 3, 1, -0.976190), (2, 5, 1, -0.937712)]);
 }
+
+/// Where `atom` lets iron's minority 3d and 4s share their electrons is the
+/// functional's minimum: this solver, told that occupation, gives the same
+/// energy there and a higher one a tenth of an electron to either side.
+/// Measured: 3e-6 apart; 3.5e-4 and 3.7e-4 higher.
+#[test]
+fn irons_shared_electrons_are_at_the_minimum() {
+    use phys::electrons::{atom, functional::{evaluate, Functional}};
+    let b: Vec<Vec<f64>> = [2e7, 2e5, 6e3].iter().map(|&top| even_tempered(0.02, top, 2.0)).collect();
+    let a = atom::solve(26.0, 15.0, 11.0, &b, Functional::Lda, 500, 1e-10);
+    assert!(a.converged);
+    let shared = a.levels.iter().filter(|x| x.0 == 0 && x.1 == 1).nth(3).unwrap().3;
+    let xc = |a: f64, b: f64, x: f64, y: f64, z: f64| evaluate(Functional::Lda, a, b, x, y, z);
+    let told = |s: f64| {
+        let electrons: Occupation = vec![vec![[1.0, 1.0], [1.0, 1.0], [1.0, 1.0], [1.0, s]], vec![[3.0, 3.0]; 2], vec![[5.0, 2.0 - s]]];
+        let r = solve(&Problem { z: 26.0, nucleus: Nucleus::Point, light: LIGHT, treatment: Treatment::None, exponents: &b, electrons: &electrons, xc: Some(&xc), frozen: None, replaced: None, contracted: None, points: 300 });
+        assert!(r.converged);
+        r.energy
+    };
+    let (here, less, more) = (told(shared), told(shared - 0.1), told(shared + 0.1));
+    println!("  iron {:.6}, told {here:.6}; a tenth less in 4s {:+.2e}, more {:+.2e}", a.energy, less - here, more - here);
+    assert!((a.energy - here).abs() < 1e-5);
+    assert!(less > here + 1e-4 && more > here + 1e-4);
+}
