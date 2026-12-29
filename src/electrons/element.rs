@@ -16,6 +16,10 @@
 //!
 //! **And the ground state's spin**, by trying each multiplicity the electron
 //! count allows and keeping the lowest — Hund's first rule as a consequence.
+//! They are tried with every angular momentum an atom might fill, because
+//! which spin is lowest depends on which levels there are: judged on s and p
+//! alone iron came out with no unpaired electrons, silver with three and tin
+//! with none (they have four, one and two).
 
 use super::atom::{response, response_functions, solve, solve_functions, Atom};
 use super::functional::Functional;
@@ -48,6 +52,10 @@ pub struct ElementBasis {
     /// How far the contracted basis puts the atom's ions (+-1/2 e) from the
     /// uncontracted one, hartree.
     pub contraction_error: f64,
+    /// Atoms that never settled while it was derived, each of which was passed
+    /// over (and said so on standard error). **Not harmless**: this is how iron
+    /// once came to have no d electrons.
+    pub unsettled: usize,
 }
 
 impl ElementBasis {
@@ -208,6 +216,9 @@ fn atom_energy(z: u32, ranges: &[(usize, Range)], unpaired: u32, f: Functional) 
     solve(n, (n + unpaired as f64) / 2.0, (n - unpaired as f64) / 2.0, &exps, f, 500, 1e-10)
 }
 
+/// The highest angular momentum an atom's electrons are looked for in.
+const HIGHEST: usize = 4;
+
 /// Derive the basis of element `z` to `tolerance` hartree per refinement.
 pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
     let mut evaluations = 0;
@@ -215,15 +226,26 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
     // A starting range for any l: from a diffuse exponent that suits a valence
     // electron to a tight one on the scale of the 1s orbital, Z^2.
     let start = |l: usize| Range { first: 0.05 / (1 + l) as f64, ratio: 3.0, count: ((10.0 * zf * zf).ln() / 3f64.ln()).ceil() as usize + 3 };
+    let unsettled = std::cell::Cell::new(0);
+    // An atom that did not settle has no energy to compare. It is passed over,
+    // and never in silence.
+    let settled = |s: &Atom, unpaired: u32, what: &str| {
+        if !s.converged {
+            unsettled.set(unsettled.get() + 1);
+            eprintln!("element {z}, {f:?}, {unpaired} unpaired: {what} did not settle in {} iterations", s.iterations);
+        }
+        s.converged
+    };
     let mut eval = |ranges: &[(usize, Range)], unpaired: u32| {
         evaluations += 1;
         let s = atom_energy(z, ranges, unpaired, f);
-        if s.converged { s.energy } else { f64::INFINITY }
+        if settled(&s, unpaired, "the atom in a trial basis") { s.energy } else { f64::INFINITY }
     };
     // Spin: the lowest of the multiplicities the count allows, on a starting
-    // basis with s and p (a p shell is needed for an open p shell to show).
+    // basis with every angular momentum tried below, since a shell has to be
+    // there for its being open to show.
     let parity = z % 2;
-    let probe: Vec<(usize, Range)> = (0..=1).map(|l| (l, start(l))).collect();
+    let probe: Vec<(usize, Range)> = (0..=HIGHEST).map(|l| (l, start(l))).collect();
     let mut unpaired = parity;
     let mut best = f64::INFINITY;
     let mut u = parity;
@@ -240,7 +262,7 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
     // Angular momenta: add l while it helps.
     let mut ranges: Vec<(usize, Range)> = vec![(0, start(0))];
     let mut energy = eval(&ranges, unpaired);
-    for l in 1..=4 {
+    for l in 1..=HIGHEST {
         let mut trial = ranges.clone();
         trial.push((l, start(l)));
         let e = eval(&trial, unpaired);
@@ -389,6 +411,9 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
         let (a, b) = ion(q);
         solve_functions(zf, a, b, &full, f, 500, 1e-10)
     }).collect();
+    for ion in &ions {
+        settled(ion, unpaired, "its ion");
+    }
     let reference: Vec<f64> = ions.iter().map(|a| a.energy).collect();
     evaluations += 2;
     let mut free_count: Vec<usize> = vec![1; occupied.len()];
@@ -400,7 +425,9 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
         [0.5, -0.5].iter().zip(&reference).map(|(&q, r)| {
             *evaluations += 1;
             let (a, b) = ion(q);
-            (solve_functions(zf, a, b, &funcs, f, 500, 1e-10).energy - r).abs()
+            let s = solve_functions(zf, a, b, &funcs, f, 500, 1e-10);
+            settled(&s, unpaired, "its ion in the contracted basis");
+            (s.energy - r).abs()
         }).fold(0.0, f64::max)
     };
     let mut err = error_of(&free_count, &mut evaluations);
@@ -475,5 +502,6 @@ pub fn derive(z: u32, f: Functional, tolerance: f64) -> ElementBasis {
         free,
         polarisation,
         contraction_error: err,
+        unsettled: unsettled.get(),
     }
 }
