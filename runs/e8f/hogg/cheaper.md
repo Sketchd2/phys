@@ -777,3 +777,17 @@ beginnings (`states-again.txt`).
   pairs it pushes back too little by 590 bar, as they all do.
 - **8.9 hours**, for the 8 that are wanted: the molecule 0.2, its pairs 0.2, 64 boxes 4.3, drawing and teaching 1.2, the small network 0.4, the states 0.2, the last 36 boxes 2.3. A box took 239 s with the card in its low-power state; at the 180 s it took
   on the 27th the whole is some 7.2 hours (reckoned, not run).
+
+## The other functionals
+
+The owner, 29 December: queue the other functionals behind ammonia, to come within a degree. A run of the whole for each would be nine hours a functional. Instead **a solve asks every other one about the density it ends with** (`Settings::others`, `OTHERS=1`):
+the energy is least at its own functional's density, so what is left out is of the second order, and a box says it for all in one solve. What that moves the boiling point by is the last correction's arithmetic once more (`src/learned/other.rs`,
+and a fourth part to `phys-properties`): what a functional changes of a molecule by itself, in the liquid less in the gas, and what it changes between molecules.
+
+- **Asked:** the unfitted PBE exchange, vdW-DF1, vdW-DF-cx and rev-vdW-DF2, which the engine had, and optB88-vdW and optB86b-vdW, new, whose exchange their authors fitted to pairs of molecules. Those last are here to be measured; nothing is adopted.
+- **Tried on an answer that is known:** every energy 5% larger has to boil 5% hotter at 5% more pressure, some 410 K for 391.9: it gives 410.7, and 500.8 at 10 bar. Itself moves nothing, and neither does a constant.
+- **A water by itself, 30 shapes solved anew:** asking is 0.86 to 1.02 kcal/mol over rev-vdW-DF2's own energy and 0.51 to 0.59 over optB88's, nearly one number, and what is one number for every molecule falls out. Between molecules it is to be seen from six boxes
+  solved anew with each of the two.
+- **What it does not move:** the gas's second virial coefficient stays vdW-DF2's. By `partners.md` that is worth about a degree at 10 bar and little at 1.
+- **On the PC after ammonia:** `02491` (252 shapes), `02492` (the 36 boxes, some 1.7 hours), `02493` twice (six boxes each with rev-vdW-DF2 and optB88 themselves, some 0.6 hours). Then the same for ammonia.
+

@@ -138,6 +138,11 @@ pub struct Settings {
     /// (`periodic::Cell::turned`), the density being the mean over them all
     /// ([`sampled`]). None is the Gamma point.
     pub turns: Vec<[bool; 3]>,
+    /// Other exchanges and kernels' constants to be asked of the finished density, each in place of the
+    /// problem's own (`Report::others`): a molecule alone, or a box with ways to turn, and
+    /// a problem with a non-local correlation. The energy is least at its own functional's density, so what
+    /// is missed by not solving anew is of the second order in how the density would have moved.
+    pub others: Vec<(super::functional::Functional, f64)>,
 }
 
 /// Where a solve on coarse grids ends (`Settings::finish`).
@@ -304,7 +309,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new() }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), others: Vec::new() }
     }
 }
 
@@ -330,6 +335,8 @@ pub struct Report {
     /// Coarse matrices made (`CoarseGrid`), the ones at the visits' own
     /// densities included.
     pub coarse_steps: usize,
+    /// How much higher each of `Settings::others` has the energy, hartree.
+    pub others: Vec<f64>,
 }
 
 enum Coulomb {
@@ -1330,6 +1337,20 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         }
         Coulomb::Exact(_) | Coulomb::Local(_) | Coulomb::Grid(..) | Coulomb::Box(_) => Vec::new(),
     };
+    let others = if settings.others.is_empty() {
+        Vec::new()
+    } else {
+        let (spec, g, b) = nonlocal.as_ref().expect("other functionals are asked of a molecule alone with a non-local correlation, or of a box whose functions turn");
+        let mut dt = da.clone();
+        dt.a.iter_mut().zip(&db.a).for_each(|(x, y)| *x += y);
+        let dens = super::vdw::density_and_gradient_on(basis, b, &dt, g.points.len());
+        others_than(
+            (problem.functional, spec.z_ab),
+            &settings.others,
+            &|f| xc::exchange_correlation_and(basis, &batches, f, &da, &db, settings.density_cutoff, None).0,
+            &|z_ab| super::vdw::nonlocal_of(g, &dens, &super::vdw::NonlocalSpec { z_ab, ..*spec }, false).nl.energy,
+        )
+    };
     let (wa, wb) = weighted.unwrap_or_else(|| (Matrix::zeros(n), Matrix::zeros(n)));
     let fill = (ortho.z.fill(), Sparse::from_dense(&da, &layout, settings.filter).fill());
     let solution = Solution {
@@ -1357,7 +1378,22 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
         (Coulomb::Box(coulomb), Some(images)) => Some(Kept { grid, batches, images, coulomb }),
         _ => None,
     };
-    (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening, gradient_seconds: 0.0, coarse_steps }, kept)
+    (solution, Report { inverse_sqrt: inv, purified, fill, resumed_from, whitening, gradient_seconds: 0.0, coarse_steps, others }, kept)
+}
+
+/// How much higher `others` have the energy of one density than `own` has: each a functional and
+/// its kernel's constant, their semilocal and non-local parts by the two given. No constant is asked about twice.
+fn others_than(own: (super::functional::Functional, f64), others: &[(super::functional::Functional, f64)], semilocal: &dyn Fn(super::functional::Functional) -> f64, nonlocal: &dyn Fn(f64) -> f64) -> Vec<f64> {
+    let mut known: Vec<(f64, f64)> = Vec::new();
+    let mut all = |(f, z): (super::functional::Functional, f64)| {
+        let far = known.iter().find(|k| k.0 == z).map(|k| k.1).unwrap_or_else(|| {
+            known.push((z, nonlocal(z)));
+            known.last().expect("just put").1
+        });
+        semilocal(f) + far
+    };
+    let own = all(own);
+    others.iter().map(|o| all(*o) - own).collect()
 }
 
 /// How the grid Coulomb's term of the gradient is taken.

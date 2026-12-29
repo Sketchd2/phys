@@ -58,6 +58,8 @@ What stands between the method and that, for water, as measured so far (`cheaper
 - **The learning, the runs and the corrections: about 1.2 K** on the boiling point at 1 atm, 1.7 to 2.4 K at 10 bar. More time buys this down.
 - **The electrons' functional, vdW-DF2: 19 K** (392 K for 373.1). No time spent on boxes or runs touches it: it wants another functional, or a
   last correction by something better than one.
+  The owner, the same day: "queue the other functionals behind ammonia to get to that 1 degree of 'correct' threshold." They are asked of one set of solves (`cheaper.md`, "The other functionals"). Which
+  one is taken is the owner's to say from the numbers, and it is to be right for more than water: ammonia is the second judge.
 - **Freezing has not been begun:** no solid's free energy, no crystal chosen. Boiling over 10 bar has not been read off either; above the critical pressure there is none.
 
 ## Still open

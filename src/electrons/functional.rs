@@ -206,6 +206,14 @@ pub enum Functional {
     /// gradients and refit PW86 at large, and LDA correlation. Here to be
     /// measured beside the others.
     CxXLdaC,
+    /// The semilocal part of optB88-vdW (Klimes et al. 2010): B88's form with
+    /// `mu = 0.22` and `mu / beta = 1.2`, both fitted by its authors to the binding of 22
+    /// pairs of molecules, and LDA correlation. Here to be measured beside the others.
+    B88oXLdaC,
+    /// The semilocal part of optB86b-vdW (Klimes et al. 2011): B86b's form with
+    /// `mu = 0.1234` and `kappa = 1`, the first from solids and the second by those pairs, and
+    /// LDA correlation. Here to be measured beside the others.
+    B86bXLdaC,
 }
 
 /// How exchange depends on the reduced gradient `s`.
@@ -216,7 +224,9 @@ enum Enhancement {
     /// Refit PW86.
     Rpw86,
     /// `1 + mu s^2 / (1 + mu s^2 / kappa)^(4/5)`.
-    B86r,
+    B86 { mu: f64, kappa: f64 },
+    /// `1 + mu s^2 / (1 + beta s arcsinh(c s))`, `c = 2^(4/3) (3 pi^2)^(1/3)`.
+    B88 { mu: f64, beta: f64 },
     /// `(1 + mu s^2) / (1 + a s^6) + a s^6 / (b + a s^6) F_rPW86`.
     Cx,
 }
@@ -232,7 +242,9 @@ impl Functional {
             Functional::Pbe | Functional::PbeXLdaC => Some(Enhancement::Pbe { kappa: 0.804 }),
             Functional::RevPbeXLdaC => Some(Enhancement::Pbe { kappa: 1.245 }),
             Functional::Rpw86XLdaC => Some(Enhancement::Rpw86),
-            Functional::B86rXLdaC => Some(Enhancement::B86r),
+            Functional::B86rXLdaC => Some(Enhancement::B86 { mu: 10.0 / 81.0, kappa: 0.7114 }),
+            Functional::B86bXLdaC => Some(Enhancement::B86 { mu: 0.1234, kappa: 1.0 }),
+            Functional::B88oXLdaC => Some(Enhancement::B88 { mu: 0.22, beta: 0.22 / 1.2 }),
             Functional::CxXLdaC => Some(Enhancement::Cx),
         }
     }
@@ -303,9 +315,16 @@ fn exchange_unpolarised(n: D, g2: Option<(D, Enhancement)>) -> D {
                     1.0 + kappa - kappa / (1.0 + mu * s2 / kappa)
                 }
                 Enhancement::Rpw86 => rpw86(s2),
-                Enhancement::B86r => {
-                    let x = 10.0 / 81.0 * s2;
-                    1.0 + x * (1.0 + x / 0.7114).powf(-0.8)
+                Enhancement::B86 { mu, kappa } => {
+                    let x = mu * s2;
+                    1.0 + x * (1.0 + x / kappa).powf(-0.8)
+                }
+                Enhancement::B88 { mu, beta } => {
+                    // `s arcsinh(c s)` is `c s^2` and less where `s` is nothing, whose root has no slope.
+                    let c = 2f64.powf(4.0 / 3.0) * (3.0 * PI * PI).powf(1.0 / 3.0);
+                    let x = c * c * s2;
+                    let turns = if x.v < 1e-6 { c * s2 * (1.0 - x / 6.0) } else { s2.sqrt() * (x.sqrt() + (1.0 + x).sqrt()).ln() };
+                    1.0 + mu * s2 / (1.0 + beta * turns)
                 }
                 Enhancement::Cx => {
                     let a = 0.02178 * s2 * s2 * s2;

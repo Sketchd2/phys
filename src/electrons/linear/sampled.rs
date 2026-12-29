@@ -124,6 +124,20 @@ impl Grids {
         (made, grid)
     }
 
+    /// One spin's density on the exchange-correlation's grid, and its slope if the functional wants it.
+    fn density(&mut self, ways: &Ways, p: &[Matrix]) -> xc::AtPoints {
+        let (grad, cutoff) = (ways.problem.functional.needs_gradient(), ways.settings.density_cutoff);
+        let mut dens: xc::AtPoints = std::array::from_fn(|_| vec![0.0; self.points]);
+        for ((p, images), follow) in p.iter().zip(&self.images).zip(&mut self.on_grid) {
+            let made = match follow {
+                Some(f) => f.density(images, &self.batches, self.points, p, cutoff, grad),
+                None => xc::density_at(images, &self.batches, p, DensityFactor::of(p, cutoff), self.points, grad),
+            };
+            dens.iter_mut().zip(&made).for_each(|(all, more)| add(all, more, ways.share));
+        }
+        dens
+    }
+
     /// Every way's whole matrix but for dispersion's at the densities `p`, and the energies
     /// of the Coulomb repulsion, the exchange-correlation and the nuclei's smooth part. All
     /// three potentials are on one grid, so one matrix is made of them.
@@ -145,14 +159,7 @@ impl Grids {
         timing[2] += clock.elapsed().as_secs_f64();
         let clock = Instant::now();
         let grad = f.needs_gradient();
-        let mut dens: xc::AtPoints = std::array::from_fn(|_| vec![0.0; self.points]);
-        for ((p, images), follow) in p.iter().zip(&self.images).zip(&mut self.on_grid) {
-            let made = match follow {
-                Some(f) => f.density(images, &self.batches, self.points, p, cutoff, grad),
-                None => xc::density_at(images, &self.batches, p, DensityFactor::of(p, cutoff), self.points, grad),
-            };
-            dens.iter_mut().zip(&made).for_each(|(all, more)| add(all, more, ways.share));
-        }
+        let dens = self.density(ways, p);
         // 1/2 sum_p w v n, and the constant's part, which is of the whole charge.
         let charge: f64 = p.iter().zip(&ways.all).map(|(p, way)| 2.0 * ways.share * p.dot(&way.s)).sum();
         let smooth = self.coulomb.nuclear_smooth();
@@ -549,6 +556,18 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
             eprintln!("  linear step {}: energy {energy:.10}, commutator {most:.1e}; so far Coulomb {:.1} s, exchange-correlation {:.1} s, purification {:.1} s", it + 1, timing[2], timing[3], timing[4]);
         }
     }
+    let others = if settings.others.is_empty() {
+        Vec::new()
+    } else {
+        let d = dispersion.as_mut().expect("other functionals are asked of a problem with a non-local correlation");
+        let (dens, on_grid) = (d.density(&p_now, ways.share), full.density(&ways, &p_now));
+        super::others_than(
+            (problem.functional, d.spec.z_ab),
+            &settings.others,
+            &|f| xc::slopes_of_densities(&full.batches, full.points, f, std::slice::from_ref(&on_grid), None).0,
+            &|z_ab| d.grid.nonlocal(&p.cell, &NonlocalSpec { z_ab, ..d.spec }, &dens, false).nl.energy,
+        )
+    };
     // The engine's room is wanted for the forces.
     drop((coarse, past, hist, std::mem::take(&mut full.on_grid), std::mem::take(&mut full.on_poisson)));
     if let Some(d) = &mut dispersion {
@@ -585,7 +604,7 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
         smallest_overlap: ways.all.iter().map(|w| w.ortho.smallest).fold(f64::INFINITY, f64::min),
         fitted: Vec::new(),
     };
-    let report = Report { inverse_sqrt: inverse, purified: [how; 2], fill, resumed_from: None, whitening, gradient_seconds: if forces { clock.elapsed().as_secs_f64() } else { 0.0 }, coarse_steps };
+    let report = Report { inverse_sqrt: inverse, purified: [how; 2], fill, resumed_from: None, whitening, gradient_seconds: if forces { clock.elapsed().as_secs_f64() } else { 0.0 }, coarse_steps, others };
     (solution, report, g)
 }
 

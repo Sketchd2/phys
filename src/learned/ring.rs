@@ -184,12 +184,20 @@ self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
 
     /// The beads the surface between molecules is asked for; none of a molecule alone.
     pub fn drawn(&self) -> Vec<Arrangement> {
+        if self.edge.is_infinite() || self.stopped {
+            return Vec::new();
+        }
+        self.few().into_iter().map(|at| Arrangement { edge: self.edge, kinds: self.kinds.clone(), at }).collect()
+    }
+
+    /// The drawn beads' places, of a molecule alone too.
+    pub fn few(&self) -> Vec<Vec<[f64; 3]>> {
         let scale = (self.seen as f64 / self.beads as f64).sqrt();
-        (0..if self.edge.is_finite() && !self.stopped { self.seen } else { 0 })
+        (0..self.seen)
             .map(|j| {
                 let mut at = vec![[0.0; 3]; self.masses.len()];
                 mixed(self.drawn.iter().map(|(k, row)| (scale * row[j], &self.place[*k])), &mut at);
-                Arrangement { edge: self.edge, kinds: self.kinds.clone(), at }
+                at
             })
             .collect()
     }

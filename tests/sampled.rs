@@ -88,3 +88,35 @@ fn turning_along_z_is_the_box_doubled_along_z() {
 fn turning_along_two_sides_is_the_box_doubled_along_both() {
     stands_for([2, 1, 2], &[[true, false, false], [false, false, true], [true, false, true]], false);
 }
+
+/// What another functional has the energy at, asked of this one's density: itself nothing
+/// more, and another a little over what it has at its own, for that is where it is least, by far less
+/// than the two functionals differ. In the box and for the molecule alone.
+#[test]
+fn another_functional_is_asked_of_the_same_electrons() {
+    let (own, other) = ((Functional::Rpw86XLdaC, -1.887), (Functional::B86rXLdaC, -0.8491));
+    for alone in [false, true] {
+        let solved = |(f, z): (Functional, f64), others: &[(Functional, f64)]| {
+            let mut p = water([1; 3], 0.0, true);
+            (p.functional, p.nonlocal.as_mut().expect("dispersion").z_ab) = (f, z);
+            let mut s = settings([1; 3], &[[true, false, false]]);
+            if alone {
+                p.nonlocal.as_mut().expect("dispersion").far = None;
+                (s.periodic, s.turns) = (None, Vec::new());
+                // Its second hydrogen back beside it.
+                let beside = |c: &mut [f64; 3]| if c[1] > 6.0 { c[1] -= SIDES[1] };
+                p.nuclei.iter_mut().for_each(|n| beside(&mut n.1));
+                p.basis = Basis::new(p.basis.shells.iter().map(|x| { let mut x = x.clone(); beside(&mut x.centre); x }).collect());
+            }
+            s.others = others.to_vec();
+            phys::electrons::linear::solve(&p, 60, 1e-10, &s)
+        };
+        let (one, said) = solved(own, &[own, other]);
+        let (all, none) = solved(other, &[]);
+        let [same, over] = said.others[..] else { panic!("two were asked") };
+        let differ = all.energy - one.energy;
+        println!("alone {alone}: itself {same:.1e}; the other {over:.8} over, by its own density {differ:.8}, {:.1e} less", over - differ);
+        assert!(one.converged && all.converged && none.others.is_empty() && same == 0.0);
+        assert!(over > differ && over - differ < 0.02 * differ.abs(), "{over} {differ}");
+    }
+}

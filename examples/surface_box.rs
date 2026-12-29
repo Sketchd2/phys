@@ -21,7 +21,7 @@ use phys::electrons::linear::vdw_far::FarSpec;
 use phys::electrons::linear::sampled::FACES;
 use phys::electrons::linear::{solve, solve_with_gradient, Coarse, Finish, Inverse, Periodic, Settings, Start};
 use phys::electrons::molecule::Molecule;
-use phys::electrons::vdw::NonlocalSpec;
+use phys::electrons::vdw::{NonlocalSpec, PARTNERS};
 use std::fmt::Write;
 
 pub fn main() {
@@ -60,14 +60,7 @@ pub fn main() {
         p.without_primitives_below(given("CUT", 0.1));
         // `partner/rev-df2` among the names for dispersion in the field, with that exchange.
         if let Some(name) = a[2..].iter().find_map(|w| w.strip_prefix("partner/")) {
-            let (functional, z_ab) = match name {
-                "pbe-df1" => (Functional::PbeXLdaC, -0.8491),
-                "df1" => (Functional::RevPbeXLdaC, -0.8491),
-                "cx" => (Functional::CxXLdaC, -0.8491),
-                "df2" => (Functional::Rpw86XLdaC, -1.887),
-                "rev-df2" => (Functional::B86rXLdaC, -1.887),
-                _ => panic!("no partner {name}"),
-            };
+            let (_, functional, z_ab) = *PARTNERS.iter().find(|p| p.0 == name).unwrap_or_else(|| panic!("no partner {name}"));
             p.functional = functional;
             // Its far part through the reciprocal lattice (`children/dispersion.md`), the
             // owner's decision of 2026-12-26; FAR=0 for every pair one by one.
@@ -106,6 +99,8 @@ pub fn main() {
             p.radial = spec.matrix_radial;
         }
         let saved = std::path::PathBuf::from(format!("{}/{id}.part", a[1]));
+        // OTHERS=1 also asks every other partner about the density found: a line `other NAME DIFFERENCE` each.
+        let others: &[_] = if std::env::var_os("OTHERS").is_some() { &PARTNERS } else { &[] };
         let settings = Settings {
             inverse: Inverse::WithoutRedundant(given("REDUNDANT", 1e-8)),
             grid_coulomb: Some(spec),
@@ -122,6 +117,7 @@ pub fn main() {
             // SETTLED=1 or 0 says otherwise.
             finish: if std::env::var("SETTLED").map_or(tolerance >= 1e-6, |s| s != "0") { Finish::Settled } else { Finish::Visited },
             turns,
+            others: others.iter().map(|(_, f, z)| (*f, *z)).collect(),
             ..Settings::default()
         };
         // ENERGY=1 leaves the forces out.
@@ -140,6 +136,9 @@ pub fn main() {
             "box {id} edge {edge} atoms {n}\nenergy {:.12}\nconverged {} steps {} coarse {} kept {} of {} gate {:.1e} resumed {:?} ways {}\nseconds solve {solved:.0} forces {:.0}\n",
             s.energy, s.converged, s.iterations, rep.coarse_steps, s.kept, p.basis.size, rep.whitening, rep.resumed_from, 1 + settings.turns.len(), rep.gradient_seconds
         );
+        for ((name, ..), e) in others.iter().zip(&rep.others) {
+            writeln!(out, "other {name} {e:.12}").expect("a string");
+        }
         for x in &g {
             writeln!(out, "gradient {:.12} {:.12} {:.12}", x[0], x[1], x[2]).expect("a string");
         }

@@ -198,8 +198,8 @@ fn the_double_sum_approaches_c6_over_r6_as_the_size_of_the_atoms_says() {
 /// LDA's is the uniform gas's exchange times `F(s) - 1`. The forms are written
 /// out here independently of `functional.rs`: PBE's with `kappa = 0.804`,
 /// revPBE's with `kappa = 1.245`, and refit PW86's
-/// `(1 + 1.851 s^2 + 17.33 s^4 + 0.163 s^6)^(1/15)`; and those of rev-vdW-DF2 and
-/// vdW-DF-cx.
+/// `(1 + 1.851 s^2 + 17.33 s^4 + 0.163 s^6)^(1/15)`; and those of rev-vdW-DF2, vdW-DF-cx,
+/// optB86b-vdW and optB88-vdW.
 #[test]
 fn the_exchange_partners_are_the_published_forms() {
     use phys::electrons::functional::{evaluate, Functional};
@@ -211,8 +211,10 @@ fn the_exchange_partners_are_the_published_forms() {
         let s6 = s2.powi(3);
         (1.0 + 0.8491 / 9.0 * s2) / (1.0 + 0.02178 * s6) + 0.02178 * s6 / (1.15 + 0.02178 * s6) * rpw86(s2)
     };
-    let forms: [(Functional, &dyn Fn(f64) -> f64); 5] = [(Functional::B86rXLdaC, &b86r), (Functional::CxXLdaC, &cx), (Functional::PbeXLdaC, &pbe(0.804)), (Functional::RevPbeXLdaC, &pbe(1.245)), (Functional::Rpw86XLdaC, &rpw86)];
-    for &(n, s) in &[(0.3, 0.2), (0.05, 1.0), (0.002, 2.5)] {
+    let b86b = |s2: f64| 1.0 + 0.1234 * s2 / (1.0 + 0.1234 * s2).powf(0.8);
+    let b88 = |s2: f64| 1.0 + 0.22 * s2 / (1.0 + 0.22 / 1.2 * s2.sqrt() * (2f64.powf(4.0 / 3.0) * (3.0 * PI * PI).cbrt() * s2.sqrt()).asinh());
+    let forms: [(Functional, &dyn Fn(f64) -> f64); 7] = [(Functional::B86bXLdaC, &b86b), (Functional::B88oXLdaC, &b88), (Functional::B86rXLdaC, &b86r), (Functional::CxXLdaC, &cx), (Functional::PbeXLdaC, &pbe(0.804)), (Functional::RevPbeXLdaC, &pbe(1.245)), (Functional::Rpw86XLdaC, &rpw86)];
+    for &(n, s) in &[(0.3, 5e-5), (0.3, 0.2), (0.05, 1.0), (0.002, 2.5)] {
         let kf = (3.0 * PI * PI * n).powf(1.0 / 3.0);
         let g2 = (2.0 * kf * n * s).powi(2);
         let ex_unif = -0.75 * (3.0 / PI).powf(1.0 / 3.0) * n.powf(4.0 / 3.0);
@@ -222,7 +224,7 @@ fn the_exchange_partners_are_the_published_forms() {
             let (e, _) = evaluate(*f, n / 2.0, n / 2.0, g2 / 4.0, g2 / 4.0, g2 / 4.0);
             let want = ex_unif * (form(s * s) - 1.0);
             println!("  {f:?} n {n} s {s}: {:.10e} against {want:.10e}", e - lda);
-            assert!((e - lda - want).abs() < 1e-12 * want.abs().max(1e-12), "{f:?} at n {n}, s {s}");
+            assert!((e - lda - want).abs() < 1e-12 * want.abs().max(1e-5), "{f:?} at n {n}, s {s}");
         }
     }
 }

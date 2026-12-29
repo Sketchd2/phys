@@ -23,6 +23,7 @@ pub mod charges;
 pub mod free;
 pub mod large;
 pub mod network;
+pub mod other;
 pub mod own;
 pub mod ring;
 pub mod run;

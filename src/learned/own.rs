@@ -361,7 +361,7 @@ fn solved_for(solves: &[&Lone], shell: Any) -> Own {
 }
 
 /// The least squares of `m x = y`, by columns turned one after another onto an axis.
-fn least(m: &mut [Vec<f64>], y: &mut [f64]) -> Vec<f64> {
+pub(super) fn least(m: &mut [Vec<f64>], y: &mut [f64]) -> Vec<f64> {
     let k = m.len();
     let mut top = vec![0.0; k];
     for i in 0..k {

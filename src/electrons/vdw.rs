@@ -51,6 +51,21 @@ pub const GAMMA: f64 = 4.0 * PI / 9.0;
 /// electron gas's exchange: `Z_ab = -0.8491`.
 pub const Z_AB_DF1: f64 = -0.8491;
 
+/// The exchange partners there are, by the names the programs take: the semilocal part and the
+/// kernel's constant. The last two are fitted by their authors to pairs of molecules.
+pub const PARTNERS: [(&str, super::functional::Functional, f64); 7] = {
+    use super::functional::Functional as F;
+    [
+        ("pbe-df1", F::PbeXLdaC, Z_AB_DF1),
+        ("df1", F::RevPbeXLdaC, Z_AB_DF1),
+        ("cx", F::CxXLdaC, Z_AB_DF1),
+        ("df2", F::Rpw86XLdaC, -1.887),
+        ("rev-df2", F::B86rXLdaC, -1.887),
+        ("optb88", F::B88oXLdaC, Z_AB_DF1),
+        ("optb86b", F::B86bXLdaC, Z_AB_DF1),
+    ]
+};
+
 /// The kernel's large-separation limit: `phi -> -C / (d1^2 d2^2 (d1^2 + d2^2))`
 /// with `C = 12 (4 pi / 9)^3`, which is what makes the energy between two
 /// distant pieces of density fall as `R^-6`.

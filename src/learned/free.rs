@@ -3,7 +3,7 @@
 //!
 //! ```sh
 //! cargo run --release --bin phys-properties -- water.surface 1.013,10 RUNS.. [-- A.large RUNS_OF_EVERY_BEAD..
-//!     [-- SOLVED=BOXES.txt CONDITIONS]]
+//!     [-- SOLVED=BOXES.txt CONDITIONS [-- SAID SAID=MOLECULES.txt,..]]]
 //! ```
 //!
 //! # One function
@@ -35,14 +35,20 @@
 //! chosen with its height by their likelihood. (Taken from the few states with two boxes, four of
 //! 32 in the first run on the electrons, the scatter came out at a fifth of what it was, and the
 //! fit went through every box's own chance.)
+//!
+//! # What another functional would have said
+//!
+//! `SAID` holds the same boxes, and the lone molecule's shapes of `MOLECULES.txt`, solved with every other
+//! functional asked about the density (`OTHERS=1`, `examples/surface_box.rs`). Each moves the free energy
+//! once more, and the same properties are read off for it ([`other`](super::other)).
 
 use super::large::Large;
 use super::{shared, Arrangement, Surface};
 use crate::rng::{Purpose, Stream};
 
 /// kcal/mol a kelvin, and in a hartree.
-const R: f64 = 0.0019872041;
-const KCAL: f64 = 627.509474;
+pub(super) const R: f64 = 0.0019872041;
+pub(super) const KCAL: f64 = 627.509474;
 const CAL_BAR_CM3: f64 = 1.0 / 41.84;
 
 /// What a row of a fit is of: `x`'s slope of `a`, `rho`'s times `rho`, `a / rho`, `a`.
@@ -371,14 +377,14 @@ impl Free {
     }
 
     /// What the electrons move the free energy by beyond the large networks, box by box, for
-    /// [`Free::moved`]; `molecules` are in a box.
-    fn beyond(&self, boxes: &[Solve], molecules: f64) -> Vec<[f64; 4]> {
+    /// [`Free::moved`]; or whatever is last in each of `boxes` beyond all before it. `molecules` are in a box.
+    fn beyond(&self, what: &str, boxes: &[Solve], molecules: f64) -> Vec<[f64; 4]> {
         let (d, e): (Vec<_>, Vec<_>) = boxes.iter().map(|b| ((b.0, b.1), (b.0, b.2))).unzip();
         let ((small, _), (large, scatter)) = (self.smooth(&d), self.smooth(&e));
         let off = |fit: &Fit, v: &([f64; 2], f64)| v.1 - fit.at(1.0 / v.0[0] / self.most[0], v.0[1] / self.most[1], Of::Whole);
         // As energies, which is how they are alike: k times a kelvin, squared.
         let both = d.iter().zip(&e).map(|(a, b)| off(&small, a) * off(&large, b) * a.0[0] * a.0[0]).sum::<f64>() / boxes.len() as f64;
-        println!("electrons less the large networks: {} boxes scatter about one smooth function by {:.2} kcal/mol a box, and share {:+.2} squared with what the small one misses", boxes.len(), scatter * R, both * R * R);
+        println!("{what}: {} boxes scatter about one smooth function by {:.2} kcal/mol a box, and share {:+.2} squared with what was missed before", boxes.len(), scatter * R, both * R * R);
         boxes.iter().map(|([t, r], _, e)| [*t, *r, (e - (0.5 * scatter * scatter + both) / (t * t)) / molecules, scatter / t / molecules]).collect()
     }
 
@@ -519,7 +525,7 @@ fn solves(surface: &Surface, nets: &[Large], boxes: &str, conditions: &str) -> R
 
 /// The program: see the module.
 pub fn run(args: Vec<String>) {
-    let usage = "phys-properties SURFACE BAR,BAR.. RUNS.. [-- A.large,B.large RUNS_OF_EVERY_BEAD.. [-- SOLVED=BOXES.txt CONDITIONS]]";
+    let usage = "phys-properties SURFACE BAR,BAR.. RUNS.. [-- A.large,B.large RUNS_OF_EVERY_BEAD.. [-- SOLVED=BOXES.txt CONDITIONS [-- SAID SAID=MOLECULES.txt,..]]]";
     let parts: Vec<&[String]> = args.split(|a| a == "--").collect();
     let [surface, bars, runs @ ..] = parts[0] else { panic!("{usage}") };
     let read = |f: &str| std::fs::read_to_string(f).unwrap_or_else(|e| panic!("{f}: {e}"));
@@ -541,13 +547,30 @@ pub fn run(args: Vec<String>) {
     let free = Free::new(&all, virial.clone(), molar, None);
     // What each step moves the free energy by, one upon another.
     let mut moves: Vec<(&str, Vec<[f64; 4]>)> = Vec::new();
+    // And what each other functional does after them all: inside molecules, and between.
+    let mut others: Vec<(String, Vec<[f64; 4]>, Vec<[f64; 4]>)> = Vec::new();
     if let Some([nets, dirs @ ..]) = parts.get(1) {
         let nets: Vec<Large> = nets.split(',').map(|f| Large::read(&read(f)).expect("a large network")).collect();
         moves.push(("on the large networks' surface", dirs.iter().flat_map(|d| misses(&surface, &nets, d).expect("runs of every bead")).collect()));
         if let Some(solved) = parts.get(2) {
             let [boxes, conditions] = solved else { panic!("{usage}") };
             let (solved, molecules) = solves(&surface, &nets, boxes, conditions).expect("solved boxes");
-            moves.push(("on the electrons'", free.beyond(&solved, molecules)));
+            moves.push(("on the electrons'", free.beyond("electrons less the large networks", &solved, molecules)));
+            if let Some([said, molecules_said]) = parts.get(3) {
+                let known = super::other::alone(&surface, molecules_said).expect("the lone molecule's shapes");
+                let list = boxes.split_once('=').expect("read before").1;
+                let names: Vec<_> = super::teach::boxes(&surface, list.as_ref(), boxes.split_once('=').expect("read before").0.as_ref()).expect("read before").into_iter().map(|b| (b.name, b.solved.a)).collect();
+                let between = super::other::between(&surface, &known, said, &names).expect("what the others say of the boxes");
+                let mut inside: Vec<Vec<[f64; 4]>> = vec![Vec::new(); known.len()];
+                for d in dirs {
+                    inside.iter_mut().zip(super::other::inside(&surface, &known, d).expect("runs of every bead")).for_each(|(a, b)| a.extend(b));
+                }
+                for (((name, own), between), inside) in known.iter().zip(between).zip(inside) {
+                    println!("{name}: of a molecule alone known to {:.3} kcal/mol", own.held * KCAL);
+                    let rows: Vec<Solve> = solved.iter().zip(between).map(|((s, d, e), x)| (*s, d + e, x * KCAL / (R * s[0]))).collect();
+                    others.push((name.clone(), inside, free.beyond(name, &rows, molecules)));
+                }
+            }
         }
     }
     println!("the second virial coefficient at {hot:.0} K: {:.1} cm3/mol, at {:.0} K {:.0}", virial.at(hot) * molar, 0.4 * hot, virial.at(0.4 * hot) * molar);
@@ -565,14 +588,18 @@ pub fn run(args: Vec<String>) {
     }
     // Drawn again within the runs' errors, for the errors of what is read off.
     let mut stream = Stream::at(1, 4, 0, Purpose::Teaching);
-    let mut again = |steps: usize| -> Free {
+    let mut again = |by: &[&Vec<[f64; 4]>]| -> Free {
         let some: Vec<State> = all.iter().map(|s| State { energy: [s.energy[0] + s.energy[1] * stream.normal(), s.energy[1]], pressure: [s.pressure[0] + s.pressure[1] * stream.normal(), s.pressure[1]], ..*s }).collect();
-        moves[..steps].iter().fold(Free::new(&some, virial.clone(), molar, Some(free.parts[0].shape)), |f, (_, by)| f.moved(&by.iter().map(|m| [m[0], m[1], m[2] + m[3] * stream.normal(), m[3]]).collect::<Vec<_>>()))
+        by.iter().fold(Free::new(&some, virial.clone(), molar, Some(free.parts[0].shape)), |f, by| f.moved(&by.iter().map(|m| [m[0], m[1], m[2] + m[3] * stream.normal(), m[3]]).collect::<Vec<_>>()))
     };
-    for steps in 0..=moves.len() {
-        println!("{}:", if steps == 0 { "as it was run" } else { moves[steps - 1].0 });
-        let f = moves[..steps].iter().fold(free.clone(), |f, (_, by)| f.moved(by));
-        let drawn: Vec<Free> = (0..20).map(|_| again(steps)).collect();
+    let whole: Vec<&Vec<[f64; 4]>> = moves.iter().map(|m| &m.1).collect();
+    let mut ways: Vec<(String, Vec<&Vec<[f64; 4]>>)> = vec![("as it was run".into(), Vec::new())];
+    ways.extend(moves.iter().enumerate().map(|(i, m)| (m.0.to_string(), whole[..=i].to_vec())));
+    ways.extend(others.iter().map(|(name, inside, between)| (format!("on {name}'s electrons"), [&whole[..], &[inside, between]].concat())));
+    for (name, by) in &ways {
+        println!("{name}:");
+        let f = by.iter().fold(free.clone(), |f, by| f.moved(by));
+        let drawn: Vec<Free> = (0..20).map(|_| again(by)).collect();
         let say = |what: String, of: &(dyn Fn(&Free) -> Option<f64> + Sync), digits: usize| {
             let got: Vec<f64> = shared(&drawn, of).into_iter().flatten().collect();
             let m = got.iter().sum::<f64>() / got.len().max(1) as f64;
@@ -711,7 +738,7 @@ mod tests {
             let (x, y) = (stream.normal(), stream.normal());
             ([t, r], a * x / t, miss(t, r) + b * (shared * x + (1.0f64 - shared * shared).sqrt() * y) / t)
         }).collect();
-        let moves = f.beyond(&boxes, 8.0);
+        let moves = f.beyond("a box", &boxes, 8.0);
         let scatter = moves[0][3] * 8.0 * moves[0][0];
         println!("scatter {scatter:.0} K for {b}");
         assert!((scatter / b - 1.0).abs() < 0.2, "{scatter}");

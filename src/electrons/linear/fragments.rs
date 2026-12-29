@@ -252,7 +252,7 @@ impl Molecules {
             from += s.size();
         }
         let n = problem.basis.size;
-        let settings = Settings { periodic: None, coarse: Coarse::Never, breakpoint: None, start: Start::Given, ..settings.clone() };
+        let settings = Settings { periodic: None, coarse: Coarse::Never, breakpoint: None, start: Start::Given, others: Vec::new(), ..settings.clone() };
         let part = |piece: &Vec<(usize, [f64; 3])>| {
             let mine: Vec<usize> = (0..owner.len()).filter(|s| piece.iter().any(|(a, _)| *a == owner[*s])).collect();
             let place = |a: usize| piece.iter().find(|(b, _)| *b == a).expect("the piece's atom").1;
