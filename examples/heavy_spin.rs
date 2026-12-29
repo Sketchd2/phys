@@ -1,4 +1,4 @@
-//! Why `element::derive` leaves iron and nickel without d electrons: the
+//! Why `element::derive` left iron and nickel without d electrons: the
 //! atom solved on a fixed generous basis, with and without d functions, at
 //! each number of unpaired electrons. `heavy_spin <z>`.
 use phys::electrons::{atom::solve, functional::Functional};

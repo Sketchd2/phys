@@ -18,9 +18,19 @@
 //! (`x = cos t`), the integrand vanishes at both ends — as `(pi - t)^5` at the
 //! nucleus and exponentially far out — so it is a smooth odd function, its sine
 //! series converges spectrally, and the series integrates term by term.
+//!
+//! # Which levels are filled
+//!
+//! The lowest, in whole levels but for the last — and where that has no answer,
+//! because filling a level lifts it above its neighbour, the two share their
+//! electrons in fractions ([`super::share`]), and the field is extrapolated from
+//! there on, not only damped. Before that was here iron, nickel
+//! and every other atom with an open d shell beside an s never settled, and
+//! `element::derive` took them for impossible and gave iron no d electrons.
 
 use super::functional::{evaluate, Functional};
 use super::linalg::{generalised, orthogonaliser, Matrix};
+use super::share::{held, Counts, Extrapolation, Sharing, SWINGS};
 
 /// The answer for one atom.
 #[derive(Debug, Clone)]
@@ -139,6 +149,10 @@ fn radial_norm(a: f64, l: usize) -> f64 {
     1.0 / integral.sqrt()
 }
 
+/// While electrons are shared, a field has settled when no level that holds any,
+/// or the next above, moved by more than this in an iteration, hartree.
+const LEVELS_STILL: f64 = 1e-7;
+
 /// Radial points used. Validated against the three-dimensional solver.
 pub const RADIAL_POINTS: usize = 600;
 
@@ -147,73 +161,6 @@ pub const RADIAL_POINTS: usize = 600;
 pub fn solve(z: f64, alpha: f64, beta: f64, exponents: &[Vec<f64>], f: Functional, max_iter: usize, tol: f64) -> Atom {
     let functions: Vec<Vec<Vec<(f64, f64)>>> = exponents.iter().map(|ex| ex.iter().map(|&a| vec![(a, 1.0)]).collect()).collect();
     solve_functions(z, alpha, beta, &functions, f, max_iter, tol)
-}
-
-/// Fillings a solve may change its mind about, after its first [`UNDECIDED_FROM`] steps, before
-/// it is taken that no filling with whole levels agrees with itself.
-const UNDECIDED: usize = 8;
-const UNDECIDED_FROM: usize = 20;
-
-/// How much of each step's density is taken while counts are held. Eight 3d electrons of iron with
-/// their spins paired are bound by a hundredth of a hartree and answer a change of the field so strongly
-/// that the 0.4 of the ordinary steps never settles; at 0.2 they do.
-const HELD_MIX: f64 = 0.2;
-
-/// Levels nearer than this, hartree, are level with each other. The energy's slope with what is
-/// moved between two levels is their difference (Janak), so what this leaves is its square: 1e-12.
-const LEVEL: f64 = 1e-6;
-
-/// Electrons of each `l` and spin where filling the lowest levels whole has no answer.
-///
-/// Iron's 3d and 4s cross: with six 3d electrons the 3d level lies below the 4s one, and with
-/// seven above it, so filling whichever is lower swaps an electron back and forth for ever
-/// (500 steps, then a tolerance that was never met: `runs/e8f/heavy/solver.md`). The least energy
-/// is between the two, where the levels meet. So the counts are held while the density settles,
-/// and then moved from the higher level to the lower, by the levels' difference over how fast it
-/// has been seen to close.
-struct Shared {
-    /// `[spin][l]`.
-    electrons: [Vec<f64>; 2],
-    /// Of each spin the last move: from which `l`, to which, how many, and the difference it was for.
-    moved: [Option<(usize, usize, f64, f64)>; 2],
-    /// Hartree an electron moved, of each spin.
-    stiffness: [f64; 2],
-}
-
-impl Shared {
-    fn of(electrons: [Vec<f64>; 2]) -> Shared {
-        // A first guess, which the first move corrects: a level rises by some tenths of a hartree an electron.
-        Shared { electrons, moved: [None, None], stiffness: [0.5; 2] }
-    }
-
-    /// Moves electrons to where they would lie lower; `false` where nothing would, at `levels`,
-    /// `(l, spin, level, electrons in it)` lowest first in each spin.
-    fn level(&mut self, levels: &[(usize, usize, f64, f64)]) -> bool {
-        let mut any = false;
-        for spin in 0..2 {
-            let of = || levels.iter().filter(|x| x.1 == spin);
-            let room = |x: &(usize, usize, f64, f64)| (2 * x.0 + 1) as f64 - x.3;
-            let Some(high) = of().filter(|x| x.3 > 1e-12).last() else { continue };
-            let Some(low) = of().find(|x| x.0 != high.0 && room(x) > 1e-12) else { continue };
-            let apart = high.2 - low.2;
-            if apart < LEVEL {
-                continue;
-            }
-            if let Some((from, to, how_many, was)) = self.moved[spin] {
-                // The same two levels again: how far they closed, or passed each other.
-                let now = if (from, to) == (high.0, low.0) { Some(apart) } else if (to, from) == (high.0, low.0) { Some(-apart) } else { None };
-                if let Some(now) = now.filter(|now| was - now > 1e-3 * how_many) {
-                    self.stiffness[spin] = (was - now) / how_many;
-                }
-            }
-            let how_many = (apart / self.stiffness[spin]).min(high.3).min(room(low));
-            self.electrons[spin][high.0] -= how_many;
-            self.electrons[spin][low.0] += how_many;
-            self.moved[spin] = Some((high.0, low.0, how_many, apart));
-            any = true;
-        }
-        any
-    }
 }
 
 /// As [`solve`], with each radial function of angular momentum `l` any
@@ -274,11 +221,23 @@ pub fn solve_functions(z: f64, alpha: f64, beta: f64, functions: &[Vec<Vec<(f64,
     let mut last = f64::INFINITY;
     let mut converged = false;
     let mut iterations = 0;
-    let mut shared: Option<Shared> = None;
-    let mut filled: Option<[Vec<f64>; 2]> = None;
-    let mut undecided = 0;
-    for it in 0..max_iter {
-        iterations = it + 1;
+    // The electrons in each angular momentum: in the last filling, and in the
+    // mixed density; how often the filling changed; and, once it swings, the
+    // sharing that takes over, with the levels it last saw.
+    let mut filled: Counts = [vec![0.0; lmax], vec![0.0; lmax]];
+    let mut mixed = filled.clone();
+    let mut swings = 0;
+    let mut sharing: Option<Sharing> = None;
+    let mut extrapolation = Extrapolation::new();
+    // What a miss in the density and in its slope counts for: the density's
+    // own volume, and nothing for the slope, which follows it.
+    let weight: Vec<f64> = (0..4 * n).map(|i| if i < 2 * n { 4.0 * PI * g.w[i % n] } else { 0.0 }).collect();
+    let mut seen: [Vec<Vec<f64>>; 2] = [Vec::new(), Vec::new()];
+    // Iterations since what is filled was last decided: `max_iter` is a
+    // budget for one field to settle, and sharing settles several.
+    let mut it = 0;
+    while it < max_iter {
+        iterations += 1;
         let total: Vec<f64> = (0..n).map(|p| rho[0][p] + rho[1][p]).collect();
         let vh = hartree(&g, &table, &total);
         let mut vx = [vec![0.0; n], vec![0.0; n]];
@@ -332,13 +291,18 @@ pub fn solve_functions(z: f64, alpha: f64, beta: f64, functions: &[Vec<Vec<(f64,
             let mut idx: Vec<usize> = (0..all.len()).filter(|&k| all[k].1 == spin).collect();
             idx.sort_by(|&a, &b| all[a].2.total_cmp(&all[b].2));
             let mut left = counts[spin];
-            let mut held = shared.as_ref().map(|s| s.electrons[spin].clone());
+            let mut below = vec![0; lmax];
+            let mut now = vec![0.0; lmax];
             for &k in &idx {
                 let (l, _, e, ref c) = all[k];
                 let deg = (2 * l + 1) as f64;
-                let left = held.as_mut().map_or(&mut left, |h| &mut h[l]);
-                let take = left.clamp(0.0, deg);
-                *left -= take;
+                let take = match &sharing {
+                    None => left.clamp(0.0, deg),
+                    Some(s) => held(s.counts[spin][l], l, below[l]),
+                };
+                left -= take;
+                below[l] += 1;
+                now[l] += take;
                 levels.push((l, spin, e, take / deg));
                 if take <= 0.0 {
                     continue;
@@ -363,6 +327,10 @@ pub fn solve_functions(z: f64, alpha: f64, beta: f64, functions: &[Vec<Vec<(f64,
                     new_drho[spin][p] += take * 2.0 * rv * dv / (4.0 * PI);
                 }
             }
+            if it > 3 && now != filled[spin] {
+                swings += 1;
+            }
+            filled[spin] = now;
         }
         // The energy of the new orbitals' density, every term evaluated on it.
         let tot_new: Vec<f64> = (0..n).map(|p| new_rho[0][p] + new_rho[1][p]).collect();
@@ -378,29 +346,67 @@ pub fn solve_functions(z: f64, alpha: f64, beta: f64, functions: &[Vec<Vec<(f64,
         let change = (energy - last).abs();
         last = energy;
         // Damped density mixing; the first step takes the new density whole.
-        let mix = if it == 0 { 1.0 } else if shared.is_some() { HELD_MIX } else { 0.4 };
+        let mix = if iterations == 1 { 1.0 } else { 0.4 };
+        if sharing.is_some() {
+            let join = |a: &[Vec<f64>; 2], b: &[Vec<f64>; 2]| -> Vec<f64> { [&a[0], &a[1], &b[0], &b[1]].into_iter().flatten().cloned().collect() };
+            let next = extrapolation.next(&join(&rho, &drho), &join(&new_rho, &new_drho), &weight, mix);
+            for s in 0..2 {
+                rho[s].copy_from_slice(&next[s * n..(s + 1) * n]);
+                drho[s].copy_from_slice(&next[(s + 2) * n..(s + 3) * n]);
+                // A combination of densities may dip below none where there is
+                // next to none.
+                for p in 0..n {
+                    rho[s][p] = rho[s][p].max(0.0);
+                }
+            }
+        } else {
+            for s in 0..2 {
+                for p in 0..n {
+                    rho[s][p] = mix * new_rho[s][p] + (1.0 - mix) * rho[s][p];
+                    drho[s][p] = mix * new_drho[s][p] + (1.0 - mix) * drho[s][p];
+                }
+            }
+        }
         for s in 0..2 {
-            for p in 0..n {
-                rho[s][p] = mix * new_rho[s][p] + (1.0 - mix) * rho[s][p];
-                drho[s][p] = mix * new_drho[s][p] + (1.0 - mix) * drho[s][p];
+            for (m, n) in mixed[s].iter_mut().zip(&filled[s]) {
+                *m = mix * n + (1.0 - mix) * *m;
             }
         }
-        if it > 3 && change < tol && !shared.as_mut().is_some_and(|s| s.level(&levels.iter().map(|x| (x.0, x.1, x.2, x.3 * (2 * x.0 + 1) as f64)).collect::<Vec<_>>())) {
-            converged = true;
-            break;
-        }
-        if shared.is_none() {
-            let mut now = [vec![0.0; lmax], vec![0.0; lmax]];
-            for (l, spin, _, share) in &levels {
-                now[*spin][*l] += share * (2 * l + 1) as f64;
+        it += 1;
+        match &mut sharing {
+            None => {
+                if it > 4 && change < tol {
+                    converged = true;
+                    break;
+                }
+                if swings > SWINGS || it == max_iter {
+                    // From the electrons the mixed density holds, which is
+                    // already an average over the swing.
+                    sharing = Some(Sharing::new(mixed.clone()));
+                    it = 0;
+                }
             }
-            if it >= UNDECIDED_FROM && filled.as_ref().is_some_and(|f| *f != now) {
-                undecided += 1;
+            Some(sharing) => {
+                // The levels decide here, and are of first order in what is
+                // left to settle where the energy is of second.
+                let mut levels: [Vec<Vec<f64>>; 2] = [vec![Vec::new(); lmax], vec![Vec::new(); lmax]];
+                for (l, spin, e, _) in &all {
+                    levels[*spin][*l].push(*e);
+                }
+                let occupied = |s: usize, l: usize| (filled[s][l] / (2 * l + 1) as f64).floor() as usize + 1;
+                let still = (0..2).all(|s| (0..lmax).all(|l| {
+                    seen[s].get(l).is_some_and(|old: &Vec<f64>| old.iter().zip(&levels[s][l]).take(occupied(s, l)).all(|(a, b)| (a - b).abs() < LEVELS_STILL))
+                }));
+                if it > 4 && change < tol && still {
+                    if sharing.settled(&levels) {
+                        converged = true;
+                        break;
+                    }
+                    extrapolation = Extrapolation::new();
+                    it = 0;
+                }
+                seen = levels;
             }
-            if undecided == UNDECIDED {
-                shared = Some(Shared::of(now.clone()));
-            }
-            filled = Some(now);
         }
     }
     Atom { energy, converged, iterations, levels, potential, orbitals, coefficients, z }

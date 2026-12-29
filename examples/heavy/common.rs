@@ -5,9 +5,10 @@ use phys::electrons::element::{derive, ElementBasis};
 use phys::electrons::functional::Functional;
 use std::fmt::Write;
 
-/// The basis of element `z` derived to `tolerance`, from `runs/e8f/heavy/basis` if it is there.
+/// The basis of element `z` derived to `tolerance`, from `runs/e8f/heavy/basis` (or the directory `BASES`) if it is there.
 pub fn basis_of(z: u32, tolerance: f64) -> ElementBasis {
-    let path = format!("{}/runs/e8f/heavy/basis/{z}-{tolerance:e}.txt", env!("CARGO_MANIFEST_DIR"));
+    let kept = std::env::var("BASES").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/runs/e8f/heavy/basis").to_string());
+    let path = format!("{kept}/{z}-{tolerance:e}.txt");
     if let Ok(t) = std::fs::read_to_string(&path) {
         return read(&t);
     }
@@ -18,7 +19,7 @@ pub fn basis_of(z: u32, tolerance: f64) -> ElementBasis {
 
 /// Rust prints the shortest decimal that reads back as the same bits, so nothing is lost.
 fn written(b: &ElementBasis) -> String {
-    let mut s = format!("z {} unpaired {} energy {:?} evaluations {} error {:?}\n", b.z, b.unpaired, b.energy, b.evaluations, b.contraction_error);
+    let mut s = format!("z {} unpaired {} energy {:?} evaluations {} error {:?} unsettled {}\n", b.z, b.unpaired, b.energy, b.evaluations, b.contraction_error, b.unsettled);
     for (name, list) in [("shell", &b.shells), ("free", &b.free), ("polarisation", &b.polarisation)] {
         for (l, e) in list {
             writeln!(s, "{name} {l} {}", e.iter().map(|x| format!("{x:?}")).collect::<Vec<_>>().join(" ")).unwrap();
@@ -33,7 +34,7 @@ fn written(b: &ElementBasis) -> String {
 fn read(t: &str) -> ElementBasis {
     let mut lines = t.lines();
     let h: Vec<&str> = lines.next().expect("a head").split(' ').collect();
-    let mut b = ElementBasis { z: h[1].parse().unwrap(), shells: vec![], unpaired: h[3].parse().unwrap(), energy: h[5].parse().unwrap(), evaluations: h[7].parse().unwrap(), contracted: vec![], occupation: vec![], free: vec![], polarisation: vec![], contraction_error: h[9].parse().unwrap() };
+    let mut b = ElementBasis { z: h[1].parse().unwrap(), shells: vec![], unpaired: h[3].parse().unwrap(), energy: h[5].parse().unwrap(), evaluations: h[7].parse().unwrap(), contracted: vec![], occupation: vec![], free: vec![], polarisation: vec![], contraction_error: h[9].parse().unwrap(), unsettled: h.get(11).map_or(0, |x| x.parse().unwrap()) };
     for line in lines {
         let w: Vec<&str> = line.split_whitespace().collect();
         let l: usize = w[1].parse().unwrap();

@@ -1,6 +1,6 @@
 //! Open shells, no relativity: NIST's spin-polarised atoms on their stated
 //! configurations, and where the energy's minimum over the 3d and 4s
-//! occupations really is, which `element::derive` does not find for iron and
+//! occupations really is, which `element::derive` did not find for iron and
 //! nickel. `[alpha, beta]` per open shell.
 use phys::electrons::{functional::{evaluate, Functional}, relativity::*};
 #[path = "../tests/support/nist_functional.rs"]

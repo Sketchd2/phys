@@ -1,11 +1,12 @@
 # Relativity in single atoms (stage E10's measurements)
 
 Branch `claude/heavy-relativity`, 29 December 2026. **E10 is the owner's and is not decided here**; section 6 puts it
-with one recommendation. Everything new is off: nothing in the engine calls `src/electrons/relativity.rs`, and
-`atom.rs` changed only in which of its helpers that file may see.
+with one recommendation. The relativity is off: nothing in the engine calls
+`src/electrons/relativity.rs`. One thing is on, the mend of the wrong atoms (section 1).
 
-**Since (the orchestrator, the same evening):** section 1's fix was made on `claude/heavy-solver` (ddb8303b) and checked against this report's own minima: iron -1261.21880
-(LDA; -1261.2189 here), silver -5195.01757 and tin -6019.95135, with 4, 1 and 2 unpaired; H, C, N, O, Ne, Cl and Ar come out the same to the bit, LDA and PBE.
+**Which mend stands (the orchestrator, the same evening):** this branch's, 00fa891d, not `claude/heavy-solver`'s ddb8303b. On the merged tree H, C, N, O, Ne, Cl and Ar
+come out the same to the bit in LDA and PBE, and iron -1261.218795 (LDA), tin -6019.951346 (LDA) and -6024.875784 (PBE), with 4, 2 and 2 unpaired. It is slow on some:
+iron in PBE to 1e-5 had not finished in 300 s, its ion still unsettled after about 550 rounds.
 
 **Next step:** none open on this branch. What would come next if E10 is decided is in section 6.
 
@@ -14,8 +15,9 @@ all treatments on all atoms: `tables.md` (made by `tables.py`).
 
 ## In short
 
-1. **Iron, nickel, silver and tin come out of `element::derive` as the wrong atoms.** This has nothing to do with
-   relativity and blocks metals whatever E10 decides. Not fixed; it needs a go-ahead, because it changes answers.
+1. **Iron, nickel, silver and tin came out of `element::derive` as the wrong atoms, and are mended** (commit 00fa891, by
+   itself). Nothing to do with relativity. Hydrogen to argon, copper and krypton are the same to the last bit; potassium
+   to xenon all settle. **The other child had made the same mend apart from this one, and the two conflict**: section 1.
 2. **Relativity matters well before Z = 36**, the figure in the plan. Copper's 3d-4s gap shrinks by 43%, its ionisation
    energy rises 3%; iron and nickel 1.5% and 1.9%. At chlorine and oxygen it is worth about 0.2 kcal/mol of a bond, and
    between two water molecules 0.003 to 0.006 kcal/mol.
@@ -27,31 +29,70 @@ all treatments on all atoms: `tables.md` (made by `tables.py`).
 
 ## 1. The atoms as they are
 
-`element::derive(z, f, 1e-4)`, against the same functional in a much larger basis on the right configuration (LDA):
+`element::derive(z, f, 1e-4)` before and after the mend, against a second solver (`relativity.rs`, relativity off) in a
+much larger basis, told the occupation. Hartree, unpaired electrons:
 
-| | derive: energy, unpaired | right: energy, configuration | too high by |
-|---|---|---|---|
-| Fe | -1255.3306, 0, **no d electrons** | -1261.2189, about d6.4 s1.6, 4 unpaired | 5.89 |
-| Ni | -1493.3805, 0, **no d electrons** | -1505.6613, d9 s1, 2 | 12.28 |
-| Cu | -1637.78101, 1 | -1637.78117, d10 s1, 1 | 0.00016 |
-| Kr | -2750.13326, 0 | -2750.13329, 0 | 0.00003 |
-| Ag | -5194.7065, **3** | -5195.0177, d10 s1, 1 | 0.31 |
-| Sn | -6019.9328, **0** | -6019.9514, s2 p2, 2 | 0.019 |
+| | before | after | larger basis | after is high by |
+|---|---|---|---|---|
+| Fe, LDA | -1255.33062, 0, no d electrons | **-1261.21880, 4, d6.39 s1.61** | -1261.21885 | 0.05 mHa |
+| Fe, PBE | -1257.59438, 0 | -1263.43626, 4, d6.34 s1.66 | -1263.43627 (this solver) | 0.01 |
+| Ni, LDA | -1493.38050, 0, no d electrons | **-1505.66110, 2, d9 s1** | -1505.66125 | 0.15 |
+| Ni, PBE | -1495.86526, 0 | -1508.07683, 2 | -1508.07695 | 0.12 |
+| Ag, LDA | -5194.70653, 3 | **-5195.01757, 1, d10 s1** | -5195.01766 | 0.09 |
+| Ag, PBE | -5199.27368, 3 | -5199.58155, 1 | -5199.58163 | 0.08 |
+| Sn, LDA | -6019.93280, 0 | **-6019.95135, 2, s2 p2** | -6019.95140 | 0.05 |
+| Sn, PBE | -6024.85233, 0 | -6024.87558, 2 | -6024.87570 | 0.12 |
+| Cu, Kr | -1637.78101, 1; -2750.13326, 0 | the same to the bit | -1637.78117; -2750.13329 | 0.16; 0.03 |
 
-With PBE the same four are wrong: Fe -1257.594 against -1263.436, Ni -1495.865 against -1508.077, Ag -5199.274 against
--5199.582, Sn -6024.8523 against -6024.8757.
+**What was wrong** (`logs/spin-probe.txt`): the spin was chosen on s and p functions, before any d function was there; and
+with d functions the filling swung between 3d and 4s for ever, never settled, and was read as infinite energy.
 
-Where the configuration is right **the basis is good**: 0.16 mHa for copper, 0.03 for krypton, and for tin 0.05 on the
-closed-shell atom it chose. The trouble is finding the ground state, for two reasons, both probed (`logs/spin-probe.txt`):
+**The mend** (`src/electrons/share.rs`, called from `atom.rs`; `element.rs`):
 
-* **The spin is chosen on s and p functions only**, before any d function is tried.
-* **With d functions the field then never settles.** Whole shells swing between 3d and 4s each step (iron, none
-  unpaired: not converged in 500). `derive` reads that as infinite energy, so "d does not help", and stops.
+* The spin is tried with every angular momentum from the start.
+* A filling that has changed its mind more than 20 times is taken over: electrons are held in each angular momentum while the
+  field settles, then moved from the highest level that has any to the lowest with room until the two are equal (Janak: that
+  is the energy's minimum) or one runs out. No smearing width, no configuration. The unpaired number stays whole.
+* From there the field is extrapolated (Anderson) and not only damped: nickel with half an electron too many, electrons
+  held, sloshed 0.9 hartree wide for ever under damping, and `derive` answered with 193 functions instead of 106.
+* An atom that does not settle says so on standard error and is counted in `ElementBasis::unsettled`.
 
-Iron's minimum lies where no whole-electron rule can find it: 0.4 of an electron moved from the minority 4s to 3d, where
-the two levels meet at -0.161 (PBE likewise). Nickel's is d9 s1 (NIST tabulates d8 s2, 0.057 higher in LDA; which of the
-two nature prefers is within a functional's error). **What a fix takes:** choose the spin with d present, and let two
-levels that meet share the last electron. Light elements should be required to come out bit for bit the same.
+**It is the minimum**: iron from `atom` and from the second solver told its fractions agree to 3e-6, and a tenth of an electron
+either way costs 0.35 and 0.37 mHa (`tests/relativity.rs`).
+
+**Nothing light moved**: H to Ar, Cu and Kr, LDA and PBE, at 1e-4 and at the 1e-5 `molecule::element_basis` uses, every
+field compared exactly: 80 of 80 the same (`examples/heavy_unmoved.rs`). An atom that settles never reaches the new code.
+
+**Planted**: sharing off, damping only, spin on s and p only; each fails a test in `tests/heavy_atoms.rs`, and all but the
+nickel ion's were also run on the old code, where they fail.
+
+**The row, potassium to xenon, LDA** (`logs/row.txt`): 36 of 36 settle, 5 to 91 s each. The spin is the measured atom's
+except for Ti 4 (2 measured), V 5 (3), Zr 4 (2) and Rh 1 (3). That is the functional, not the search: solved directly, the
+measured spin lies 10 to 35 mHa higher in LDA and in PBE alike (`logs/spins.txt`). Local functionals are known to favour d
+over s in these atoms ([Maniar and others 2024](https://arxiv.org/abs/2409.07438) and what it cites). Measured spins are
+from memory, not looked up.
+
+**Two mends of one thing.** The other child, not knowing of this one, made the same mend on `claude/heavy-solver`
+(ddb8303). Both compared on the same machine:
+
+| | this one, 00fa891 | the other, ddb8303 |
+|---|---|---|
+| Fe, Co, Ni derived (LDA; Ni also PBE) | -1261.218795, -1380.183348, -1505.661098, -1508.076826 | the same to every printed digit, same spins; same function counts for Fe and Ni |
+| `tests/heavy_atoms.rs` | pass | pass (but for the `unsettled` lines, which it lacks) |
+| steps: Fe; Ni anion LDA, PBE | 96; 221, 215 | 207; 341, 205 |
+| Fe and Ni forced to no unpaired electrons (LDA) | -1261.13542, -1505.65556 | -1261.12492, -1505.64513: some 10 mHa higher |
+| an atom that does not settle | said, and counted | silent infinite energy, as before |
+| size | 263 lines in a file of its own, and Anderson mixing | 67 lines in `atom.rs`, damping 0.2 |
+
+A cherry-pick of either onto the other's branch conflicts in `atom.rs` and `element.rs`. Neither is wrong for a ground
+state; I would keep this one, for the lower excited spins and because it says when it fails. Not merged by me: it is the
+orchestrator's to choose.
+
+**What it shares with smearing in a molecule or metal.** Both rest on one condition: levels with a part of an electron are
+equal. Smearing meets it through a width, for many levels at once, and its answer goes to this one's as the width goes to
+zero. Holding occupations and moving pairs suits an atom's few levels and would not scale to a band. What could be common is
+the extrapolation and the test that levels, not only the energy, have stopped. A molecule's first density already takes
+fractions, from `ElementBasis::occupation`, so nothing there needs changing.
 
 **Against published values.** In NIST's own functional (Vosko-Wilk-Nusair, `tests/support/nist_functional.rs`; the
 engine's Perdew-Wang puts copper 12 mHa and tin 21 mHa higher, which is why the engine's totals do not match NIST's
@@ -203,9 +244,11 @@ The search `derive` makes, on the right configurations (`logs/basis.txt`):
   does not change. With a nucleus of real size tin needs 38 s, tightest 3.9e8, instead of 44 and 2.2e10.
 * **The contraction must be made with relativity.** Orbitals contracted without it leave copper 2.8 and tin 48 hartree too
   high and move the last s level by 2.3 and 11.8 mHa, which is a third or more of the effect sought.
-* **Tin stays small:** 93 functions as `derive` contracts it, polarisation included (120 counted Cartesian, as the solver
-  does); copper 101 (133). Water has 137. Tin's 93 was derived on the wrong spin; the count without polarisation, 42, is
-  the same on the unpolarised atom, but the polarisation part should be made again once section 1 is fixed.
+* **Tin is not small, as an earlier version of this report said.** Its 93 functions were derived on the wrong atom. As it is
+  derived now (LDA; PBE), polarisation included, with the count as Cartesians, which is how the solver counts, in brackets:
+  Sn 126 (163); 135 (172). Fe 118 (152); 114 (147). Ni 106 (139); 107 (140). Ag 131 (174); 134 (177). Cu, unchanged, 101 (133); 107. Water has 137.
+* The table's last column was made on unpolarised atoms at whole configurations (Fe d6 s2, Ni d8 s2), so it is good for the
+  comparison with and without relativity but not as a count: **that comparison has not been repeated on the mended atoms.**
 
 ## 6. E10: the options
 
@@ -220,7 +263,7 @@ The search `derive` makes, on the right configurations (`logs/basis.txt`):
 **Recommendation: A, for every element, from hydrogen up,** switched on as one change. Using it only for heavy atoms would
 put a boundary by hand where nature has none.
 
-*What A costs.* (1) The fix of section 1, needed anyway. (2) `derive` run with relativity, storing X, R and the atom's
+*What A costs.* (1) Section 1's mend, which is made. (2) `derive` run with relativity, storing X, R and the atom's
 two fields; the atomic part exists on this branch and takes seconds an element. (3) `p V p` and its gradient in the molecular
 solver, then in the box. (4) **Every stored answer changes** (oxygen's total by 0.06 hartree, water's binding by 0.23
 kcal/mol), so everything derived so far on light molecules is either redone or knowingly kept without relativity. Between
