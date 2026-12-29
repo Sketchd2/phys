@@ -1,0 +1,22 @@
+Z=29 lda E=-1637.781009 unpaired=1 evals=108 11s contraction_error=9.9e-5
+  l=0 n=30 5.0000e-2 .. 1.5715e7 ratio 1.963
+  l=1 n=23 2.5000e-2 .. 6.9856e4 ratio 1.963
+  l=2 n=17 1.6667e-2 .. 5.4622e3 ratio 2.212
+  l=3 n=6 3.3333e-2 .. 8.1000e0 ratio 3.000
+  l=4 n=5 3.3333e-2 .. 1.3967e0 ratio 2.544
+  functions in a molecule: 31 contracted + 70 free = 101
+  free [(0, 3), (1, 5), (2, 4)] polarisation [(3, 2), (4, 2)]
+  l=0 spin=0 e=-320.786360 electrons=1.000
+  l=0 spin=0 e=-38.137931 electrons=1.000
+  l=1 spin=0 e=-33.478104 electrons=3.000
+  l=0 spin=0 e=-4.054127 electrons=1.000
+  l=1 spin=0 e=-2.606197 electrons=3.000
+  l=2 spin=0 e=-0.202065 electrons=5.000
+  l=0 spin=0 e=-0.183503 electrons=1.000
+  l=0 spin=1 e=-320.785129 electrons=1.000
+  l=0 spin=1 e=-38.138920 electrons=1.000
+  l=1 spin=1 e=-33.478636 electrons=3.000
+  l=0 spin=1 e=-4.055037 electrons=1.000
+  l=1 spin=1 e=-2.606562 electrons=3.000
+  l=2 spin=1 e=-0.196744 electrons=5.000
+  converged=true in 28
