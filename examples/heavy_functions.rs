@@ -2,7 +2,7 @@
 //! each angular momentum's exponents, and what a cut of the diffuse ones leaves.
 //!
 //! ```sh
-//! cargo run --profile fast --example heavy_basis -- Z TOLERANCE
+//! cargo run --profile fast --example heavy_functions -- Z TOLERANCE
 //! ```
 #[path = "heavy/common.rs"]
 mod common;

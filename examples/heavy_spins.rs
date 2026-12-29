@@ -2,7 +2,7 @@
 //! which levels are filled. `derive` asks for the spin with s and p functions alone.
 //!
 //! ```sh
-//! cargo run --profile fast --example heavy_spin -- Z
+//! cargo run --profile fast --example heavy_spins -- Z
 //! ```
 use phys::electrons::atom::solve;
 use phys::electrons::functional::Functional;
