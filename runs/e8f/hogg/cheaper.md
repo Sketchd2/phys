@@ -817,20 +817,20 @@ and a fourth part to `phys-properties`): what a functional changes of a molecule
 ### Water, every functional (30 December)
 
 All 36 boxes and 252 lone shapes asked (`02491`, `02492`: 1.9 hours), and six boxes solved anew with a functional itself, with their 48 molecules alone (here). **What asking leaves out**, kcal/mol a molecule between molecules, solved less asked, over the six: vdW-DF1 -0.055 +- 0.004, optB88 -0.008 +- 0.002.
-rev-vdW-DF2 -0.071 by the one box there is so far (`02493-others-check-rev-df2` is on the PC). It hardly differs from box to box, so it is taken off by the density, and what it leaves out of a molecule alone by the molecule's shape (`pc-water/others/mend.py`). The other four are as asked.
+rev-vdW-DF2 -0.071 +- 0.001 (its six solved here, 12 to 15 minutes each on four threads, after the PC lost its power). It hardly differs from box to box, so it is taken off by the density, and what it leaves out of a molecule alone by the molecule's shape (`pc-water/others/mend.py`). The other four are as asked.
 
 | | boils at 1 atm, K | 10 bar | 100 bar | takes, kcal/mol | g/cm3, 313 K | 371 K |
 |---|---|---|---|---|---|---|
 | **measured** | **373.1** | **453.0** | **584.1** | **9.72** | **0.992** | **0.959** |
 | vdW-DF1 | 365.5 +- 2.0 | 447.6 +- 3.6 | 592 +- 10 | 9.34 +- 0.19 | 0.934 +- 0.022 | 0.874 +- 0.026 |
-| rev-vdW-DF2 (one box) | 390.9 +- 2.6 | 472.1 +- 3.3 | 600 +- 6 | 10.40 +- 0.16 | 1.022 +- 0.011 | 0.993 +- 0.015 |
+| rev-vdW-DF2 | 390.9 +- 2.6 | 472.1 +- 3.3 | 600 +- 6 | 10.40 +- 0.16 | 1.022 +- 0.011 | 0.993 +- 0.015 |
 | vdW-DF-cx (asked) | 390.9 +- 2.0 | 474.9 +- 3.5 | 612 +- 7 | 10.14 +- 0.17 | 1.007 +- 0.016 | 0.972 +- 0.017 |
 | **vdW-DF2** (ours) | 391.9 +- 1.5 | 477.7 +- 2.2 | 619 +- 4 | 10.03 +- 0.06 | 1.006 +- 0.004 | 0.972 +- 0.006 |
 | optB86b (asked) | 421.7 +- 3.0 | 509.5 +- 4.1 | 651 +- 7 | 11.23 +- 0.17 | 1.073 +- 0.016 | 1.055 +- 0.017 |
 | optB88 | 427.1 +- 3.0 | 515.8 +- 3.9 | 658 +- 6 | 11.39 +- 0.15 | 1.092 +- 0.023 | 1.078 +- 0.025 |
 | PBE exchange with the first kernel (asked) | 499 +- 2 | 613 +- 4 | 808 +- 7 | 12.4 +- 0.2 | 1.083 +- 0.013 | 1.059 +- 0.017 |
 
-- **None is within a degree**, or within five. vdW-DF1 comes nearest in boiling, 8 K too cold, and has its liquid 6 to 9% too thin; what borrowed functions add would put it some 2 K colder. The three nearest vdW-DF2 are all 18 K too hot.
+- **None is within a degree**, or within five. vdW-DF1 comes nearest in boiling, 8 K too cold, and has its liquid 6 to 9% too thin; without what borrowed functions add it would be some 2 K colder still. The three nearest vdW-DF2 are all 18 K too hot.
 - vdW-DF1's own boxes would not lie where vdW-DF2's do: with a liquid 9% thinner the step is long, and its errors are the least to be trusted here.
 - vdW-DF1 and vdW-DF2 lie either side of the measured, at 1 atm and at 10 bar. A mixture of the two that hits water would be a number fitted to water, which is not what the owner wants (a general method); whether it is right for ammonia as well would say if it is more than that.
 - Ammonia is asked next (`02494` to `02496`).
