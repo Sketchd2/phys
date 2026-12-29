@@ -17,3 +17,6 @@
   2.272 h  round 1: taught 12 boxes
   2.445 h  a look at the liquid: it boils near 252 K, at 0.798 g/cm3; the states are laid by that
   2.608 h  round 2: the arrangements are drawn
+  3.720 h  10 of round-2.txt solved, 400 s each
+  3.720 h  round 2: before it was taught them the network was off its 10 boxes by -4.58, scattered 4.80 meV an atom, forces 99 meV/A; 2 at two sizes push off -8359, 8370 bar
+  3.789 h  round 2: taught 22 boxes
