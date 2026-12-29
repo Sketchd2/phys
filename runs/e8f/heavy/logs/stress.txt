@@ -1,0 +1,12 @@
+Cu 2+: 1.08337 Ha | none -3.069 | Dirac +0.071 | X2C-1e -0.055 | DKH2 -0.072 | ZORA in atom +0.070 | X2C in atom, own field +0.001
+Fe 2+: 0.91625 Ha | none -12.468 | Dirac +0.007 | X2C-1e -0.218 | DKH2 -0.249 | ZORA in atom -0.109 | X2C in atom, own field +0.000
+Sn 2+: 0.76587 Ha | none +1.736 | Dirac +0.676 | X2C-1e -0.136 | DKH2 -0.029 | ZORA in atom -0.520 | X2C in atom, own field +0.000
+Cu with a 2p hole: 34.74780 Ha | none -192.463 | Dirac +3.221 | X2C-1e -15.066 | DKH2 -14.968 | ZORA in atom +61.296 | X2C in atom, own field +0.527
+Fe 3+: 2.17388 Ha | none -4.534 | Dirac +0.023 | X2C-1e -0.083 | DKH2 -0.105 | ZORA in atom +0.048 | X2C in atom, own field +0.002
+Sn 4+: 3.41518 Ha | none -99.996 | Dirac +0.770 | X2C-1e -1.046 | DKH2 -1.591 | ZORA in atom -0.838 | X2C in atom, own field +0.003
+Fe with a 2p hole: 26.68187 Ha | none -94.888 | Dirac +1.566 | X2C-1e -9.807 | DKH2 -9.723 | ZORA in atom +36.099 | X2C in atom, own field +0.338
+Fe with a 1s hole: 262.82154 Ha | none -2434.871 | Dirac -1.799 | X2C-1e -116.879 | DKH2 -134.383 | ZORA in atom +2245.855 | X2C in atom, own field +44.621
+Sn with a 3d hole: 18.14166 Ha | none +273.333 | Dirac -0.996 | X2C-1e -2.953 | DKH2 -2.018 | ZORA in atom +35.525 | X2C in atom, own field +0.099
+O 2-, 1 e more: -0.11519 Ha (NOT CONVERGED) | none +52.231? | Dirac +2.900? | X2C-1e +665.563? | DKH2 +47.444? | ZORA in atom +1.732? | X2C in atom, own field +0.036?
+O 6+: 15.88448 Ha | none -7.602 | Dirac +0.003 | X2C-1e -0.685 | DKH2 -0.686 | ZORA in atom -0.245 | X2C in atom, own field +0.144
+O with a 1s hole: 20.38958 Ha | none -17.136 | Dirac -0.002 | X2C-1e -2.465 | DKH2 -2.474 | ZORA in atom +14.052 | X2C in atom, own field +1.076
