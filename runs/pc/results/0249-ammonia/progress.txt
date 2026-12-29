@@ -9,3 +9,6 @@
   0.693 h  a first network is taught them, and is off them by 0.89 meV an atom, forces 12 meV/A
   0.694 h  Boyle's temperature is 735 K, and his volume 2.952 cm3/g
   0.776 h  round 0: the arrangements are drawn
+  1.455 h  6 of round-0.txt solved, 407 s each
+  1.518 h  round 0: taught 6 boxes
+  1.608 h  round 1: the arrangements are drawn

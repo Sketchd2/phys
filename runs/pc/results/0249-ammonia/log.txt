@@ -431,3 +431,39 @@ r0n0: -455.4721162334 in 2 steps, 384 s
 r0n1: -455.4235600576 in 3 steps, 652 s
 r0n2: -455.4572876988 in 2 steps, 374 s
 r0n3: -455.3743078771 in 2 steps, 341 s
+r0n4: -455.4247068871 in 2 steps, 321 s
+r0w1: -455.4177596896 in 2 steps, 370 s
+6 of round-0.txt solved, 407 s each
+round 0: taught 6 boxes
+12 boxes, 6 of them lone molecules; eased in 1 s
+0.1 ps of 2.4, 17 s, 319 to go; 279.5 ms a step of 2 fs
+0.2 ps of 2.4, 33 s, 300 to go; 277.4 ms a step of 2 fs
+0.4 ps of 2.4, 50 s, 281 to go; 275.4 ms a step of 2 fs
+0.5 ps of 2.4, 66 s, 263 to go; 274.4 ms a step of 2 fs
+0.6 ps of 2.4, 82 s, 246 to go; 273.8 ms a step of 2 fs
+0.7 ps of 2.4, 98 s, 229 to go; 273.2 ms a step of 2 fs
+0.8 ps of 2.4, 115 s, 213 to go; 272.6 ms a step of 2 fs
+1.0 ps of 2.4, 131 s, 196 to go; 272.2 ms a step of 2 fs
+1.1 ps of 2.4, 147 s, 179 to go; 271.9 ms a step of 2 fs
+1.2 ps of 2.4, 163 s, 163 to go; 271.6 ms a step of 2 fs
+1.3 ps of 2.4, 179 s, 146 to go; 271.3 ms a step of 2 fs
+1.4 ps of 2.4, 195 s, 130 to go; 270.9 ms a step of 2 fs
+1.6 ps of 2.4, 211 s, 114 to go; 270.5 ms a step of 2 fs
+1.7 ps of 2.4, 227 s, 97 to go; 270.3 ms a step of 2 fs
+1.8 ps of 2.4, 243 s, 81 to go; 270.1 ms a step of 2 fs
+1.9 ps of 2.4, 259 s, 65 to go; 270.0 ms a step of 2 fs
+2.0 ps of 2.4, 275 s, 49 to go; 269.9 ms a step of 2 fs
+2.2 ps of 2.4, 293 s, 33 to go; 271.2 ms a step of 2 fs
+2.3 ps of 2.4, 309 s, 16 to go; 271.1 ms a step of 2 fs
+2.4 ps of 2.4, 325 s, 0 to go; 270.9 ms a step of 2 fs
+a step: rings and their own molecules 25.47 ms, between molecules 245.00, of it the network 242.21
+111.7 0.4637 8 2.0 | -4.7609 0.1533 | -3830.1 292.7 | 0.9936
+141.8 0.4464 8 2.0 | -3.9815 0.2435 | -2913.1 328.0 | 0.9914
+180.0 0.4580 8 2.0 | -4.0744 0.2451 | -2723.1 285.9 | 0.9925
+205.7 0.4407 8 2.0 | -4.0102 0.3450 | -2662.3 232.5 | 0.9921
+235.8 0.5799 8 2.0 | -4.9756 0.1841 | -4918.9 233.9 | 0.9916
+429.1 0.1450 8 2.0 | -0.2921 0.3327 | 74.4 66.1 | 0.9966
+round 1: the arrangements are drawn
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
