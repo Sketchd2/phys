@@ -48,6 +48,10 @@ fn main() {
     let mut p = m.problem_with(Functional::Pbe, None);
     p.without_primitives_below(cut);
     (p.radial, p.theta) = (radial, theta);
+    // SIZE=x for another scale of the radial points, bohr, than the covalent radius.
+    if let Ok(x) = std::env::var("SIZE") {
+        p.sizes = vec![x.parse().unwrap()];
+    }
     let clock = std::time::Instant::now();
     let s = if a[2] == "fit" {
         scf::solve(&p, 60, 1e-9)

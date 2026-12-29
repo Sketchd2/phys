@@ -1,0 +1,75 @@
+# Heavy atoms and metals through the three-dimensional solver
+
+Started 29 December 2026, branch `claude/heavy-solver`. Non-relativistic PBE throughout. Programs: `examples/heavy_*.rs`;
+an element's derived basis is kept in `basis/Z-TOLERANCE.txt` (the example's own cache; the engine reads none of it).
+
+**Next step:** a metal in a box (section 3): smearing in `linear::sampled`, off by default.
+
+## 1. One atom
+
+### What was wrong: iron, nickel and tin were derived in the wrong state
+
+`element::derive` chose the spin among s and p functions alone, then tried d functions at that spin only; the atom then swapped
+fillings for ever, was counted as not settled, and d was given up. Copper was right by luck (one unpaired either way).
+
+| | before, hartree | unpaired | d electrons | after | unpaired | d electrons |
+|---|---|---|---|---|---|---|
+| Fe | -1257.594383 | 0 | **0** | -1263.436256 | 4 | 6.345 |
+| Ni | -1495.865263 | 0 | **0** | -1508.076826 | 2 | 9 |
+| Sn | -6024.852331 | 0 | 20 | -6024.875576 | 2 | 20 |
+| Cu | -1640.298745 | 1 | 10 | the same | | |
+
+Two small changes: the spin is asked again with each further angular momentum while that lowers the energy (`element.rs`), and where
+whole filling has no answer the levels that cross share electrons until they are level (`atom.rs`, `Shared`: iron's 3d and 4s).
+Hydrogen to argon are the same to the bit at 1e-5 (`basis/light-before.txt`, `examples/heavy_fingerprint.rs`). Tests: `tests/heavy.rs`.
+
+### Functions an atom brings (tolerance 1e-4), by the cut of diffuse primitives
+
+| cut | none | 0.05 | 0.1 | 0.2 |
+|---|---|---|---|---|
+| Cu | 140 | 95 | 70 | 50 |
+| Ni | 140 | 95 | 70 | 50 |
+| Fe | 147 | 102 | 77 | 57 |
+| Sn | 172 | 147 | 137 | 103 |
+
+(A water has 137.) What the cut costs copper's atom in three dimensions: 0.1 mH at 0.05, **2.5 mH at 0.1**, 29 mH at 0.2 (its 4s is diffuse).
+
+### Three dimensions against the radial atom, copper, s p d functions only
+
+| Coulomb | radial points | scale, bohr | 3D less radial, hartree |
+|---|---|---|---|
+| fitted (`scf`) | 70 / 100 / 200 | 2.49 | +6.5e-5 / +1.3e-5 / +5.5e-6 |
+| Poisson (`linear`) | 70 / 100 / 150 / 200 / 300 | 2.49 | -2.5e-2 / -1.5e-3 / +3.5e-4 / +2.0e-4 / +5.5e-5 |
+| Poisson | 100 / 150 | 1.0 | +4.9e-4 / +1.5e-4 |
+| Poisson | 100 / 150 | 0.3 | +2.9e-4 / +6.3e-5 |
+
+Angular order (16, 24, 32) and lmax (8, 12, 16) change nothing in a lone atom. What fails first is the **Poisson solve's radial points**: water's 100 on the
+covalent radius's scale are 1.5 mH out, because copper's 1s is 0.03 bohr wide. The scale of 1 bohr cures it at the same cost; what is
+left falls with the fourth power of the points and is the same in every surrounding. Nearly dependent functions are no trouble (overlap down to 1.5e-9, one or two left out).
+
+### Open d shells
+
+Nickel and iron settle in `scf`, which shares electrons over degenerate levels, and not in `linear`, which fills whole orbitals (60 steps, commutator 2e-2). Their
+3D energies lie below the spherical atom's because a part-filled d shell gains by not being round. Tin's p2 is a closed set of whole orbitals only by broken symmetry and settles in both.
+
+## 2. Two atoms: Cu2, closed shell
+
+`pairs.txt` has every solve. Derived basis at 1e-4, cut 0.05 unless said.
+
+| | r_e, A | w, cm-1 | D_e, eV |
+|---|---|---|---|
+| fitted Coulomb | 2.251 | 256 | 2.13 |
+| Poisson 100, 24, 16, scale 1 | 2.250 | | 2.13 |
+| Poisson 100, 16, 12, scale 1 (water's) | 2.245 | | 2.10 |
+| Poisson 100, 24, 16, cut 0.1 | 2.247 | | 2.20 |
+| PBE, published [1] | 2.21 | 269 | 2.26 |
+| relativity's part, published, perturbative, Hartree-Fock and GVB [2] | about -0.05 | about +15 | about +0.065 |
+| ours with that added | 2.20 | 271 | 2.19 |
+| experiment and CCSD(T), as given in [3] | 2.218 | 266.5 | 2.02 |
+
+[1] arXiv:1502.00107; [2] OSTI 6050467 (1983); [3] arXiv:2404.13231. **Read through search excerpts only: arxiv.org is refused by this container's
+network, so whether [1] is all-electron and relativistic is not confirmed.** No published non-relativistic PBE value was found.
+
+Force against slope at 2.25 A (Poisson, 100, 16, 12): 7.150e-4 against 7.125e-4 hartree/bohr from energies at +-0.01 A.
+Copper needs **angular 24 and lmax 16** where water uses 16 and 12: the force at 2.20 A goes -0.0068, -0.0079, -0.0082 (200 points) towards the fitted route's -0.00845.
+No cut at all (280 functions) changes the forces by under 7e-5.
