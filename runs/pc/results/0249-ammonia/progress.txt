@@ -12,3 +12,6 @@
   1.455 h  6 of round-0.txt solved, 407 s each
   1.518 h  round 0: taught 6 boxes
   1.608 h  round 1: the arrangements are drawn
+  2.209 h  6 of round-1.txt solved, 361 s each
+  2.209 h  round 1: before it was taught them the network was off its 6 boxes by -3.13, scattered 2.57 meV an atom, forces 70 meV/A; 1 at two sizes push off -1351, 1351 bar
+  2.272 h  round 1: taught 12 boxes

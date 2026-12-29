@@ -471,3 +471,8 @@ r1n0: -455.4274951656 in 2 steps, 356 s
 r1n1: -455.4673269197 in 2 steps, 350 s
 r1n2: -455.4826024597 in 2 steps, 352 s
 r1n3: -455.4494078708 in 2 steps, 353 s
+r1n4: -455.4425625729 in 2 steps, 379 s
+r1w4: -455.4381193443 in 2 steps, 372 s
+6 of round-1.txt solved, 361 s each
+round 1: before it was taught them the network was off its 6 boxes by -3.13, scattered 2.57 meV an atom, forces 70 meV/A; 1 at two sizes push off -1351, 1351 bar
+round 1: taught 12 boxes
