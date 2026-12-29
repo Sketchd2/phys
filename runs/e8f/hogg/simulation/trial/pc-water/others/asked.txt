@@ -1,0 +1,145 @@
+64 states, 0 more were lost
+the runs' errors are taken 1.4 times as large as they say in energy and 2.0 in pressure, by how the states agree
+  1000 K 0.100: the free energy moves +0.002 +- 0.002 kcal/mol a molecule; 80 arrangements
+  1000 K 0.250: the free energy moves +0.002 +- 0.003 kcal/mol a molecule; 80 arrangements
+  1000 K 0.450: the free energy moves +0.003 +- 0.005 kcal/mol a molecule; 80 arrangements
+  1000 K 0.650: the free energy moves -0.001 +- 0.008 kcal/mol a molecule; 80 arrangements
+  1000 K 0.850: the free energy moves -0.000 +- 0.007 kcal/mol a molecule; 80 arrangements
+  1000 K 1.050: the free energy moves -0.014 +- 0.006 kcal/mol a molecule; 80 arrangements
+   260 K 0.800: the free energy moves -0.030 +- 0.009 kcal/mol a molecule; 80 arrangements
+   260 K 0.890: the free energy moves +0.003 +- 0.007 kcal/mol a molecule; 80 arrangements
+   260 K 0.980: the free energy moves -0.019 +- 0.006 kcal/mol a molecule; 80 arrangements
+   260 K 1.040: the free energy moves -0.012 +- 0.003 kcal/mol a molecule; 80 arrangements
+   260 K 1.100: the free energy moves -0.015 +- 0.008 kcal/mol a molecule; 80 arrangements
+   330 K 0.770: the free energy moves -0.008 +- 0.008 kcal/mol a molecule; 80 arrangements
+   330 K 0.870: the free energy moves -0.002 +- 0.009 kcal/mol a molecule; 80 arrangements
+   330 K 0.960: the free energy moves -0.024 +- 0.005 kcal/mol a molecule; 80 arrangements
+   330 K 1.020: the free energy moves -0.015 +- 0.011 kcal/mol a molecule; 80 arrangements
+   330 K 1.080: the free energy moves -0.012 +- 0.011 kcal/mol a molecule; 80 arrangements
+   420 K 0.700: the free energy moves -0.009 +- 0.007 kcal/mol a molecule; 80 arrangements
+   420 K 0.790: the free energy moves -0.003 +- 0.003 kcal/mol a molecule; 80 arrangements
+   420 K 0.880: the free energy moves -0.014 +- 0.002 kcal/mol a molecule; 80 arrangements
+   420 K 0.970: the free energy moves -0.006 +- 0.005 kcal/mol a molecule; 80 arrangements
+   420 K 1.060: the free energy moves -0.018 +- 0.006 kcal/mol a molecule; 80 arrangements
+   480 K 0.650: the free energy moves -0.010 +- 0.003 kcal/mol a molecule; 80 arrangements
+   480 K 0.760: the free energy moves +0.003 +- 0.005 kcal/mol a molecule; 80 arrangements
+   550 K 0.550: the free energy moves -0.012 +- 0.003 kcal/mol a molecule; 80 arrangements
+   550 K 0.650: the free energy moves -0.015 +- 0.005 kcal/mol a molecule; 80 arrangements
+   550 K 0.750: the free energy moves -0.012 +- 0.007 kcal/mol a molecule; 80 arrangements
+   550 K 0.880: the free energy moves -0.003 +- 0.006 kcal/mol a molecule; 80 arrangements
+   550 K 1.000: the free energy moves -0.008 +- 0.011 kcal/mol a molecule; 80 arrangements
+   720 K 0.120: the free energy moves -0.002 +- 0.003 kcal/mol a molecule; 80 arrangements
+   720 K 0.350: the free energy moves -0.000 +- 0.005 kcal/mol a molecule; 80 arrangements
+   720 K 0.500: the free energy moves -0.003 +- 0.004 kcal/mol a molecule; 80 arrangements
+   720 K 0.650: the free energy moves -0.015 +- 0.005 kcal/mol a molecule; 80 arrangements
+electrons less the large networks: 36 boxes scatter about one smooth function by 0.92 kcal/mol a box, and share -0.10 squared with what was missed before
+pbe-df1: of a molecule alone known to 0.002 kcal/mol
+pbe-df1: 36 boxes scatter about one smooth function by 0.64 kcal/mol a box, and share -0.10 squared with what was missed before
+df1: of a molecule alone known to 0.001 kcal/mol
+df1: 36 boxes scatter about one smooth function by 1.58 kcal/mol a box, and share -0.12 squared with what was missed before
+cx: of a molecule alone known to 0.004 kcal/mol
+cx: 36 boxes scatter about one smooth function by 1.32 kcal/mol a box, and share -0.42 squared with what was missed before
+df2: of a molecule alone known to 0.000 kcal/mol
+df2: 36 boxes scatter about one smooth function by 0.02 kcal/mol a box, and share +0.00 squared with what was missed before
+rev-df2: of a molecule alone known to 0.005 kcal/mol
+rev-df2: 36 boxes scatter about one smooth function by 1.32 kcal/mol a box, and share -0.33 squared with what was missed before
+optb88: of a molecule alone known to 0.003 kcal/mol
+optb88: 36 boxes scatter about one smooth function by 1.10 kcal/mol a box, and share -0.20 squared with what was missed before
+optb86b: of a molecule alone known to 0.004 kcal/mol
+optb86b: 36 boxes scatter about one smooth function by 1.10 kcal/mol a box, and share -0.25 squared with what was missed before
+the second virial coefficient at 1000 K: -29.5 cm3/mol, at 400 K -434
+each state foretold by the others: off by 1.4 of its own errors in energy and 1.5 in pressure, root mean square
+  260 K 0.800: energy off by -2.5 of its error, pressure by +5.0
+  1000 K 1.050: energy off by +3.1 of its error, pressure by +4.4
+  330 K 1.020: energy off by -0.3 of its error, pressure by +4.1
+a molecule alone: waves of 5395, 5249, 2340 K, a gas's heat capacity 8.00 cal/mol/K at 300 K
+as it was run:
+  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas
+  1.013 | 390.9 +- 0.8 | 10.01 +- 0.04 | 0.956 +- 0.004 | 0.00057 +- 0.00000 | 18.1 +- 0.5 | 8.3 +- 0.0
+  10 | 476.3 +- 1.3 | 9.03 +- 0.03 | 0.885 +- 0.004 | 0.00487 +- 0.00002 | 17.5 +- 0.5 | 9.9 +- 0.0
+  50 | 566.3 +- 2.2 | 7.57 +- 0.05 | 0.796 +- 0.007 | 0.02329 +- 0.00019 | 19.6 +- 0.6 | 14.1 +- 0.1
+  100 | 617.2 +- 3.0 | 6.43 +- 0.08 | 0.735 +- 0.010 | 0.04830 +- 0.00074 | 21.7 +- 0.9 | 18.7 +- 0.5
+  liquid and gas are one from 751 +- 17 K, 412 +- 46 bar, 0.391 +- 0.025 g/cm3
+  liquid at 313 K and 1.013 bar: 1.005 +- 0.003 g/cm3; heat capacity 24.6 +- 1.7 cal/mol/K; a bar takes off 24 +- 2 millionths
+  liquid at 371 K and 1.013 bar: 0.970 +- 0.003 g/cm3; heat capacity 19.3 +- 0.6 cal/mol/K; a bar takes off 30 +- 1 millionths
+on the large networks' surface:
+  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas
+  1.013 | 391.4 +- 1.4 | 10.03 +- 0.04 | 0.956 +- 0.005 | 0.00057 +- 0.00000 | 18.0 +- 0.6 | 8.3 +- 0.0
+  10 | 476.9 +- 2.2 | 9.04 +- 0.04 | 0.886 +- 0.006 | 0.00486 +- 0.00003 | 17.4 +- 0.7 | 9.9 +- 0.0
+  50 | 567.0 +- 3.3 | 7.58 +- 0.07 | 0.796 +- 0.009 | 0.02323 +- 0.00027 | 19.6 +- 0.8 | 14.1 +- 0.2
+  100 | 617.9 +- 4.3 | 6.45 +- 0.08 | 0.736 +- 0.012 | 0.04815 +- 0.00103 | 21.7 +- 0.9 | 18.6 +- 0.7
+  liquid and gas are one from 753 +- 26 K, 414 +- 57 bar, 0.391 +- 0.036 g/cm3
+  liquid at 313 K and 1.013 bar: 1.005 +- 0.004 g/cm3; heat capacity 24.5 +- 2.1 cal/mol/K; a bar takes off 24 +- 2 millionths
+  liquid at 371 K and 1.013 bar: 0.971 +- 0.004 g/cm3; heat capacity 19.2 +- 0.6 cal/mol/K; a bar takes off 30 +- 2 millionths
+on the electrons':
+  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas
+  1.013 | 391.9 +- 1.5 | 10.03 +- 0.06 | 0.958 +- 0.007 | 0.00057 +- 0.00000 | 17.9 +- 1.0 | 8.3 +- 0.0
+  10 | 477.7 +- 2.2 | 9.05 +- 0.05 | 0.888 +- 0.009 | 0.00485 +- 0.00003 | 17.3 +- 0.7 | 9.9 +- 0.0
+  50 | 568.0 +- 3.1 | 7.61 +- 0.10 | 0.800 +- 0.015 | 0.02315 +- 0.00026 | 19.4 +- 1.0 | 14.0 +- 0.2
+  100 | 619.1 +- 3.9 | 6.49 +- 0.14 | 0.740 +- 0.020 | 0.04786 +- 0.00094 | 21.5 +- 1.4 | 18.4 +- 0.6
+  liquid and gas are one from 757 +- 25 K, 424 +- 79 bar, 0.393 +- 0.035 g/cm3
+  liquid at 313 K and 1.013 bar: 1.006 +- 0.004 g/cm3; heat capacity 24.4 +- 2.9 cal/mol/K; a bar takes off 24 +- 1 millionths
+  liquid at 371 K and 1.013 bar: 0.972 +- 0.006 g/cm3; heat capacity 19.1 +- 0.9 cal/mol/K; a bar takes off 30 +- 1 millionths
+on pbe-df1's electrons:
+  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas
+  1.013 | 498.6 +- 2.3 | 12.41 +- 0.16 | 0.996 +- 0.020 | 0.00044 +- 0.00000 | 16.0 +- 1.3 | 8.5 +- 0.0
+  10 | 612.6 +- 3.5 | 11.44 +- 0.16 | 0.934 +- 0.023 | 0.00366 +- 0.00002 | 16.2 +- 1.4 | 9.3 +- 0.0
+  50 | 736.2 +- 5.2 | 10.15 +- 0.24 | 0.856 +- 0.028 | 0.01631 +- 0.00019 | 17.3 +- 1.3 | 10.6 +- 0.1
+  100 | 808.1 +- 6.7 | 9.21 +- 0.28 | 0.801 +- 0.031 | 0.03174 +- 0.00058 | 18.3 +- 1.8 | 11.8 +- 0.1
+  liquid and gas are one from none K, none bar, none g/cm3
+  liquid at 313 K and 1.013 bar: 1.083 +- 0.013 g/cm3; heat capacity 21.9 +- 5.6 cal/mol/K; a bar takes off 13 +- 1 millionths
+  liquid at 371 K and 1.013 bar: 1.059 +- 0.017 g/cm3; heat capacity 20.6 +- 2.3 cal/mol/K; a bar takes off 16 +- 2 millionths
+on df1's electrons:
+  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas
+  1.013 | 363.2 +- 2.0 | 9.30 +- 0.20 | 0.876 +- 0.027 | 0.00062 +- 0.00000 | 27.0 +- 1.7 | 8.3 +- 0.0
+  10 | 444.7 +- 3.6 | 7.84 +- 0.16 | 0.782 +- 0.030 | 0.00534 +- 0.00006 | 20.6 +- 1.5 | 10.3 +- 0.1
+  50 | 534.9 +- 6.8 | 6.03 +- 0.13 | 0.665 +- 0.033 | 0.02660 +- 0.00082 | 21.3 +- 1.8 | 16.9 +- 0.8
+  100 | 587.7 +- 9.7 | 4.61 +- 0.28 | 0.580 +- 0.054 | 0.05862 +- 0.00472 | 24.9 +- 16.9 | 27.0 +- 5.9
+  liquid and gas are one from 654 +- 40 K, 205 +- 65 bar, 0.300 +- 0.091 g/cm3
+  liquid at 313 K and 1.013 bar: 0.929 +- 0.023 g/cm3; heat capacity 34.9 +- 3.3 cal/mol/K; a bar takes off 40 +- 7 millionths
+  liquid at 371 K and 1.013 bar: 0.867 +- 0.027 g/cm3; heat capacity 25.8 +- 1.6 cal/mol/K; a bar takes off 61 +- 12 millionths
+on cx's electrons:
+  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas
+  1.013 | 390.9 +- 2.0 | 10.14 +- 0.17 | 0.958 +- 0.017 | 0.00057 +- 0.00000 | 18.2 +- 1.0 | 8.3 +- 0.0
+  10 | 474.9 +- 3.5 | 9.14 +- 0.15 | 0.887 +- 0.018 | 0.00488 +- 0.00004 | 17.9 +- 1.3 | 9.9 +- 0.1
+  50 | 562.9 +- 5.7 | 7.64 +- 0.13 | 0.796 +- 0.017 | 0.02354 +- 0.00046 | 20.2 +- 1.5 | 14.4 +- 0.3
+  100 | 612.3 +- 7.4 | 6.46 +- 0.14 | 0.735 +- 0.016 | 0.04928 +- 0.00188 | 22.6 +- 2.2 | 19.4 +- 1.2
+  liquid and gas are one from 737 +- 27 K, 400 +- 48 bar, 0.396 +- 0.039 g/cm3
+  liquid at 313 K and 1.013 bar: 1.007 +- 0.016 g/cm3; heat capacity 24.1 +- 2.2 cal/mol/K; a bar takes off 24 +- 2 millionths
+  liquid at 371 K and 1.013 bar: 0.972 +- 0.017 g/cm3; heat capacity 19.3 +- 1.0 cal/mol/K; a bar takes off 30 +- 2 millionths
+on df2's electrons:
+  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas
+  1.013 | 391.9 +- 1.6 | 10.03 +- 0.08 | 0.958 +- 0.007 | 0.00057 +- 0.00000 | 17.9 +- 0.9 | 8.3 +- 0.0
+  10 | 477.7 +- 2.4 | 9.05 +- 0.06 | 0.888 +- 0.009 | 0.00485 +- 0.00003 | 17.3 +- 0.9 | 9.9 +- 0.0
+  50 | 568.0 +- 3.5 | 7.61 +- 0.09 | 0.800 +- 0.013 | 0.02315 +- 0.00030 | 19.4 +- 0.8 | 14.0 +- 0.2
+  100 | 619.1 +- 4.4 | 6.49 +- 0.14 | 0.740 +- 0.017 | 0.04786 +- 0.00110 | 21.5 +- 1.2 | 18.4 +- 0.7
+  liquid and gas are one from 757 +- 26 K, 424 +- 71 bar, 0.393 +- 0.025 g/cm3
+  liquid at 313 K and 1.013 bar: 1.006 +- 0.005 g/cm3; heat capacity 24.4 +- 3.8 cal/mol/K; a bar takes off 24 +- 1 millionths
+  liquid at 371 K and 1.013 bar: 0.972 +- 0.007 g/cm3; heat capacity 19.1 +- 0.6 cal/mol/K; a bar takes off 30 +- 1 millionths
+on rev-df2's electrons:
+  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas
+  1.013 | 387.8 +- 2.6 | 10.33 +- 0.16 | 0.979 +- 0.016 | 0.00057 +- 0.00000 | 18.0 +- 2.2 | 8.3 +- 0.0
+  10 | 468.1 +- 3.3 | 9.37 +- 0.17 | 0.916 +- 0.023 | 0.00497 +- 0.00005 | 17.7 +- 1.0 | 10.0 +- 0.0
+  50 | 549.8 +- 4.8 | 7.89 +- 0.21 | 0.834 +- 0.031 | 0.02450 +- 0.00050 | 20.2 +- 1.3 | 15.2 +- 0.4
+  100 | 593.8 +- 6.2 | 6.68 +- 0.26 | 0.779 +- 0.037 | 0.05282 +- 0.00223 | 22.9 +- 1.8 | 22.3 +- 2.2
+  liquid and gas are one from 712 +- 22 K, 471 +- 96 bar, 0.446 +- 0.041 g/cm3
+  liquid at 313 K and 1.013 bar: 1.019 +- 0.011 g/cm3; heat capacity 23.4 +- 4.1 cal/mol/K; a bar takes off 23 +- 2 millionths
+  liquid at 371 K and 1.013 bar: 0.989 +- 0.015 g/cm3; heat capacity 18.8 +- 2.5 cal/mol/K; a bar takes off 29 +- 3 millionths
+on optb88's electrons:
+  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas
+  1.013 | 426.7 +- 3.0 | 11.38 +- 0.15 | 1.052 +- 0.027 | 0.00052 +- 0.00000 | 15.5 +- 2.5 | 8.4 +- 0.0
+  10 | 515.3 +- 3.9 | 10.53 +- 0.19 | 1.002 +- 0.031 | 0.00441 +- 0.00004 | 16.8 +- 1.4 | 9.6 +- 0.0
+  50 | 606.4 +- 4.9 | 9.28 +- 0.23 | 0.939 +- 0.041 | 0.02050 +- 0.00030 | 18.2 +- 1.9 | 12.3 +- 0.2
+  100 | 656.8 +- 5.6 | 8.37 +- 0.28 | 0.895 +- 0.051 | 0.04101 +- 0.00099 | 19.6 +- 2.3 | 14.8 +- 0.5
+  liquid and gas are one from 854 +- 39 (nothing in 3 of 20) K, 712 +- 182 (nothing in 3 of 20) bar, 0.468 +- 0.058 (nothing in 3 of 20) g/cm3
+  liquid at 313 K and 1.013 bar: 1.092 +- 0.023 g/cm3; heat capacity 16.2 +- 5.3 cal/mol/K; a bar takes off 15 +- 1 millionths
+  liquid at 371 K and 1.013 bar: 1.077 +- 0.025 g/cm3; heat capacity 15.7 +- 3.5 cal/mol/K; a bar takes off 18 +- 2 millionths
+on optb86b's electrons:
+  bar | boils at, K | takes, kcal/mol | liquid, g/cm3 | gas | heat capacity of the liquid, cal/mol/K | of the gas
+  1.013 | 421.7 +- 3.0 | 11.23 +- 0.17 | 1.029 +- 0.017 | 0.00053 +- 0.00000 | 15.9 +- 2.2 | 8.4 +- 0.0
+  10 | 509.5 +- 4.1 | 10.33 +- 0.19 | 0.974 +- 0.019 | 0.00448 +- 0.00005 | 17.4 +- 1.2 | 9.6 +- 0.0
+  50 | 600.2 +- 5.8 | 8.98 +- 0.16 | 0.900 +- 0.027 | 0.02098 +- 0.00043 | 19.4 +- 2.2 | 12.6 +- 0.3
+  100 | 650.6 +- 7.1 | 7.96 +- 0.24 | 0.848 +- 0.036 | 0.04251 +- 0.00148 | 21.4 +- 3.1 | 15.4 +- 0.7
+  liquid and gas are one from 813 +- 40 K, 552 +- 159 bar, 0.440 +- 0.056 g/cm3
+  liquid at 313 K and 1.013 bar: 1.073 +- 0.016 g/cm3; heat capacity 16.7 +- 6.6 cal/mol/K; a bar takes off 16 +- 1 millionths
+  liquid at 371 K and 1.013 bar: 1.055 +- 0.017 g/cm3; heat capacity 16.1 +- 4.0 cal/mol/K; a bar takes off 20 +- 2 millionths
