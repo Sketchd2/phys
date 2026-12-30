@@ -153,7 +153,9 @@ writes each one down.
 - A pair found to leave no mark is not asked about again unless nearer or slower.
 - Two faults came out of this and are mended: rocks weighed up to 1.5% too little,
   and a shortcut in the gravity pulled the two unequally. Both changed orbits as
-  much as a tide does. **Hits worked out before this had both.**
+  much as a tide does. **Hits worked out with
+  gravity before this had both.** The heating-depth runs have none: four of them,
+  repeated, came out the same to every digit.
 
 ## Known problems
 
