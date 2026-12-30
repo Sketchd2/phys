@@ -127,3 +127,10 @@ rock's own radius (bit spacing: in the smaller one's), by where the matter was b
   pieces as at 1,200. So it is not coarseness; how the start-up shakes them is
   not ruled out.
 - No vapour, no change of melting with pressure, silica only.
+- **No tides between hits.** Inside a hit every piece pulls on every other, so
+  each rock stretches the other. In the disc a rock is a point: close passes that
+  do not touch leave no mark, and a moon's orbit does not age. The star's pull
+  across a rock is left out everywhere.
+- To settle here when the disc carries rocks from hit to hit: what a merged rock
+  must keep (what it was made of, where it is hot, melted and crushed) and what
+  can be dropped. The engine will need the same answer.
