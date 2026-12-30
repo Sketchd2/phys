@@ -7,7 +7,7 @@ other and share work out well. December keeps it, on `claude/e8f-orchestrator`; 
 | name | session | branch | doing | reports in |
 |---|---|---|---|---|
 | **December** | session_016vymdxfdzvx2ja3iagBT42 | `claude/e8f-orchestrator` | water's boiling and freezing from its electrons (rev-vdW-DF2, relativity, finer basis), then the other molecules; the plan; merging; sharing out machines; talking to the owner for all | `runs/e8f/hogg/cheaper.md` |
-| **Pebble** | session_016vymdx4C2kPZ3NVFEjWvH5 | `claude/planet-disc-experiment` | planets forming from rocks, what hits do (join, bounce, break, melt), near misses and their tides, and videos of it; experiments, no engine code | `docs/experiments/planet-disc.md` |
+| **Pebble** | session_016vymdx4C2kPZ3NVFEjWvH5 | `claude/planet-disc-experiment` | planets forming from rocks, what hits do (join, bounce, break, melt), near misses and their tides, and videos of it; and, at the owner's word since 30 December, engine code on `claude/orbits`: a solver for bodies going round one that outweighs them (`src/solvers/orbits.rs`), and a long run saved and gone on with to the same bit (`wire.rs`, `persist.rs`) | `docs/experiments/planet-disc.md` |
 | **Plumb** | session_016vymdwP8YP4s65FGxa6V3b | `claude/blind-match` | how to choose a method for any molecule without knowing the measured answer; trials against finer calculations | `runs/e8f/hogg/blind-match.md` |
 | **Bell** | session_016vymdxpbFPwYQ5WqzWRrN4 | `claude/copper-tin` | copper, tin and bronze from their electrons: density, melting, boiling, strength, heat conduction | `runs/e8f/heavy/copper-tin.md` |
 
