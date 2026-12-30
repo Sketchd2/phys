@@ -5823,8 +5823,9 @@ the start of the phase, ahead of the renderer**. In order:
      variant of `morph::Program`, which D11 closed) says how it is put together
      **and what has happened to it**, and a node with no program is given one by
      the first event that leaves something to say. Today a rock has none: a blow's
-     heat is one number, and two rocks that `Tree::merge` made one are, once
-     coarsened, one even ball drawn afresh. Wanted of it: two rocks joined come
+     heat is one number, and two rocks that `Tree::merge` made one are pinned, so
+     nothing is lost and nothing is ever released either, every body of both
+     held and saved for good. Wanted of it: two rocks joined come
      back as the two of them with the face between; heat, melt and crushing come
      back where they were; what decays runs down by its own physics and is
      dropped when nothing could observe it; the size stays small whatever has
