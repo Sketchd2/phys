@@ -13,12 +13,12 @@ and `runs/TEAM.md`. The engine's defaults stay until it is seen what comes of it
   (half of them under 172) where R1 was 2,490; on the electrons' boxes as good as before, no kind of box off by more than 0.05 kcal/mol a molecule.
 - [x] The liquid on R2 (`liquid/r2/`, 22 runs, 2 states lost of 218, both at 1000 K and 1.05 g/cm3): **boils at 393.3 +- 1.4 K** at 1 bar, 474 at 10, 667 at 200, before the last correction; 1.036 g/cm3 at 315 K.
 - [x] Ice on R2 at 230, 265 and 300 K (`liquid/r2-heard.txt`): **the crystal is still the better at 300 K**, by 0.303 kcal/mol (0.638 at 230, 0.488 at 265), so it melts past where it was heard, near 345 K by eye.
-- [ ] Ice at 335 and 365 K into the same file, by the parent since 01:30 AEST: `phys-crystal hear liquid/R2.surface runs/substances/water/crystals/ice-64.txt liquid/r2-heard.txt 1.5 335,365`.
+- [x] Ice at 335 and 365 K too: **freezes at 349 +- 5 K** at 1 bar (measured 273), 348.7 at 200 and 345.6 at 1000, melting taking 2.38 +- 0.07 kcal/mol there (measured 1.44 at 273), ice 0.971 g/cm3; the hottest three alone say 349.3. Before the last correction.
 - [ ] **The last boxes** (`last-boxes.txt`, 48 of the liquid and gas, one a state and two where it boils and freezes; `last-ice.txt`, 12 of ice swung at 230, 265 and 300 K): drawn from R2's own runs of eight waters
   (every bead, scratchpad `rev/beads`, 37 states, none lost). `run.sh last-N` on helper N, `last-8` here; results in `results-last-N/boxes`. Some 24 minutes a box, nine each.
   Then the last correction: `phys-properties R2.surface 1,.. RUNS.. -- R-3.large,R-5.large BEADS -- SOLVED=last-boxes.txt last.conditions`, and the crystal's as a line `moved` in `r2-heard.txt`.
 - [ ] Boiling and freezing at 1 to 200 bar: `CRYSTAL=r2-heard.txt phys-properties ..`. Then tell the owner, with a push notification.
-- [ ] Then ammonia, if water bears the forecast out: some 389 K where 373.1 is measured; vdW-DF2 froze at 227 +- 10 K, measured 273.15.
+- [ ] Then ammonia, if water bears the forecast out: some 389 K where 373.1 is measured; vdW-DF2 froze at 227 +- 10 K, measured 273.15. *Boiling did (393); freezing did not get better but went over to the other side: 349.*
 - To put to the owner with water's result: a crystal and its count of ways (1.5 for ice) are given by hand; no way yet to find them for the other 50.
 - **To be merged when these runs are done, together, with the whole suite run on the merge:** Bell's `claude/copper-tin` (nothing old moved, with relativity on and off) and Pebble's `claude/orbits`
   (solvers for bodies round one that outweighs them, a long run saved and gone on with; `engine.rs` untouched: `advance_node` does not choose it, for it has neither the post-Newtonian terms nor the retardation of the step there, so whether it is to is the owner's).

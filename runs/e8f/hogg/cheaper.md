@@ -894,6 +894,21 @@ cut at 0.1; a finer one takes 2.3 K off water and 3.2 off ammonia (below).
 - **The first small network of it (R1) has holes, and the large ones see them.** Its runs take 13 minutes for the 32 states and 8 for five cold ones on four cores, but 9 to 12 of the 32 lose a molecule (W3 lost 3), at 260 and 330 K among them.
   On the 379 glimpses its runs kept from before the breaks (`holes.txt`, 10 fs apart), the worst atom's force: 50 to 100 fs before, R1 is 1,100 to 1,200 meV/A off the five large networks' mean, and they are 250 to 370 off one another; only in the last 10 fs do they part.
   Most are two hydrogens of different molecules at 1.0 to 1.6 A. R1 was taught on what runs of *another* surface had drawn. So a small network is taught, run, and **taught again on what its own runs drew and where they broke** (`spread/gather.sh`): the way for every molecule. Its second teaching goes on from the first.
+- **What came of it, before the last correction** (31 December, 02:30 AEST; `spread/liquid/R2.surface`, `r2/`, `r2-heard.txt`): the second small network lost 2 states of 218 where the first lost 41 of 128, both at 1000 K and 1.05 g/cm3.
+
+  | | rev-vdW-DF2, relativity, cut 0.05 | vdW-DF2 | measured |
+  |---|---|---|---|
+  | boils at 1 bar, K | 393.3 +- 1.4 (halves of the runs: 393.6, 393.1) | 391.9 +- 1.5 | 372.8 |
+  | at 10 bar | 474.2 +- 2.1 | 477.8 | 453.0 |
+  | at 200 bar | 667 +- 6 | | 638.9 |
+  | heat of vaporisation there, kcal/mol | 10.79 +- 0.04 | 10.07 | 9.72 |
+  | liquid at 315 K, g/cm3 | 1.036 +- 0.006 | 1.006 | 0.992 |
+  | **freezes at 1 bar, K** | **349 +- 5** | 227 +- 10 | 273.15 |
+  | at 1000 bar | 346 +- 5 | | 264 |
+  | melting takes, kcal/mol | 2.38 +- 0.07 | 1.41 | 1.44 |
+  | ice there, g/cm3 | 0.971 | 0.864 | 0.917 |
+
+  It holds ice 1.5 kcal/mol harder than vdW-DF2 and the liquid by 0.7. The two boil alike and freeze 120 K apart: **a functional is not to be judged by the boiling point alone**, and one that is right for both has to have the crystal's hold and the liquid's.
 - Then: the molecule's own energy and charges, a large network on all of it, ice and liquid together, a small one from that, the 32 states and the cold ones, ice at rest, its waves and beyond them, and the last boxes drawn from the new runs, liquid and ice.
 - **The molecule by itself is in** (`spread/liquid/R.surface`: its own energy and charges, nothing between molecules yet): 252 shapes, 0.0015 kcal/mol and 0.030 kcal/mol/A on those held out; at rest 0.9712 A and 104.34 degrees, -76.3934957 Ha where the solver itself says -76.3934957, a dipole of 1.813 D, charges -0.6337 and +0.3168 (W3's: -0.6283 and +0.3141).
 - A box of eight takes 18 to 26 minutes with its forces on a machine of four cores.
