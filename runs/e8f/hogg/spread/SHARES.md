@@ -20,3 +20,14 @@
   `iat100g0` (04 and 08), `ibt100g0` (00 and 01), and whatever else the check below shows.
 - Solved twice: `ls results-rev-*/boxes | grep txt | sort | uniq -d`.
 - Whoever is finished gets the last boxes of the share furthest behind, moved from one list to another here, and told to both.
+
+## The major sessions
+
+The owner is naming them (30 December); each was asked what it would like to be called.
+
+| name | session | what |
+|---|---|---|
+| December | session_016vymdxfdzvx2ja3iagBT42 | the orchestrator |
+| asked | session_016vymdwP8YP4s65FGxa6V3b, claude/blind-match | matching any molecule without its answer |
+| asked | session_016vymdx4C2kPZ3NVFEjWvH5, claude/planet-disc-experiment | planets forming; not a child of December's |
+| asked | session_016vymdxpbFPwYQ5WqzWRrN4, claude/copper-tin | copper, tin and bronze, at the owner's word. **Made at 21:42 AEST on 30 December and not started: too many sessions at once. When a child has ended, archive that one and send this one a message to start; its instructions are kept, do not send them again.** |
