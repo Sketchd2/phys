@@ -1,0 +1,2 @@
+group l07 molecules 1 basis top4 functions 321
+part 0 converged true hf -56.2168659541 mp2 -0.2577545365 same-spin -0.0552821030 seconds 22.9 1.1
