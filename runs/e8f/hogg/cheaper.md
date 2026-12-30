@@ -877,6 +877,20 @@ cut at 0.1; a finer one takes 2.3 K off water and 3.2 off ammonia (below).
 **The owner, 30 December: "Try the rev-vdW-DF2 with relativity and the finer basis."** Water first, by child sessions (the PC is without power until 2 January); the engine's own defaults stay as they are until it is seen what comes of it.
 
 - **Every box as it will be asked** (`RELATIVISTIC=1 CUT=0.05 partner/rev-df2`, four ways, with forces): the 154 boxes Y1 was taught and judged on, two sizes of one arrangement among them, and the sixteen of ice, 170 in all (`spread/rev-boxes.txt`, dealt out at random in `rev-00` to `rev-13`), and the 252 shapes of a water by itself (`rev-mol`).
+- **All 170 boxes are in** (30 December, 22:41 AEST): 168 of eight waters, two of ice of sixteen, all settled, by seven child sessions and this one in some 15 hours; 14 to 32 minutes a box on four cores. 133 taught, 37 kept back (two of ice among them).
+- **How many boxes a network wants** (`spread/liquid/*.said`; three starts of each, five of the last; on the 37 kept back):
+
+  | boxes taught | forces, meV/A | push between two sizes, rms bar |
+  |---|---|---|
+  | 16 | 45 to 82 | 1605, 2326, 2598 |
+  | 33 | 36 to 61 | 694, 978, 1088 |
+  | 66 | 24 to 45 | 336, 611, 636 |
+  | 133 | 19 to 45 | 259, 338, 604, 657, 794 |
+
+  Forces gain a quarter to a third with every doubling, and have not levelled off. The push gains until 66 and then hangs on the start as much as on the boxes: **the start is to be chosen among several, at five minutes each**, which is cheaper than boxes. The boxes were taken as they stand in the list and not drawn, so the smaller sets have less of some kinds.
+- **Starts 3 and 5 are the best, and their mean is as good as either everywhere** (forces 17 to 32, push -11, 258 rms); the mean of all five is no better (473): their misses are alike and do not cancel. The mean of 3 and 5 teaches the small network.
+- **Ice where a hydrogen has swung far towards its neighbour** (O to H up to 1.28 A) was 100 to 300 meV/A off on half the boxes, and is 31 to 39 on all of them.
+- Ice at rest on starts 5: 15.56 to 15.59 kcal/mol a molecule, 1.006 to 1.014 g/cm3 before its waves (vdW-DF2's was 14.1 and 0.89).
 - Then: the molecule's own energy and charges, a large network on all of it, ice and liquid together, a small one from that, the 32 states and the cold ones, ice at rest, its waves and beyond them, and the last boxes drawn from the new runs, liquid and ice.
 - **The molecule by itself is in** (`spread/liquid/R.surface`: its own energy and charges, nothing between molecules yet): 252 shapes, 0.0015 kcal/mol and 0.030 kcal/mol/A on those held out; at rest 0.9712 A and 104.34 degrees, -76.3934957 Ha where the solver itself says -76.3934957, a dipole of 1.813 D, charges -0.6337 and +0.3168 (W3's: -0.6283 and +0.3141).
 - A box of eight takes 18 to 26 minutes with its forces on a machine of four cores.
