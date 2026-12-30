@@ -320,6 +320,70 @@ order of their names, that have no `outcome.txt` yet under `runs/pc/results/` on
 started again, it takes up the job it was at, from its breakpoint. Taking a job's
 file off the branch stops it. What a job file looks like is in `src/bin/jobs.rs`.
 
+**Many machines share the one list** (the owner's request, 2026-12-30). Each has a name of its own,
+and says what it has (cores, memory, graphics card) and that it is there in `runs/pc/machines/NAME.txt` on the
+results branch; what it says is beside it in `NAME.log`. A job may say what it wants:
+
+| line in the job | which machine does it |
+|---|---|
+| none | any, the first that is free |
+| `needs card`, or `needs card 8` | one with a graphics card, or with one of 8 GB (NVIDIA's, for `nvidia-smi` is what is asked) |
+| `needs memory 32` | one of 32 GB, as it is sold |
+| `needs cores 16` | one with as many |
+| `on NAME` | that one and no other; several such lines, any of those |
+| `on all` | every one, each into `results/JOB/NAME`: a trial, or a timing to compare them by |
+
+- **No job is done twice.** A machine takes a job by pushing a note of it, and of two that try at once the repository lets one through.
+- **A machine that goes away loses what it had begun** when it has not been heard of for three hours; another goes on from the results it
+  had pushed. When it comes back it goes on with something else.
+- **What only one machine can do it does first,** so that work for the card does not wait while the card's machine does what any could.
+- **A new runner goes to every machine,** or with `on NAME` to one: try it on that one, and send it to the rest when it is good.
+
+Tried with three machines at once in `tests/jobs.rs`, each guard seen to fail when it is taken out; and rehearsed from the
+runner the PC had on 30 December: it hands over to this one, which calls itself `pc`; one that is broken is given up.
+
+### Setting up a server
+
+It wants git, Rust (https://rustup.rs) and, on Linux, a C compiler for linking (`apt install git build-essential`); 20 GB of disk is
+plenty for the program, and big boxes want more for what they keep on disk. It has to be able to **push** to the repository: sign git in once by
+hand (on Windows it asks at the first push; on Linux, `gh auth login`, or a token for this repository alone with leave to
+read and write its contents). The name is public, as everything in the repository is: `server-1`, not whose it is or where.
+
+Linux:
+
+```sh
+git clone --depth 1 --branch claude/e8f-orchestrator https://github.com/Sketchd2/phys.git ~/phys-jobs-src
+cd ~/phys-jobs-src && cargo build --release --bin phys-jobs && cp target/release/phys-jobs ~/
+~/phys-jobs ~/phys-runner --name server-1
+```
+
+Windows, in PowerShell:
+
+```powershell
+git clone --depth 1 --branch claude/e8f-orchestrator https://github.com/Sketchd2/phys.git C:\phys-jobs-src
+cd C:\phys-jobs-src; cargo build --release --bin phys-jobs; copy target\release\phys-jobs.exe C:\
+C:\phys-jobs.exe C:\phys-runner --name server-1
+```
+
+The first start has to be from inside that clone, from which it learns the repository. After that it is `phys-jobs ~/phys-runner` from
+anywhere. To have it start with a Linux machine and come back if it ends, `/etc/systemd/system/phys-jobs.service`:
+
+```ini
+[Unit]
+After=network-online.target
+[Service]
+User=THE USER THAT SIGNED GIT IN
+Environment=PATH=/home/THE USER/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/THE USER/phys-jobs /home/THE USER/phys-runner
+Restart=always
+RestartSec=60
+Nice=10
+[Install]
+WantedBy=multi-user.target
+```
+
+and `sudo systemctl enable --now phys-jobs`. The first job for a new machine is one `on` it alone whose answer is known.
+
 **It is made anew from afar** (the owner's request, 2026-12-27). A job of two lines,
 `commit HASH` and `rebuild runner`, builds the runner at that commit and hands over to
 it. What was started by hand is only a launcher, which runs the runner kept in
@@ -328,7 +392,7 @@ the branch; one that crashes first, or has not looked within half an hour, is gi
 for the one before and the job says it failed. Building the launcher again by hand
 starts afresh from it. Rehearsed on a repository made here: a good one, one that
 crashes, one that hangs, and one before it that dies having made it ready. What the
-runner says is also in `runs/pc/runner.log` on the results branch.
+runner says is also in `runs/pc/machines/NAME.log` on the results branch (`runs/pc/runner.log` before 30 December).
 
 **It keeps a backup** (the owner's request, 2026-12-28). `commit HASH` and `backup repository` write
 every branch with its whole history into one file on the PC, `DIRECTORY/backup/JOB.bundle`, read it back
