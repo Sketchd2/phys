@@ -17,7 +17,7 @@ export RELATIVISTIC=1
 while read -r kind names; do
   case "$kind" in
     forces) FORCES=1 target/fast/examples/metal_cell $H/cu-1.txt $OUT 1e-4 0.1 0.01 200,24,16 apart:0.3@half $names 9>&- < /dev/null;;
-    energy) DENSER=apart:0.15@0.5 target/fast/examples/metal_cell $H/cu-1.txt $OUT 1e-4 0.1 0.01 200,24,16 apart:0.45@half $names 9>&- < /dev/null;;
+    energy) DENSER=apart:0.15@0.5 target/fast/examples/metal_cell $H/cu-1.txt $OUT 1e-4 0.1 0.01 200,24,16 apart:0.35@half $names 9>&- < /dev/null;;
   esac
 done < $H/shares/$N.jobs
 send

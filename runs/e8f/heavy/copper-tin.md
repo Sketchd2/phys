@@ -65,5 +65,17 @@ once is good enough for so large a change is what the next cells of `tin/waves.s
 - **Basis and grid**: at 1e-4, cut 0.1 and 200,24,16 the forces are 0.0009 (8%) off the cheap ones, so the cheap settings will not do for a law.
 - **Cost as it is to be solved**: four atoms, 9 waves, 1480 s and **7.8 GB**.
 
-So the plan for the 35: cells with atoms moved, liquid-like cells and slabs with forces at 0.3; perfect crystals, which have no forces, settled at 0.45 with
+So the plan for the 35: cells with atoms moved, liquid-like cells and slabs with forces at 0.3; perfect crystals, which have no forces, settled at 0.35 with
 a finer grid (0.15) asked once for their energy, the crystal's symmetry taken out. `law/run.sh` splits them over machines.
+
+**A crystal's energy by the finer grid asked once** (cheap basis, cold energy of the four atoms, hartree, less -6621.8):
+
+| cell | settled at | waves | its own | asked at 0.15 |
+|---|---|---|---|---|
+| c01, packed cube near rest | 0.45 | 18 | -0.100062 | -0.094616 |
+| | 0.30 | 32 | -0.089024 | -0.094633 |
+| c02, the same stretched | 0.45 | 4 | -0.015908 | -0.091476 |
+| | 0.30 | 18 | -0.094812 | -0.090696 |
+
+  From 18 and from 32 waves, 11 mH apart, the same comes out to 0.018 mH a cell (0.1 meV an atom). From only 4 waves, 75 mH out, it is 0.8 mH a cell
+  (5 meV an atom) off, so a cell wants more than that to start with: 0.35 gives every crystal here at least 9. Whether 0.15 itself is fine enough is not measured.
