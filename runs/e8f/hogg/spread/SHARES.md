@@ -23,11 +23,11 @@
 
 ## The major sessions
 
-The owner is naming them (30 December); each was asked what it would like to be called.
+Named on 30 December, each by its own choice, at the owner's wish.
 
 | name | session | what |
 |---|---|---|
 | December | session_016vymdxfdzvx2ja3iagBT42 | the orchestrator |
 | Plumb | session_016vymdwP8YP4s65FGxa6V3b, claude/blind-match | matching any molecule without its answer |
 | Pebble | session_016vymdx4C2kPZ3NVFEjWvH5, claude/planet-disc-experiment | planets forming; not a child of December's |
-| asked | session_016vymdxpbFPwYQ5WqzWRrN4, claude/copper-tin | copper, tin and bronze, at the owner's word. Started at 21:44 AEST on 30 December; reports in `runs/e8f/heavy/copper-tin.md` |
+| Bell | session_016vymdxpbFPwYQ5WqzWRrN4, claude/copper-tin | copper, tin and bronze, at the owner's word. Started at 21:44 AEST on 30 December; reports in `runs/e8f/heavy/copper-tin.md` |
