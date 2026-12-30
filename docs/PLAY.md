@@ -3438,7 +3438,7 @@ into deriving a substance from its electrons (E1 to E12 below), which every
 later phase stands on. So it is a phase of its own; the program's decisions
 are unchanged and wait for it.
 
-*What it covers:* items 1 to 9, 11 and 12 below, and the electronic-structure route the
+*What it covers:* items 1 to 9 and 11 to 13 below, and the electronic-structure route the
 owner chose for deriving them. The optics law (item 10) stays with the
 program, which is where light is modelled; it will draw on this phase's
 in-molecule polarisabilities (E6).
@@ -5868,6 +5868,31 @@ the start of the phase, ahead of the renderer**. In order:
      An alloy's atoms out of place scatter too, which is most of it for bronze.
      *It waits on E10's small cells for copper and tin; iron waits on a solver
      that holds a magnetic metal,* which is E12.
+13. **A solid under a long load gives way slowly.** *The owner, 2026-12-30, asked by
+   the planet-formation session whether a law for how rock creeps goes on the plan
+   before the story planet: "That should be part of the logic that goes in the
+   description for the node".* So it is no solver of its own and no case for
+   planets and moons: it is a rule in the thing's generated program, beside what a
+   blow leaves (item 12).
+
+   *What is there:* nothing. `Material` breaks a solid or holds it for ever.
+
+   *What is wanted:* how fast a solid gives by its temperature, its pressure, how
+   hard it is pressed and for how long, as a function kept and never an outcome, so
+   that a node asked after an age answers with how far it has crept, and one
+   squeezed again and again with how much of each squeeze it lost as heat (a moon's
+   slow tides ask for that, over hours to weeks). Derived, as every law here: from
+   what it takes an atom to leave its place and to move on, which the electrons
+   say. The energy lost is found again as heat.
+
+   *What stands on it:* moons that tides warm, a planet that rounds itself and
+   turns over within, ice that flows. Hot metal under a hammer gives way by the same
+   means and much faster, which is on Phase 12's list.
+
+   *The owner's to decide when it is begun:* which way of giving is derived first,
+   atoms wandering through and round the grains, or planes slipping; and whether the
+   grain's size, on which the first hangs strongly, is what the thing froze with
+   (`recipe::Granular` has it from the cooling) or grows with time as well.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->

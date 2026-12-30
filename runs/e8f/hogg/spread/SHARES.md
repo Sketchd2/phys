@@ -13,7 +13,7 @@
 | 7 | session_016vymdwF5MbXXMGLYy75xS2 | claude/spread-7 | 10, 11 |
 | the parent | here | claude/e8f-orchestrator | ice of sixteen (`rev-ice16`), then 15 |
 
-168 boxes in all. On 30 December at 18:10 AEST 95 were solved.
+**All 168 solved and merged, 30 December, 22:41 AEST**, each kept once; and the two of sixteen waters. What is below is how it was done.
 
 - The solver takes names **by their beginning**: `ib` asks for every `ib…`. Three ice boxes were solved twice before it was
   seen. When the branches are merged, a box solved in two shares is kept once, or the network would count it twice:
