@@ -12,8 +12,9 @@ Waiting on the owner (asked 31 December, 07:55 AEST):
 
 Under way:
 
-- **Bell's `claude/copper-tin` and Pebble's `claude/orbits` are merged on this machine only** (branch `merge-trial`, in the scratchpad's `merged`), the whole suite running on it since 07:23 AEST (`suite.log`). Pushed when it passes *and* no share of copper has still to begin, for they
-  have to be solved by one version of `metal_cell` (`1e4c1c2c`). `solvers::orbits` is not chosen by `advance_node`: it has neither the post-Newtonian terms nor the retardation of the step there, so whether it is to is the owner's.
+- **Bell's `claude/copper-tin` (to `1e4c1c2c`) and Pebble's `claude/orbits` (to `89acfacd`) are merged and pushed** (31 December, 08:20 AEST). The whole suite on it: 800 passed, 13 passed over, 6 failed: the three known, the two October scan tools, and
+  `frames_stay_within_budget`, which is not the merge's: run alone, turn about, it failed 6 of 8 without the merge and 4 of 8 with it (planned frames of 124 ms against 75 taken; the plan is right, 73 against 73, when it passes). Told to the owner, whose it is to say when it is seen to.
+  `solvers::orbits` is not chosen by `advance_node`: it has neither the post-Newtonian terms nor the retardation of the step there, so whether it is to is the owner's.
 
 ## After water's last boxes: Bell's copper cells
 
