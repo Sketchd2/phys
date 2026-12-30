@@ -963,6 +963,16 @@ impl BoxCoulomb {
         BoxCoulomb { cell: first.cell, images, overlap: first.overlap, others, ..self }
     }
 
+    /// One wave more after the others, for as long as `with` has it, by its number.
+    pub(super) fn with_wave<T>(&mut self, basis: &Basis, cell: Cell, with: impl FnOnce(&BoxCoulomb, usize) -> T) -> T {
+        let ((lo, hi), (elo, ehi)) = (periodic::extent(&self.pgrid), periodic::extent(&self.egrid));
+        let (lo, hi) = (std::array::from_fn(|k| lo[k].min(elo[k])), std::array::from_fn(|k| hi[k].max(ehi[k])));
+        self.others.push(Turned { cell, images: periodic::box_basis(basis, &cell, lo, hi).basis, overlap: Arc::new(periodic::overlap_kinetic(basis, &cell).0) });
+        let out = with(self, self.others.len());
+        self.others.pop();
+        out
+    }
+
     /// The images of the `k`th way of turning, the cell's own being the first, and the
     /// functions' overlap.
     pub(super) fn way(&self, k: usize) -> (&Basis, &Matrix) {

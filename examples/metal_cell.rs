@@ -9,13 +9,15 @@
 //! asked as finely. With `@half` the grid is `(n + 1/2) / i`, less the waves that are others' turned about: a way
 //! and its opposite are one, whatever the atoms, by the running of time.
 //! A cell already in `OUT` under the same settings is skipped. `FORCES=1` for forces, a line an atom after the cell's.
+//! `DENSER=i,j,k@q` asks a finer grid of the finished density's potential (`smeared::denser`), the crystal's symmetry
+//! taken out: ` | denser waves N free F cold C heat H fermi M` at the line's end.
 //! `runs/e8f/heavy/copper-tin.md`.
 #[path = "heavy/common.rs"]
 mod common;
 use phys::electrons::functional::Functional;
 use phys::electrons::linear::periodic::Cell;
 use phys::electrons::linear::poisson::PoissonSpec;
-use phys::electrons::linear::sampled::smeared::waves;
+use phys::electrons::linear::sampled::smeared::{standing, waves};
 use phys::electrons::linear::{solve, solve_with_gradient, Inverse, Periodic, Settings};
 use phys::electrons::molecule::{use_basis, Molecule};
 use std::io::Write;
@@ -76,7 +78,8 @@ fn main() {
     for z in elements {
         use_basis(common::basis_of(z, tolerance), Functional::Pbe);
     }
-    let head = format!("{tolerance:e} {cut} {width} {} {said}{}", a[5], if relativistic { " relativistic" } else { "" });
+    let asked = std::env::var("DENSER").map_or(String::new(), |d| format!(" denser {d}"));
+    let head = format!("{tolerance:e} {cut} {width} {} {said}{}{asked}", a[5], if relativistic { " relativistic" } else { "" });
     for (name, sides, atoms) in &cells {
         if !only.is_empty() && !only.contains(name) {
             continue;
@@ -91,20 +94,29 @@ fn main() {
         p.without_primitives_below(cut);
         (p.radial, p.theta, p.sizes) = (grid[0], grid[1], vec![2.0; n]);
         let ways = waves_of(said, *sides);
+        let denser: Vec<(String, Vec<([f64; 3], f64)>)> = std::env::var("DENSER").unwrap_or_default().split_whitespace().map(|d| {
+            let (times, by) = d.split_once('@').expect("i,j,k@q");
+            let times: Vec<usize> = times.split(',').map(|x| x.parse().unwrap()).collect();
+            let of: Vec<(f64, [f64; 3])> = atoms.iter().map(|(z, x)| (*z as f64, *x)).collect();
+            (d.to_string(), standing([times[0], times[1], times[2]], by.parse().unwrap(), *sides, &of))
+        }).collect();
+        assert!(denser.len() < 2, "one finer grid a solve");
         let settings = Settings {
             inverse: Inverse::WithoutRedundant(1e-8),
             grid_coulomb: Some(PoissonSpec { radial: grid[0], theta: grid[1], lmax: grid[2], matrix_radial: grid[0], ..PoissonSpec::default() }),
             periodic: Some(Periodic::new(Cell::of(*sides), 1.5)),
             waves: ways.clone(),
             smearing: width,
+            denser: denser.iter().flat_map(|d| d.1.clone()).collect(),
             ..Settings::default()
         };
         let (s, r, g) = if forces { let (s, r, g) = solve_with_gradient(&p, 25, 1e-7, &settings); (s, r, Some(g)) } else { let (s, r) = solve(&p, 25, 1e-7, &settings); (s, r, None) };
         let m = r.smeared.as_ref().expect("smeared");
         let peak = std::fs::read_to_string("/proc/self/status").ok().and_then(|t| t.lines().find(|l| l.starts_with("VmHWM")).and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok())).unwrap_or(0.0) / 1048576.0;
         let mut out = format!(
-            "{tag} atoms {n} ways {} free {:.8} cold {:.8} heat {:.6} fermi {:.5} settled {} full {} coarse {} left {:.1e} functions {} kept {} {:.0} s {peak:.1} GB{}\n",
-            ways.len().max(1), s.energy, m.cold, m.heat, m.fermi, s.converged, s.iterations, r.coarse_steps, m.left, s.density_alpha.n, s.kept, clock.elapsed().as_secs_f64(), if forces { " forces" } else { "" }
+            "{tag} atoms {n} ways {} free {:.8} cold {:.8} heat {:.6} fermi {:.5} settled {} full {} coarse {} left {:.1e} functions {} kept {} {:.0} s {peak:.1} GB{}{}\n",
+            ways.len().max(1), s.energy, m.cold, m.heat, m.fermi, s.converged, s.iterations, r.coarse_steps, m.left, s.density_alpha.n, s.kept, clock.elapsed().as_secs_f64(), if forces { " forces" } else { "" },
+            m.denser.as_ref().map_or(String::new(), |d| format!(" | denser waves {} free {:.8} cold {:.8} heat {:.6} fermi {:.5}", denser[0].1.len(), d.free, d.cold, d.heat, d.fermi))
         );
         print!("{out}");
         for g in g.iter().flatten() {

@@ -157,6 +157,9 @@ pub struct Settings {
     /// `turns`: how much of a turn each is further on a cell away along each side
     /// ([`sampled::smeared::waves`]). None is none.
     pub waves: Vec<[f64; 3]>,
+    /// With `waves`, a finer grid of them, each with its weight, whose levels are asked for once, in the finished density's
+    /// potential ([`sampled::smeared::Denser`]). None is none.
+    pub denser: Vec<([f64; 3], f64)>,
 }
 
 /// Where a solve on coarse grids ends (`Settings::finish`).
@@ -323,7 +326,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), once: false, others: Vec::new(), smearing: 0.0, waves: Vec::new() }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), once: false, others: Vec::new(), smearing: 0.0, waves: Vec::new(), denser: Vec::new() }
     }
 }
 
@@ -974,6 +977,7 @@ const COARSE_STEPS: usize = 30;
 /// is the purification's time where the dense solver's is diagonalisation's.
 pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report) {
     assert!(settings.waves.is_empty() || settings.smearing > 0.0, "waves are for levels filled in part");
+    assert!(settings.denser.is_empty() || !settings.waves.is_empty(), "a finer grid is of waves");
     if settings.smearing > 0.0 {
         let (solution, report, _) = sampled::smeared::solve(problem, max_iterations, tolerance, settings, false);
         return (solution, report);
@@ -992,6 +996,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
 /// make them again.
 pub fn solve_with_gradient(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report, Vec<[f64; 3]>) {
     assert!(settings.waves.is_empty() || settings.smearing > 0.0, "waves are for levels filled in part");
+    assert!(settings.denser.is_empty() || !settings.waves.is_empty(), "a finer grid is of waves");
     if settings.smearing > 0.0 {
         let (solution, report, g) = sampled::smeared::solve(problem, max_iterations, tolerance, settings, true);
         return (solution, report, g.expect("asked for"));

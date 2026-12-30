@@ -40,6 +40,9 @@
 //!
 //! In its own file, with its own loop, so that nothing here can move an answer of the solvers for gaps.
 
+mod denser;
+pub use denser::{standing, Denser};
+
 use super::super::occupied::{applied, between, Reference};
 use super::*;
 
@@ -56,6 +59,8 @@ pub struct Smeared {
     pub levels: Vec<Vec<f64>>,
     /// The largest number in the density's last change ([`self`]).
     pub left: f64,
+    /// What a finer grid of waves makes of it (`Settings::denser`).
+    pub denser: Option<Denser>,
 }
 
 /// The waves of a grid of `times` along the box's sides, `Settings::waves`: `(n + by) / times` of a turn a cell.
@@ -325,7 +330,7 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
         (inverse, whitening) = (how, whitening.max(off));
         way
     }).collect();
-    drop(relativity);
+    let relativity = relativity.filter(|_| !settings.denser.is_empty());
     let ways = Ways { problem, settings, layout, all, share: 1.0 / (cells.len() * (1 + waving as usize)) as f64, pairs: problem.alpha.ceil() as usize * (1 + waving as usize) };
     timing[0] = clock.elapsed().as_secs_f64();
     if profile() {
@@ -396,8 +401,12 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
         now = std::rc::Rc::new(run.next(&mut whole, &f, &now, error, None));
     }
     let clock = Instant::now();
-    drop((coarse, past, whole, std::mem::take(&mut full.on_grid), std::mem::take(&mut full.on_poisson)));
+    drop((coarse, past, whole, (settings.denser.is_empty()).then(|| (std::mem::take(&mut full.on_grid), std::mem::take(&mut full.on_poisson)))));
     let g = forces.then(|| gradient(&ways, p, &atoms, &grid, &full, dispersion.as_mut(), &p_now, &weighted));
+    let denser = (!settings.denser.is_empty()).then(|| {
+        assert!(dispersion.is_none(), "a finer grid's potential has no dispersion in it");
+        denser::asked(&mut full, &ways, &p_now, &settings.denser, energy, relativity.as_ref())
+    });
     let mean = |of: &[Matrix]| {
         let mut m = Matrix::zeros(ways.n());
         of.iter().for_each(|x| add(&mut m.a, &x.a, ways.share));
@@ -410,6 +419,7 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
         cold: energy + 0.5 * now.heat,
         levels: now.ways.iter().map(|r| r.levels[..(ways.pairs + ways.pairs / 2 + 2).min(r.levels.len())].to_vec()).collect(),
         left: most,
+        denser,
     };
     let solution = Solution {
         energy,

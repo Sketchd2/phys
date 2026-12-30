@@ -175,6 +175,28 @@ impl Grids {
     /// of the Coulomb repulsion, the exchange-correlation and the nuclei's smooth part. All
     /// three potentials are on one grid, so one matrix is made of them.
     fn matrices(&mut self, ways: &Ways, p: &[Matrix], timing: &mut [f64; 5]) -> (Vec<Matrix>, [f64; 3]) {
+        let ((slopes, constant), energies) = self.potential(ways, p, timing);
+        let clock = Instant::now();
+        let grad = ways.problem.functional.needs_gradient();
+        let (coulomb, batches) = (&self.coulomb, self.coulomb.grids()[1].0);
+        let made = ways.all.iter().enumerate().zip(&mut self.on_grid).map(|((k, way), follow)| {
+            let images = coulomb.way(k).0;
+            let n = way.s.n;
+            let mut m = match follow {
+                Some(f) => f.matrix(images, batches, n, slopes.clone(), grad),
+                None => xc::matrix_of_slopes(images, batches, &slopes, n, grad),
+            };
+            add(&mut m.a, &way.h.a, 1.0);
+            add(&mut m.a, &way.s.a, constant);
+            m
+        }).collect();
+        timing[3] += clock.elapsed().as_secs_f64();
+        (made, energies)
+    }
+
+    /// What [`Grids::matrices`] makes its matrices of: the potential on the grid, weighed, with its slopes, and the constant that goes with
+    /// the overlap; and its energies.
+    fn potential(&mut self, ways: &Ways, p: &[Matrix], timing: &mut [f64; 5]) -> (([Vec<f64>; 4], f64), [f64; 3]) {
         let (f, cutoff) = (ways.problem.functional, ways.settings.density_cutoff);
         let clock = Instant::now();
         let [(pbatches, ppoints), _] = self.coulomb.grids();
@@ -191,7 +213,6 @@ impl Grids {
         let (mut v, constant) = self.coulomb.potential_from(&rho, clock.elapsed().as_secs_f64());
         timing[2] += clock.elapsed().as_secs_f64();
         let clock = Instant::now();
-        let grad = f.needs_gradient();
         let dens = self.density(ways, p);
         // 1/2 sum_p w v n, and the constant's part, which is of the whole charge.
         let charge: f64 = p.iter().zip(&ways.all).map(|(p, way)| 2.0 * ways.share * p.dot(&way.s)).sum();
@@ -200,21 +221,8 @@ impl Grids {
         let ej = v.iter().zip(&dens[0]).zip(&self.weights).map(|((v, n), w)| w * v * n).sum::<f64>() + 0.5 * constant * charge;
         add(&mut v, smooth, -1.0);
         let (exc, mut slopes) = xc::slopes_of_densities(self.coulomb.grids()[1].0, self.points, f, &[dens], Some(&v));
-        let slopes = slopes.remove(0);
-        let (coulomb, batches) = (&self.coulomb, self.coulomb.grids()[1].0);
-        let made = ways.all.iter().enumerate().zip(&mut self.on_grid).map(|((k, way), follow)| {
-            let images = coulomb.way(k).0;
-            let n = way.s.n;
-            let mut m = match follow {
-                Some(f) => f.matrix(images, batches, n, slopes.clone(), grad),
-                None => xc::matrix_of_slopes(images, batches, &slopes, n, grad),
-            };
-            add(&mut m.a, &way.h.a, 1.0);
-            add(&mut m.a, &way.s.a, constant);
-            m
-        }).collect();
         timing[3] += clock.elapsed().as_secs_f64();
-        (made, [ej, exc, attraction])
+        ((slopes.remove(0), constant), [ej, exc, attraction])
     }
 }
 
