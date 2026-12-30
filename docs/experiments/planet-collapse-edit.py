@@ -29,7 +29,7 @@ for x in seq: plan.append((2,x,1.0+0.45*smooth((int(x[:-4])-600)/4000)))
 for k in range(36): plan.append((2,seq[-1],1.45))
 end=len(plan)/F
 S=[(0.2,4.2,'My engine’s first try at making a planet:\n256 rocks and gravity.'),(4.6,t1-.2,'It looks good, but the rocks\nare passing through each other.'),(t1,t2-.2,'Then it swaps the whole pile\nfor a finished ball. One step.'),
-(t2+.3,t2+3.4,'Second try: 32,768 rocks,\nalready gathered in one place.'),(t2+3.6,t2+7.2,'Real planets take millions\nof years to get this far.'),(t2+7.4,at(4700),'Now they push back when they hit.'),(at(4800),at(5700),'...and the crash heats them\nuntil they glow.'),(at(5800),at(7000),'Some splash back out.\nGravity pulls most of them in again.'),
+(t2+.3,t2+3.4,'Second try: 32,768 rocks,\nalready gathered in one place.'),(t2+3.6,t2+7.2,'Real planets take millions\nof years to get this far.'),(t2+7.4,at(4700),'Now they push back when they hit.'),(at(4800),at(5700),'The crash heats them\nuntil they glow.'),(at(5800),at(7000),'Some splash back out.\nGravity pulls most of them in again.'),
 (at(7200),at(10800),'Nothing tells it to be round.\nIts own weight does that.'),(at(11200),end-.4,'Next: a real surface,\nthen water and air.')]
 print('end',end,[(round(a,1),round(b,1)) for a,b,_ in S])
 def base(t):
