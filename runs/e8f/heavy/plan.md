@@ -24,6 +24,7 @@ How many are wanted is read from the kept-back error as the number grows, and no
 
 **3. Melting.** The crystal's free energy is had whole by what was built for ice (its waves, then what it is beyond them). The liquid's comes from two ways that must agree:
 by way of the hot thin fluid, as for water; and by crystal and liquid side by side in one long box of about a thousand atoms, whose balance is the melting point. *To be built:* the second way.
+**First of all, before any long run,** the crystal's energy is set against the liquid's for a few cells asked of the electrons: water has shown that two functionals that boil alike can freeze 120 K apart, by how hard each holds the crystal.
 What pressure does to melting then follows from the heat and the change of volume. Heat capacities are the slopes of the same function, with the electrons' own part from their levels.
 
 **4. Boiling.** A metal's vapour is single atoms and a few pairs. The metal solver pairs all spins and is wrong for atoms far apart, so the gas is not taken from the law: the free atom is solved with its spins apart (the engine does so already),
