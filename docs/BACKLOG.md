@@ -3017,6 +3017,9 @@ per-body phase change, a radiating body, a contact that burns. Today the
 readers are `hydro`'s pressure term, `Paint::Temperature` and the exchange
 reservoirs, and the first two are already inside the decoupling described above.
 
+**On the plan since 2026-12-30:** `PLAY.md` §7, Phase 6, item 11 (what it takes to
+warm a thing comes from what it is made of) takes this up with it.
+
 ---
 
 ## A beach on a coarse Earth wanders over its sea
