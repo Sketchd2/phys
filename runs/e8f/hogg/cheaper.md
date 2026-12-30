@@ -878,6 +878,10 @@ cut at 0.1; a finer one takes 2.3 K off water and 3.2 off ammonia (below).
 
 - **Every box as it will be asked** (`RELATIVISTIC=1 CUT=0.05 partner/rev-df2`, four ways, with forces): the 154 boxes Y1 was taught and judged on, two sizes of one arrangement among them, and the sixteen of ice, 170 in all (`spread/rev-boxes.txt`, dealt out at random in `rev-00` to `rev-13`), and the 252 shapes of a water by itself (`rev-mol`).
 - Then: the molecule's own energy and charges, a large network on all of it, ice and liquid together, a small one from that, the 32 states and the cold ones, ice at rest, its waves and beyond them, and the last boxes drawn from the new runs, liquid and ice.
+- **The molecule by itself is in** (`spread/liquid/R.surface`: its own energy and charges, nothing between molecules yet): 252 shapes, 0.0015 kcal/mol and 0.030 kcal/mol/A on those held out; at rest 0.9712 A and 104.34 degrees, -76.3934957 Ha where the solver itself says -76.3934957, a dipole of 1.813 D, charges -0.6337 and +0.3168 (W3's: -0.6283 and +0.3141).
+- A box of eight takes 18 to 26 minutes with its forces on a machine of four cores.
+- The two boxes of sixteen, both ice (`ic`, `ict200g0`), do not fit the 15 GB these machines have (stopped at 14.0) but go through with **disk for memory** (the owner's idea: `dd` a file, `mkswap`, `swapon`; sixteen gigabytes of it). `ic` was at 14.7 GB at its most, 1.5 of that on disk, and lost no time by it: 124 minutes, 102 of them the solve, beside a box of eight's 18 to 26.
+  It holds each molecule by 15.45 kcal/mol, as it lies and not yet at rest for this functional; the ordered ice of eight waters `ib` by 15.41.
 - Relativity in the solver was checked here before that: off, two molecules come out the same to every digit; its tests and the others' pass.
 
 ## Borrowed functions
@@ -963,5 +967,19 @@ engine's to find.
   faster it comes to one free energy, 15.036 and 15.031 +- 0.011 kcal/mol (old network, 280 K, 8 waters), a minute each. That test alone passes with the field counted 2% short, so two more hold it: tied wholly, the rings have the energy known of them; tied in part and with no bath they keep their energy, four times as well in half the step.
 - **It is large: -0.5 kcal/mol for ice on the new network** (-0.7 on the old), **and -0.20 for a water by itself**, whose levels were found exactly on its stored energy (zero point 12.700 kcal/mol for the waves' 12.901; levels 1566, 3485 and 3591 cm-1). So ice gains 0.3 on the liquid by it, some 40 K: a freezing point by waves alone is worth nothing.
   The lone molecule's part is by a grid made for three atoms, outside the engine; another substance will need one of its own or a way that asks nothing of its shape.
-- **Under way**: W3's liquid (two runs of the 32 states, twelve of the cold ones) on two child sessions, and its ice of 64 and 216 here.
+- **A freezing point with ice taught and its nuclei whole: vdW-DF2 freezes water at about 235 K, give or take 10** (measured 273.15; 30 December, `spread/liquid`: `melt.py`).
+
+  | step | freezes at, K |
+  |---|---|
+  | W3: four runs of the 32 states, fourteen of the cold ones; ice of 64 waters at three rooms and three temperatures | 238 (241 and 236 by either half of the liquid's runs) |
+  | a box without end (216 waters lie 0.02 kcal/mol lower) | 241 |
+  | the electrons less W3: ice -0.17, the liquid at over 0.85 g/cm3 -0.18 to -0.21 with some -0.03 more for its wider scatter | **230 to 237** |
+
+  Melting takes 1.42 kcal/mol at that temperature (measured 1.44), and ice has 0.863 g/cm3 (0.917): the crystal has the right hold and too much room. Ice alone corrected would have said 267 K; the liquid is off by nearly as much. That both are is the charges': Y1 was taught beside another surface's charges than W3 carries.
+  What is left in doubt: that last step, some 8 K; the liquid's runs, 3 K; the order of the hydrogens, 1 K. **Ice and liquid have to be taught, run and corrected together, on one surface**, as the new run will.
+- **The lone molecule for any substance, and the freezing point in the engine** (30 December, `learned::alone`, `learned::freezing`; `phys-crystal hear`, then `CRYSTAL=.. phys-properties`). A molecule is held by weak springs at one way of lying, carried from its waves to its own energy by the crystal's way, and the springs are then taken off over every place and turn in closed form.
+  It is right where the levels can be counted, turning and all: two atoms -0.093 +- 0.003 for -0.095 kcal/mol; a water -0.227 to -0.237 +- 0.01 to 0.02 with springs of 600, 1000 and 1600 K, for -0.223 with no turning and some -0.015 of turning.
+  **The -0.20 above was too small**: its grid was too coarse (zero point 12.678 on finer ones, not 12.700), and it had no turning. By the new way a water of W3's is -0.237 +- 0.004 at 240 K and -0.247 +- 0.004 at 280.
+  With that and all of W3's runs the engine says **230.3 +- 2.7 K** for W3 where the scripts said 238, melting taking 1.41 +- 0.13 kcal/mol; with the box's 3 K and the electrons' step, **vdW-DF2 freezes water at about 227 K, give or take 10**, in place of the 235 above.
+  A crystal's `WAYS` (1.5 for ice, Pauling's count) is given with the crystal, as the crystal is.
 
