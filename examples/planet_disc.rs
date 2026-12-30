@@ -187,11 +187,12 @@ fn main() {
     let mut out = file("OUT", 0);
     let mut hits = Hits { solver: std::env::var("SOLVER").ok(), floor: env("FLOOR", 0.2) * earths * EARTH / n as f64, hits: run.hits, passes: run.passes, marked: run.marked, log: file("HITS", 1), near_log: file("PASSES", 2) };
     let (frames, began, limit) = (env("FRAMES", 1500.0), std::time::Instant::now(), env("MINUTES", 1e9) * 60.0);
+    let every = env("SAVE_EVERY", 5.0);
     let mut saved = began;
     loop {
         let (o, t) = (&run.orbits, run.orbits.time() / YEAR);
-        let look = o.steps % 1024 == 0;
-        let last = t >= years || (look && began.elapsed().as_secs_f64() > limit);
+        // Every step: a moon falling in is a minute of the rock solver a pass.
+        let last = t >= years || began.elapsed().as_secs_f64() > limit;
         if t >= run.next {
             if let Some(f) = out.as_mut() {
                 f.write_all(&(t as f32).to_le_bytes()).unwrap();
@@ -206,7 +207,7 @@ fn main() {
             println!("{t:>9.0} yr  rocks {:>4}  biggest {:.3?}  hits {}  near misses {}, {} left a mark  lost {}  energy {:+.1e}  spin {:+.1e}  fine steps {}  {:.0?}", ms.len(), &ms[..ms.len().min(4)], hits.hits, hits.passes, hits.marked, run.gone, (o.energy() - o.booked - run.e0) / run.e0, (o.spin() - run.l0).norm() / run.l0.norm(), o.fine, began.elapsed());
             if t >= run.said { run.said += years / 20.0; }
         }
-        if let Some(f) = &keep { if last || (look && saved.elapsed().as_secs_f64() > 60.0 * env("SAVE_EVERY", 5.0)) {
+        if let Some(f) = &keep { if last || saved.elapsed().as_secs_f64() > 60.0 * every {
             // The record first, so that what is kept never tells of more than is there.
             let size = |f: &mut Log| f.as_mut().map_or(0, |f| { f.flush().unwrap(); f.get_ref().sync_all().unwrap(); f.get_ref().metadata().unwrap().len() });
             run.sizes = [size(&mut out), size(&mut hits.log), size(&mut hits.near_log)];
@@ -216,7 +217,8 @@ fn main() {
         } }
         if last { break; }
         run.orbits.step(&mut hits);
-        // Into the star, or away for good.
+        // Into the star, or away for good: nearer than 0.1 AU the long step is
+        // too long to follow it.
         run.gone += run.orbits.drop_where(|x| !(x.pos.norm() > 0.1 * AU && x.pos.norm() < 30.0 * AU)) as u64;
     }
 }
