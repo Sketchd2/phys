@@ -19,7 +19,7 @@ December also has helpers (spread 1 to 7) that only solve boxes of water; they a
   the contact, what a node's program keeps) is December's and has not begun; Pebble's runs are what it is checked against.
 - **What a rock is when it melts** (silica and other oxides, E11) is nobody's yet, and Pebble's final planet will need it: melting, boiling and both
   latent heats. For rehearsals it uses the engine's present numbers.
-- **How solid rock creeps** under a long load, by temperature, has no law here. Pebble has asked the owner whether it goes on the plan; not answered.
+- **How solid rock creeps** under a long load is on the plan since 30 December (`PLAY.md` Phase 6, item 13), as a rule in a node's own description; not begun.
 - **The method for molecules** is Plumb's question; water runs meanwhile on the one the owner asked to try. For metals it is PBE, decided (E11).
 - **Iron and magnetism** (E12) wait until Bell's small cells are done.
 - **Shared code:** `src/learned/` and `src/electrons/` are used by December, Plumb and Bell at once. A new file, or a setting that is off, needs no
