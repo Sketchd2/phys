@@ -63,6 +63,9 @@ fn ask(solver: &str, p: &Moving, q: &Moving, floor: f64) -> Option<(Vec<(f64, Ve
     let y = if side.norm() > 1e-9 * d.norm() { side.scale(1.0 / side.norm()) } else { let k = x.cross(v3(0.0, 0.0, 1.0)); k.scale(1.0 / k.norm()) };
     let z = x.cross(y);
     let m = a.mass + b.mass;
+    // A rock already smaller than the smallest made is still a rock: most of it
+    // flying on is not crumbs fallen back.
+    let floor = floor.min(0.5 * b.mass);
     let (touch, near) = (a.radius + b.radius, d.norm().max(a.radius + b.radius));
     // At least 60 bits in the smaller, as far as can be paid for.
     let count = (60.0 * m / b.mass).clamp(env("BITS", 800.0), 3000.0);
