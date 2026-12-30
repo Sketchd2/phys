@@ -21,7 +21,7 @@ December also has helpers (spread 1 to 7) that only solve boxes of water; they a
   latent heats. For rehearsals it uses the engine's present numbers.
 - **How solid rock creeps** under a long load is on the plan since 30 December (`PLAY.md` Phase 6, item 13), as a rule in a node's own description; not begun.
 - **The method for molecules** is Plumb's question; water runs meanwhile on the one the owner asked to try. For metals it is PBE, decided (E11).
-- **Finding which crystal a substance takes** (`PLAY.md` Phase 6, E13), for molecules and metals alike, is on the plan since 31 December. Bell, Plumb and Pebble settle between them who does it (the owner's word); not settled yet.
+- **Finding which crystal a substance takes** (`PLAY.md` Phase 6, E13), for molecules and metals alike, is on the plan since 31 December. Bell leads and does the search, Pebble slanted boxes in `src/learned`, Plumb the placing of molecules and the count of ways they can lie.
 - **Iron and magnetism** (E12) wait until Bell's small cells are done.
 - **Shared code:** `src/learned/` and `src/electrons/` are used by December, Plumb and Bell at once. A new file, or a setting that is off, needs no
   asking. A change to what is there already does: tell December first, who tells the others.

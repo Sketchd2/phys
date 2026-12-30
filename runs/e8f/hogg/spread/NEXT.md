@@ -11,9 +11,13 @@ Waiting on the owner (asked 31 December, 07:55 AEST):
 
 Answered: **Bell's seven, 31 December: agreed to, if they follow the axioms and what is derived is then locked, so that experiments can be repeated** (PLAY.md section 7, E11). Bell has been told what that changes.
 
-**A crystal is to be found by the engine and not given** (the owner, 31 December; PLAY.md section 7, E13). Bell, Plumb and Pebble settle between them who does it, by the owner's word, and tell December.
+**A crystal is to be found by the engine and not given** (the owner, 31 December; PLAY.md section 7, E13). Settled 31 December: **Bell** leads and does the search (a new file), **Pebble** slanted boxes in `src/learned` (its design agreed to), **Plumb** the placing of molecules and in how many ways they can lie, after the owner has answered on its report. The method comes to December before anything large is run.
+
+**The same digits on any number of processors** since 31 December: the large network was summed in as many pieces as the machine had processors (Bell's find); four always now. Large network, small network and runs taught and run on 1, 2 and 4 processors are the same files.
 
 Under way:
+
+- **Tin's last four curve cells on this machine**, two a turn: `sh runs/e8f/heavy/tin/one.sh PROGRAM curves-2.txt NAME 1e-4 0.1 0.01 200,16,12` for w30-0.58, w28-0.58 (begun 09:57 AEST), then w31-0.54, w30-0.52; results in `runs/e8f/heavy/tin/curves-2.txt`, told to Bell. After them one cell to time, `m13` of `law/sn-1.txt` (Bell's message, 09:45 AEST): `RELATIVISTIC=1 FORCES=1 metal_cell runs/e8f/heavy/law/sn-1.txt runs/e8f/heavy/law/sn-solved.txt 1e-4 0.1 0.01 200,24,16 apart:0.3@half m13`.
 
 - **Bell's `claude/copper-tin` (to `1e4c1c2c`) and Pebble's `claude/orbits` (to `89acfacd`) are merged and pushed** (31 December, 08:20 AEST). The whole suite on it: 800 passed, 13 passed over, 6 failed: the three known, the two October scan tools, and
   `frames_stay_within_budget`, which is not the merge's: run alone, turn about, it failed 6 of 8 without the merge and 4 of 8 with it (planned frames of 124 ms against 75 taken; the plan is right, 73 against 73, when it passes). Told to the owner, whose it is to say when it is seen to.
