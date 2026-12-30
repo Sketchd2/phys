@@ -16,12 +16,12 @@
 | ammonia | 250 to 395 | **250.9** | 239.8 | 245.5 |
 
 - **It did not pass.** 22 K and 11 K too high, where it said its error was 6 at the best. The aim is one degree.
-- **It did do what no functional could:** from seven that disagree by 130 K, the six it could correct came to one place, within 5 K (water) and 7 K (ammonia) of each other. It threw out three functionals and could not choose between the rest.
+- **It did do what no functional could:** from seven that disagree by 130 K, six came to one place once corrected, scattered by 5 K (water) and 7 K (ammonia). (The seventh, PBE with the first kernel, is left out of that mean by the script, as it is the farthest off by far.) It threw out three functionals and could not choose between the rest.
 - **Why it missed is mostly found, for water.** The liquid stretches each molecule a little, that costs energy, and *all seven functionals have that cost too small by the same amount* (12 K for water, perhaps 5 for ammonia). My count was of what is between molecules and left it out. As the functionals agree with each other on it, no comparison of them could ever have shown it.
 - What is left is 10 K and 6 K, with one part known to be missing (three molecules' dispersion, up to 6 and 8 K, most likely in the right direction) and a draw of groups too small for better than 6.
 
-**What I recommend.** Build that ledger properly, in four parts (the molecule itself, twos, what many do together, dispersion of threes), first for water and ammonia (2 to 3 days of a four-core machine), then for a crystal, as the liquid alone cannot tell which functional freezes water right, and then **a trial on a substance nobody has looked up**, which decides. I would promise
-3 K of boiling with an honest error; one degree is at the edge. **It does not reach metals**, which need a road of their own.
+**What I recommend.** Build that ledger properly, in four parts (the molecule itself, twos, what many do together, dispersion of threes), first for water and ammonia (2 to 3 days of a four-core machine), then for a crystal, as the liquid alone cannot tell which functional freezes water right, and then **a trial on a substance nobody has looked up**, which decides. A first goal of
+3 K of boiling with an honest error is what I would set; nothing here has shown yet that it can be reached, and one degree is at the edge. **It does not reach metals**, which need a road of their own.
 
 **What is the owner's:** five decisions at the end of section 6, each with my recommendation; the first is the list in section 1 of what counts as outside influence.
 
@@ -89,7 +89,7 @@ some 0.005 (water, `cheaper.md`), as only the *difference* between liquid and ic
 | the draw: 39 pairs and 20 threes | see section 5 | 5 to 15 | measured here; falls as one over the root of the number, faster if fitted (`smooth.py`) |
 
 **So a degree of boiling is at the edge of what this ladder can honestly give, and a degree of freezing is not in reach of it by adding up energies**: that asks 0.005 of a hold of 10 to 14.
-What helps is that much is the same in liquid and ice and falls out of the difference; how much has not been measured. Two or three degrees of boiling, *with an error the engine states itself*, is what I would promise.
+What helps is that much is the same in liquid and ice and falls out of the difference; how much has not been measured. Two or three degrees of boiling, *with an error the engine states itself*, is what I would set as the first goal; the trial has not shown it.
 
 ## 4. What it costs, and what is missing
 
