@@ -5,7 +5,7 @@
 //! ```
 //! Distances in angstrom; `atoms` among them for the two atoms alone, in the same functions of
 //! their own. Each result is a line added to `OUT` as it is done, and one already there is skipped.
-//! `UNPAIRED=n` for the pair's spin, `SIZE=x` as in `heavy_atom`.
+//! `RELATIVISTIC=1` for relativity in the basis and the electrons; `UNPAIRED=n` for the pair's spin, `SIZE=x` as in `heavy_atom`.
 #[path = "heavy/common.rs"]
 mod common;
 use phys::electrons::functional::Functional;
@@ -29,7 +29,7 @@ fn main() {
     let size = std::env::var("SIZE").ok().map(|x| x.parse::<f64>().unwrap());
     let solve = |z: Vec<u32>, positions: Vec<[f64; 3]>, unpaired: u32| {
         let atoms = z.len();
-        let mut p = Molecule { z, positions, charge: 0, unpaired }.problem_with(Functional::Pbe, None);
+        let mut p = Molecule { z, positions, charge: 0, unpaired }.problem_of(Functional::Pbe, None, None, common::relativistic());
         p.without_primitives_below(cut);
         (p.radial, p.theta) = (radial, theta);
         if let Some(x) = size {
@@ -46,6 +46,7 @@ fn main() {
         }
     };
     let head = format!("{z1} {z2} {tol:e} {} {radial} {theta} {lmax} {cut} size {size:?} unpaired {given:?}", a[3]);
+    let head = if common::relativistic() { format!("{head} relativistic") } else { head };
     for d in &a[9..] {
         let tag = format!("{head} | {d} |");
         if std::fs::read_to_string(&a[8]).is_ok_and(|t| t.contains(&tag)) {

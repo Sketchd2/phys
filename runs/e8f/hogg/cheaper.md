@@ -874,6 +874,12 @@ cut at 0.1; a finer one takes 2.3 K off water and 3.2 off ammonia (below).
 - What this does not have: rev-vdW-DF2's own runs. Its liquids would lie elsewhere than vdW-DF2's, and the gas's second virial coefficient is still the old one's. To be settled by a run of the whole with it.
 - **Put to the owner, 30 December:** to take rev-vdW-DF2 in vdW-DF2's place, with relativity and the finer basis switched on in the same change, so that what is stored is done over once.
 
+**The owner, 30 December: "Try the rev-vdW-DF2 with relativity and the finer basis."** Water first, by child sessions (the PC is without power until 2 January); the engine's own defaults stay as they are until it is seen what comes of it.
+
+- **Every box as it will be asked** (`RELATIVISTIC=1 CUT=0.05 partner/rev-df2`, four ways, with forces): the 154 boxes Y1 was taught and judged on, two sizes of one arrangement among them, and the sixteen of ice, 170 in all (`spread/rev-boxes.txt`, dealt out at random in `rev-00` to `rev-13`), and the 252 shapes of a water by itself (`rev-mol`).
+- Then: the molecule's own energy and charges, a large network on all of it, ice and liquid together, a small one from that, the 32 states and the cold ones, ice at rest, its waves and beyond them, and the last boxes drawn from the new runs, liquid and ice.
+- Relativity in the solver was checked here before that: off, two molecules come out the same to every digit; its tests and the others' pass.
+
 ## Borrowed functions
 
 A molecule in a liquid makes use of its neighbours' functions, and is held by that much too strongly. A pair of ammonias gains 0.06 kcal/mol so (the raw energy less that with each among the other's functions, cut at 0.1). In a liquid there are a dozen neighbours.

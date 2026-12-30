@@ -53,7 +53,9 @@ pub fn main() {
         // SMALL=1 keeps each atom's own orbitals and their contracted responses and
         // leaves the primitives out: a cheap level to learn from first (`cheaper.md`).
         let none = vec![Vec::new(); n];
-        let mut p = molecule.problem_with(Functional::Pbe, std::env::var_os("SMALL").is_some().then_some(&none[..]));
+        // RELATIVISTIC=1 for relativity in the bases and the operator (E10), whatever the engine's own default is; 0 for none.
+        let relativistic = std::env::var("RELATIVISTIC").map_or(phys::electrons::dressed::BY_DEFAULT, |r| r != "0");
+        let mut p = molecule.problem_of(Functional::Pbe, std::env::var_os("SMALL").is_some().then_some(&none[..]), None, relativistic);
         // CUT=x and REDUNDANT=x for other basis cuts and another line between functions that add
         // something and those the others make: to see what an energy owes to either.
         let given = |name: &str, or: f64| std::env::var(name).map_or(or, |v| v.parse().expect("a number"));

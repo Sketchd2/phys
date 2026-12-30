@@ -24,7 +24,7 @@ fn problem(times: [usize; 3], atoms: &[(f64, [f64; 3])], s: (usize, f64), p: (us
         }
     }
     let pairs = 0.5 * nuclei.iter().map(|n| n.0).sum::<f64>();
-    Problem { basis: Basis::new(shells), sizes: vec![1.5; nuclei.len()], nuclei, alpha: pairs, beta: pairs, functional: Functional::Pbe, radial: 50, theta: 10, auxiliary: None, prune: true, guess: None, nonlocal: None }
+    Problem { basis: Basis::new(shells), sizes: vec![1.5; nuclei.len()], nuclei, alpha: pairs, beta: pairs, functional: Functional::Pbe, radial: 50, theta: 10, auxiliary: None, prune: true, guess: None, nonlocal: None, relativistic: false }
 }
 
 fn metal(times: [usize; 3], moved: f64) -> Problem {

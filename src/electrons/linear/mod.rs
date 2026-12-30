@@ -1043,6 +1043,10 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     for k in 0..n * n {
         h.a[k] += v.a[k];
     }
+    if problem.relativistic {
+        let cell = settings.periodic.map(|p| p.cell);
+        super::dressed::add(&mut h, &super::dressed::Relativity::new(basis, &problem.nuclei, cell.as_ref()).blocks().matrix(cell.as_ref()));
+    }
     // In a box, `h` without what of the attraction is on the full grid: each level of
     // grids has that on its own (`CoarseLevel::fock`).
     let mut off_grid = None;
@@ -1566,7 +1570,11 @@ fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: 
         for (w, d) in w.a.iter_mut().zip(&d.a) {
             *w -= 0.5 * constant * d;
         }
-        let g = c.one_electron_gradient(basis, &owner, &d, &w);
+        let mut g = c.one_electron_gradient(basis, &owner, &d, &w);
+        if problem.relativistic {
+            let more = super::dressed::Relativity::new(basis, &problem.nuclei, Some(&p.cell)).gradient(&[(Some(p.cell), &d)]);
+            g.iter_mut().zip(&more).for_each(|(g, m)| (0..3).for_each(|k| g[k] += m[k]));
+        }
         lap("one-electron");
         let xc = periodic::xc_gradient_on_grid(basis, &p.cell, &atoms, &owner, &grid, &images, &batches, problem.functional, &solution.density_alpha, &solution.density_beta, settings.density_cutoff);
         lap("exchange-correlation");

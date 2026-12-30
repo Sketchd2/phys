@@ -984,7 +984,7 @@ impl BoxCoulomb {
         self.others.iter_mut().zip(&other.others).for_each(|(a, b)| a.overlap = b.overlap.clone());
     }
 
-    fn way_cell(&self, k: usize) -> Cell {
+    pub(super) fn way_cell(&self, k: usize) -> Cell {
         if k == 0 { self.cell } else { self.others[k - 1].cell }
     }
 

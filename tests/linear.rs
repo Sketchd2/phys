@@ -112,6 +112,7 @@ fn water() -> Problem {
         prune: false,
         guess: None,
         nonlocal: None,
+        relativistic: false,
     }
 }
 

@@ -259,3 +259,5 @@ rest but two waters end to end, the same to the last digit.
   as they stand. Not measured.
 - **Coulomb's batches** are still dealt in fixed shares. `parallel_in_turn` would serve where parts are added in order.
 - **The step without a card** gains nothing yet: it makes density and matrix in one pass, by another road.
+
+**Answered since (job `0201-images-here`):** with the images' sums on the processor the PC gives -614.9219329605 for `w37`, 2.3e-8 hartree from this machine. So the 7e-7 between the two was those sums on the card, in single precision: 6e-5 kcal/mol a molecule, of no account.

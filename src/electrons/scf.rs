@@ -43,6 +43,8 @@ pub struct Problem {
     /// Non-local correlation solved self-consistently with the rest, or
     /// `None`. Its semilocal partner is `functional`.
     pub nonlocal: Option<super::vdw::NonlocalSpec>,
+    /// Relativity in the one-electron operator ([`super::dressed`]). Its basis has to be one derived with it.
+    pub relativistic: bool,
 }
 
 impl Problem {
@@ -1529,6 +1531,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64) -> Soluti
     for k in 0..n * n {
         h.a[k] += v.a[k];
     }
+    super::dressed::add_to(&mut h, problem);
     let (x, m) = orthogonaliser(&s, 1e-8);
     let smallest_overlap = super::linalg::eigh(&s).0.first().cloned().unwrap_or(0.0);
     let mut history = Vec::new();

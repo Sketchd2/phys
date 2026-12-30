@@ -305,7 +305,7 @@ fn hermite_seeds(lmax: usize, p: f64, pc: [f64; 3], seed: &mut [f64; 32]) {
 }
 
 /// The Hermite recursion down from its seeds to level 0, into `out`.
-fn hermite_from_seeds(lmax: usize, pc: [f64; 3], seed: &[f64; 32], scratch: &mut Vec<f64>, out: &mut Vec<f64>) {
+pub(crate) fn hermite_from_seeds(lmax: usize, pc: [f64; 3], seed: &[f64; 32], scratch: &mut Vec<f64>, out: &mut Vec<f64>) {
     let n1 = lmax + 1;
     let at = |t: usize, u: usize, v: usize| (t * n1 + u) * n1 + v;
     let layer = n1 * n1 * n1;

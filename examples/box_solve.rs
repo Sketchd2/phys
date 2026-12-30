@@ -27,7 +27,7 @@ fn water(c: f64) -> Problem {
         }
         sh.push(Shell::primitive(x, 1, 0.7));
     }
-    Problem { basis: Basis::new(sh), nuclei: vec![(8.0, o), (1.0, h1), (1.0, h2)], sizes: vec![1.0, 0.6, 0.6], alpha: 5.0, beta: 5.0, functional: Functional::Pbe, radial: 100, theta: 16, auxiliary: None, prune: true, guess: None, nonlocal: None }
+    Problem { basis: Basis::new(sh), nuclei: vec![(8.0, o), (1.0, h1), (1.0, h2)], sizes: vec![1.0, 0.6, 0.6], alpha: 5.0, beta: 5.0, functional: Functional::Pbe, radial: 100, theta: 16, auxiliary: None, prune: true, guess: None, nonlocal: None, relativistic: false }
 }
 
 fn main() {

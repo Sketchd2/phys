@@ -110,6 +110,10 @@ pub fn key(problem: &Problem, filter: f64) -> String {
         None => h.u(0),
     }
     h.f(filter);
+    // Only where it is on, so that the saves there are stay good.
+    if problem.relativistic {
+        h.bytes(b"relativistic");
+    }
     format!("{MAGIC} {:016x} n={}", h.0, problem.basis.size)
 }
 

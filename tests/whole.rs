@@ -108,6 +108,7 @@ fn a_solve_in_a_box_asks_the_forces_engine_for_what_must_be_whole() {
         prune: true,
         guess: None,
         nonlocal: Some(NonlocalSpec { z_ab: -1.887, radial: 8, theta: 3, floor: FLOOR, smooth: true, far: None }),
+        relativistic: false,
     };
     let settings = Settings {
         grid_coulomb: Some(PoissonSpec { radial: 50, matrix_radial: 50, theta: 10, ..PoissonSpec::default() }),

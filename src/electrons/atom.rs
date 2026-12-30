@@ -167,6 +167,12 @@ pub fn solve(z: f64, alpha: f64, beta: f64, exponents: &[Vec<f64>], f: Functiona
 /// combination `sum c_k chi_k` of normalised primitives, given as
 /// `functions[l][i] = [(exponent, c), ...]` — a contracted basis.
 pub fn solve_functions(z: f64, alpha: f64, beta: f64, functions: &[Vec<Vec<(f64, f64)>>], f: Functional, max_iter: usize, tol: f64) -> Atom {
+    solve_dressed(z, alpha, beta, functions, f, max_iter, tol, None)
+}
+
+/// As [`solve_functions`], with what relativity adds for this element, if it is given ([`super::dressed`]).
+#[allow(clippy::too_many_arguments)]
+pub fn solve_dressed(z: f64, alpha: f64, beta: f64, functions: &[Vec<Vec<(f64, f64)>>], f: Functional, max_iter: usize, tol: f64, dressing: Option<&super::dressed::Dressing>) -> Atom {
     let g = radial_grid(RADIAL_POINTS, 1.0);
     let n = g.r.len();
     let table = Series::new(n);
@@ -206,6 +212,9 @@ pub fn solve_functions(z: f64, alpha: f64, beta: f64, functions: &[Vec<Vec<(f64,
                 h.set(i, j, hv);
                 h.set(j, i, hv);
             }
+        }
+        if let Some(d) = dressing.filter(|_| m > 0) {
+            (s, h) = d.operator(l, &functions[l]);
         }
         x_l.push(orthogonaliser(&s, 1e-10));
         h_l.push(h);
