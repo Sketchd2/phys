@@ -5606,6 +5606,28 @@ the start of the phase, ahead of the renderer**. In order:
      coupling. Whether hot iron, whose spins are in disorder above some 1,040 K and
      are still there, can be had from cells with the spins up and down at random is
      to be measured when it is reached.
+   - **E13, which crystal a substance takes, found and not given.** *The owner,
+     2026-12-31: "We should try to figure out the crystals structure ourselves."*
+     (Numbered after E12 and put before E11, which stands on it.) *Why:* a crystal's
+     free energy is derived (`src/learned/crystal.rs`, `freezing.rs`), but the
+     crystal it is derived for is typed in (`runs/substances/water/crystals`), and
+     so is in how many ways its molecules can lie in it (`WAYS`, 1.5 for ice). That
+     is being told, and it cannot be done for the other molecules.
+     *What it is to give,* from what a substance is made of and nothing else: the
+     crystals that hold and lie lowest at a temperature and pressure, how many
+     molecules repeat and how they lie, and the count of ways; one method for atoms
+     (copper, tin), molecules and later oxides, the settings the same for all. Which
+     of them is met at each temperature and pressure is then the free energy's to
+     say, and what comes out is locked as E11 has it.
+     *What it meets:* a box here has three square corners (`Arrangement::sides`),
+     and many crystals have slanted ones; and a network taught on the liquid alone
+     was 1.6 kcal/mol wrong on ice, so what is found has to be asked of the
+     electrons and taught, and looked for again.
+     *What to hold it against, after it has chosen:* copper, tin's white and grey,
+     ice and ammonia, whose crystals are known; it must be shown to find them from
+     random starts, more than once. *Who:* Bell, Plumb and Pebble settle it among
+     themselves, by the owner's word. *Until it is there* the crystals given by hand
+     stand in, said to be so.
    - **E11, condensed matter that is not molecular: oxide melts, metals, and
      the melting and boiling points a planet needs.** *Put on the plan by the
      owner, 2026-10-11: a final goal of the project is simulating a planet from
@@ -5679,8 +5701,9 @@ the start of the phase, ahead of the renderer**. In order:
      The plan is `runs/e8f/heavy/plan.md`, with its seven recommendations. *What
      the first asks of them, as read by the orchestrator:* the settings and the
      rules are the same for every metal, set by the engine's own convergence;
-     **the crystals tried are one list for every element** and not a metal's own
-     handed to it, the lowest free energy choosing; **no measured value chooses
+     **the crystal is found** (E13), and until it can be, one list is tried for
+     every element and not a metal's own handed to it, the lowest free energy
+     choosing; **no measured value chooses
      anything**, so PBE is not changed for tin because tin melts wrong, only by a
      rule that never saw the answer; what tin does to strength is worked out from
      elasticity with no number fitted; spin-orbit coupling is a rule for every atom

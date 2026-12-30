@@ -6,10 +6,11 @@
 Waiting on the owner (asked 31 December, 07:55 AEST):
 
 - What the other molecules are to be run with: asked to wait for Plumb's report (`runs/e8f/hogg/blind-match.md` on `claude/blind-match`).
-- A crystal and its count of ways are given by hand for each substance; how they are to be found for the other 50.
 - Whether the two October scan tools, `zz_scan` and `zz_wallcheck`, may pass over when they are given no settings.
 
 Answered: **Bell's seven, 31 December: agreed to, if they follow the axioms and what is derived is then locked, so that experiments can be repeated** (PLAY.md section 7, E11). Bell has been told what that changes.
+
+**A crystal is to be found by the engine and not given** (the owner, 31 December; PLAY.md section 7, E13). Bell, Plumb and Pebble settle between them who does it, by the owner's word, and tell December.
 
 Under way:
 
