@@ -878,6 +878,8 @@ cut at 0.1; a finer one takes 2.3 K off water and 3.2 off ammonia (below).
 
 - **Every box as it will be asked** (`RELATIVISTIC=1 CUT=0.05 partner/rev-df2`, four ways, with forces): the 154 boxes Y1 was taught and judged on, two sizes of one arrangement among them, and the sixteen of ice, 170 in all (`spread/rev-boxes.txt`, dealt out at random in `rev-00` to `rev-13`), and the 252 shapes of a water by itself (`rev-mol`).
 - Then: the molecule's own energy and charges, a large network on all of it, ice and liquid together, a small one from that, the 32 states and the cold ones, ice at rest, its waves and beyond them, and the last boxes drawn from the new runs, liquid and ice.
+- **The molecule by itself is in** (`spread/liquid/R.surface`: its own energy and charges, nothing between molecules yet): 252 shapes, 0.0015 kcal/mol and 0.030 kcal/mol/A on those held out; at rest 0.9712 A and 104.34 degrees, -76.3934957 Ha where the solver itself says -76.3934957, a dipole of 1.813 D, charges -0.6337 and +0.3168 (W3's: -0.6283 and +0.3141).
+- A box of eight takes 18 to 26 minutes with its forces on a machine of four cores.
 - Relativity in the solver was checked here before that: off, two molecules come out the same to every digit; its tests and the others' pass.
 
 ## Borrowed functions
