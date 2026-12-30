@@ -5,7 +5,8 @@
 
 Waiting on the owner (asked 31 December, 07:55 AEST):
 
-- What the other molecules are to be run with: asked to wait for Plumb's report (`runs/e8f/hogg/blind-match.md` on `claude/blind-match`).
+- **Plumb's five** (`../blind-match.md`, end of section 6; report merged 31 December, 09:50 AEST), the first of all whether how strongly molecules hold is to be worked out in four parts instead of a functional being chosen. The blind trial foretold 394.8 K for water and 250.9 for ammonia
+  (measured 373.1 and 239.8). The other molecules wait on this; stage 1, 2 to 3 days of one machine, begins at a yes and can be split among helpers.
 - Whether the two October scan tools, `zz_scan` and `zz_wallcheck`, may pass over when they are given no settings.
 
 Answered: **Bell's seven, 31 December: agreed to, if they follow the axioms and what is derived is then locked, so that experiments can be repeated** (PLAY.md section 7, E11). Bell has been told what that changes.
