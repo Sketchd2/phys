@@ -1,0 +1,273 @@
+//! EXPERIMENT: two rocks meeting, with strength, cracks, heat and melting.
+//!
+//! Rock is a solid that resists being sheared up to what it can bear, cracks
+//! where it is asked for more, slides as rubble after that, and flows where it
+//! has melted. Rubble or melt that freezes is whole rock again.
+//!
+//! Derived: stiffness, density, strength, friction (`neighbourhood::friction`),
+//! heat capacity (Debye, from the rock's own stiffness), and the pressure of
+//! heat (Grueneisen, from expansion, stiffness and heat capacity).
+//! **Fitted, for rehearsal only:** melting, boiling and both latent heats.
+//! **Chosen, not derived:** friction of crushed rock taken as two surfaces';
+//! whole rock bearing `strength_of` plus friction up to `yield_stress`; the
+//! viscosity's 1 and 2. **Missing:** vapour, melting under pressure, cooling.
+//!
+//! `MASS1 MASS2` (Earths) `SPEED ANGLE` (m/s and degrees at contact) `SHAPE`
+//! (`1.5,1,0.7`: longer and shorter axes) `COUNT HOURS T0 FRAMES OUT SPIN`
+use phys::chem::{react::{heat_of_fusion, heat_of_vaporisation}, Registry};
+use phys::material::{Formation, Material};
+use phys::math::{v3, Vec3};
+use phys::neighbourhood::NeighbourGrid;
+use phys::solvers::{gravity::{GravityParams, Octree}, hydro::{kernel_grad, spread}};
+use phys::state::{Body, BodyKind, Composition, Matter};
+use phys::units::{G, K_B};
+use std::io::Write;
+
+type M = [f64; 9];
+fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|p| p.parse().ok()).unwrap_or(d) }
+fn on(m: &M, v: Vec3) -> Vec3 { v3(m[0] * v.x + m[1] * v.y + m[2] * v.z, m[3] * v.x + m[4] * v.y + m[5] * v.z, m[6] * v.x + m[7] * v.y + m[8] * v.z) }
+fn mul(a: &M, b: &M) -> M { let mut o = [0.0; 9]; for i in 0..3 { for j in 0..3 { for k in 0..3 { o[3 * i + j] += a[3 * i + k] * b[3 * k + j]; } } } o }
+fn outer(a: Vec3, b: Vec3) -> M { [a.x * b.x, a.x * b.y, a.x * b.z, a.y * b.x, a.y * b.y, a.y * b.z, a.z * b.x, a.z * b.y, a.z * b.z] }
+fn inverse(m: &M) -> Option<M> {
+    let c = [m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4], m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5], m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3]];
+    let d = m[0] * c[0] + m[1] * c[3] + m[2] * c[6];
+    (d.abs() > 0.05).then(|| c.map(|x| x / d))
+}
+
+/// What the rock is, once.
+struct Rock { rho: f64, k: f64, stiffening: f64, g: f64, gamma: f64, yields: f64, mu: f64, warm: Vec<f64>, melt: f64, fuse: f64, boil: f64, vapour: f64, c: f64, mat: Material }
+impl Rock {
+    fn silica(size: f64) -> Rock {
+        let mut reg = Registry::default();
+        let id = reg.intern(phys::material::substances::silica_arrangement()).unwrap();
+        let p = reg.get(id).unwrap().props.clone();
+        let mat = Material::of(&p, Formation::of_matter(&Matter::neutral(p.density * 4.19 * size.powi(3), size, 300.0, Composition::primordial()), &p));
+        let e = phys::eos::Condensed::solid(&p, 300.0).unwrap();
+        let g = 3.0 * e.bulk_modulus * (1.0 - 2.0 * phys::eos::POISSON) / (2.0 * (1.0 + phys::eos::POISSON));
+        // Debye: every mode up to the one an atom's spacing allows.
+        let (vl, vt) = (((e.bulk_modulus + 4.0 / 3.0 * g) / e.rest_density).sqrt(), (g / e.rest_density).sqrt());
+        let v = (3.0 / (vl.powi(-3) + 2.0 * vt.powi(-3))).cbrt();
+        let atom = p.unit_mass / p.atoms_per_unit as f64;
+        let theta = 1.054571817e-34 / K_B * v * (6.0 * std::f64::consts::PI.powi(2) * e.rest_density / atom).cbrt();
+        let top = 3.0 * K_B / atom;
+        // Written with exp(-y), and stopped where nothing is left to add, so
+        // that it holds to absolute zero.
+        let cv = |t: f64| { let x = theta / t; let to = x.min(60.0); let n = 600; (0..n).map(|i| { let y = (i as f64 + 0.5) * to / n as f64; let q = (-y).exp(); y.powi(4) * q / (1.0 - q).powi(2) }).sum::<f64>() * to / n as f64 * 3.0 * top / x.powi(3) };
+        let mut warm = vec![0.0];
+        for i in 0..p.melting_point as usize { warm.push(warm[i] + cv(i as f64 + 0.5)); }
+        Rock { rho: e.rest_density, k: e.bulk_modulus, stiffening: e.stiffening, g, gamma: p.expansion * e.bulk_modulus / (e.rest_density * top), yields: mat.yield_stress(), mu: 1.0 / (3.0 * 3f64.sqrt()), melt: p.melting_point, fuse: heat_of_fusion(&p), boil: p.boiling_point, vapour: heat_of_vaporisation(&p), c: top, warm, mat }
+    }
+    /// Temperature, how much has melted, how much would boil, from its heat.
+    fn read(&self, u: f64) -> (f64, f64, f64) {
+        let full = *self.warm.last().unwrap();
+        if u < full { let i = self.warm.partition_point(|x| *x <= u.max(0.0)).max(1); let (a, b) = (self.warm[i - 1], self.warm[i.min(self.warm.len() - 1)]); return (i as f64 - 1.0 + if b > a { (u.max(0.0) - a) / (b - a) } else { 0.0 }, 0.0, 0.0); }
+        let u = u - full;
+        if u < self.fuse { return (self.melt, u / self.fuse, 0.0) }
+        let u = u - self.fuse;
+        let to = self.c * (self.boil - self.melt);
+        if u < to { return (self.melt + u / self.c, 1.0, 0.0) }
+        (self.boil, 1.0, ((u - to) / self.vapour).min(1.0))
+    }
+    /// Its heat, and its pressure. The density it rests at is 300 K's, so heat
+    /// pushes by how far it is from that. Broken rock opens rather than
+    /// stretches, so past where it would push no more it stores no more.
+    fn split(&self, x: &Bit) -> (f64, f64) {
+        let bent = x.s.iter().map(|q| q * q).sum::<f64>() / (4.0 * self.g * x.rho);
+        let push = |q: f64| self.gamma * self.rho * (q - self.warm[300]);
+        let mut q = x.u - bent - self.spring(x.rho);
+        if x.broken { for _ in 0..4 {
+            let open = self.rho * (1.0 - self.stiffening * push(q) / self.k).max(0.05).powf(1.0 / self.stiffening);
+            q = x.u - bent - self.spring(x.rho.max(open));
+        } }
+        (q.max(0.0), self.cold(x.rho) + push(q.max(0.0)))
+    }
+    fn cold(&self, rho: f64) -> f64 { self.k / self.stiffening * ((rho / self.rho).powf(self.stiffening) - 1.0) }
+    /// Energy stored by squeezing or stretching from rest, J/kg.
+    fn spring(&self, rho: f64) -> f64 { let (n, x) = (self.stiffening, rho / self.rho); self.k / (n * self.rho) * ((x.powf(n - 1.0) - 1.0) / (n - 1.0) + 1.0 / x - 1.0) }
+}
+
+#[derive(Clone, Copy)]
+struct Bit { rho: f64, u: f64, s: M, broken: bool, weld: bool, of: u8, size: f64, t: f64, melt: f64, vap: f64, p: f64 }
+
+fn shear(s: &M) -> f64 { (1.5 * s.iter().map(|x| x * x).sum::<f64>()).sqrt() }
+
+fn step(b: &mut Vec<Body>, x: &mut [Bit], rock: &Rock, h: f64, still: f64) -> f64 {
+    let n = b.len();
+    let fastest = b.iter().zip(x.iter()).map(|(b, _)| b.vel.norm()).fold(0.0, f64::max);
+    let squeeze = x.iter().map(|x| x.rho).fold(rock.rho, f64::max) / rock.rho;
+    let sound = ((rock.k * squeeze.powf(rock.stiffening - 1.0) + 4.0 / 3.0 * rock.g) / rock.rho).sqrt();
+    let dt = 0.25 * h / (sound + 0.5 * fastest);
+    let tree = Octree::build(b, GravityParams { theta: 0.6, softening: 0.3 * h, retarded: false, post_newtonian: false, quadrupole: true });
+    let grid = NeighbourGrid::build(b, 2.0 * h);
+    let (bb, xx): (&[Body], &[Bit]) = (b, x);
+    let near: Vec<Vec<(u32, Vec3)>> = spread(n, Vec::new, |nb: &mut Vec<u32>, i| {
+        grid.neighbours(bb[i].pos, nb);
+        nb.iter().filter_map(|&j| { let d = bb[i].pos - bb[j as usize].pos; let r = d.norm(); (j as usize != i && r > 0.0 && r < 2.0 * h).then(|| (j, d.scale(kernel_grad(r, h) / r))) }).collect()
+    });
+    let pull = |i: usize| -> M { let (x, r2) = (&xx[i], xx[i].rho * xx[i].rho); let mut m = x.s; for k in [0, 4, 8] { m[k] -= x.p; } m.map(|q| q / r2) };
+    let push: Vec<M> = (0..n).map(pull).collect();
+    let visc = |i: usize, j: usize| -> f64 {
+        let (d, v) = (bb[i].pos - bb[j].pos, bb[i].vel - bb[j].vel);
+        let vr = v.dot(d);
+        if vr >= 0.0 { return 0.0 }
+        let mu = h * vr / (d.norm2() + 0.01 * h * h);
+        (-sound * mu + 2.0 * mu * mu) / (0.5 * (xx[i].rho + xx[j].rho))
+    };
+    // Two rocks that touch push and rub; they hold together only where both
+    // have melted. The pull of one on the other is dropped from force and heat.
+    let apart = |i: usize, j: usize, w: Vec3| xx[i].of != xx[j].of && !(xx[i].weld && xx[j].weld) && (on(&push[i], w) + on(&push[j], w)).dot(bb[i].pos - bb[j].pos) < 0.0;
+    let own: Vec<Vec3> = spread(n, || (), |_, i| near[i].iter().fold(Vec3::ZERO, |a, (j, w)| {
+        let j = *j as usize; let q = visc(i, j);
+        let f = if apart(i, j, *w) { Vec3::ZERO } else { on(&push[i], *w) + on(&push[j], *w) };
+        a + (f - w.scale(q)).scale(bb[j].mass)
+    }));
+    let acc: Vec<Vec3> = { let own = &own; spread(n, || tree.clone(), |t, i| own[i] + t.acceleration(bb[i].pos, bb[i].vel, i as i32)) };
+    let next: Vec<Bit> = { let acc = &acc; spread(n, || (), |_, i| {
+        let mid = |i: usize| bb[i].vel + acc[i].scale(0.5 * dt);
+        let (mut l, mut fix, mut du) = ([0.0; 9], [0.0; 9], 0.0);
+        for (j, w) in &near[i] {
+            let j = *j as usize;
+            let v = mid(j) - mid(i);
+            let vol = bb[j].mass / xx[j].rho;
+            let (a, c) = (outer(v, *w), outer(bb[j].pos - bb[i].pos, *w));
+            for k in 0..9 { l[k] += a[k] * vol; fix[k] += c[k] * vol; }
+            du += bb[j].mass * (if apart(i, j, *w) { 0.0 } else { v.dot(on(&push[i], *w)) } - 0.5 * visc(i, j) * v.dot(*w)) ;
+        }
+        let mut x = xx[i];
+        // The gradient made exact for a turning or straining rock.
+        let l = match inverse(&fix) { Some(f) => mul(&l, &f), None => l };
+        let div = -(l[0] + l[4] + l[8]);
+        x.rho = (x.rho * (1.0 + div * dt)).clamp(0.3 * rock.rho, 6.0 * rock.rho);
+        let mut e = [0.0; 9]; let mut w = [0.0; 9];
+        for r in 0..3 { for c in 0..3 { e[3 * r + c] = 0.5 * (l[3 * r + c] + l[3 * c + r]); w[3 * r + c] = 0.5 * (l[3 * r + c] - l[3 * c + r]); } }
+        for k in [0, 4, 8] { e[k] += div / 3.0; }
+        let (a, c) = (mul(&w, &x.s), mul(&x.s, &w));
+        for k in 0..9 { x.s[k] += dt * (2.0 * rock.g * e[k] + a[k] - c[k]); }
+        x.u += du * dt;
+        settle(&mut x, rock);
+        x
+    }) };
+    for i in 0..n {
+        b[i].vel = (b[i].vel + acc[i].scale(dt)).scale(1.0 - (still * dt).min(1.0));
+        let v = b[i].vel;
+        b[i].pos += v.scale(dt);
+    }
+    x.copy_from_slice(&next);
+    dt
+}
+
+/// What a piece can bear as it now is, and what gives if it is asked for more.
+fn settle(x: &mut Bit, rock: &Rock) {
+    let (q, p) = rock.split(x);
+    let was = x.melt;
+    (x.t, x.melt, x.vap) = rock.read(q);
+    if was > 0.5 && x.melt <= 0.0 { x.broken = false; }
+    if x.melt >= 1.0 { x.broken = true; x.weld = true; }
+    let hot = rock.mat.strength_at(x.t) * (1.0 - x.melt);
+    let whole = rock.mat.strength_of(x.size, x.t) * (1.0 - x.melt);
+    let cap = rock.yields * hot;
+    let s = shear(&x.s);
+    if !x.broken && (p < -whole || s > (whole + rock.mu * p.max(0.0)).min(cap).max(whole)) { x.broken = true; }
+    let bears = if x.broken { (rock.mu * p.max(0.0)).min(cap) } else { (whole + rock.mu * p.max(0.0)).min(cap).max(whole) };
+    if s > bears { let k = if s > 0.0 { bears / s } else { 0.0 }; for q in x.s.iter_mut() { *q *= k; } }
+    x.p = if x.broken { rock.split(x).1.max(0.0) } else { p };
+}
+
+fn energy(b: &[Body], x: &[Bit], h: f64) -> f64 {
+    let mut t = Octree::build(b, GravityParams { theta: 0.3, softening: 0.3 * h, retarded: false, post_newtonian: false, quadrupole: true });
+    b.iter().zip(x).map(|(b, x)| b.mass * (0.5 * b.vel.norm2() + x.u)).sum::<f64>() + t.potential_energy(b)
+}
+
+fn shape(b: &[Body], who: &[usize]) -> [f64; 3] {
+    let m: f64 = who.iter().map(|&i| b[i].mass).sum();
+    let c = who.iter().fold(Vec3::ZERO, |a, &i| a + b[i].pos.scale(b[i].mass / m));
+    let mut t = [0.0; 9];
+    for &i in who { let d = b[i].pos - c; let o = outer(d, d); for k in 0..9 { t[k] += o[k] * b[i].mass / m; } }
+    // Eigenvalues of a symmetric 3x3, closed form.
+    let q = (t[0] + t[4] + t[8]) / 3.0;
+    let p = ((t[0] - q).powi(2) + (t[4] - q).powi(2) + (t[8] - q).powi(2) + 2.0 * (t[1] * t[1] + t[2] * t[2] + t[5] * t[5])) / 6.0;
+    let p = p.sqrt().max(1e-300);
+    let mut a = t; for k in [0, 4, 8] { a[k] -= q; } let a = a.map(|x| x / p);
+    let r = (a[0] * (a[4] * a[8] - a[5] * a[7]) - a[1] * (a[3] * a[8] - a[5] * a[6]) + a[2] * (a[3] * a[7] - a[4] * a[6])) / 2.0;
+    let f = r.clamp(-1.0, 1.0).acos() / 3.0;
+    let (hi, lo) = (q + 2.0 * p * f.cos(), q + 2.0 * p * (f + 2.0943951023931953).cos());
+    [hi, 3.0 * q - hi - lo, lo].map(|x| (5.0 * x.max(0.0)).sqrt())
+}
+
+fn say(t: f64, b: &[Body], x: &[Bit], h: f64, e0: f64) {
+    let grid = NeighbourGrid::build(b, 1.5 * h);
+    let mut g = vec![usize::MAX; b.len()]; let mut sets: Vec<Vec<usize>> = Vec::new(); let mut nb = Vec::new();
+    for i in 0..b.len() { if g[i] != usize::MAX { continue; } let k = sets.len(); let mut todo = vec![i]; g[i] = k; let mut got = vec![]; while let Some(i) = todo.pop() { got.push(i); grid.neighbours(b[i].pos, &mut nb); for &j in &nb { let j = j as usize; if g[j] == usize::MAX && (b[i].pos - b[j].pos).norm() < 1.5 * h { g[j] = k; todo.push(j); } } } sets.push(got); }
+    sets.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    let n = b.len() as f64;
+    let mean = |f: &dyn Fn(&Bit) -> f64| x.iter().map(|x| f(x)).sum::<f64>() / n;
+    let a = shape(b, &sets[0]);
+    if sets.len() > 1 && sets[1].len() > 9 {
+        let sum = |s: &[usize]| { let m: f64 = s.iter().map(|&i| b[i].mass).sum(); (m, s.iter().fold(Vec3::ZERO, |a, &i| a + b[i].pos.scale(b[i].mass / m)), s.iter().fold(Vec3::ZERO, |a, &i| a + b[i].vel.scale(b[i].mass / m))) };
+        let ((m1, p1, v1), (m2, p2, v2)) = (sum(&sets[0]), sum(&sets[1]));
+        let e = 0.5 * (v1 - v2).norm2() - G * (m1 + m2) / (p1 - p2).norm();
+        println!("            the two biggest: {:.0} km apart at {:.0} m/s, {}", (p1 - p2).norm() / 1e3, (v1 - v2).norm(), if e < 0.0 { "will fall back together" } else { "gone for good" });
+    }
+    println!("{:>7.2} h  pieces {:>4}  biggest {:.3} {:.3} of the mass  shape 1 : {:.2} : {:.2}  T {:.0} hottest {:.0} K  melted {:.3}  cracked {:.2}  boiling {:.4}  energy {:+.1e}", t / 3600.0, sets.len(), sets[0].len() as f64 / n, sets.get(1).map_or(0.0, |s| s.len() as f64 / n), a[1] / a[0], a[2] / a[0], mean(&|x| x.t), x.iter().map(|x| x.t).fold(0.0, f64::max), mean(&|x| x.melt), mean(&|x| x.broken as u8 as f64), mean(&|x| x.vap), (energy(b, x, h) - e0) / e0.abs());
+}
+
+fn main() {
+    let (m1, m2) = (env("MASS1", 0.0125) * 5.972e24, env("MASS2", 0.0125) * 5.972e24);
+    let count = env("COUNT", 4000.0);
+    let rock = Rock::silica((0.75 * m1 / (std::f64::consts::PI * 2644.0)).cbrt());
+    println!("rest {:.0} kg/m3  bulk {:.2e}  shear {:.2e}  Grueneisen {:.2}  heat at 300 K {:.0} J/kg/K  yield {:.1e} Pa", rock.rho, rock.k, rock.g, rock.gamma, rock.warm[301] - rock.warm[300], rock.yields);
+    assert!(rock.warm.iter().all(|x| x.is_finite()));
+    let gap = ((m1 + m2) / count / rock.rho).cbrt();
+    let h = 1.3 * gap;
+    let axes: Vec<f64> = std::env::var("SHAPE").unwrap_or("1,1,1".into()).split(',').map(|x| x.parse().unwrap()).collect();
+    let make = |m: f64, of: u8| -> (Vec<Body>, Vec<Bit>) {
+        let r = (0.75 * m / (std::f64::consts::PI * rock.rho * axes[0] * axes[1] * axes[2])).cbrt();
+        let k = (r * axes[0].max(axes[1]).max(axes[2]) / gap).ceil() as i64;
+        let mut b = vec![];
+        for i in -k..=k { for j in -k..=k { for l in -k..=k { let p = v3(i as f64 + 0.25, j as f64 + 0.13, l as f64 + 0.37).scale(gap); if (p.x / axes[0]).powi(2) + (p.y / axes[1]).powi(2) + (p.z / axes[2]).powi(2) < r * r { b.push(Body { pos: p, mass: gap.powi(3) * rock.rho, radius: 0.62 * gap, kind: BodyKind::Grain, ..Default::default() }); } } } }
+        let u = rock.warm[env("T0", 300.0) as usize];
+        let fresh = Bit { rho: rock.rho, u, s: [0.0; 9], broken: false, weld: false, of, size: r, t: env("T0", 300.0), melt: 0.0, vap: 0.0, p: 0.0 };
+        let mut x = vec![fresh; b.len()];
+        // Let it take its own weight, held back so that it does not ring.
+        let ring = 2.0 * r / (rock.k / rock.rho).sqrt();
+        let (mut t, mut k) = (0.0, 0);
+        while t < 6.0 * ring { t += step(&mut b, &mut x, &rock, h, 1.0 / ring); k += 1; }
+        // As cool as it began, with the squeeze and the load it now carries.
+        for x in x.iter_mut() { x.u = u + rock.spring(x.rho) + x.s.iter().map(|q| q * q).sum::<f64>() / (4.0 * rock.g * x.rho); settle(x, &rock); }
+        let all: Vec<usize> = (0..b.len()).collect();
+        let a = shape(&b, &all);
+        println!("rock {of}: {} bits, radius {:.0} km, after its own weight ({k} steps): shape 1 : {:.2} : {:.2}, cracked {:.2}, densest {:.0}", b.len(), r / 1e3, a[1] / a[0], a[2] / a[0], x.iter().filter(|x| x.broken).count() as f64 / b.len() as f64, x.iter().map(|x| x.rho).fold(0.0, f64::max));
+        for b in b.iter_mut() { b.vel = Vec3::ZERO; }
+        (b, x)
+    };
+    let (mut b, mut x) = make(m1, 1);
+    if m2 > 0.0 {
+        let (mut c, y) = make(m2, 2);
+        let (r1, r2) = (x[0].size, y[0].size);
+        let a = env("ANGLE", 45.0).to_radians();
+        let far = r1 * axes[0] + r2 * axes[0] + 1.5 * h;
+        let v = env("SPEED", 2400.0);
+        let (pos, vel) = (v3(far * a.cos(), far * a.sin(), 0.0), v3(-v, 0.0, 0.0));
+        for b in c.iter_mut() { b.pos += pos; b.vel += vel; }
+        b.extend(c); x.extend(y);
+    }
+    let m: f64 = b.iter().map(|b| b.mass).sum();
+    let (p, v) = b.iter().fold((Vec3::ZERO, Vec3::ZERO), |a, b| (a.0 + b.pos.scale(b.mass / m), a.1 + b.vel.scale(b.mass / m)));
+    for b in b.iter_mut() { b.pos -= p; b.vel -= v; }
+    let e0 = energy(&b, &x, h);
+    let end = env("HOURS", 12.0) * 3600.0;
+    let mut out = std::env::var("OUT").ok().map(|f| std::io::BufWriter::new(std::fs::File::create(f).unwrap()));
+    let (mut t, mut said, mut next, began) = (0.0, 0.0, 0.0, std::time::Instant::now());
+    let limit = env("MINUTES", 1e9) * 60.0;
+    while t < end && began.elapsed().as_secs_f64() < limit {
+        if t >= said { say(t, &b, &x, h, e0); said += end / 10.0; }
+        if t >= next { next += end / env("FRAMES", 240.0); if let Some(f) = out.as_mut() {
+            f.write_all(&(t as f32).to_le_bytes()).unwrap(); f.write_all(&(b.len() as u32).to_le_bytes()).unwrap();
+            for (b, x) in b.iter().zip(&x) { for q in [b.pos.x, b.pos.y, b.pos.z, b.radius, x.t, x.melt, x.broken as u8 as f64, x.of as f64] { f.write_all(&(q as f32).to_le_bytes()).unwrap(); } }
+        } }
+        t += step(&mut b, &mut x, &rock, h, 0.0);
+        assert!(x.iter().all(|x| x.u.is_finite() && x.rho.is_finite()) && b.iter().all(|b| b.pos.norm().is_finite()), "a value stopped being a number at {t} s");
+    }
+    say(t, &b, &x, h, e0);
+    println!("took {:.0?}", began.elapsed());
+}

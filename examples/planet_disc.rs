@@ -1,0 +1,233 @@
+//! EXPERIMENT: rocks at their real sizes circling a star, stepped finely only
+//! where two of them are close.
+//!
+//! Each rock coasts round the star on its exact orbit, a big step at a time,
+//! and every other rock's pull is given between coasts. Rocks near each other
+//! are taken out and stepped by how fast that meeting is changing, down to
+//! seconds. (Chambers 1999's hybrid: nothing is dropped, a close pair's pull is
+//! handed over smoothly from the big step to the small ones.)
+//!
+//! **Not derived: a meeting is a merger.** What a hit does is the rock
+//! solver's to say; `HITS` writes down each one so it can be asked.
+//!
+//! `COUNT EARTHS INNER OUTER YEARS DAYS SEED FRAMES OUT HITS MINUTES`
+use phys::math::{v3, Vec3};
+use phys::units::G;
+use std::io::Write;
+
+const AU: f64 = 1.495978707e11;
+const DAY: f64 = 86400.0;
+const YEAR: f64 = 3.15576e7;
+const STAR: f64 = 1.989e30;
+const EARTH: f64 = 5.972e24;
+/// Silica's, as the engine derives it (`eos.rs`).
+const ROCK: f64 = 2644.0;
+const GM: f64 = G * STAR;
+
+#[derive(Clone, Copy)]
+struct Rock { q: Vec3, v: Vec3, m: f64, r: f64, reach: f64 }
+
+fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|p| p.parse().ok()).unwrap_or(d) }
+fn size(m: f64) -> f64 { (0.75 * m / (std::f64::consts::PI * ROCK)).cbrt() }
+
+/// Along an orbit round the star, exactly, by universal variables.
+fn coast(q: &mut Vec3, v: &mut Vec3, dt: f64) {
+    let (r0, v2, u) = (q.norm(), v.norm2(), q.dot(*v));
+    let b = 2.0 * GM / r0 - v2;
+    let mut s = dt / r0;
+    let (mut g1, mut g2, mut g3, mut r) = (0.0, 0.0, 0.0, r0);
+    for _ in 0..50 {
+        let x = b * s * s;
+        let (c2, c3) = if x.abs() < 1e-3 {
+            (0.5 - x / 24.0 + x * x / 720.0, 1.0 / 6.0 - x / 120.0 + x * x / 5040.0)
+        } else if x > 0.0 { let k = x.sqrt(); ((1.0 - k.cos()) / x, (k - k.sin()) / (x * k)) }
+        else { let k = (-x).sqrt(); ((1.0 - k.cosh()) / x, (k.sinh() - k) / (-x * k)) };
+        g2 = s * s * c2; g3 = s * s * s * c3; g1 = s - b * g3;
+        let g0 = 1.0 - b * g2;
+        let f = r0 * g1 + u * g2 + GM * g3 - dt;
+        r = r0 * g0 + u * g1 + GM * g2;
+        let ds = -f / r;
+        s += ds;
+        if ds.abs() < 1e-14 * s.abs() { break; }
+    }
+    let (f, g) = (1.0 - GM * g2 / r0, dt - GM * g3);
+    let (df, dg) = (-GM * g1 / (r0 * r), 1.0 - GM * g2 / r);
+    let (a, c) = (q.scale(f) + v.scale(g), q.scale(df) + v.scale(dg));
+    *q = a; *v = c;
+}
+
+/// How much of a pair's pull the big step carries, and its slope.
+fn share(d: f64, reach: f64) -> (f64, f64) {
+    let y = (d / reach - 0.1) / 0.9;
+    if y >= 1.0 { return (1.0, 0.0) }
+    if y <= 0.0 { return (0.0, 0.0) }
+    let z = 2.0 * y * y - 2.0 * y + 1.0;
+    (y * y / z, (2.0 * y * z - y * y * (4.0 * y - 2.0)) / (z * z) / (0.9 * reach))
+}
+
+fn far_kick(b: &mut [Rock], h: f64) {
+    let n = b.len();
+    let mut a = vec![Vec3::ZERO; n];
+    for i in 0..n { for j in i + 1..n {
+        let d = b[j].q - b[i].q;
+        let r2 = d.norm2();
+        let reach = b[i].reach.max(b[j].reach);
+        let r = r2.sqrt();
+        let mut w = G / (r2 * r);
+        if r < reach { let (k, s) = share(r, reach); w = G * (k / r2 - s / r) / r; }
+        a[i] += d.scale(w * b[j].m);
+        a[j] -= d.scale(w * b[i].m);
+    } }
+    for (x, a) in b.iter_mut().zip(a) { x.v += a.scale(h); }
+}
+
+fn near_pull(b: &[Rock], g: &[usize]) -> (Vec<Vec3>, f64) {
+    let mut a = vec![Vec3::ZERO; g.len()];
+    let mut h = f64::INFINITY;
+    for x in 0..g.len() { for y in x + 1..g.len() {
+        let (p, q) = (&b[g[x]], &b[g[y]]);
+        if p.m <= 0.0 || q.m <= 0.0 { continue; }
+        let d = q.q - p.q;
+        let r = d.norm();
+        let reach = p.reach.max(q.reach);
+        // A part of the time the meeting takes to change.
+        h = h.min((r / (q.v - p.v).norm()).min((r.powi(3) / (G * (p.m + q.m))).sqrt()));
+        if r >= reach { continue; }
+        let (k, s) = share(r, reach);
+        let w = G * ((1.0 - k) / (r * r) + s / r) / r;
+        a[x] += d.scale(w * q.m);
+        a[y] -= d.scale(w * p.m);
+    } }
+    (a, h)
+}
+
+struct Hit { t: f64, big: f64, small: f64, speed: f64, escape: f64, angle: f64 }
+
+fn energy(b: &[Rock]) -> f64 {
+    let p = b.iter().fold(Vec3::ZERO, |a, x| a + x.v.scale(x.m));
+    let mut e = 0.5 * p.norm2() / STAR;
+    for i in 0..b.len() {
+        e += 0.5 * b[i].m * b[i].v.norm2() - GM * b[i].m / b[i].q.norm();
+        for j in i + 1..b.len() { e -= G * b[i].m * b[j].m / (b[i].q - b[j].q).norm(); }
+    }
+    e
+}
+fn spin(b: &[Rock]) -> Vec3 { b.iter().fold(Vec3::ZERO, |a, x| a + x.q.cross(x.v).scale(x.m)) }
+fn reach_of(m: f64, q: Vec3) -> f64 { 4.0 * q.norm() * (m / (3.0 * STAR)).cbrt() }
+
+fn main() {
+    let (n, earths, years, dt) = (env("COUNT", 200.0) as usize, env("EARTHS", 2.5), env("YEARS", 1e6), env("DAYS", 8.0) * DAY);
+    let mut s = (env("SEED", 7.0) as u64).wrapping_mul(0x9E3779B97F4A7C15) | 1;
+    let mut rnd = || { s ^= s << 13; s ^= s >> 7; s ^= s << 17; (s >> 11) as f64 / (1u64 << 53) as f64 };
+    let m = earths * EARTH / n as f64;
+    let mut b: Vec<Rock> = (0..n).map(|_| {
+        let r = (env("INNER", 0.7) + (env("OUTER", 1.5) - env("INNER", 0.7)) * rnd()) * AU;
+        let turn = rnd() * std::f64::consts::TAU;
+        let mut j = || (rnd() + rnd() + rnd() - 1.5) * 0.01;
+        let (a, c, d, z) = (j(), j(), j(), j());
+        let (co, si) = (turn.cos(), turn.sin());
+        let q = v3(r * co, r * si, r * z);
+        Rock { q, v: v3(-si * (1.0 + a) + co * c, co * (1.0 + a) + si * c, d).scale((GM / r).sqrt()), m, r: size(m), reach: reach_of(m, q) }
+    }).collect();
+    // Velocities are the centre of mass's own; places are from the star.
+    let p = b.iter().fold(Vec3::ZERO, |a, x| a + x.v.scale(x.m)).scale(1.0 / (STAR + earths * EARTH));
+    for x in b.iter_mut() { x.v -= p; }
+    let (e0, l0) = (energy(&b), spin(&b));
+    let mut booked = 0.0;
+    let mut hits: Vec<Hit> = Vec::new();
+    let mut gone = 0;
+    let file = |k: &str| std::env::var(k).ok().map(|f| std::io::BufWriter::new(std::fs::File::create(f).unwrap()));
+    let (mut out, mut log) = (file("OUT"), file("HITS"));
+    let frames = env("FRAMES", 1500.0);
+    let (mut next, mut said, began, limit) = (0.0, 0.0, std::time::Instant::now(), env("MINUTES", 1e9) * 60.0);
+    let (mut fine, mut finest) = (0u64, f64::INFINITY);
+    let steps = (years * YEAR / dt) as u64;
+    for k in 0..=steps {
+        let t = k as f64 * dt / YEAR;
+        let last = k == steps || (k % 1024 == 0 && began.elapsed().as_secs_f64() > limit);
+        if t >= next {
+            if let Some(f) = out.as_mut() {
+                f.write_all(&(t as f32).to_le_bytes()).unwrap();
+                f.write_all(&(b.len() as u32).to_le_bytes()).unwrap();
+                for x in &b { let r = x.q.scale(1.0 / AU); for q in [r.x, r.y, r.z, x.v.x, x.v.y, x.v.z, x.m / EARTH] { f.write_all(&(q as f32).to_le_bytes()).unwrap(); } }
+            }
+            next += if t < 10.0 { 0.05 } else { years / frames };
+        }
+        if t >= said || last {
+            let mut ms: Vec<f64> = b.iter().map(|x| x.m / EARTH).collect();
+            ms.sort_by(|a, b| b.total_cmp(a));
+            println!("{t:>9.0} yr  rocks {:>4}  biggest {:.3?}  hits {}  lost {gone}  energy {:+.1e}  spin {:+.1e}  fine steps {fine}, shortest {finest:.0} s  {:.0?}", b.len(), &ms[..ms.len().min(4)], hits.len(), (energy(&b) - booked - e0) / e0, (spin(&b) - l0).norm() / l0.norm(), began.elapsed());
+            said += years / 20.0;
+        }
+        if last { break; }
+        far_kick(&mut b, 0.5 * dt);
+        let jump = |b: &mut [Rock]| { let p = b.iter().fold(Vec3::ZERO, |a, x| a + x.v.scale(x.m / STAR)).scale(0.5 * dt); for x in b.iter_mut() { x.q += p; } };
+        jump(&mut b);
+        let start = b.clone();
+        for x in b.iter_mut() { coast(&mut x.q, &mut x.v, dt); }
+        // Who comes near whom in this step, grouped.
+        let len = b.len();
+        let mut group: Vec<usize> = (0..len).collect();
+        fn top(g: &mut [usize], mut i: usize) -> usize { while g[i] != i { g[i] = g[g[i]]; i = g[i]; } i }
+        for i in 0..len { for j in i + 1..len {
+            let reach = start[i].reach.max(start[j].reach);
+            let (d0, d1) = (start[j].q - start[i].q, b[j].q - b[i].q);
+            let along = d1 - d0;
+            let l2 = along.norm2();
+            let at = if l2 > 0.0 { (-d0.dot(along) / l2).clamp(0.0, 1.0) } else { 0.0 };
+            // The bend of two paths apart, over a step, with room to spare.
+            if (d0 + along.scale(at)).norm2() < (1.1 * reach).powi(2) {
+                let (x, y) = (top(&mut group, i), top(&mut group, j));
+                group[x.max(y)] = x.min(y);
+            }
+        } }
+        let mut sets: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+        for i in 0..len { let g = top(&mut group, i); sets.entry(g).or_default().push(i); }
+        for g in sets.into_values().filter(|g| g.len() > 1) {
+            for &i in &g { b[i] = start[i]; }
+            let mut done = 0.0;
+            let (mut a, mut h) = near_pull(&b, &g);
+            while done < dt {
+                let step = (0.04 * h).max(1.0).min(dt - done);
+                for (k, &i) in g.iter().enumerate() { b[i].v += a[k].scale(0.5 * step); }
+                for &i in &g { if b[i].m > 0.0 { let mut x = b[i]; coast(&mut x.q, &mut x.v, step); b[i] = x; } }
+                fine += 1;
+                finest = finest.min(step);
+                done += step;
+                (a, h) = near_pull(&b, &g);
+                for (k, &i) in g.iter().enumerate() { b[i].v += a[k].scale(0.5 * step); }
+                let mut met = false;
+                for x in 0..g.len() { for y in x + 1..g.len() {
+                    let (i, j) = (g[x], g[y]);
+                    if b[i].m <= 0.0 || b[j].m <= 0.0 { continue; }
+                    let (p, q) = (b[i], b[j]);
+                    let (d, v) = (q.q - p.q, q.v - p.v);
+                    if d.norm() >= p.r + q.r { continue; }
+                    let m = p.m + q.m;
+                    let before = energy(&b.iter().filter(|x| x.m > 0.0).copied().collect::<Vec<_>>());
+                    let hit = Hit { t: t + done / YEAR, big: p.m.max(q.m) / EARTH, small: p.m.min(q.m) / EARTH, speed: v.norm(), escape: (2.0 * G * m / (p.r + q.r)).sqrt(), angle: (d.cross(v).norm() / (d.norm() * v.norm())).min(1.0).asin().to_degrees() };
+                    if let Some(f) = log.as_mut() { writeln!(f, "{:.1},{:.5},{:.5},{:.0},{:.0},{:.1}", hit.t, hit.big, hit.small, hit.speed, hit.escape, hit.angle).unwrap(); f.flush().unwrap(); }
+                    hits.push(hit);
+                    b[i].q = (p.q.scale(p.m) + q.q.scale(q.m)).scale(1.0 / m);
+                    b[i].v = (p.v.scale(p.m) + q.v.scale(q.m)).scale(1.0 / m);
+                    b[i].m = m; b[i].r = size(m); b[i].reach = reach_of(m, b[i].q);
+                    b[j].m = 0.0;
+                    booked += energy(&b.iter().filter(|x| x.m > 0.0).copied().collect::<Vec<_>>()) - before;
+                    met = true;
+                } }
+                if met { (a, h) = near_pull(&b, &g); }
+            }
+        }
+        b.retain(|x| x.m > 0.0);
+        jump(&mut b);
+        far_kick(&mut b, 0.5 * dt);
+        // Into the star, or away for good.
+        let was = b.len();
+        if b.iter().any(|x| !(x.q.norm() > 0.1 * AU && x.q.norm() < 30.0 * AU)) {
+            let before = energy(&b);
+            b.retain(|x| x.q.norm() > 0.1 * AU && x.q.norm() < 30.0 * AU);
+            booked += energy(&b) - before;
+            gone += was - b.len();
+        }
+    }
+}
