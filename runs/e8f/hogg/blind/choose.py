@@ -45,10 +45,10 @@ def coupled(name):
     return d
 def main(name):
     counts=[l.split() for l in open('counts.txt') if l.startswith(name)]
-    many=[float(c[-1]) for c in counts[:4]]+[float(counts[4][5]),float(counts[4][7])]
+    many=[float(c[-1]) for c in counts[:4]]+[float(counts[4][5]),float(counts[4][7])]+[float(c.split()[-1]) for c in open('farther-counts.txt') if c.startswith(name)]
     cc=coupled(name);r4,e4,n4=wider(name);W=0;Y=[0]*7;D=[0]*7;V=[0]*7;R=0;S=[];per={}
     print(name,'  kcal/mol a molecule, functional less reference (more is weaker)\n%-22s%4s'%('','n'),''.join('%9s'%f for f in F),'   reference')
-    for k,m in zip(['p0','p1','p2','p3','t0','t1'],many):
+    for k,m in zip(['p0','p1','p2','p3','t0','t1','t2'],many):
         I=ids(name,k)
         if not I:continue
         ref=[reference(name,i)[0] for i in I];c=cc.get(k[1],[0]) if k[0]=='p' else [0];ref=[r+st.mean(c)+r4*step(name,i) for i,r in zip(I,ref)];W+=m*st.mean([step(name,i) for i in I])
