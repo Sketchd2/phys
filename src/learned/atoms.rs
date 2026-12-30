@@ -43,7 +43,28 @@ pub fn cells(text: &str, elements: &[u32]) -> Result<Vec<(String, Arrangement)>,
     Ok(out)
 }
 
-/// The cells that `said` has settled answers with forces for, each less `alone`, its atoms' energies by themselves (hartree, one an element).
+/// Whether every atom's neighbours lie so evenly about it that nothing can pull it, as in a perfect crystal: at each distance they sum to no
+/// direction. An atom of another kind is a distance of its own.
+fn even(a: &Arrangement) -> bool {
+    let reach = 1.5 * a.box_of().into_iter().fold(0.0, f64::max);
+    let mut about: Vec<Vec<(usize, f64, [f64; 3])>> = vec![Vec::new(); a.at.len()];
+    for p in super::network::pairs(a, reach) {
+        let r = p.d.iter().map(|x| x * x).sum::<f64>().sqrt();
+        // Those at the very reach may be there in part only, by a last figure.
+        if r > reach - 1e-3 {
+            continue;
+        }
+        about[p.i].push((a.kinds[p.j], r, p.d));
+        about[p.j].push((a.kinds[p.i], r, p.d.map(|x| -x)));
+    }
+    about.iter_mut().all(|near| {
+        near.sort_by(|x, y| (x.0, x.1).partial_cmp(&(y.0, y.1)).expect("a length"));
+        near.chunk_by(|x, y| x.0 == y.0 && y.1 - x.1 < 1e-4).all(|shell| (0..3).all(|k| shell.iter().map(|n| n.2[k]).sum::<f64>().abs() < 1e-3 * shell[0].1))
+    })
+}
+
+/// The cells that `said` has settled answers for, each less `alone`, its atoms' energies by themselves (hartree, one an element).
+/// An answer has forces, or a finer grid of waves asked once for a cell in which nothing can pull an atom: the energy is then that grid's and the forces none.
 /// Of several answers for a cell the last stands. The second is the names of those left out.
 pub fn solved(cells: &[(String, Arrangement)], said: &str, alone: &[f64]) -> Result<(Vec<Box>, Vec<String>), String> {
     let mut out = Vec::new();
@@ -53,7 +74,17 @@ pub fn solved(cells: &[(String, Arrangement)], said: &str, alone: &[f64]) -> Res
         let mut lines = said.lines().peekable();
         while let Some(line) = lines.next() {
             let mut parts = line.split('|');
-            if parts.next().and_then(|h| h.trim().strip_prefix("cell ")) != Some(name.as_str()) || !line.contains(" settled true") || !line.contains(" forces") {
+            if parts.next().and_then(|h| h.trim().strip_prefix("cell ")) != Some(name.as_str()) || !line.contains(" settled true") {
+                continue;
+            }
+            if let (false, Some(at)) = (line.contains(" forces"), line.find("| denser waves ")) {
+                let energy = line[at..].split_whitespace().skip_while(|w| *w != "free").nth(1).ok_or(format!("{name}: no energy"))?;
+                if even(a) {
+                    found = Some((energy.parse().map_err(|e| format!("{name}: {e}"))?, vec![[0.0; 3]; a.at.len()]));
+                }
+                continue;
+            }
+            if !line.contains(" forces") {
                 continue;
             }
             let mut words = line.split_whitespace().skip_while(|w| *w != "free").skip(1);
@@ -106,6 +137,25 @@ mod tests {
         assert_eq!((got.len(), without), (1, vec!["b".to_string()]));
         assert_eq!((got[0].solved.energy, got[0].solved.forces[0]), (-1.5, [0.0, 0.0, 2.0]));
         assert!(cells(CELLS, &[29]).is_err());
+    }
+
+    /// A perfect crystal's answer has no forces and its finer grid's energy is the one taken; one with an atom moved is left out, and so is an
+    /// answer with neither.
+    #[test]
+    fn a_crystal_without_forces_is_taken_at_its_finer_grid() {
+        // Packed layers, hexagonal: no atom has its neighbours' opposites, and each is held evenly all the same.
+        let (a, b, c) = (5.0, 5.0 * 3f64.sqrt(), 5.0 * (8.0f64 / 3.0).sqrt());
+        let hexagonal = |by: f64| format!("29 0 0 0\n29 {} {} 0\n29 0 {} {}\n29 {} {} {}\n", a / 2.0 + by, b / 2.0, b / 3.0, c / 2.0, a / 2.0, b * 5.0 / 6.0, c / 2.0);
+        let text = format!("cell h {a} {b} {c}\n{}cell m {a} {b} {c}\n{}cell n {a} {b} {c}\n{}", hexagonal(0.0), hexagonal(0.05), hexagonal(0.0));
+        let c = cells(&text, &[29]).unwrap();
+        let answer = |n: &str| format!("cell {n} | s denser 1 | atoms 4 free -40.5 cold -1 settled true 1 s | denser waves 9 free -41.5 cold -2\n");
+        let said = format!("{}{}cell n | s | atoms 4 free -40.5 cold -1 settled true 1 s\n", answer("h"), answer("m"));
+        let (got, without) = solved(&c, &said, &[-10.0]).unwrap();
+        assert_eq!(without, vec!["m".to_string(), "n".to_string()]);
+        assert_eq!((got[0].solved.energy, &got[0].solved.forces[..]), (-1.5, &[[0.0; 3]; 4][..]));
+        // Body-centred, two cubes long: some neighbours lie at just the distance looked to.
+        let b = cells("cell b 11.24435305 5.62217652 5.62217652\n29 0 0 0\n29 2.81108826 2.81108826 2.81108826\n29 5.62217652 0 0\n29 8.43326479 2.81108826 2.81108826\n", &[29]).unwrap();
+        assert!(even(&b[0].1));
     }
 
     /// A crowd whose energy is no sum of pairs (each atom's is the root of what its neighbours put on it, as a metal's is) is learned
