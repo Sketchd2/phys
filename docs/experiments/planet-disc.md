@@ -223,7 +223,11 @@ enough from two points passing to be carried on.
 | 12 | 633,593 | 70 | 0.315 | 68 | 95 (27) | -1.2e-4 |
 | 13 | about 744,000, stopped by a time limit | 55 at 740,010 | 0.306, 0.367 after its last hit | 88 | not totalled | +5.2e-5 at 600,000 |
 
-Two near misses ended with the pair joined, both among rocks already bound by a
-scrape just before. The film is of seed 13 (`captions_n13.py`, `limits_n13.py`),
+Three near misses ended with the pair joined, all bound already by a scrape just
+before. A fourth (seed 12, year 370,436) was wrong: a rock of 0.004 Earths flew
+past at 8 km/s, was under the smallest rock kept, and was counted as crumbs
+fallen on the other. Mended on `claude/orbits` after these runs; in all runs
+before that, rocks under a fifth of a starting rock could be swallowed so.
+ The film is of seed 13 (`captions_n13.py`, `limits_n13.py`),
 keys `59,67,p74,82`, up to year 740,010. At 2,000 bits all four came out as in
 the run, except that the break-up left four pieces, not three.
