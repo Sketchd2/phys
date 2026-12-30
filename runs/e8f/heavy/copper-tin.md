@@ -41,5 +41,5 @@ Forces with waves of any length were there already: on lithium they agree with a
 (0.009454 against 0.009451). On copper this is still to be checked.
 
 **Nothing that was there has moved.** `dressed_unmoved` (a water by two solvers, in a repeating box, turning, in waves with levels filled in part, and
-eight waters with forces) built from the commit this branch began at and from now: every energy and force the same to the last bit. That is with
-relativity off. The whole suite has not been run on this branch.
+eight waters with forces) built from the commit this branch began at and from now: every energy and force the same to the last bit. With
+relativity on as well: one water by the linear solver alone, in a box, turning and in waves (four answers, the same to the last bit). The whole suite has not been run on this branch.
