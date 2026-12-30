@@ -1,20 +1,29 @@
 # Matching any molecule without being told the answer (30 December 2026)
 
-**Next step:** the trial is over: chosen, pushed, then compared (section 5): 22 and 11 K too high. `run4.sh` (started again by `blind/resume.sh`) now works out what a molecule *by itself* costs to
-stretch, which the pairs and threes leave out (`lone.py`); when `results/done4` is there, count it, write section 5's end and section 6 and the top; the last checks (the whole suite, the wasm check; each test of `coupled.rs` has been seen to fail on a planted fault); merge `claude/e8f-orchestrator`; tell December.
+**Next step:** the owner's five decisions at the end of section 6. If the answer to the second is yes: stage 1. Everything run is in `blind/`; nothing is running. The engine's own answers do not change by any of this.
 
-**Found so far (30 December, midday; nothing chosen yet):**
-- The coupled clusters built for this (`src/electrons/coupled.rs`, off) agree with an outside program on the same functions to 3e-8 Hartree for H2 and 2e-7 for water.
-- Nearest pairs alone mislead: three functionals look right there, and all seven are too strong on pairs in the second shell. The reference is
-  within 0.01 kcal/mol of an outside program in a published set on three of those; on a near hydrogen bond it is some 0.1 short, which `run2.sh` measures.
-- Of near threes, what MP2 adds to Hartree-Fock is 0.04 +- 0.05 (water, 8 threes) and -0.01 +- 0.05 (ammonia, 6) kcal/mol a molecule, while the functionals differ
-  there by up to 1. **What many do together is Hartree-Fock's; what is beyond it is nearly all in pairs.**
-- Pairs and near threes do not give back what whole boxes say between two functionals: ammonia is out by up to 0.87 with 0.16 the draw's error. Rule point 6 so fails for now; the farther threes (17 and 24 a molecule) are to say why.
-- Three molecules' dispersion, in neither MP2 nor any functional, is at the most 0.15 (water) and 0.19 (ammonia) kcal/mol a molecule (`triple.py`, an estimate with two numbers from memory): 6 and 8 K.
-- What a pair has beyond Hartree-Fock is smooth: six numbers fitted to 38 pairs foretell the next near one to 0.21 kcal/mol (water) where the mean is out by 0.60 (`smooth.py`).
-- **Leaning to:** Hartree-Fock of the whole box, and the ladder (MP2, coupled clusters) for pairs and near threes, on top of the cheap functional that moves the molecules. Missing: exact exchange in a box, the coupled clusters' speed, a derived function set. Not for metals.
+## In short
 
-@@TOP@@
+**What was asked.** What it takes to match any molecule without being told the right answer: no measured number, and no choosing a functional because it lands where it should.
+
+**The answer.** Not by choosing or mixing functionals. By *working out* how strongly the molecules hold, with methods that have no adjustable constant and whose steps can be watched as they settle, and using a functional only to move the molecules about.
+
+**The trial.** For water and ammonia the engine worked out such a reference for 78 pairs, 28 near threes and 16 farther ones, and I pushed what it chose and foretold before holding it against the measured boiling points.
+
+| boiling at 1 atm, K | the seven functionals by themselves | foretold blind | measured | after finding what was left out (not blind) |
+|---|---|---|---|---|
+| water | 366 to 499 | **394.8** | 373.1 | 382.6 |
+| ammonia | 250 to 395 | **250.9** | 239.8 | 245.5 |
+
+- **It did not pass.** 22 K and 11 K too high, where it said its error was 6 at the best. The aim is one degree.
+- **It did do what no functional could:** from seven that disagree by 130 K, the six it could correct came to one place, within 5 K (water) and 7 K (ammonia) of each other. It threw out three functionals and could not choose between the rest.
+- **Why it missed is mostly found, for water.** The liquid stretches each molecule a little, that costs energy, and *all seven functionals have that cost too small by the same amount* (12 K for water, perhaps 5 for ammonia). My count was of what is between molecules and left it out. As the functionals agree with each other on it, no comparison of them could ever have shown it.
+- What is left is 10 K and 6 K, with one part known to be missing (three molecules' dispersion, up to 6 and 8 K, most likely in the right direction) and a draw of groups too small for better than 6.
+
+**What I recommend.** Build that ledger properly, in four parts (the molecule itself, twos, what many do together, dispersion of threes), first for water and ammonia (2 to 3 days of a four-core machine), then for a crystal, as the liquid alone cannot tell which functional freezes water right, and then **a trial on a substance nobody has looked up**, which decides. I would promise
+3 K of boiling with an honest error; one degree is at the edge. **It does not reach metals**, which need a road of their own.
+
+**What is the owner's:** five decisions at the end of section 6, each with my recommendation; the first is the list in section 1 of what counts as outside influence.
 
 ## The rule, written down before any energy of it was seen
 
@@ -92,6 +101,7 @@ Measured on four cores, no card, every part of a group among the whole group's f
 | a pair by all seven functionals | 46 s | 67 s |
 | a pair by CCSD(T), top2 | 480 s | 1,270 s |
 | a three: MP2 top2; functionals | 226; 188 s | 408; 348 s |
+| the molecule itself: 64 shapes by the functionals and MP2, 20 by CCSD(T) | 0.7 h | 1.6 h |
 
 CCSD(T) grows as the sixth to seventh power of the size, so a three of waters would take about two hours (reckoned, not run). Two hundred pairs, a third of them by CCSD(T), and two hundred threes by MP2
 come to **some 20 hours a substance of water's size on this machine, and near twice that for ammonia**. The goal is eight for everything, so this has to become some ten times faster.
@@ -141,21 +151,21 @@ apart, so it would *lower* both) and whatever lies past CCSD(T).
 **Found after the comparison and because of it, so none of this is blind.** No measured number is used in it, and it is an omission of physics and not a dial: the ledger counted what is *between* molecules. But a molecule in a liquid is stretched and bent by its neighbours (water's bond is 0.018 bohr longer than in the gas in the
 runs' own boxes, ammonia's too), that costs energy, and a functional can have that cost wrong. Rule 6 could not see it, as the known answer was also of what is between molecules.
 
-A molecule's shapes in the liquid and in the gas, both with the nuclei's own quantum motion and drawn through the ring as the runs do (`lone.py`), 64 of each substance solved by the seven functionals and by MP2 with top2 to top4, and @@NCC@@ by CCSD(T) (`lone_count.py`):
+A molecule's shapes in the liquid and in the gas, both with the nuclei's own quantum motion and drawn through the ring as the runs do (`lone.py`), 64 of each substance solved by the seven functionals and by MP2 with top2 to top4, and 20 by CCSD(T) (`lone_count.py`):
 
 | liquid less gas, one molecule, kcal/mol | the seven functionals | the reference | all seven hold the liquid too strongly by |
 |---|---|---|---|
-| water | 0.36 to 0.39 | @@RW@@ | **@@DW@@** |
-| ammonia | 0.20 to 0.25 | @@RA@@ | **@@DA@@** |
+| water | 0.36 to 0.39 | 0.69 | **0.31 +- 0.02** |
+| ammonia | 0.18 to 0.23 | 0.32 | **0.12 +- 0.11** |
 
-**All seven make a molecule too cheap to stretch, by the same amount, and agree with each other on it to a few hundredths.** Comparing functionals, which is all that was done before today, can never show such an error.
+**All seven make a molecule too cheap to stretch, by the same amount, and agree with each other on it to a few hundredths.** Comparing functionals, which is all that was done before today, can never show such an error. For water it is sure; the step from the third to the fourth set of functions still moved it by 0.04 to 0.1. For ammonia, with 96 liquid molecules to count over and not 7,680, it is one error of the draw and no more. (From memory: that functionals of this kind make a bond too cheap to stretch is known in print for water.)
 
 | boiling at 1 atm, K (`after.py`) | blind | with the molecule itself | measured |
 |---|---|---|---|
-| water | 394.8 | **@@TW@@** | 373.1 |
-| ammonia | 250.9 | **@@TA@@** | 239.8 |
+| water | 394.8 | **382.6** | 373.1 |
+| ammonia | 250.9 | **245.5** | 239.8 |
 
-What is left is @@LW@@ K for water and @@LA@@ for ammonia, with an error of the draw of 6 at the best, and three molecules' dispersion still out, which would lower them by up to 6 and 8. **So the two agree with what is measured within what the ledger knows of its own error, and that error is still far from a degree.** Agreement that comes after
+What is left is 10 K for water and 6 for ammonia, with an error of the draw of 6 at the best, and three molecules' dispersion still out, which would lower them by up to 6 and 8. **Ammonia now agrees with what is measured within what the ledger knows of its own error; water is outside the best of that (6 K) and inside it only with the missing dispersion counted. The error itself is still far from a degree.** Agreement that comes after
 looking is worth less than agreement before it; stage 3 below is there for that.
 
 ### What the trial can be blamed for
