@@ -1,0 +1,4 @@
+group p304 molecules 2 basis top3 functions 362
+part 01 converged true hf -112.4214081808 mp2 -0.4866900881 same-spin -0.1081406196 seconds 49.0 2.6
+part 1 converged true hf -56.2180190775 mp2 -0.2420787015 same-spin -0.0538426388 seconds 19.7 1.6
+part 0 converged true hf -56.2033241374 mp2 -0.2446104186 same-spin -0.0542955273 seconds 22.8 1.8

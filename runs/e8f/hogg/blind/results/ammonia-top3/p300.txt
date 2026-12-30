@@ -1,0 +1,4 @@
+group p300 molecules 2 basis top3 functions 362
+part 01 converged true hf -112.4300269607 mp2 -0.4854019072 same-spin -0.1080534386 seconds 45.3 2.6
+part 1 converged true hf -56.2107336989 mp2 -0.2431662256 same-spin -0.0541966588 seconds 19.1 1.5
+part 0 converged true hf -56.2193925678 mp2 -0.2421920280 same-spin -0.0538390471 seconds 19.0 1.5
