@@ -41,6 +41,9 @@ const OUT: usize = 4;
 const FROM: [usize; 5] = [0, 1, 4, 9, 16];
 /// Looks round.
 const LOOKS: usize = 2;
+/// The atoms' slopes are summed in this many pieces, whatever the machine has of processors: the order of a sum decides
+/// its last digits, and what is taught has to be the same wherever it is taught again. As many as the machines had that taught the first.
+const PIECES: usize = 4;
 
 /// The precision the sums are made in.
 pub trait Real: Copy + Send + Sync + Default + PartialOrd + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + AddAssign + 'static {
@@ -536,7 +539,7 @@ impl<F: Real> Made<'_, F> {
         }
         // Back: the second look, whose neighbours' numbers are the first's, and that one.
         let blocks = |back: &(dyn Fn(usize, &mut Sums<F>) + Sync)| -> Sums<F> {
-            let hands = crate::electrons::linalg::workers().min(n).max(1);
+            let hands = PIECES.min(n).max(1);
             let parts = super::shared(&(0..hands).collect::<Vec<_>>(), |&hand| {
                 let mut s = Sums { numbers: vec![F::default(); if numbers { p.all } else { 0 }], places: vec![[0.0; 3]; n], sent: vec![F::default(); n * OUT * c], stretch: 0.0 };
                 (hand..n).step_by(hands).for_each(|i| back(i, &mut s));
@@ -947,6 +950,18 @@ mod tests {
         let off = got.forces.iter().flatten().zip(single.forces.iter().flatten()).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
         println!("in single precision {:.1e} and {off:.1e}", single.energy - got.energy);
         assert!((single.energy - got.energy).abs() < 1e-4 && off < 1e-4);
+    }
+
+    /// What is learned must not depend on how many processors there are to learn it.
+    #[test]
+    fn one_processor_says_what_many_say() {
+        let (net, a, _) = given();
+        let bits = |(said, slope): (Answer, Vec<f64>)| -> Vec<u64> {
+            said.forces.iter().flatten().chain([&said.energy, &said.stretch]).chain(&slope).map(|x| x.to_bits()).collect()
+        };
+        let many = bits(net.slopes::<f32>(&a, true));
+        assert!(many == bits(crate::electrons::linalg::alone(|| net.slopes::<f32>(&a, true))), "another sum on one processor");
+        assert!(bits(net.slopes::<f64>(&a, true)) == bits(crate::electrons::linalg::alone(|| net.slopes::<f64>(&a, true))));
     }
 
     /// Every kind of learned number, by differences of the energy.
