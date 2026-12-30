@@ -113,3 +113,8 @@ a finer grid (0.15) asked once for their energy, the crystal's symmetry taken ou
 
   From 18 and from 32 waves, 11 mH apart, the same comes out to 0.018 mH a cell (0.1 meV an atom). From only 4 waves, 75 mH out, it is 0.8 mH a cell
   (5 meV an atom) off, so a cell wants more than that to start with: 0.35 gives every crystal here at least 8 (8 to 18). Whether 0.15 itself is fine enough is not measured.
+
+**Teaching** (`examples/metal_teach.rs`): networks begun apart are taught all cells but those kept back, and scored on those by kind of cell. Two things had to be mended in
+`learned::atoms` before the crystals counted, both held by a test that fails without them: a perfect crystal is solved without forces and was left out, and is now taken at its finer grid's
+energy with no forces, if its neighbours pull every atom evenly; and that check was itself wrong where neighbours lie at just the distance looked to (c08, c09). A run of 600 lessons
+on 18 cells showed that the program works and nothing more; no score is worth reading until the 35 are in.
