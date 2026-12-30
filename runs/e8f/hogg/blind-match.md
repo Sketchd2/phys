@@ -136,4 +136,72 @@ apart, so it would *lower* both) and whatever lies past CCSD(T).
 
 **It did not come out within a degree, and water missed by more than the error it stated.** That is the finding, and what follows does not change it: a system that states 6 and is 22 out has left something out that it did not know of.
 
-@@REST@@ (5: why; 6 the recommendation)
+### Why it missed: the molecule itself was not in the ledger
+
+**Found after the comparison and because of it, so none of this is blind.** No measured number is used in it, and it is an omission of physics and not a dial: the ledger counted what is *between* molecules. But a molecule in a liquid is stretched and bent by its neighbours (water's bond is 0.018 bohr longer than in the gas in the
+runs' own boxes, ammonia's too), that costs energy, and a functional can have that cost wrong. Rule 6 could not see it, as the known answer was also of what is between molecules.
+
+A molecule's shapes in the liquid and in the gas, both with the nuclei's own quantum motion and drawn through the ring as the runs do (`lone.py`), 64 of each substance solved by the seven functionals and by MP2 with top2 to top4, and @@NCC@@ by CCSD(T) (`lone_count.py`):
+
+| liquid less gas, one molecule, kcal/mol | the seven functionals | the reference | all seven hold the liquid too strongly by |
+|---|---|---|---|
+| water | 0.36 to 0.39 | @@RW@@ | **@@DW@@** |
+| ammonia | 0.20 to 0.25 | @@RA@@ | **@@DA@@** |
+
+**All seven make a molecule too cheap to stretch, by the same amount, and agree with each other on it to a few hundredths.** Comparing functionals, which is all that was done before today, can never show such an error.
+
+| boiling at 1 atm, K (`after.py`) | blind | with the molecule itself | measured |
+|---|---|---|---|
+| water | 394.8 | **@@TW@@** | 373.1 |
+| ammonia | 250.9 | **@@TA@@** | 239.8 |
+
+What is left is @@LW@@ K for water and @@LA@@ for ammonia, with an error of the draw of 6 at the best, and three molecules' dispersion still out, which would lower them by up to 6 and 8. **So the two agree with what is measured within what the ledger knows of its own error, and that error is still far from a degree.** Agreement that comes after
+looking is worth less than agreement before it; stage 3 below is there for that.
+
+### What the trial can be blamed for
+
+- Its author had read which functional lands where. The rule and the seed were pushed before any energy was seen; the choice before the comparison.
+- The farther threes (`t2`) were added after rule 6 had failed without them, and before anything was held against a measured number. With them it holds.
+- The rule lists optB88-vdW and optB86b-vdW among what may be mixed, while section 1 puts them out. Both mixtures are given.
+- Half of the near threes drawn were solved (12 of 24, and 2 of 8 closed ones), 6 and 2 pairs of the first two shells by CCSD(T).
+- The correction is put on boxes that vdW-DF2 moved, once, and not on boxes the better surface would have made.
+- The quick part of the nuclei's motion is not in the molecule's term: only the slow waves the runs draw.
+
+### Could it have told apart the two that freeze 120 K apart?
+
+rev-vdW-DF2 and vdW-DF2 boil at 393 and 392 K in the runs and freeze at 349 and 227 (`cheaper.md`, 31 December). **No.** In the liquid the trial puts them 0.01 +- 0.18 apart for water (the whole boxes say 0.25): alike, which is right, and says nothing of ice. The runs
+have rev-vdW-DF2 holding ice 1.5 kcal/mol harder and the liquid 0.7. A gap of that size in a crystal is several times what a draw of this size errs by, so the same ledger over *ice's* pairs and threes should see it; that is stage 2. A system that judges by the liquid alone cannot be trusted for freezing.
+
+## 6. What I would build
+
+**One design: the functional only moves the molecules; how strongly they hold is worked out, in four parts, each by the cheapest method that is good enough for it, and never compared with anything measured.**
+
+| part of a molecule's hold | by | why that is enough |
+|---|---|---|
+| the molecule itself, bent and stretched by the liquid | CCSD(T), some twenty shapes, fitted | small and smooth; no functional has it right and comparing functionals does not show it (section 5) |
+| two molecules | MP2 widened towards all functions, and CCSD(T) for a share of the near ones; fitted as a smooth function of the pair | nearly all that is beyond Hartree-Fock is here |
+| what many do together | Hartree-Fock: of threes now, of the whole box later | MP2 changed it by 0.04 and -0.01 |
+| dispersion of three | CCSD(T) of some tens of threes | in nothing else; at the most 0.15 to 0.19 |
+
+It is put on the finished boxes as the "last correction" is today, so the runs, the networks and `analyse.rs` stay as they are. It would replace *choosing* a functional altogether: which one moved the molecules should then not matter, and **that several of them give one answer
+is a check on it**, one part of an error the system states itself. The others are the draw's scatter, the last rung's step, and whole boxes against sums of groups.
+
+| stage | what it would show | cost |
+|---|---|---|
+| **1. Close the ledger** for water and ammonia: CCSD(T) for threes and more near pairs, three times the draw, the four parts in one program | whether the four parts, with nothing chosen, come within the error they state. Water and ammonia are known by now and so **no longer blind**: this is a debugging stage | some 2 to 3 days of four cores, a few days of work |
+| **2. A crystal** by the same four parts: ice, and ammonia's | whether it tells rev-vdW-DF2 (freezes at 349 K) from vdW-DF2 (227), which the liquid cannot | about the same again |
+| **3. A blind trial that is one**: a substance no session has looked up, its rule and answer pushed before anybody opens a table | the honest test, and the one that decides | the runs of a new substance, plus stage 1's cost |
+| **4. Ten times faster**: groups on the card, orbitals trimmed to the pair, the pair's correction learned from fewer | a substance within the eight hours | weeks; not before stage 3 has come out well |
+| 5. Hartree-Fock of a whole box | takes away the sum over threes and its draw | weeks; only if stage 1 shows that the sum is what limits |
+
+**Not built, and why:** *choosing or mixing functionals by the groups* - it cannot separate the best three or four, and the error they share stays in. *Random phase* - the way for metals, and only for them: this design **does not reach metals**, as they have no molecules to take apart. *Quantum
+Monte Carlo* - scatters by more than a degree unless run for very long; a referee for stage 3 at most. *Exact conditions* and *the spread of functionals* - warning lights: the functionals agree to 0.03 on the molecule's own cost and are all wrong by ten times that.
+
+### What is the owner's to decide
+
+1. **The list of section 1.** I recommend it as it stands: constants of exact electron theory in, anything fitted to molecules or to a measured property out.
+2. **Whether the hold is worked out this way instead of by choosing a functional.** I recommend yes, up to stage 3, and to decide on the rest by how that comes out.
+3. **What accuracy counts as done.** I recommend 3 K of boiling for a first goal, *with the stated error containing the truth*, and one degree as an aim: section 3 says why one is at the edge of it.
+4. **Which substance is the blind one.** I recommend that the owner names it: small, and with all its electrons paired (methanol, hydrogen sulphide, carbon dioxide are the kind). The sessions know many boiling points by heart, so what keeps it blind is the order of work: everything automatic, rule and answer pushed first.
+5. **Metals.** I recommend a road of their own, and no waiting for this one.
+
