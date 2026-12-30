@@ -39,7 +39,7 @@ fn inverse(m: &M) -> Option<M> {
 }
 
 /// What the rock is, once.
-struct Rock { rho: f64, k: f64, stiffening: f64, g: f64, gamma: f64, yields: f64, mu: f64, warm: Vec<f64>, melt: f64, fuse: f64, boil: f64, vapour: f64, c: f64, mat: Material }
+struct Rock { rho: f64, k: f64, stiffening: f64, g: f64, gamma: f64, yields: f64, mu: f64, warm: Vec<f64>, melt: f64, fuse: f64, boil: f64, vapour: f64, c: f64, conducts: [f64; 3], mat: Material }
 impl Rock {
     fn silica(size: f64) -> Rock {
         let mut reg = Registry::default();
@@ -59,7 +59,7 @@ impl Rock {
         let cv = |t: f64| { let x = theta / t; let to = x.min(60.0); let n = 600; (0..n).map(|i| { let y = (i as f64 + 0.5) * to / n as f64; let q = (-y).exp(); y.powi(4) * q / (1.0 - q).powi(2) }).sum::<f64>() * to / n as f64 * 3.0 * top / x.powi(3) };
         let mut warm = vec![0.0];
         for i in 0..p.melting_point as usize { warm.push(warm[i] + cv(i as f64 + 0.5)); }
-        Rock { rho: e.rest_density, k: e.bulk_modulus, stiffening: e.stiffening, g, gamma: p.expansion * e.bulk_modulus / (e.rest_density * top), yields: mat.yield_stress(), mu: 1.0 / (3.0 * 3f64.sqrt()), melt: p.melting_point, fuse: heat_of_fusion(&p), boil: p.boiling_point, vapour: heat_of_vaporisation(&p), c: top, warm, mat }
+        Rock { rho: e.rest_density, k: e.bulk_modulus, stiffening: e.stiffening, g, gamma: p.expansion * e.bulk_modulus / (e.rest_density * top), yields: mat.yield_stress(), mu: 1.0 / (3.0 * 3f64.sqrt()), melt: p.melting_point, fuse: heat_of_fusion(&p), boil: p.boiling_point, vapour: heat_of_vaporisation(&p), c: top, conducts: [(phys::chem::Phase::Solid, 300.0), (phys::chem::Phase::Solid, 1500.0), (phys::chem::Phase::Liquid, 2000.0)].map(|(f, t)| phys::transport::conductivity(&p, f, t)), warm, mat }
     }
     /// Temperature, how much has melted, how much would boil, from its heat.
     fn read(&self, u: f64) -> (f64, f64, f64) {
@@ -260,6 +260,7 @@ fn main() {
     let count = env("COUNT", 4000.0);
     WEIGHT.store(env("WEIGHT", 1.0) > 0.0, std::sync::atomic::Ordering::Relaxed);
     let rock = Rock::silica((0.75 * m1 / (std::f64::consts::PI * 2644.0)).cbrt());
+    println!("conducts {:.2} W/m/K solid at 300 K, {:.2} at 1500 K, {:.2} melted", rock.conducts[0], rock.conducts[1], rock.conducts[2]);
     println!("rest {:.0} kg/m3  bulk {:.2e}  shear {:.2e}  Grueneisen {:.2}  heat at 300 K {:.0} J/kg/K  yield {:.1e} Pa", rock.rho, rock.k, rock.g, rock.gamma, rock.warm[301] - rock.warm[300], rock.yields);
     assert!(rock.warm.iter().all(|x| x.is_finite()));
     let gap = ((m1 + m2) / count / rock.rho).cbrt();

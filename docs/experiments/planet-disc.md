@@ -59,9 +59,10 @@ up to a fifth between 400 and 1,600, and by half at 65 degrees.
 ### Cooling is a stand-in
 
 `COOL` draws heat off everywhere over some hours in place of the wait between
-hits. It is not a law. With Cahill-Pohl's conductivity (4.5 W/m/K here; a lower
-bound for a crystal, about right for a glass or melt) a crust is 0.4 m thick
-after 8 hours and 2.6 km after 50,000 years, so nothing sets while a hit lasts.
+hits. It is not a law. With the engine's own
+conductivity (`transport::conductivity`: 5.1 W/m/K solid, 1.3 melted; a lower
+bound, low by a few times for a crystalline rock) a crust is 0.4 m thick after
+8 hours and 2.8 km after 50,000 years, so nothing sets while a hit lasts.
 Melt that has set is whole rock in the shape it had come to. The disc does not
 use this: its rocks meet cold and round.
 
