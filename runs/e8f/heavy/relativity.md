@@ -1,17 +1,14 @@
-# Relativity in single atoms (stage E10's measurements)
+# Relativity (stage E10): measured in single atoms, then built into the solvers
 
-Branch `claude/heavy-relativity`, 29 December 2026. **E10 is the owner's and is not decided here**; section 6 puts it
-with one recommendation. The relativity is off: nothing in the engine calls
-`src/electrons/relativity.rs`. One thing is on, the mend of the wrong atoms (section 1).
+Branch `claude/heavy-relativity`, 29 and 30 December 2026. Sections 1 to 7 are the measurements the owner decided E10 on (30 December: the
+method of section 6's option A, for every element, **off until the functional is changed**). Section 8 is what was then built and what it gives.
 
 **Which mend stands (the orchestrator, the same evening):** this branch's, 00fa891d, not `claude/heavy-solver`'s ddb8303b. On the merged tree H, C, N, O, Ne, Cl and Ar
 come out the same to the bit in LDA and PBE, and iron -1261.218795 (LDA), tin -6019.951346 (LDA) and -6024.875784 (PBE), with 4, 2 and 2 unpaired. It is slow on some:
 iron in PBE to 1e-5 had not finished in 300 s, its ion still unsettled after about 550 rounds.
 
-**Next step:** the owner decided E10 on 30 December: option A, built into the solver, off until the functional is changed.
-Being built: `src/electrons/dressed.rs`, one correction matrix added to the one-electron part of every solver and one term to every
-gradient. Order: the atoms' fields as Gaussian charges; pair integrals and their gradient; `scf`; `linear`; the box, its turning
-functions and waves; `derive`; then the measurements of section 8.
+**Next step:** none here; the build is finished and off. To switch it on, with the new functional: `dressed::BY_DEFAULT` to `true`, and every
+stored basis and answer made again. Left open: section 8's last list.
 
 Energies in hartree unless said; 1 mHa = 0.63 kcal/mol = 0.027 eV. Programs: `examples/heavy_*.rs`; raw output: `logs/`;
 all treatments on all atoms: `tables.md` (made by `tables.py`).
@@ -289,11 +286,84 @@ measured input, and it makes tin's basis smaller).
   and points (`logs/xenon.txt`, `examples/heavy_xenon.rs`). That leaves this engine's PBE at xenon's densities (argon
   agrees to 0.01 mHa) or the published number, which came to me through a search summary; the paper's site is refused
   from this container. Reading its table for xenon and krypton (-2753.41609 here) settles it.
-* *Forces, the box and any metal*: nothing was built in the solvers. Copper's dimer against its published bond would
+* (Since done, section 8.) *Forces, the box and any metal*: nothing was built in the solvers. Copper's dimer against its published bond would
   be the first test of A, once heavy atoms run in three dimensions.
-* *Molecules self-consistently*: section 3's are first order on the non-relativistic density.
+* (Since done, section 8.) *Molecules self-consistently*: section 3's are first order on the non-relativistic density.
 * ZORA's kernel used only the part of PBE's potential that multiplies the density; its LDA rows have no such gap.
 * No run needs the owner's PC.
+
+## 8. Built into the solvers, off
+
+`src/electrons/dressed.rs`: one matrix added to the one-electron part of the dense solver, the linear one (isolated, in a box, with functions that turn, with
+waves and levels filled in part) and the radial atom that derives a basis, and one term added to each gradient. `Problem::relativistic` asks for it;
+`dressed::BY_DEFAULT`, which is `false`, is what everything that does not say gets.
+
+**Off, every answer is the same to the bit:** a water by the dense and the linear solver, in a box, turning and in waves; eight waters in a box with
+all forces (`logs/unmoved-before.txt`, `-after.txt`, `dressed_unmoved`); the bases of hydrogen to argon in LDA and PBE at two tolerances, 72 of 72
+(`heavy_unmoved`, but for the new line `relativistic: false`). Bases are cached by element, functional and relativity; a checkpoint and a grown basis's state carry it in
+their keys only when it is on, so old files still read and none is shared.
+
+### Against what is known
+
+| | without | with | relativity's part | published part |
+|---|---|---|---|---|
+| copper's lattice constant, A | 3.670 | **3.631** | -0.039 | -0.040 (3.663 to 3.623) |
+| copper's bulk modulus, GPa | 126.5 | **140.9** | +14.4 | +15 (127 to 142) |
+| Cu2's bond, A | 2.251 | 2.214 | -0.037 | about -0.05 (perturbative, not PBE) |
+| Cu2 taken apart, kcal/mol | 48.9 | 52.4 | +3.4 | about +1.5 (+0.065 eV, the same source) |
+| HCl taken apart, kcal/mol | 108.9 | 108.6 | -0.243 | -0.25 (W4 theory) |
+| water taken apart | 242.6 | 242.4 | -0.249 | (section 3: -0.23) |
+| Cl2 taken apart | 70.5 | 70.4 | -0.175 | (section 3: -0.19) |
+| two waters, 2.7 and 2.9 A | -3.09, -4.00 | | +0.009, +0.011 | (section 3: +0.003, +0.006) |
+
+Copper on `solver.md`'s settings (6x6x4 by mirrors, cut 0.1, width 0.01, 200 points; `metal.txt`, `eos.py`, cold energy; four points and a cubic, so no error of its own). The
+published metal is `solver.md`'s [4], and like its other sources was read through search excerpts only. Molecules: `examples/dressed_molecules.rs`,
+`logs/dressed-molecules.txt`, each solve in its own basis at 1e-4, atoms not made spherical. Between two waters the bases differ by about as much as
+relativity does: on one density it is +0.006 and +0.009.
+
+**Atoms in the engine against the spin-free Dirac atom** (LDA, ionisation; `examples/dressed_atoms.rs`, `logs/dressed-atoms.txt`): He +0.003 mHa, O -0.007, Ne 0.000, Ar 0.000,
+Fe -0.002, Ni -0.003, Cu -0.001, Ag 0.000, Sn -0.004. The three-dimensional matrix of one atom is the radial one's to 2e-12.
+
+**Forces against slopes, hartree a bohr:** relativity's own part in a water, in each of the four linear solvers, to 2e-7; the matrix's with copper, oxygen
+and hydrogen, isolated and in a turning box, to 6e-8; Cu2 -0.0024793 against -0.0024680, a miss of 1.1e-5 that is the grid's, being 1.1e-5 without
+relativity too; an atom of copper moved in its metal 0.0047957 against 0.0047980.
+
+**Time** (four cores). Copper at 6x6x4: 820 s a solve against 748 (the machine was shared). Eight waters with forces: 125 s against 85, of which the matrix is 6 to 9 s and its gradient 8 to 9; the rest
+is relativity's larger bases, and deriving them, which I did not take apart. An element's field takes 0.2 to 9 s, once.
+
+### What was wrong on the way
+
+* **"Transformed atom by atom" as section 3 had it is not enough for a heavy pair in a full basis.** It changes only an atom's own functions. A neighbour's
+  tail in a nucleus's field is then not renormalised, and Cu2 in all its primitives came out at -3563 hartree instead of -3311, the metal at
+  -1748 instead of -1655. Now an atom's *field* changes every function that overlaps the atom's.
+* My first form of that let every atom also apply what motion alone does, so it was counted once an atom; Cu2 was bound by 0.107 hartree instead of 0.084. It is now
+  taken once, about a function's own centre. Against the whole molecule decoupled at once, first order: within 0.0015 kcal/mol in water, HCl, Cl2, Cu2 and two waters.
+* The atoms' fields are sums of Gaussian charges, and the potential decoupled in and the one taken away must be fitted as one and their difference; each by itself left a false
+  force on a water's hydrogens. What is left moves a water's forces by 3e-6 hartree a bohr from one good fit to another.
+* A contraction made for one treatment must not be used with the other: HCl then seems to gain 10 kcal/mol.
+
+### Inputs and choices
+
+* **The nucleus** has a Gaussian charge of root-mean-square radius 0.836 A^(1/3) + 0.570 fm: the line through *measured* radii in Johnson and Soff, At. Data Nucl. Data Tables 33,
+  405 (1985), as used by Visscher and Dyall, ibid. 67, 207 (1997); A is the measured atomic weight. The only new measured input.
+* **No relativistic exchange**, by the owner's decision. Left out, of an ionisation energy: iron 0.42 mHa, nickel 0.50, copper 0.65, silver 0.94, tin 0.01.
+* The field an atom is decoupled in is LDA's whatever the functional, with equal spins.
+* **The card:** the matrix and its gradient are made on the processor and handed to whatever solves; `gpu/` compiles unchanged and has not been run with it.
+* Tests: `tests/dressed.rs` (5) and two in `dressed.rs`. Each was seen to fail on a planted defect. One defect
+  went unseen by all: the nuclei near a pair looked for round the wrong image. The search reaches 16 bohr or more, so in boxes of 7 bohr it left nothing out.
+
+### For PHYSICS.md, which I was told not to edit
+
+> *Relativity without spin.* The electrons' kinetic energy and their nuclei's pull are those of the exact two-component operator: the Dirac equation less its spin part,
+> decoupled in each free atom's own field and carried to the molecule or crystal. No constant is fitted; the speed of light and the measured size of
+> the nucleus are its inputs. Left out: spin-orbit coupling (which matters for tin and beyond), relativistic exchange and retardation. Off until the functional is changed.
+
+### Open
+
+* Spin-orbit coupling is not here and was not asked for. Nothing measures what it is worth to tin.
+* Tin and silver were checked as atoms only. No metal but copper was run.
+* A polarisability's response is reckoned without relativity.
+* Cu2's binding rises by more than twice the published perturbative figure, which was not PBE's; I have no PBE number to hold it against.
 
 ## Sources
 

@@ -5554,8 +5554,8 @@ the start of the phase, ahead of the renderer**. In order:
    - **E9, into the registry.** At intern, memoised by the arrangement's
      fingerprint so a test suite or a world pays once per substance, persisted.
    - **E10, heavy elements.** Beyond about Z = 36 a scalar-relativistic
-     treatment is needed for the answer to be right. **Open, the owner's**,
-     at that stage: which one. *Checks begun, 2026-12-29, at the owner's
+     treatment is needed for the answer to be right. **Decided by the owner, 30 December 2026, and built, switched off until the
+     functional is changed** (below). *Checks begun, 2026-12-29, at the owner's
      word* (copper and tin are wanted for Phase 12): relativity in single atoms on
      branch `claude/heavy-relativity`, heavy atoms and metals through the solver on
      `claude/heavy-solver`; their reports will be in `runs/e8f/heavy/`. *Measured the same day
@@ -5573,6 +5573,12 @@ the start of the phase, ahead of the renderer**. In order:
      owner's PC, so a liquid metal needs a derived law and not dynamics from the solver. **Put to the owner:** relativity in
      this solver first, then small cells (4 to 16 atoms) of copper and tin to derive that law from; not done: magnetic
      metals (iron, nickel), and a curve for tin or bronze.
+     *Decided and built (30 December, `relativity.md` section 8):* the owner took the exact two-component operator without
+     spin, for every element, with a nucleus of its measured size and no relativistic exchange. It is in every solver, with forces, isolated and in a box
+     (`src/electrons/dressed.rs`), and **off** (`dressed::BY_DEFAULT`); off, every answer checked is the same to the bit. On, copper goes from 3.670 A and
+     126.5 GPa to 3.631 A and 140.9 GPa: a change of -0.039 A and +14.4 GPa where the published one is -0.040 and +15. Water's binding
+     changes by 0.25 kcal/mol and two waters' by about 0.01. A copper solve takes about a tenth longer, eight waters about half as long again. Not done: spin-orbit coupling, and
+     any metal but copper. When the functional is changed it is switched on and everything stored is made again.
    - **E11, condensed matter that is not molecular: oxide melts, metals, and
      the melting and boiling points a planet needs.** *Put on the plan by the
      owner, 2026-10-11: a final goal of the project is simulating a planet from

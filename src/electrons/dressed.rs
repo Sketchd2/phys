@@ -108,8 +108,8 @@ pub fn nuclear_radius(z: u32) -> f64 {
 }
 
 /// The most diffuse of an atom's charges and their ratio; the tightest is this many times `Z^2`. The levels of copper and tin and what
-/// ionises them do not feel twice as many; a water's forces feel it by 2.5e-6 hartree a bohr, the density of a neighbour's fitted cloud at the core
-/// being what the sum of charges has least right. From 0.5 it is 1.5e-5 (`runs/e8f/heavy/relativity.md`, section 8).
+/// ionises them do not feel twice as many; a water's forces move by 3e-6 hartree a bohr between this and finer ones, the density of a neighbour's fitted cloud at the core
+/// being what the sum of charges has least right. From 0.5 it is 2e-5 (`runs/e8f/heavy/relativity.md`, section 8).
 const SOFTEST: f64 = 0.2;
 const APART: f64 = 2.5;
 const TIGHTEST: f64 = 20.0;

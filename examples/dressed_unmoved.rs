@@ -27,7 +27,9 @@ pub fn waters(n: usize, apart: f64) -> Molecule {
 }
 
 fn problem(m: &Molecule) -> Problem {
+    // On only to be timed: then it is not the comparison.
     let mut p = m.problem_with(Functional::Pbe, None);
+    p.relativistic = std::env::var_os("RELATIVISTIC").is_some();
     p.without_primitives_below(0.15);
     (p.radial, p.theta) = (50, 10);
     p
