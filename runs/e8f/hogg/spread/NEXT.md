@@ -25,6 +25,6 @@ and `runs/TEAM.md`. The engine's defaults stay until it is seen what comes of it
 
 ## After water's last boxes: Bell's copper cells
 
-Five shares, 6 to 8 hours each on four cores (Bell, 02:19 AEST on 31 December). As a helper comes free: a branch `claude/copper-N` cut from `1e4c1c2ca5518dbe048921d25015ab7c73ae2b47`, a swap file of
-16 GB first (two cells a share want 13.3 GB, so nothing else beside it), then `bash runs/e8f/heavy/law/run.sh N` in the background, begun again after the two-hour limit; it pushes `runs/e8f/heavy/law/solved/N.txt`.
-Tell Bell (session_016vymdxpbFPwYQ5WqzWRrN4) when each starts and ends; Bell gathers them. First helper free takes 1, the next 2, and so on.
+Given out at 05:12 AEST on 31 December, each to begin when the helper's last box of water ends; 6 to 8 hours each. Share 1 on helper 1 (`claude/spread-1`), 2 on 2, 3 on 4 (after water's c34, `last-10`), 4 on 5
+(after c41, `last-11`), 5 on 6; with `1e4c1c2c` of `claude/copper-tin` merged in. `setsid nohup bash runs/e8f/heavy/law/run.sh N`, results in `runs/e8f/heavy/law/solved/N.txt`, 16 GB of swap first (again after a machine is replaced).
+Bell (session_016vymdxpbFPwYQ5WqzWRrN4) gathers them and has been told. Helper 7 is free after c46.
