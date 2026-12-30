@@ -7,8 +7,11 @@
 //! seconds. (Chambers 1999's hybrid: nothing is dropped, a close pair's pull is
 //! handed over smoothly from the big step to the small ones.)
 //!
-//! **Not derived: a meeting is a merger.** What a hit does is the rock
-//! solver's to say; `HITS` writes down each one so it can be asked.
+//! With `SOLVER` (the built `planet_hit`) each meeting is worked out there and
+//! its pieces carry on here; without it **a meeting is taken as a merger**.
+//! Taken as given either way: rocks meet cold, round and not spinning, and a
+//! hit's few hours pass at once. `FLOOR` is the smallest rock made, as a part
+//! of a starting rock (0.2); `HITS` writes down each hit and what came of it.
 //!
 //! `COUNT EARTHS INNER OUTER YEARS DAYS SEED FRAMES OUT HITS MINUTES`
 use phys::math::{v3, Vec3};
@@ -101,6 +104,41 @@ fn near_pull(b: &[Rock], g: &[usize]) -> (Vec<Vec3>, f64) {
     (a, h)
 }
 
+/// Ask the rock solver. Pieces come back about the pair's centre of mass, in
+/// the disc's own directions.
+fn ask(solver: &str, p: &Rock, q: &Rock, floor: f64) -> Option<(Vec<(f64, Vec3, Vec3)>, f64, f64)> {
+    let (a, b) = if p.m >= q.m { (p, q) } else { (q, p) };
+    let (d, v) = (b.q - a.q, b.v - a.v);
+    let x = v.scale(-1.0 / v.norm());
+    let side = d - x.scale(d.dot(x));
+    let y = if side.norm() > 1e-9 * d.norm() { side.scale(1.0 / side.norm()) } else { let k = x.cross(v3(0.0, 0.0, 1.0)); k.scale(1.0 / k.norm()) };
+    let z = x.cross(y);
+    let m = a.m + b.m;
+    // At least 60 bits in the smaller, as far as can be paid for.
+    let count = (60.0 * m / b.m).clamp(env("BITS", 800.0), 3000.0);
+    let out = std::process::Command::new(solver)
+        .env("MASS1", format!("{:e}", a.m / EARTH)).env("MASS2", format!("{:e}", b.m / EARTH))
+        .env("SPEED", v.norm().to_string()).env("ANGLE", side.norm().atan2(d.dot(x)).to_degrees().to_string())
+        .env("COUNT", count.to_string()).env("HOURS", env("HITHOURS", 8.0).to_string()).env("FLOOR", format!("{floor:e}"))
+        .env_remove("OUT").env_remove("MINUTES").env_remove("SHAPE").env_remove("T0").env_remove("COOL").env_remove("DEPTH").env_remove("WEIGHT").env_remove("FRAMES")
+        .output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let line = |l: &str| l.split_whitespace().skip(1).map(|x| x.parse::<f64>().unwrap()).collect::<Vec<_>>();
+    let mut got = vec![]; let (mut free, mut melt) = (0.0, 0.0);
+    for l in text.lines() {
+        if l.starts_with("PIECE") { let n = line(l); let turn = |i: usize| x.scale(n[i]) + y.scale(n[i + 1]) + z.scale(n[i + 2]); got.push((n[0], turn(1), turn(4))); }
+        if l.starts_with("FREE") { free = line(l)[0] / m; }
+        if l.starts_with("MELT") { melt = line(l)[0]; }
+    }
+    if !out.status.success() || got.is_empty() { eprintln!("the rock solver failed: {}", String::from_utf8_lossy(&out.stderr)); return None; }
+    // The bits do not add to the two rocks' mass exactly; the pieces do.
+    let sum: f64 = got.iter().map(|g| g.0).sum();
+    for g in got.iter_mut() { g.0 *= m / sum; }
+    let (mp, mv) = got.iter().fold((Vec3::ZERO, Vec3::ZERO), |s, g| (s.0 + g.1.scale(g.0 / m), s.1 + g.2.scale(g.0 / m)));
+    for g in got.iter_mut() { g.1 -= mp; g.2 -= mv; }
+    Some((got, free, melt))
+}
+
 struct Hit { t: f64, big: f64, small: f64, speed: f64, escape: f64, angle: f64 }
 
 fn energy(b: &[Rock]) -> f64 {
@@ -116,6 +154,7 @@ fn spin(b: &[Rock]) -> Vec3 { b.iter().fold(Vec3::ZERO, |a, x| a + x.q.cross(x.v
 fn reach_of(m: f64, q: Vec3) -> f64 { 4.0 * q.norm() * (m / (3.0 * STAR)).cbrt() }
 
 fn main() {
+    let solver = std::env::var("SOLVER").ok();
     let (n, earths, years, dt) = (env("COUNT", 200.0) as usize, env("EARTHS", 2.5), env("YEARS", 1e6), env("DAYS", 8.0) * DAY);
     let mut s = (env("SEED", 7.0) as u64).wrapping_mul(0x9E3779B97F4A7C15) | 1;
     let mut rnd = || { s ^= s << 13; s ^= s >> 7; s ^= s << 17; (s >> 11) as f64 / (1u64 << 53) as f64 };
@@ -183,7 +222,7 @@ fn main() {
         } }
         let mut sets: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
         for i in 0..len { let g = top(&mut group, i); sets.entry(g).or_default().push(i); }
-        for g in sets.into_values().filter(|g| g.len() > 1) {
+        for mut g in sets.into_values().filter(|g| g.len() > 1) {
             for &i in &g { b[i] = start[i]; }
             let mut done = 0.0;
             let (mut a, mut h) = near_pull(&b, &g);
@@ -206,12 +245,17 @@ fn main() {
                     let m = p.m + q.m;
                     let before = energy(&b.iter().filter(|x| x.m > 0.0).copied().collect::<Vec<_>>());
                     let hit = Hit { t: t + done / YEAR, big: p.m.max(q.m) / EARTH, small: p.m.min(q.m) / EARTH, speed: v.norm(), escape: (2.0 * G * m / (p.r + q.r)).sqrt(), angle: (d.cross(v).norm() / (d.norm() * v.norm())).min(1.0).asin().to_degrees() };
-                    if let Some(f) = log.as_mut() { writeln!(f, "{:.1},{:.5},{:.5},{:.0},{:.0},{:.1}", hit.t, hit.big, hit.small, hit.speed, hit.escape, hit.angle).unwrap(); f.flush().unwrap(); }
+                    if let Some(f) = log.as_mut() { write!(f, "{:.1},{:.5},{:.5},{:.0},{:.0},{:.1}", hit.t, hit.big, hit.small, hit.speed, hit.escape, hit.angle).unwrap(); }
                     hits.push(hit);
-                    b[i].q = (p.q.scale(p.m) + q.q.scale(q.m)).scale(1.0 / m);
-                    b[i].v = (p.v.scale(p.m) + q.v.scale(q.m)).scale(1.0 / m);
-                    b[i].m = m; b[i].r = size(m); b[i].reach = reach_of(m, b[i].q);
+                    let (mq, mv) = ((p.q.scale(p.m) + q.q.scale(q.m)).scale(1.0 / m), (p.v.scale(p.m) + q.v.scale(q.m)).scale(1.0 / m));
+                    let floor = env("FLOOR", 0.2) * earths * EARTH / n as f64;
+                    let (got, free, melt) = match &solver { Some(s) => ask(s, &p, &q, floor).expect("no answer from the rock solver"), None => (vec![(m, Vec3::ZERO, Vec3::ZERO)], 0.0, 0.0) };
+                    if let Some(f) = log.as_mut() { writeln!(f, ",{},{:.5},{:.5},{:.4},{:.4}", got.len(), got[0].0 / EARTH, got.get(1).map_or(0.0, |g| g.0 / EARTH), free, melt).unwrap(); f.flush().unwrap(); }
+                    let rock = |g: &(f64, Vec3, Vec3)| Rock { q: mq + g.1, v: mv + g.2, m: g.0, r: size(g.0), reach: reach_of(g.0, mq) };
+                    b[i] = rock(&got[0]);
                     b[j].m = 0.0;
+                    if let Some(k) = got.get(1) { b[j] = rock(k); }
+                    for k in got.iter().skip(2) { b.push(rock(k)); g.push(b.len() - 1); }
                     booked += energy(&b.iter().filter(|x| x.m > 0.0).copied().collect::<Vec<_>>()) - before;
                     met = true;
                 } }

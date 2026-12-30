@@ -1,7 +1,7 @@
 # Experiment: a disc of rocks round a star, and what a hit does
 
 Rehearsal code, kept for reference. Two standalone examples; no engine source
-is changed for them. They are not connected to each other yet.
+is changed for them.
 
 ## `examples/planet_disc.rs`: the disc
 
@@ -24,6 +24,11 @@ angle (degrees).
 Of the 261 hits, 146 were over 1.1 times the escape speed. The energy drift is
 too large for a final run.
 
+Those four took every meeting as a merger. With `SOLVER` set to the built
+`planet_hit`, each meeting is worked out there and its pieces carry on in the
+disc; `HITS` then also gives pieces, the two biggest (Earths), the part that
+flew free as fine rock, and the part melted. Two such runs are under way.
+
 ## `examples/planet_hit.rs`: one hit
 
 Particles (SPH) with strength, cracks, friction, heat and melting. The head of
@@ -34,20 +39,74 @@ boiling, latent heats) and what was **chosen and not decided by the owner**.
       HOURS=1.5 FRAMES=150 OUT=soft.bin target/fast/examples/planet_hit
     python3 docs/experiments/planet-hit-draw.py sheet.png "soft.bin|gentle|330"
 
+**Corrected.** Up to commit 8b3b04bf the rocks began a little apart at the speed
+meant for contact, so gravity made them meet too fast (some 7% for the big pair
+below at 1,200 pieces). They now begin where the pair's own path had them. The
+big pair was reported as scraping past, parting and falling back; at the right
+speed it joins without parting.
+
 | rocks | speed, angle | what happened |
 |---|---|---|
-| 49 km, lopsided | 62 m/s, 30 | joined in a two-lobed rock, nothing melted |
-| 49 km, lopsided | 1,000 m/s, 30 | torn apart, did not return; biggest piece 0.21 of the mass |
+| 49 km, lopsided | 62 m/s, 30 | joined in a two-lobed rock, nothing melted (before the correction; the start is the same after it) |
+| 49 km, lopsided | 1,000 m/s, 30 | torn apart, did not return; biggest piece 0.21 of the mass at 1,600 pieces and 0.22 at 6,400 (the correction is negligible here) |
 | 49 km, lopsided | 6,000 m/s, 30 | shattered; 6% melted, 1% at boiling |
-| 1,889 km | 2,442 m/s, 45 | scraped past, separated, fell back, joined by 6.4 h |
+| 1,889 km | 2,442 m/s, 45 | joined; 5% melted |
 
-Checks: a rock left alone stays at 300 K and keeps its shape; energy held to
-1e-4 or better in the small hits, up to 6e-3 in the large one (1,200 pieces).
+Detail: two rocks of 0.025 Earths at 3,000 m/s give the same outcome at 400, 800
+and 1,600 pieces: one body at 20, 40 and 50 degrees, two at 65. Melt differs by
+up to a fifth between 400 and 1,600, and by half at 65 degrees.
+
+### Cooling is a stand-in
+
+`COOL` draws heat off everywhere over some hours in place of the wait between
+hits. It is not a law. With Cahill-Pohl's conductivity (4.5 W/m/K here; a lower
+bound for a crystal, about right for a glass or melt) a crust is 0.4 m thick
+after 8 hours and 2.6 km after 50,000 years, so nothing sets while a hit lasts.
+Melt that has set is whole rock in the shape it had come to. The disc does not
+use this: its rocks meet cold and round.
+
+### How deep a hit's heat goes
+
+`WEIGHT=0 DEPTH=1`, spheres, no gravity, read 6 radii over the sound speed
+(8,270 m/s, bulk) after they meet. Depth is from the contact plane, in the
+rock's own radius (bit spacing: in the smaller one's), by where the matter was before. Energy held to 1e-11.
+
+| radius | km/s | speed / sound | angle | bits | motion lost | heat, of what was lost | rock 1: half | 90% | rock 2: half | 90% | rock 2's share | bit spacing |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 m | 0.1 | 0.01 | 0 | 3002 | 0.255 | 1.00 | 0.12 | 0.40 | 0.05 | 0.47 | 0.529 | 0.141 |
+| 1 m | 0.3 | 0.04 | 0 | 3002 | 0.246 | 1.00 | 0.12 | 0.54 | 0.19 | 0.47 | 0.519 | 0.141 |
+| 1 m | 1.0 | 0.12 | 0 | 3002 | 0.404 | 0.99 | 0.26 | 0.68 | 0.33 | 0.61 | 0.505 | 0.141 |
+| 1 m | 3.0 | 0.36 | 0 | 3002 | 0.558 | 0.93 | 0.40 | 0.96 | 0.47 | 1.04 | 0.502 | 0.141 |
+| 1 m | 6.0 | 0.73 | 0 | 3002 | 0.443 | 0.81 | 0.68 | 1.25 | 0.61 | 1.18 | 0.491 | 0.141 |
+| 1 m | 12.0 | 1.45 | 0 | 3002 | 0.258 | 0.70 | 0.68 | 1.39 | 0.75 | 1.32 | 0.503 | 0.141 |
+| 1 m | 1.0 | 0.12 | 45 | 3002 | 0.097 | 0.99 | 0.17 | 0.46 | 0.14 | 0.44 | 0.501 | 0.141 |
+| 1 m | 6.0 | 0.73 | 45 | 3002 | 0.097 | 0.86 | 0.36 | 0.86 | 0.34 | 0.84 | 0.499 | 0.141 |
+| 50 km | 0.1 | 0.01 | 0 | 3002 | 0.230 | 1.00 | 0.12 | 0.54 | 0.05 | 0.47 | 0.529 | 0.141 |
+| 50 km | 0.3 | 0.04 | 0 | 3002 | 0.243 | 1.00 | 0.12 | 0.54 | 0.19 | 0.47 | 0.519 | 0.141 |
+| 50 km | 1.0 | 0.12 | 0 | 3002 | 0.403 | 0.99 | 0.26 | 0.68 | 0.33 | 0.61 | 0.505 | 0.141 |
+| 50 km | 3.0 | 0.36 | 0 | 3002 | 0.558 | 0.93 | 0.40 | 0.96 | 0.47 | 1.04 | 0.502 | 0.141 |
+| 50 km | 6.0 | 0.73 | 0 | 3002 | 0.443 | 0.81 | 0.68 | 1.25 | 0.61 | 1.18 | 0.491 | 0.141 |
+| 50 km | 12.0 | 1.45 | 0 | 3002 | 0.258 | 0.70 | 0.68 | 1.39 | 0.75 | 1.32 | 0.503 | 0.141 |
+| 50 km | 1.0 | 0.12 | 45 | 3002 | 0.097 | 0.99 | 0.17 | 0.46 | 0.14 | 0.44 | 0.501 | 0.141 |
+| 50 km | 6.0 | 0.73 | 45 | 3002 | 0.096 | 0.86 | 0.36 | 0.86 | 0.34 | 0.84 | 0.499 | 0.141 |
+| 50 km | 1.0 | 0.12 | 0 | 24014 | 0.310 | 0.99 | 0.28 | 0.63 | 0.24 | 0.60 | 0.499 | 0.070 |
+| 50 km | 12.0 | 1.45 | 0 | 24014 | 0.199 | 0.76 | 0.70 | 1.33 | 0.74 | 1.37 | 0.500 | 0.070 |
+| 50 : 12.5 km | 6.0 | 0.73 | 0 | 24010 | 0.634 | 0.89 | 0.20 | 0.65 | 0.61 | 1.28 | 0.244 | 0.225 |
+
+- **Size does not matter:** 1 m and 50 km agree, but for one bit's spacing at
+  the slowest speed.
+- **At 0.1 and 0.3 km/s the depth is an upper bound:** half the heat lies within
+  one bit's spacing of the contact.
+- At 1 and 12 km/s, eight times the bits moves the depths by 0.1 at most, but the
+  motion lost by a quarter, so take that column as rough.
+- **Unequal rocks do not share by heat capacity:** the small one has 1/65 of the
+  mass and takes 24% of the heat.
+- No vapour, so 12 km/s is the least sure.
 
 ## Known problems
 
-- No cooling, so melt never sets again.
-- Coarse: 1,200 to 1,600 pieces. How results change with more is not measured.
-- 49 km rocks crack right through while settling under their own weight. Not
-  known whether that is real or comes of the coarseness.
+- Cooling is a stand-in, and the disc forgets heat, shape and spin between hits.
+- 49 km rocks crack right through while settling under their own weight, at 8,000
+  pieces as at 1,200. So it is not coarseness; how the start-up shakes them is
+  not ruled out.
 - No vapour, no change of melting with pressure, silica only.
