@@ -1,2 +1,2 @@
 # results directory | settings | arrangements | partner | which
-boxes | RELATIVISTIC=1 CUT=0.05 TURNS=faces | runs/e8f/hogg/spread/rev-boxes.txt | rev-df2 | s05 u067 u026 y06 y00 x37 u020 y14 u074 y09 u012 u080
+boxes | RELATIVISTIC=1 CUT=0.05 TURNS=faces | runs/e8f/hogg/spread/rev-boxes.txt | rev-df2 | s05 u067 y06 y00 u020 y14 y09 u012
