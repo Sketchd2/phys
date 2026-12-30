@@ -53,6 +53,9 @@ pub struct Tie {
     pub rest: Vec<[f64; 3]>,
     /// Hartree/bohr^2, every way of every atom by every other.
     pub pull: Matrix,
+    /// A spring on every atom to its rest besides, by its mass, hartree/bohr^2 an electron's, whatever the share: what
+    /// keeps a molecule by itself from turning (`super::alone`). A crystal has none.
+    pub hold: f64,
 }
 
 /// One box: its state, its temperature, and its ring.
@@ -86,6 +89,7 @@ pub struct Vessel {
     /// What else holds it, if anything, and that field's energy, a mean over the ring.
     pub tie: Option<Arc<Tie>>,
     tied: f64,
+    held: f64,
 }
 
 /// What a box says of itself at one instant.
@@ -189,6 +193,7 @@ impl Vessel {
             molecular_stretch: 0.0,
             tie: None,
             tied: 0.0,
+            held: 0.0,
         }
     }
 
@@ -277,7 +282,7 @@ self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
         }
         // The field is the same linear one for every bead, and so for every wave of the ring.
         let Some(tie) = self.tie.clone() else { return };
-        self.tied = 0.0;
+        (self.tied, self.held) = (0.0, 0.0);
         let root = (self.beads as f64).sqrt();
         let n = 3 * tie.rest.len();
         for (k, (x, f)) in self.place.iter().zip(&mut self.inside).enumerate() {
@@ -285,7 +290,8 @@ self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
             for (i, f) in f.iter_mut().flatten().enumerate() {
                 let pull: f64 = tie.pull.a[i * n..][..n].iter().zip(&off).map(|(h, x)| h * x).sum();
                 self.tied += 0.5 * pull * off[i] / self.beads as f64;
-                *f = tie.share * *f - (1.0 - tie.share) * pull;
+                *f = tie.share * *f - (1.0 - tie.share) * pull - tie.hold * self.masses[i / 3] * off[i];
+                self.held += 0.5 * tie.hold * self.masses[i / 3] * off[i] * off[i] / self.beads as f64;
             }
         }
     }
@@ -365,7 +371,7 @@ self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
     pub fn kept(&self) -> f64 {
         let hot = K_B * self.kelvin * self.beads as f64;
         let share = self.tie.as_ref().map_or(1.0, |t| t.share);
-        let mut out = self.beads as f64 * (share * (self.own + self.between) + (1.0 - share) * self.tied);
+        let mut out = self.beads as f64 * (share * (self.own + self.between) + (1.0 - share) * self.tied + self.held);
         for k in 0..self.beads {
             let w = 2.0 * hot * (std::f64::consts::PI * k as f64 / self.beads as f64).sin();
             for ((x, v), m) in self.place[k].iter().zip(&self.speed[k]).zip(&self.masses) {

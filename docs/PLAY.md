@@ -3438,7 +3438,7 @@ into deriving a substance from its electrons (E1 to E10 below), which every
 later phase stands on. So it is a phase of its own; the program's decisions
 are unchanged and wait for it.
 
-*What it covers:* items 1 to 9 below, and the electronic-structure route the
+*What it covers:* items 1 to 9 and 11 below, and the electronic-structure route the
 owner chose for deriving them. The optics law (item 10) stays with the
 program, which is where light is modelled; it will draw on this phase's
 in-molecule polarisabilities (E6).
@@ -5720,6 +5720,45 @@ the start of the phase, ahead of the renderer**. In order:
    they were failing before E8c began, are not caused by it, and are not to be
    touched or loosened meanwhile.*
 10. **An optics law** — with the program, in Phase 7.
+11. **What it takes to warm a thing comes from what it is made of.** *The owner,
+   2026-12-30: "Put the heat capacity fix on the plan."* Everything is warmed
+   as a gas of single atoms is, `1.5 k_B` a particle of its *composition*,
+   whether it is one or not: `Matter::heat_capacity` and `thermal_energy`, both
+   `add_heat`s, `state::temperature_of`, the sampler's equipartition,
+   `solvers::hydro`'s heating and cooling, and `transport.rs`. Found by the
+   planet-formation experiment (`docs/experiments/planet-collapse.md` on
+   `claude/planet-collapse-experiment`): a body of silica whose composition is
+   the primordial gas's wants some 10,000 J/kg/K, by arithmetic, where
+   `Material::specific_heat` has 1245 for the same silica, so a blow warms it
+   about eight times too little.
+
+   *What is wanted:* a thing's heat capacity by its **mixture and the phase of
+   each pool in it**, one law read by every place above, energy conserved
+   through it and a save and a coarsen leaving the temperature where it was. A
+   gas keeps its own law; a solid has `3 k_B` an atom, which is derived and is
+   already `Material`'s; what has no mixture stays as it is.
+
+   *All of it at once, or not at all:* a body warmed by one law and read by
+   another has a temperature and an energy that part company. They already do in
+   one place (`BACKLOG.md`, "A body leaves the sampler with a temperature and
+   an energy that disagree"), where the narrow repair moved the reference
+   world's root energy sixteenfold and failed five tests; that entry is taken
+   up with this item.
+
+   *The owner's to decide when it is begun,* because no law here answers it:
+   - **Which is the authority, the temperature or the energy,** where the two
+     disagree. A `PHYSICS.md` decision, open since Phase 4. At Stellar and
+     Galactic a temperature is a spread of speeds, and this law is not for it.
+   - **A cold solid.** `3 k_B` is what a warm one comes to: silica really has
+     about 740 J/kg/K at 300 K, and ice half of what the law says. Debye's law
+     follows from the stiffness, the density and the spacing of the atoms, all
+     of which `Material` has; whether it goes in with this or after.
+   - **A melt,** for which nothing is derived; `3 k_B` is the usual stand-in. The
+     liquids Phase 6 runs have theirs from the runs (`learned::boiling`).
+   - **Melting and boiling under way.** The heat they take is Richard's rule and
+     Trouton's, and Richard's is used two ways: a mole of *formula units* in
+     `chem::react`, a mole of *atoms* in `material.rs`, three times as much
+     for silica. One of them is to stand.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
