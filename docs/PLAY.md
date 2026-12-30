@@ -3434,11 +3434,11 @@ one.* What a substance is — its density, the temperatures at which it boils
 and melts, its dipole, how it expands — derived from what it is made of, and
 right before anything is drawn from it. The program's first item was the
 chemistry its picture stands on, and that item grew from fixing one density
-into deriving a substance from its electrons (E1 to E10 below), which every
+into deriving a substance from its electrons (E1 to E12 below), which every
 later phase stands on. So it is a phase of its own; the program's decisions
 are unchanged and wait for it.
 
-*What it covers:* items 1 to 9 below, and the electronic-structure route the
+*What it covers:* items 1 to 9 and 11 to 13 below, and the electronic-structure route the
 owner chose for deriving them. The optics law (item 10) stays with the
 program, which is where light is modelled; it will draw on this phase's
 in-molecule polarisabilities (E6).
@@ -5554,8 +5554,8 @@ the start of the phase, ahead of the renderer**. In order:
    - **E9, into the registry.** At intern, memoised by the arrangement's
      fingerprint so a test suite or a world pays once per substance, persisted.
    - **E10, heavy elements.** Beyond about Z = 36 a scalar-relativistic
-     treatment is needed for the answer to be right. **Open, the owner's**,
-     at that stage: which one. *Checks begun, 2026-12-29, at the owner's
+     treatment is needed for the answer to be right. **Decided by the owner, 30 December 2026, and built, switched off until the
+     functional is changed** (below). *Checks begun, 2026-12-29, at the owner's
      word* (copper and tin are wanted for Phase 12): relativity in single atoms on
      branch `claude/heavy-relativity`, heavy atoms and metals through the solver on
      `claude/heavy-solver`; their reports will be in `runs/e8f/heavy/`. *Measured the same day
@@ -5573,6 +5573,61 @@ the start of the phase, ahead of the renderer**. In order:
      owner's PC, so a liquid metal needs a derived law and not dynamics from the solver. **Put to the owner:** relativity in
      this solver first, then small cells (4 to 16 atoms) of copper and tin to derive that law from; not done: magnetic
      metals (iron, nickel), and a curve for tin or bronze.
+     *Decided and built (30 December, `relativity.md` section 8):* the owner took the exact two-component operator without
+     spin, for every element, with a nucleus of its measured size and no relativistic exchange. It is in every solver, with forces, isolated and in a box
+     (`src/electrons/dressed.rs`), and **off** (`dressed::BY_DEFAULT`); off, every answer checked is the same to the bit. On, copper goes from 3.670 A and
+     126.5 GPa to 3.631 A and 140.9 GPa: a change of -0.039 A and +14.4 GPa where the published one is -0.040 and +15. Water's binding
+     changes by 0.25 kcal/mol and two waters' by about 0.01. A copper solve takes about a tenth longer, eight waters about half as long again. Not done: spin-orbit coupling, and
+     any metal but copper. *Wanted of it as well (the owner, 30 December): how each metal conducts heat, item 12 below.* When the functional is changed it is switched on and everything stored is made again.
+   - **E12, magnetic metals: iron.** *The owner, 2026-12-30: "Add the magnetic
+     metals solver for iron to phase 6."* (Numbered after E11 and put here, for it
+     goes on from E10's solver.) *Why:* iron's electrons do not pair off: about two
+     an atom more point one way than the other, and that is part of what holds its
+     crystal open, decides which crystal it is, and scatters its electrons. The
+     solver for metals (`Settings::smearing`) has both spins alike, so iron asked
+     of it comes out as another metal. The free atom is solved with its spins
+     apart already (E1).
+     *What it takes* (`runs/e8f/heavy/solver.md`, section 8): two densities, up and
+     down, with one Fermi level over both, through every part of `smeared.rs`, the
+     forces and the grids of waves with it; the functional told the two apart, which
+     for a metal is PBE by E11's decision; relativity on, which iron needs; and a
+     start with the spins set one way, the other way about in turn, and not at all,
+     the lowest kept, since a solve started unmagnetised may stay so.
+     *What to hold it against:* copper and every closed molecule the same to the
+     bit with the two spins alike; one iron atom in a large box against E1's; and
+     then the body-centred crystal's moment, lattice constant and bulk modulus
+     against published PBE ones, with it lower than the same crystal unmagnetised
+     and than the close-packed one.
+     *What stands on it:* iron's melting and boiling points and its strength (E11),
+     its conduction of heat (item 12), its second crystal and the rest of Phase
+     12's list of iron, nickel after it, and a planet's core. *Order:* after the
+     small cells of copper and tin, which do not need it and which Phase 12 works
+     first. *Not in it:* spins that lean at an angle to each other, and spin-orbit
+     coupling. Whether hot iron, whose spins are in disorder above some 1,040 K and
+     are still there, can be had from cells with the spins up and down at random is
+     to be measured when it is reached.
+   - **E13, which crystal a substance takes, found and not given.** *The owner,
+     2026-12-31: "We should try to figure out the crystals structure ourselves."*
+     (Numbered after E12 and put before E11, which stands on it.) *Why:* a crystal's
+     free energy is derived (`src/learned/crystal.rs`, `freezing.rs`), but the
+     crystal it is derived for is typed in (`runs/substances/water/crystals`), and
+     so is in how many ways its molecules can lie in it (`WAYS`, 1.5 for ice). That
+     is being told, and it cannot be done for the other molecules.
+     *What it is to give,* from what a substance is made of and nothing else: the
+     crystals that hold and lie lowest at a temperature and pressure, how many
+     molecules repeat and how they lie, and the count of ways; one method for atoms
+     (copper, tin), molecules and later oxides, the settings the same for all. Which
+     of them is met at each temperature and pressure is then the free energy's to
+     say, and what comes out is locked as E11 has it.
+     *What it meets:* a box here has three square corners (`Arrangement::sides`),
+     and many crystals have slanted ones; and a network taught on the liquid alone
+     was 1.6 kcal/mol wrong on ice, so what is found has to be asked of the
+     electrons and taught, and looked for again.
+     *What to hold it against, after it has chosen:* copper, tin's white and grey,
+     ice and ammonia, whose crystals are known; it must be shown to find them from
+     random starts, more than once. *Who:* Bell, Plumb and Pebble settle it among
+     themselves, by the owner's word. *Until it is there* the crystals given by hand
+     stand in, said to be so.
    - **E11, condensed matter that is not molecular: oxide melts, metals, and
      the melting and boiling points a planet needs.** *Put on the plan by the
      owner, 2026-10-11: a final goal of the project is simulating a planet from
@@ -5640,6 +5695,24 @@ the start of the phase, ahead of the renderer**. In order:
      strength, and what tin does to both in copper. Neither is in the engine yet. The heaviest
      atom a basis has been grown for is chlorine (17 electrons); copper has 29 and tin 50, whose
      inner ones are fast enough for relativity to count, which `electrons/` does not have.
+     **The plan for copper, tin and bronze is agreed to** (*the owner, 2026-12-31:
+     "Metal plans are ok, as long as 1. Follows the axioms, 2. Once the temperature
+     parameters are defined, they are locked in, so experiments are repeatable"*).
+     The plan is `runs/e8f/heavy/plan.md`, with its seven recommendations. *What
+     the first asks of them, as read by the orchestrator:* the settings and the
+     rules are the same for every metal, set by the engine's own convergence;
+     **the crystal is found** (E13), and until it can be, one list is tried for
+     every element and not a metal's own handed to it, the lowest free energy
+     choosing; **no measured value chooses
+     anything**, so PBE is not changed for tin because tin melts wrong, only by a
+     rule that never saw the answer; what tin does to strength is worked out from
+     elasticity with no number fitted; spin-orbit coupling is a rule for every atom
+     and not for tin; and measured values are for the report alone. *What the
+     second asks:* a substance's stored rules (still functions of temperature,
+     pressure and share) are derived once, written with the settings, seeds, version
+     of the code and range they came from, and from then on read and never derived
+     again in place. A better derivation, or a wider range, is a new version beside
+     the old; a world says which version it runs on and keeps it.
      *What is stored:* **the melting and boiling points as formulas per compound,
      which the world uses without ever running the molecular simulation** - the
      'derive once, store the shortcut' axiom, at intern and memoised by the
@@ -5714,6 +5787,152 @@ the start of the phase, ahead of the renderer**. In order:
    they were failing before E8c began, are not caused by it, and are not to be
    touched or loosened meanwhile.*
 10. **An optics law** — with the program, in Phase 7.
+11. **What it takes to warm a thing comes from what it is made of.** *The owner,
+   2026-12-30: "Put the heat capacity fix on the plan."* Everything is warmed
+   as a gas of single atoms is, `1.5 k_B` a particle of its *composition*,
+   whether it is one or not: `Matter::heat_capacity` and `thermal_energy`, both
+   `add_heat`s, `state::temperature_of`, the sampler's equipartition,
+   `solvers::hydro`'s heating and cooling, and `transport.rs`. Found by the
+   planet-formation experiment (`docs/experiments/planet-collapse.md` on
+   `claude/planet-collapse-experiment`): a body of silica whose composition is
+   the primordial gas's wants some 10,000 J/kg/K, by arithmetic, where
+   `Material::specific_heat` has 1245 for the same silica, so a blow warms it
+   about eight times too little.
+
+   *What is wanted:* a thing's heat capacity by its **mixture and the phase of
+   each pool in it**, one law read by every place above, energy conserved
+   through it and a save and a coarsen leaving the temperature where it was. A
+   gas keeps its own law; a solid has `3 k_B` an atom, which is derived and is
+   already `Material`'s; what has no mixture stays as it is.
+
+   *All of it at once, or not at all:* a body warmed by one law and read by
+   another has a temperature and an energy that part company. They already do in
+   one place (`BACKLOG.md`, "A body leaves the sampler with a temperature and
+   an energy that disagree"), where the narrow repair moved the reference
+   world's root energy sixteenfold and failed five tests; that entry is taken
+   up with this item.
+
+   *The owner's to decide when it is begun,* because no law here answers it:
+   - **Which is the authority, the temperature or the energy,** where the two
+     disagree. A `PHYSICS.md` decision, open since Phase 4. At Stellar and
+     Galactic a temperature is a spread of speeds, and this law is not for it.
+   - **A cold solid.** `3 k_B` is what a warm one comes to: silica really has
+     about 740 J/kg/K at 300 K, and ice half of what the law says. Debye's law
+     follows from the stiffness, the density and the spacing of the atoms, all
+     of which `Material` has; whether it goes in with this or after.
+   - **A melt,** for which nothing is derived; `3 k_B` is the usual stand-in. The
+     liquids Phase 6 runs have theirs from the runs (`learned::boiling`).
+   - **Melting and boiling under way.** The heat they take is Richard's rule and
+     Trouton's, and Richard's is used two ways: a mole of *formula units* in
+     `chem::react`, a mole of *atoms* in `material.rs`, three times as much
+     for silica. One of them is to stand.
+12. **A blow heats where it lands.** *The owner, 2026-12-30: "Yes, put the impact
+   heating on the plan", having asked whether only the colliding surface heats,
+   and whether a thing should be subdivided until its heat is even again.*
+   After item 11, which it needs: a hot spot is a temperature, and the
+   temperature a blow gives is wrong until then.
+
+   *What is there.* `neighbourhood::contact` finds how much of a blow became
+   heat, and shares it between the two **by heat capacity over the whole of
+   each**; `apply_contact` hands a child its share as one sum. A struck rock
+   warms a little all through and never has a hot spot. Parcels of one node
+   that run into each other do heat where they meet (`solvers::hydro`).
+   Conduction is there, for whatever is resolved (`src/transport.rs`, since
+   Phase 5; D3 above and the text of that phase were written before it).
+
+   *What is wanted:*
+   - **The heat at the contact, as deep as the blow puts it.** A slow blow is
+     over before heat has gone anywhere, and warms a skin. One near the speed of
+     sound in the material or above it drives a shock, which heats as it goes,
+     and most of the way through where two planets meet.
+   - **Only what is near the contact subdivided,** and only where the heat is
+     enough to tell from none.
+   - **Simplified again when a rule can say what is left, not when the heat is
+     even.** Evening out takes a time that goes as the square of the size:
+     minutes for a centimetre of rock, some 30,000 years for a kilometre, longer
+     than the universe has had for a planet. What is kept is a function (how hot,
+     how deep, since when) that conduction and radiation run down, and the
+     region is drawn again from it, hot face and all: D19's rule for a break,
+     and `erode.rs`'s for a mark, which is gone when it could not be observed.
+   - Energy conserved through all of it, and a save and a coarsen leaving the
+     pattern where it was. What melts at the contact is item 11's phase change.
+
+   *Phase 12 stands on it:* a blade is hot at one end and quenched from the
+   outside in.
+
+   *What to hold it against:* `examples/planet_hit.rs` on
+   `claude/planet-disc-experiment`, two rocks as particles, where heat comes up
+   where the shock and the shearing are. Measured there (`planet-disc.md`, "How
+   deep a hit's heat goes", 5577e463), equal rocks of silica head on, the depth
+   holding half and nine tenths of the heat in radii of the rock: 0.30 and 0.65
+   at 1 km/s, 0.44 and 1.00 at 3, 0.65 and 1.22 at 6, 0.72 and 1.36 at 12, with
+   1 m and 50 km alike. So a hit well under the speed of sound (8.3 km/s) already
+   heats deep, by crushing and shearing and not by a shock, and the depth goes
+   by the speed over that of sound. Below some 0.3 km/s the depth is that run's
+   own coarseness and an upper bound. Of two unequal rocks, 1 to 4 in radius, the
+   small one took 24% of the heat with 1/65 of the mass, so sharing it by heat
+   capacity is wrong too. (Two faults in those runs' gravity were mended
+   later; it was off in these, and the four at 1 m run again came out the same.) A thing to check a law with, not to fit one to.
+
+   *Decided by the owner, 2026-12-30:*
+   - **The law is derived from first principles,** by the axioms: no depth, share
+     or coefficient fitted to a run or taken from a table, the experiment's own
+     included. What there is to derive it from: mass, momentum and energy across
+     a shock, with the material's own equation of state and the heat pressure
+     that follows from its stiffness; the work of crushing and shearing what the
+     blow loads past its strength (`Material::strength_of`); and conduction
+     afterwards. The friction of 0.192 and the viscosities the experiment runs
+     with are not derived, and do not come with its figures.
+   - **What is left is kept in the program of the thing's node,** and not the
+     heat alone. *The owner: "The engine needs to be able to record things like
+     the distribution of heat, merged rocks, etc, so that when the node is
+     coarsened the detail is not lost."* So a thing's generated program
+     (`recipe::Recipe`, with `Morphology::field` and `events` beside it; not a
+     variant of `morph::Program`, which D11 closed) says how it is put together
+     **and what has happened to it**, and a node with no program is given one by
+     the first event that leaves something to say. Today a rock has none: a blow's
+     heat is one number, and two rocks that `Tree::merge` made one are pinned, so
+     nothing is lost and nothing is ever released either, every body of both
+     held and saved for good. Wanted of it: two rocks joined come
+     back as the two of them with the face between; heat, melt and crushing come
+     back where they were; what decays runs down by its own physics and is
+     dropped when nothing could observe it; the size stays small whatever has
+     happened, many small events becoming one description as footprints do
+     (D19, section 5); and it is saved.
+   - **How a metal conducts heat is worked out in this phase,** with this item.
+     `transport.rs` prices a metal as an insulator, and is low by an order. What
+     it lacks is what its electrons carry: the levels about the Fermi energy and
+     how the atoms' vibrations scatter them, which the solver for metals is there
+     to ask (E10: levels filled in part, waves of any length), and from which
+     the electrical resistivity follows as well, stated today and then derived.
+     An alloy's atoms out of place scatter too, which is most of it for bronze.
+     *It waits on E10's small cells for copper and tin; iron waits on a solver
+     that holds a magnetic metal,* which is E12.
+13. **A solid under a long load gives way slowly.** *The owner, 2026-12-30, asked by
+   the planet-formation session whether a law for how rock creeps goes on the plan
+   before the story planet: "That should be part of the logic that goes in the
+   description for the node".* So it is no solver of its own and no case for
+   planets and moons: it is a rule in the thing's generated program, beside what a
+   blow leaves (item 12).
+
+   *What is there:* nothing. `Material` breaks a solid or holds it for ever.
+
+   *What is wanted:* how fast a solid gives by its temperature, its pressure, how
+   hard it is pressed and for how long, as a function kept and never an outcome, so
+   that a node asked after an age answers with how far it has crept, and one
+   squeezed again and again with how much of each squeeze it lost as heat (a moon's
+   slow tides ask for that, over hours to weeks). Derived, as every law here: from
+   what it takes an atom to leave its place and to move on, which the electrons
+   say. The energy lost is found again as heat.
+
+   *What stands on it:* moons that tides warm, a planet that rounds itself and
+   turns over within, ice that flows. Hot metal under a hammer gives way by the same
+   means and much faster, which is on Phase 12's list.
+
+   *The owner's to decide when it is begun:* which way of giving is derived first,
+   atoms wandering through and round the grains, or planes slipping; and whether the
+   grain's size, on which the first hangs strongly, is what the thing froze with
+   (`recipe::Granular` has it from the cooling) or grows with time as well.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->

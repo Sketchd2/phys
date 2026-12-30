@@ -157,6 +157,12 @@ pub struct Settings {
     /// `turns`: how much of a turn each is further on a cell away along each side
     /// ([`sampled::smeared::waves`]). None is none.
     pub waves: Vec<[f64; 3]>,
+    /// With `waves`, a finer grid of them, each with its weight, whose levels are asked for once, in the finished density's
+    /// potential ([`sampled::smeared::Denser`]). None is none.
+    pub denser: Vec<([f64; 3], f64)>,
+    /// With `waves`, every wave's density and matrix made together and from the orbitals (`sampled::smeared::together`): the same sums in another order, some
+    /// times faster in a small cell. Off by default.
+    pub together: bool,
 }
 
 /// Where a solve on coarse grids ends (`Settings::finish`).
@@ -323,7 +329,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), once: false, others: Vec::new(), smearing: 0.0, waves: Vec::new() }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), once: false, others: Vec::new(), smearing: 0.0, waves: Vec::new(), denser: Vec::new(), together: false }
     }
 }
 
@@ -974,6 +980,7 @@ const COARSE_STEPS: usize = 30;
 /// is the purification's time where the dense solver's is diagonalisation's.
 pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report) {
     assert!(settings.waves.is_empty() || settings.smearing > 0.0, "waves are for levels filled in part");
+    assert!(settings.denser.is_empty() || !settings.waves.is_empty(), "a finer grid is of waves");
     if settings.smearing > 0.0 {
         let (solution, report, _) = sampled::smeared::solve(problem, max_iterations, tolerance, settings, false);
         return (solution, report);
@@ -992,6 +999,7 @@ pub fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, settings:
 /// make them again.
 pub fn solve_with_gradient(problem: &Problem, max_iterations: usize, tolerance: f64, settings: &Settings) -> (Solution, Report, Vec<[f64; 3]>) {
     assert!(settings.waves.is_empty() || settings.smearing > 0.0, "waves are for levels filled in part");
+    assert!(settings.denser.is_empty() || !settings.waves.is_empty(), "a finer grid is of waves");
     if settings.smearing > 0.0 {
         let (solution, report, g) = sampled::smeared::solve(problem, max_iterations, tolerance, settings, true);
         return (solution, report, g.expect("asked for"));
@@ -1042,6 +1050,10 @@ fn solve_keeping(problem: &Problem, max_iterations: usize, tolerance: f64, setti
     let mut h = t.clone();
     for k in 0..n * n {
         h.a[k] += v.a[k];
+    }
+    if problem.relativistic {
+        let cell = settings.periodic.map(|p| p.cell);
+        super::dressed::add(&mut h, &super::dressed::Relativity::new(basis, &problem.nuclei, cell.as_ref()).blocks().matrix(cell.as_ref()));
     }
     // In a box, `h` without what of the attraction is on the full grid: each level of
     // grids has that on its own (`CoarseLevel::fock`).
@@ -1566,7 +1578,11 @@ fn box_gradient(problem: &Problem, solution: &Solution, settings: &Settings, p: 
         for (w, d) in w.a.iter_mut().zip(&d.a) {
             *w -= 0.5 * constant * d;
         }
-        let g = c.one_electron_gradient(basis, &owner, &d, &w);
+        let mut g = c.one_electron_gradient(basis, &owner, &d, &w);
+        if problem.relativistic {
+            let more = super::dressed::Relativity::new(basis, &problem.nuclei, Some(&p.cell)).gradient(&[(Some(p.cell), &d)]);
+            g.iter_mut().zip(&more).for_each(|(g, m)| (0..3).for_each(|k| g[k] += m[k]));
+        }
         lap("one-electron");
         let xc = periodic::xc_gradient_on_grid(basis, &p.cell, &atoms, &owner, &grid, &images, &batches, problem.functional, &solution.density_alpha, &solution.density_beta, settings.density_cutoff);
         lap("exchange-correlation");

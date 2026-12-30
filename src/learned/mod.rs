@@ -18,11 +18,14 @@
 //!
 //! Atomic units throughout: bohr, hartree, electron masses.
 
+pub mod alone;
 pub mod any;
+pub mod atoms;
 pub mod boiling;
 pub mod charges;
 pub mod crystal;
 pub mod free;
+pub mod freezing;
 pub mod large;
 pub mod network;
 pub mod other;

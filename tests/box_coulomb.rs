@@ -226,6 +226,7 @@ fn a_water_solved_in_two_large_boxes_agrees_less_its_dipole_lattice_energy() {
             prune: true,
             guess: None,
             nonlocal: None,
+            relativistic: false,
         };
         let (s, _) = solve(&p, 60, 1e-9, &Settings { grid_coulomb: Some(spec), periodic: Some(Periodic::new(Cell::cubic(edge), 1.5)), ..Settings::default() });
         assert!(s.converged);
@@ -502,6 +503,7 @@ fn the_force_in_a_box_is_the_slope_of_its_energy() {
             prune: true,
             guess: None,
             nonlocal: None,
+            relativistic: false,
         }
     };
     let settings = Settings {

@@ -54,6 +54,7 @@ fn the_lone_molecules_keep_off_the_engine() {
         prune: false,
         guess: None,
         nonlocal: None,
+        relativistic: false,
     };
     let settings = |start| Settings {
         start,

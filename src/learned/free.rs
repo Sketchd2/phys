@@ -36,6 +36,11 @@
 //! 32 in the first run on the electrons, the scatter came out at a fifth of what it was, and the
 //! fit went through every box's own chance.)
 //!
+//! # Where it freezes
+//!
+//! `CRYSTAL=HEARD.txt`, a crystal heard by `phys-crystal hear` ([`super::freezing`]), adds at each pressure where it and the liquid are
+//! in balance. A line `moved KCAL ERROR` in the file is what the electrons move the crystal by, of the step that is last here.
+//!
 //! # What another functional would have said
 //!
 //! `SAID` holds the same boxes, and the lone molecule's shapes of `MOLECULES.txt`, solved with every other
@@ -561,14 +566,17 @@ pub fn run(args: Vec<String>) {
     ways.extend(others.iter().map(|(name, inside, between)| (format!("on {name}'s electrons"), [&whole[..], &[inside, between]].concat())));
     let (waves, atoms) = (super::boiling::Waves::of(&surface), surface.own.atoms);
     println!("a molecule alone: waves of {} K, a gas's heat capacity {:.2} cal/mol/K at 300 K", waves.kelvins.iter().map(|w| format!("{w:.0}")).collect::<Vec<_>>().join(", "), waves.heat(300.0, atoms));
+    let crystal = std::env::var("CRYSTAL").ok().map(|f| super::freezing::Solid::read(&read(&f)).expect("a crystal that was heard"));
+    let same = super::freezing::alike(&surface) as f64;
     // The temperatures the liquid's own numbers are read at, the same for every way.
     let first = free.boils(&free.curve(), bars[0]).map(|b| b.kelvin);
     for (name, by) in &ways {
         println!("{name}:");
         let f = by.iter().fold(free.clone(), |f, by| f.moved(by));
-        let drawn: Vec<Free> = (0..20).map(|_| again(by)).collect();
+        let mut chance = Stream::at(1, 5, 0, Purpose::Teaching);
+        let drawn: Vec<(Free, Option<super::freezing::Solid>)> = (0..20).map(|_| (again(by), crystal.as_ref().map(|c| c.again(&mut chance)))).collect();
         // One free energy's every number, those it has none of left out.
-        let numbers = |f: &Free| -> Vec<Option<f64>> {
+        let numbers = |(f, crystal): &(Free, Option<super::freezing::Solid>)| -> Vec<Option<f64>> {
             let curve = f.curve();
             let mut out = Vec::new();
             for &bar in &bars {
@@ -585,9 +593,22 @@ pub fn run(args: Vec<String>) {
                 let r = f.density(t, bars[0]);
                 out.extend([r, r.map(|r| waves.heat(t, atoms) + f.holds(t, r)), r.map(|r| 1e6 * f.gives(t, r))]);
             }
+            for &bar in &bars {
+                let m = crystal.as_ref().and_then(|c| c.melts(bar, &|t| Some(f.potential(&surface, &waves, t, f.density(t, bar)?, same))));
+                out.extend(m.map_or([None; 3], |m| [Some(m.kelvin), Some(m.takes), Some(surface.masses.iter().sum::<f64>() / super::run::GRAM / (m.room * super::run::CM.powi(3)))]));
+            }
             out
         };
-        let (is, again) = (numbers(&f), shared(&drawn, numbers));
+        // What the crystal has over the liquid where it was heard: where they are in balance may lie outside of that.
+        let over: Vec<String> = crystal.iter().flat_map(|c| c.kelvins().into_iter().map(|t| {
+            let liquid = f.density(t, bars[0]).map(|r| f.potential(&surface, &waves, t, r, same));
+            match (liquid, c.potential(t, bars[0])) {
+                (Some(l), Some((s, _))) => format!("{:+.3} at {t:.0} K", s - l),
+                (None, _) => format!("no liquid at {t:.0} K"),
+                _ => format!("no crystal at {t:.0} K"),
+            }
+        })).collect();
+        let (is, again) = (numbers(&(f, crystal.clone())), shared(&drawn, numbers));
         let say = |i: usize, digits: usize| -> String {
             let Some(x) = is[i] else { return "none".into() };
             let got: Vec<f64> = again.iter().filter_map(|d| d[i]).collect();
@@ -604,6 +625,14 @@ pub fn run(args: Vec<String>) {
         for (i, t) in [0.8, 0.95].iter().filter_map(|s| first.map(|t| s * t)).enumerate() {
             let from = from + 3 + 3 * i;
             println!("  liquid at {t:.0} K and {} bar: {} g/cm3; heat capacity {} cal/mol/K; a bar takes off {} millionths", bars[0], say(from, 3), say(from + 1, 1), say(from + 2, 0));
+        }
+        if crystal.is_some() {
+            println!("  the crystal less the liquid at {} bar, kcal/mol a molecule: {}", bars[0], over.join(", "));
+            println!("  bar | freezes at, K | takes, kcal/mol | crystal, g/cm3");
+            let from = is.len() - 3 * bars.len();
+            for (i, bar) in bars.iter().enumerate() {
+                println!("  {bar} | {} | {} | {}", say(from + 3 * i, 1), say(from + 3 * i + 1, 2), say(from + 3 * i + 2, 3));
+            }
         }
     }
 }

@@ -34,3 +34,9 @@
 50 50 1e-4 grid 100 24 16 0.1 size Some(1.0) unpaired Some(2) | atoms | energy -12049.749454927 force 0 settled true functions 274, 12 s
 50 50 1e-4 grid 100 24 16 0.1 size Some(1.0) unpaired Some(2) | 2.70 | energy -12049.848753675 force -0.0217383 -0.0217383 settled true in 11 functions 274 kept 274, 48 s
 50 50 1e-4 grid 100 24 16 0.1 size Some(1.0) unpaired Some(2) | 2.80 | energy -12049.850674277 force 0.0003835 0.0003835 settled true in 10 functions 274 kept 274, 43 s
+29 29 1e-4 grid 100 24 16 0 size Some(1.0) unpaired None relativistic | atoms | energy -3310.697613440 force 0 settled true functions 278, 7 s
+29 29 1e-4 grid 100 24 16 0 size Some(1.0) unpaired None relativistic | 2.10 | energy -3310.778884944 force -0.0252431 -0.0252431 settled true in 10 functions 278 kept 278, 15 s
+29 29 1e-4 grid 100 24 16 0 size Some(1.0) unpaired None relativistic | 2.15 | energy -3310.780669674 force -0.0128241 -0.0128241 settled true in 10 functions 278 kept 278, 14 s
+29 29 1e-4 grid 100 24 16 0 size Some(1.0) unpaired None relativistic | 2.20 | energy -3310.781368798 force -0.0024041 -0.0024041 settled true in 10 functions 278 kept 278, 14 s
+29 29 1e-4 grid 100 24 16 0 size Some(1.0) unpaired None relativistic | 2.25 | energy -3310.781217259 force 0.0051524 0.0051524 settled true in 10 functions 278 kept 278, 14 s
+29 29 1e-4 grid 100 24 16 0 size Some(1.0) unpaired None relativistic | 2.30 | energy -3310.780441627 force 0.0112505 0.0112505 settled true in 10 functions 278 kept 278, 14 s

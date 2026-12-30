@@ -1,0 +1,3 @@
+# results directory | settings | arrangements | partner | which
+molecules | RELATIVISTIC=1 CUT=0.05 | runs/e8f/hogg/simulation/trial/pc-water/molecules.txt | rev-df2 | m
+boxes | RELATIVISTIC=1 CUT=0.05 TURNS=faces | runs/e8f/hogg/spread/rev-boxes.txt | rev-df2 | ic

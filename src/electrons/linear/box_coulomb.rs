@@ -963,6 +963,21 @@ impl BoxCoulomb {
         BoxCoulomb { cell: first.cell, images, overlap: first.overlap, others, ..self }
     }
 
+    /// The two grids themselves, in [`BoxCoulomb::grids`]'s order.
+    pub(super) fn whole_grids(&self) -> [&Grid; 2] {
+        [&self.pgrid, &self.egrid]
+    }
+
+    /// One wave more after the others, for as long as `with` has it, by its number.
+    pub(super) fn with_wave<T>(&mut self, basis: &Basis, cell: Cell, with: impl FnOnce(&BoxCoulomb, usize) -> T) -> T {
+        let ((lo, hi), (elo, ehi)) = (periodic::extent(&self.pgrid), periodic::extent(&self.egrid));
+        let (lo, hi) = (std::array::from_fn(|k| lo[k].min(elo[k])), std::array::from_fn(|k| hi[k].max(ehi[k])));
+        self.others.push(Turned { cell, images: periodic::box_basis(basis, &cell, lo, hi).basis, overlap: Arc::new(periodic::overlap_kinetic(basis, &cell).0) });
+        let out = with(self, self.others.len());
+        self.others.pop();
+        out
+    }
+
     /// The images of the `k`th way of turning, the cell's own being the first, and the
     /// functions' overlap.
     pub(super) fn way(&self, k: usize) -> (&Basis, &Matrix) {
@@ -984,7 +999,7 @@ impl BoxCoulomb {
         self.others.iter_mut().zip(&other.others).for_each(|(a, b)| a.overlap = b.overlap.clone());
     }
 
-    fn way_cell(&self, k: usize) -> Cell {
+    pub(super) fn way_cell(&self, k: usize) -> Cell {
         if k == 0 { self.cell } else { self.others[k - 1].cell }
     }
 

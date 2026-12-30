@@ -1,0 +1,3 @@
+# The runner that shares its list with other machines; this one is called pc from then on (docs/CLUSTER.md).
+commit 6c0bc993129896560d7909275a6f068a59a0fbc7
+rebuild runner

@@ -252,6 +252,7 @@ pub fn hartree_fock_in_field(problem: &Problem, field: [f64; 3], max_iterations:
     for k in 0..n * n {
         h.a[k] += v.a[k];
     }
+    super::dressed::add_to(&mut h, problem);
     let mut e_field = 0.0;
     if field != [0.0; 3] {
         let dip = super::integrals::dipole(basis, [0.0; 3]);

@@ -9,6 +9,7 @@
 //! fine), or `waves:i,j,k@q`, the waves `(n + q) / i` of a turn along each side (`smeared::waves`). `WIDTH` is the smearing, hartree. Lattice constants `A` in angstrom. Each result is a line of
 //! `OUT`, energies an atom; one already there is skipped. `SIZE=x` as in `heavy_atom`; `SHIFT=x` moves the
 //! first atom x bohr along the first side and prints the force on it; `FORCES=1` without moving it.
+//! `RELATIVISTIC=1` for relativity in the basis and the electrons.
 #[path = "heavy/common.rs"]
 mod common;
 use phys::electrons::functional::Functional;
@@ -43,6 +44,9 @@ fn main() {
     if let Some(x) = given("LEAST") {
         head += &format!(" least {x:e}");
     }
+    if common::relativistic() {
+        head += " relativistic";
+    }
     for given_a in &a[8..] {
         let tag = format!("{head} | {given_a} |");
         if std::fs::read_to_string(&a[7]).is_ok_and(|t| t.contains(&tag)) {
@@ -61,7 +65,7 @@ fn main() {
         let n = positions.len();
         positions[0][0] += shift.unwrap_or(0.0);
         let clock = std::time::Instant::now();
-        let mut p = Molecule { z: vec![z; n], positions, charge: 0, unpaired: 0 }.problem_with(Functional::Pbe, None);
+        let mut p = Molecule { z: vec![z; n], positions, charge: 0, unpaired: 0 }.problem_of(Functional::Pbe, None, None, common::relativistic());
         p.without_primitives_below(cut);
         (p.radial, p.theta) = (grid[0], grid[1]);
         if let Some(x) = size {

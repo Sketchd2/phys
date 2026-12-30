@@ -175,32 +175,9 @@ impl Grids {
     /// of the Coulomb repulsion, the exchange-correlation and the nuclei's smooth part. All
     /// three potentials are on one grid, so one matrix is made of them.
     fn matrices(&mut self, ways: &Ways, p: &[Matrix], timing: &mut [f64; 5]) -> (Vec<Matrix>, [f64; 3]) {
-        let (f, cutoff) = (ways.problem.functional, ways.settings.density_cutoff);
+        let ((slopes, constant), energies) = self.potential(ways, p, timing);
         let clock = Instant::now();
-        let [(pbatches, ppoints), _] = self.coulomb.grids();
-        let mut rho = vec![0.0; ppoints];
-        for (k, (p, (follow, whole))) in p.iter().zip(&mut self.on_poisson).enumerate() {
-            let images = self.coulomb.way(k).0;
-            let made = match follow {
-                Some(f) => Some(f.density(images, pbatches, ppoints, p, cutoff, false)),
-                None => whole.density(images, pbatches, ppoints, p, cutoff, false),
-            };
-            let made = made.map_or_else(|| self.coulomb.density_of_way(k, p), |[n, ..]| n);
-            add(&mut rho, &made, 2.0 * ways.share);
-        }
-        let (mut v, constant) = self.coulomb.potential_from(&rho, clock.elapsed().as_secs_f64());
-        timing[2] += clock.elapsed().as_secs_f64();
-        let clock = Instant::now();
-        let grad = f.needs_gradient();
-        let dens = self.density(ways, p);
-        // 1/2 sum_p w v n, and the constant's part, which is of the whole charge.
-        let charge: f64 = p.iter().zip(&ways.all).map(|(p, way)| 2.0 * ways.share * p.dot(&way.s)).sum();
-        let smooth = self.coulomb.nuclear_smooth();
-        let attraction = -2.0 * smooth.iter().zip(&dens[0]).zip(&self.weights).map(|((v, n), w)| w * v * n).sum::<f64>();
-        let ej = v.iter().zip(&dens[0]).zip(&self.weights).map(|((v, n), w)| w * v * n).sum::<f64>() + 0.5 * constant * charge;
-        add(&mut v, smooth, -1.0);
-        let (exc, mut slopes) = xc::slopes_of_densities(self.coulomb.grids()[1].0, self.points, f, &[dens], Some(&v));
-        let slopes = slopes.remove(0);
+        let grad = ways.problem.functional.needs_gradient();
         let (coulomb, batches) = (&self.coulomb, self.coulomb.grids()[1].0);
         let made = ways.all.iter().enumerate().zip(&mut self.on_grid).map(|((k, way), follow)| {
             let images = coulomb.way(k).0;
@@ -214,7 +191,45 @@ impl Grids {
             m
         }).collect();
         timing[3] += clock.elapsed().as_secs_f64();
-        (made, [ej, exc, attraction])
+        (made, energies)
+    }
+
+    /// What [`Grids::matrices`] makes its matrices of: the potential on the grid, weighed, with its slopes, and the constant that goes with
+    /// the overlap; and its energies.
+    fn potential(&mut self, ways: &Ways, p: &[Matrix], timing: &mut [f64; 5]) -> (([Vec<f64>; 4], f64), [f64; 3]) {
+        let cutoff = ways.settings.density_cutoff;
+        let clock = Instant::now();
+        let [(pbatches, ppoints), _] = self.coulomb.grids();
+        let mut rho = vec![0.0; ppoints];
+        for (k, (p, (follow, whole))) in p.iter().zip(&mut self.on_poisson).enumerate() {
+            let images = self.coulomb.way(k).0;
+            let made = match follow {
+                Some(f) => Some(f.density(images, pbatches, ppoints, p, cutoff, false)),
+                None => whole.density(images, pbatches, ppoints, p, cutoff, false),
+            };
+            let made = made.map_or_else(|| self.coulomb.density_of_way(k, p), |[n, ..]| n);
+            add(&mut rho, &made, 2.0 * ways.share);
+        }
+        self.potential_of(ways, p, rho, None, clock, timing)
+    }
+
+    /// [`Grids::potential`] of the density `rho` of both spins on the Poisson grid, and one spin's with its slope on the
+    /// other, if that is known; since `clock` they were made.
+    fn potential_of(&mut self, ways: &Ways, p: &[Matrix], rho: Vec<f64>, dens: Option<xc::AtPoints>, clock: Instant, timing: &mut [f64; 5]) -> (([Vec<f64>; 4], f64), [f64; 3]) {
+        let f = ways.problem.functional;
+        let (mut v, constant) = self.coulomb.potential_from(&rho, clock.elapsed().as_secs_f64());
+        timing[2] += clock.elapsed().as_secs_f64();
+        let clock = Instant::now();
+        let dens = dens.unwrap_or_else(|| self.density(ways, p));
+        // 1/2 sum_p w v n, and the constant's part, which is of the whole charge.
+        let charge: f64 = p.iter().zip(&ways.all).map(|(p, way)| 2.0 * ways.share * p.dot(&way.s)).sum();
+        let smooth = self.coulomb.nuclear_smooth();
+        let attraction = -2.0 * smooth.iter().zip(&dens[0]).zip(&self.weights).map(|((v, n), w)| w * v * n).sum::<f64>();
+        let ej = v.iter().zip(&dens[0]).zip(&self.weights).map(|((v, n), w)| w * v * n).sum::<f64>() + 0.5 * constant * charge;
+        add(&mut v, smooth, -1.0);
+        let (exc, mut slopes) = xc::slopes_of_densities(self.coulomb.grids()[1].0, self.points, f, &[dens], Some(&v));
+        timing[3] += clock.elapsed().as_secs_f64();
+        ((slopes.remove(0), constant), [ej, exc, attraction])
     }
 }
 
@@ -475,15 +490,21 @@ pub(super) fn solve(problem: &Problem, max_iterations: usize, tolerance: f64, se
     let clock = Instant::now();
     let layout = Layout::of_basis(basis);
     let (mut inverse, mut whitening) = (purify::Iterated { steps: 0, products: 0, residual: 0.0 }, 0.0f64);
+    let relativity = problem.relativistic.then(|| crate::electrons::dressed::Relativity::new(basis, &problem.nuclei, Some(&cells[0])));
+    let relativity = relativity.as_ref().map(|r| r.blocks());
     let all = cells.iter().enumerate().map(|(k, cell)| {
         let (t, s) = (periodic::overlap_kinetic(basis, cell).1, full.coulomb.overlap_of(k));
         let mut h = full.coulomb.nuclear_short(basis, k);
         add(&mut h.a, &t.a, 1.0);
+        if let Some(r) = &relativity {
+            add(&mut h.a, &r.matrix(Some(cell)).a, 1.0);
+        }
         drop(t);
         let (way, how, off) = Way::new(*cell, s, h, &layout, settings);
         (inverse, whitening) = (how, whitening.max(off));
         way
     }).collect();
+    drop(relativity);
     let ways = Ways { problem, settings, layout, all, share: 1.0 / cells.len() as f64, pairs: problem.alpha as usize };
     timing[0] = clock.elapsed().as_secs_f64();
     lap("what is between the functions");
@@ -710,6 +731,10 @@ fn gradient(ways: &Ways, p: Periodic, atoms: &[([f64; 3], f64)], grid: &super::s
             let mut w = w.clone();
             add(&mut w.a, &d.a, -0.5 * constant);
             all.push(full.coulomb.one_electron_gradient_for(basis, &owner, d, &w, k));
+        }
+        if problem.relativistic {
+            let ways: Vec<_> = d.iter().enumerate().map(|(k, d)| (Some(full.coulomb.way_cell(k)), d)).collect();
+            all.push(crate::electrons::dressed::Relativity::new(basis, &problem.nuclei, Some(&full.coulomb.way_cell(0))).gradient(&ways));
         }
         lap("one-electron");
         all.push(periodic::xc_gradient_of_ways(basis, &p.cell, atoms, &owner, grid, &spin.iter().enumerate().map(|(k, d)| (full.coulomb.way(k).0, [d, d])).collect::<Vec<_>>(), full.coulomb.grids()[1].0, problem.functional, ways.settings.density_cutoff));

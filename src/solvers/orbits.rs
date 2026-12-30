@@ -1,0 +1,855 @@
+//! Bodies going round one that outweighs them, for a very long time.
+//!
+//! Leapfrog ([`super::gravity::step_leapfrog`]) must take a small part of the
+//! shortest orbit at every step, and all of it is error. Here each body coasts
+//! round the heavy one along its *exact* orbit, and only what the others do to
+//! it is given in steps, so the error is smaller by how much the others are
+//! outweighed: planets round a star, moons round a planet, rubble round a rock.
+//! What outweighs the rest is measured ([`heavy`]), not said.
+//!
+//! **Close pairs.** Two bodies that come near change each other faster than the
+//! long step. Their pull is handed over, smoothly, from the long step to small
+//! ones taken by that group alone (Chambers 1999's hybrid); nothing is dropped.
+//! Two things make the hand-over sound:
+//!
+//! - it is as wide as the *fastest* crossing needs (`CROSSING`), not only as
+//!   wide as the pair's own hold on each other; a pair that is through it in one
+//!   long step meets half a pull, and pays in energy every time;
+//! - the small steps come out the same run backwards ([`pace`]), or a stretched
+//!   orbit is rounded off within decades, and the energy climbs.
+//!
+//! **Meetings** are not decided here. Two bodies that touch, or pass within the
+//! distance the caller asks about, are handed to it ([`Meetings`]), and what
+//! comes back carries on. The energy that goes is booked.
+//!
+//! Units SI. Places are measured from the heavy body and velocities from the
+//! centre of mass of all, which is what the splitting asks for.
+
+use crate::math::{v3, Vec3};
+use crate::solvers::direct::{self, LANES};
+use crate::state::Body;
+use crate::units::G;
+
+/// One body on its way.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Moving {
+    /// From the heavy body, metres.
+    pub pos: Vec3,
+    /// From the centre of mass of all, m/s.
+    pub vel: Vec3,
+    pub mass: f64,
+    pub radius: f64,
+    /// Its own, for as long as nothing happens to it.
+    pub id: u64,
+    /// Within this of another, the small steps begin to take over.
+    reach: f64,
+}
+
+/// What a meeting leaves: a piece, from the pair's own middle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Piece {
+    pub mass: f64,
+    pub radius: f64,
+    pub pos: Vec3,
+    pub vel: Vec3,
+}
+
+/// Two bodies that touch, or are at their closest within `Meetings::within`.
+#[derive(Debug, Clone, Copy)]
+pub struct Meeting {
+    /// Seconds since the bodies were taken up.
+    pub time: f64,
+    pub a: Moving,
+    pub b: Moving,
+    pub touching: bool,
+}
+
+/// What is to happen where two bodies meet.
+pub trait Meetings {
+    /// How near these two must pass to be asked about. Touching always is.
+    fn within(&self, a: &Moving, b: &Moving) -> f64 {
+        a.radius + b.radius
+    }
+    /// The pieces, or `None` for "they go on as they were". The same two are
+    /// not asked about again for passing, unless they pull harder across each
+    /// other than they did then: nearer, or as near and for longer.
+    ///
+    /// Two that touch and go on as they were pull each other as two balls
+    /// overlapping, so there is no infinite pull at the middle.
+    fn meet(&mut self, m: &Meeting) -> Option<Vec<Piece>>;
+}
+
+/// Bodies that go through each other. For points, and for a caller that looks
+/// for contact itself.
+pub struct Through;
+impl Meetings for Through {
+    fn meet(&mut self, _: &Meeting) -> Option<Vec<Piece>> {
+        None
+    }
+}
+
+/// Bodies that touch are one body after.
+pub struct Join;
+impl Meetings for Join {
+    fn meet(&mut self, m: &Meeting) -> Option<Vec<Piece>> {
+        m.touching.then(|| {
+            let radius = (m.a.radius.powi(3) + m.b.radius.powi(3)).cbrt();
+            vec![Piece { mass: m.a.mass + m.b.mass, radius, pos: Vec3::ZERO, vel: Vec3::ZERO }]
+        })
+    }
+}
+
+/// The hand-over is at least this many of the pair's own Hill radii wide.
+const HILLS: f64 = 4.0;
+/// And at least this much of what a body on its orbit covers in a long step.
+/// Chambers asks 0.4 of the whole. Measured (`examples/orbits_drift.rs`) on 60
+/// bodies of 0.04 Earths stirred by a tenth of their speed, as the energy that
+/// does not come back in a thousand steps of four days: none asked 1.6e-6, 0.8
+/// 7e-8, 1.2 1.9e-8, 1.6 7e-9, 2.0 7e-9.
+const CROSSING: f64 = 1.2;
+/// Long steps a shortest orbit is cut into, when the caller names none.
+const CUTS: f64 = 40.0;
+/// A small step's part of the time the quickest pair takes to change, and how
+/// much of that is passing by, against falling: two that go by too fast to be
+/// turned much ask less. Coarser than these and the energy does not wander but
+/// climbs: 0.1 and 0.1 lose 1.6e-6 in 2,000 years of the same bodies, these
+/// nothing seen beyond the wandering.
+const FINE: f64 = 0.05;
+const PASSING: f64 = 0.25;
+/// Two that passed with nothing to show for it are asked about again when they
+/// pull across each other this much harder. A caller that asks no nearer than
+/// it must loses nothing by a tenth; at a hundredth a moon rocked in and out by
+/// the star was asked about sixty times on its way in, a minute each.
+const HARDER: f64 = 1.1;
+
+/// The bodies, and all that has to be remembered to go on with them.
+#[derive(Debug, Clone)]
+pub struct Orbits {
+    /// The heavy one's mass.
+    pub centre: f64,
+    /// Where the centre of mass of all was when taken up, and how it goes.
+    middle: (Vec3, Vec3),
+    pub bodies: Vec<Moving>,
+    /// Which of the caller's bodies is the heavy one.
+    pub heavy: usize,
+    /// Long steps taken, and how long one is. Time is their product, so it does
+    /// not wear off over 10^9 of them.
+    pub steps: u64,
+    pub dt: f64,
+    /// Time already gone when the present step length was taken up.
+    before: f64,
+    ids: u64,
+    /// Energy the meetings took out (or put in).
+    pub booked: f64,
+    /// Meetings that changed something, and small steps taken.
+    pub met: u64,
+    pub fine: u64,
+    /// Passes that came to nothing: the two, how near, how fast.
+    quiet: std::collections::BTreeMap<(u64, u64), (f64, f64)>,
+    /// The long step's pull, kept from its end to the next one's start.
+    /// Rebuilt to the same bits, so it is not part of what is saved.
+    pull: Option<Pull>,
+}
+
+/// The body that outweighs the rest together, if one does: by a hundred times,
+/// so that what is left to steps is at most a hundredth of what moves them.
+pub fn heavy(bodies: &[Body]) -> Option<usize> {
+    let all: f64 = bodies.iter().map(|b| b.mass).sum();
+    let i = (0..bodies.len()).max_by(|&i, &j| bodies[i].mass.total_cmp(&bodies[j].mass))?;
+    (bodies.len() > 1 && all - bodies[i].mass <= 0.01 * bodies[i].mass).then_some(i)
+}
+
+impl Orbits {
+    /// Take up these bodies, if one outweighs the rest. `dt`: the long step,
+    /// or `None` for what the shortest orbit among them asks.
+    pub fn of(bodies: &[Body], dt: Option<f64>) -> Option<Orbits> {
+        let k = heavy(bodies)?;
+        let all: f64 = bodies.iter().map(|b| b.mass).sum();
+        let sum = |f: &dyn Fn(&Body) -> Vec3| bodies.iter().fold(Vec3::ZERO, |s, b| s + f(b).scale(b.mass / all));
+        let middle = (sum(&|b| b.pos), sum(&|b| b.vel));
+        let mut o = Orbits {
+            centre: bodies[k].mass,
+            middle,
+            bodies: Vec::with_capacity(bodies.len() - 1),
+            heavy: k,
+            steps: 0,
+            dt: 0.0,
+            before: 0.0,
+            ids: bodies.len() as u64,
+            booked: 0.0,
+            met: 0,
+            fine: 0,
+            quiet: Default::default(),
+            pull: None,
+        };
+        for (i, b) in bodies.iter().enumerate().filter(|(i, _)| *i != k) {
+            o.bodies.push(Moving { pos: b.pos - bodies[k].pos, vel: b.vel - middle.1, mass: b.mass, radius: b.radius, id: i as u64, reach: 0.0 });
+        }
+        let dt = dt.unwrap_or_else(|| o.shortest() / CUTS);
+        o.stride(dt);
+        Some(o)
+    }
+
+    /// The shortest time any body takes to go round, as fast as it goes where
+    /// it is nearest the heavy one.
+    pub fn shortest(&self) -> f64 {
+        let gm = G * self.centre;
+        self.bodies.iter().map(|b| {
+            let (a, e) = ellipse(gm, b.pos, b.vel);
+            let q = if a > 0.0 { a * (1.0 - e) } else { b.pos.norm() };
+            std::f64::consts::TAU * (q.max(b.radius).powi(3) / gm).sqrt()
+        }).fold(f64::INFINITY, f64::min)
+    }
+
+    /// Go on with another long step. The hand-overs are remade to suit.
+    pub fn stride(&mut self, dt: f64) {
+        self.before = self.time();
+        self.steps = 0;
+        self.dt = dt;
+        for i in 0..self.bodies.len() {
+            self.bodies[i].reach = self.reach(self.bodies[i].mass, self.bodies[i].pos, self.bodies[i].vel);
+        }
+        self.pull = None;
+    }
+
+    /// Seconds since the bodies were taken up.
+    pub fn time(&self) -> f64 {
+        self.before + self.steps as f64 * self.dt
+    }
+
+    /// Fixed for as long as a body lasts: a reach that moved with the body would
+    /// be a pull that moves with it, and energy would leak through that.
+    fn reach(&self, m: f64, pos: Vec3, vel: Vec3) -> f64 {
+        let gm = G * self.centre;
+        let (a, _) = ellipse(gm, pos, vel);
+        let a = if a > 0.0 { a.min(4.0 * pos.norm()) } else { pos.norm() };
+        (HILLS * a * (m / (3.0 * self.centre)).cbrt()).max(CROSSING * self.dt * (gm / a).sqrt())
+    }
+
+    /// Mechanical energy about the centre of mass, meetings left in.
+    pub fn energy(&self) -> f64 {
+        let b = &self.bodies;
+        let p = b.iter().fold(Vec3::ZERO, |s, x| s + x.vel.scale(x.mass));
+        let mut e = 0.5 * p.norm2() / self.centre;
+        for i in 0..b.len() {
+            e += b[i].mass * (0.5 * b[i].vel.norm2() - G * self.centre / b[i].pos.norm());
+            for j in i + 1..b.len() {
+                e -= G * b[i].mass * b[j].mass * well((b[i].pos - b[j].pos).norm(), b[i].radius + b[j].radius);
+            }
+        }
+        e
+    }
+
+    /// Angular momentum about the centre of mass.
+    pub fn spin(&self) -> Vec3 {
+        self.bodies.iter().fold(Vec3::ZERO, |s, x| s + x.pos.cross(x.vel).scale(x.mass))
+    }
+
+    /// Where the heavy body is and how it goes, in the caller's own frame.
+    pub fn centre_at(&self) -> (Vec3, Vec3) {
+        let all: f64 = self.centre + self.bodies.iter().map(|b| b.mass).sum::<f64>();
+        let off = self.bodies.iter().fold(Vec3::ZERO, |s, b| s + b.pos.scale(b.mass / all));
+        let p = self.bodies.iter().fold(Vec3::ZERO, |s, b| s + b.vel.scale(b.mass / self.centre));
+        (self.middle.0 + self.middle.1.scale(self.time()) - off, self.middle.1 - p)
+    }
+
+    /// Put the bodies back where the caller had them. Only while each is still
+    /// one of the caller's own: false if a meeting changed any.
+    pub fn give(&self, bodies: &mut [Body]) -> bool {
+        if self.met > 0 || bodies.len() != self.bodies.len() + 1 {
+            return false;
+        }
+        let (q, v) = self.centre_at();
+        bodies[self.heavy].pos = q;
+        bodies[self.heavy].vel = v;
+        for x in &self.bodies {
+            let b = &mut bodies[x.id as usize];
+            b.pos = q + x.pos;
+            b.vel = self.middle.1 + x.vel;
+        }
+        true
+    }
+
+    /// Bodies out of what is being followed (into the heavy one, or away for
+    /// good), by the caller's own rule. Their energy is booked.
+    pub fn drop_where(&mut self, gone: impl Fn(&Moving) -> bool) -> usize {
+        let n = self.bodies.len();
+        if self.bodies.iter().any(&gone) {
+            let was = self.energy();
+            self.bodies.retain(|b| !gone(b));
+            self.booked += self.energy() - was;
+            self.pull = None;
+        }
+        n - self.bodies.len()
+    }
+
+    /// One long step.
+    pub fn step(&mut self, meetings: &mut impl Meetings) {
+        let (dt, half) = (self.dt, 0.5 * self.dt);
+        let gm = G * self.centre;
+        let pull = self.pull.take().unwrap_or_else(|| far_pull(&self.bodies, gm, dt));
+        for (b, a) in self.bodies.iter_mut().zip(&pull.on) {
+            b.vel += a.scale(half);
+        }
+        self.recoil(half);
+        let start = self.bodies.clone();
+        coast_all(gm, &mut self.bodies, dt);
+        #[cfg(debug_assertions)]
+        nobody_missed(&start, &self.bodies, &pull.near);
+        let mut changed = false;
+        for mut g in groups(&start, &self.bodies, &pull.near) {
+            for &i in &g {
+                self.bodies[i] = start[i];
+            }
+            changed |= self.group(&mut g, meetings);
+        }
+        if changed {
+            self.bodies.retain(|b| b.mass > 0.0);
+            let here: std::collections::BTreeSet<u64> = self.bodies.iter().map(|b| b.id).collect();
+            self.quiet.retain(|k, _| here.contains(&k.0) && here.contains(&k.1));
+        }
+        self.recoil(half);
+        let pull = far_pull(&self.bodies, gm, dt);
+        for (b, a) in self.bodies.iter_mut().zip(&pull.on) {
+            b.vel += a.scale(half);
+        }
+        self.pull = Some(pull);
+        self.steps += 1;
+    }
+
+    /// The heavy body's own motion, which its orbiters see as theirs.
+    fn recoil(&mut self, h: f64) {
+        let p = self.bodies.iter().fold(Vec3::ZERO, |s, b| s + b.vel.scale(b.mass / self.centre)).scale(h);
+        for b in self.bodies.iter_mut() {
+            b.pos += p;
+        }
+    }
+
+    /// A group of bodies near one another, over one long step in small ones.
+    /// True if a meeting changed any of them.
+    fn group(&mut self, g: &mut Vec<usize>, meetings: &mut impl Meetings) -> bool {
+        if self.pair(g, meetings) {
+            return false;
+        }
+        let (dt, gm) = (self.dt, G * self.centre);
+        let began = self.time();
+        let mut changed = false;
+        let mut done = 0.0;
+        let mut a = Vec::new();
+        near_pull(&self.bodies, g, &mut a);
+        let mut closing: Vec<bool> = Vec::new();
+        while done < dt {
+            // What is left of the long step shared out evenly at this pace: a
+            // stub at its end, and none at its start, is not the same backwards.
+            let left = dt - done;
+            let cuts = (left / pace(&self.bodies, g).max(1e-12 * dt)).ceil().max(1.0);
+            let h = left / cuts;
+            let n = g.len();
+            closing.clear();
+            for x in 0..n {
+                for y in x + 1..n {
+                    let (p, q) = (&self.bodies[g[x]], &self.bodies[g[y]]);
+                    closing.push((q.pos - p.pos).dot(q.vel - p.vel) < 0.0);
+                }
+            }
+            for (k, &i) in g.iter().enumerate() {
+                let b = &mut self.bodies[i];
+                if b.mass > 0.0 {
+                    b.vel += a[k].scale(0.5 * h);
+                    along(gm, &mut b.pos, &mut b.vel, h);
+                }
+            }
+            self.fine += 1;
+            done = if cuts <= 1.0 { dt } else { done + h };
+            near_pull(&self.bodies, g, &mut a);
+            for (k, &i) in g.iter().enumerate() {
+                self.bodies[i].vel += a[k].scale(0.5 * h);
+            }
+            let (mut any, mut at) = (false, 0);
+            for x in 0..n {
+                for y in x + 1..n {
+                    let was_closing = closing[at];
+                    at += 1;
+                    let (p, q) = (self.bodies[g[x]], self.bodies[g[y]]);
+                    if p.mass <= 0.0 || q.mass <= 0.0 {
+                        continue;
+                    }
+                    let (d, u) = (q.pos - p.pos, q.vel - p.vel);
+                    let (r, fast) = (d.norm(), u.norm());
+                    let touching = r < p.radius + q.radius;
+                    let turned = was_closing && d.dot(u) >= 0.0;
+                    if !(touching || turned && r < meetings.within(&p, &q)) || self.is_quiet(&p, &q, r, fast) {
+                        continue;
+                    }
+                    let Some(pieces) = meetings.meet(&Meeting { time: began + done, a: p, b: q, touching }) else {
+                        self.quiet.insert((p.id.min(q.id), p.id.max(q.id)), (r, fast));
+                        continue;
+                    };
+                    let was = self.energy_of_whole();
+                    let m = p.mass + q.mass;
+                    let (mq, mv) = (
+                        (p.pos.scale(p.mass) + q.pos.scale(q.mass)).scale(1.0 / m),
+                        (p.vel.scale(p.mass) + q.vel.scale(q.mass)).scale(1.0 / m),
+                    );
+                    self.bodies[g[x]].mass = 0.0;
+                    self.bodies[g[y]].mass = 0.0;
+                    for (k, s) in pieces.iter().enumerate() {
+                        let id = self.ids;
+                        self.ids += 1;
+                        let (pos, vel) = (mq + s.pos, mv + s.vel);
+                        let new = Moving { pos, vel, mass: s.mass, radius: s.radius, id, reach: self.reach(s.mass, mq, mv) };
+                        match k {
+                            0 => self.bodies[g[x]] = new,
+                            1 => self.bodies[g[y]] = new,
+                            _ => {
+                                self.bodies.push(new);
+                                g.push(self.bodies.len() - 1);
+                            }
+                        }
+                    }
+                    self.booked += self.energy_of_whole() - was;
+                    self.met += 1;
+                    any = true;
+                }
+            }
+            if any {
+                near_pull(&self.bodies, g, &mut a);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Whether these two have passed before with nothing to show for it, and
+    /// this pass is no harder on either. The pull across a body goes as
+    /// 1/near^3, and the kick it adds up to as that by how long they are near,
+    /// 1/(near^2 fast). Not `fast` alone: a moon whose lowest point the star
+    /// lifts is slower there, and pulled less.
+    fn is_quiet(&self, p: &Moving, q: &Moving, near: f64, fast: f64) -> bool {
+        self.quiet.get(&(p.id.min(q.id), p.id.max(q.id))).is_some_and(|x| HARDER * near.powi(3) > x.0.powi(3) && HARDER * near * near * fast > x.0 * x.0 * x.1)
+    }
+
+    /// Two bound close together with no other near: along their exact orbit
+    /// about each other, and their middle round the heavy one. The pull across
+    /// so small an orbit is left out (under 1e-3 of their own). False if they
+    /// will meet, or are not such a pair.
+    fn pair(&mut self, g: &[usize], meetings: &impl Meetings) -> bool {
+        let &[i, j] = g else { return false };
+        let (p, q) = (self.bodies[i], self.bodies[j]);
+        let (m, d, u) = (p.mass + q.mass, q.pos - p.pos, q.vel - p.vel);
+        let gm = G * m;
+        let (a, e) = ellipse(gm, d, u);
+        // The hold of a pair on each other, not how wide its hand-over is.
+        let own = p.pos.norm() * (m / (3.0 * self.centre)).cbrt();
+        let near = a * (1.0 - e);
+        if a <= 0.0 || a * (1.0 + e) > 0.1 * own || a * (1.0 + e) > 0.1 * p.reach.max(q.reach) || near <= p.radius + q.radius {
+            return false;
+        }
+        let fast = (gm / a * (1.0 + e) / (1.0 - e)).sqrt();
+        if near < meetings.within(&p, &q) && !self.is_quiet(&p, &q, near, fast) {
+            return false;
+        }
+        let (mut mq, mut mv) = (p.pos + d.scale(q.mass / m), p.vel + u.scale(q.mass / m));
+        along(G * self.centre, &mut mq, &mut mv, self.dt);
+        let (mut d, mut u) = (d, u);
+        along(gm, &mut d, &mut u, self.dt % (std::f64::consts::TAU * (a.powi(3) / gm).sqrt()));
+        self.bodies[i].pos = mq - d.scale(q.mass / m);
+        self.bodies[i].vel = mv - u.scale(q.mass / m);
+        self.bodies[j].pos = mq + d.scale(p.mass / m);
+        self.bodies[j].vel = mv + u.scale(p.mass / m);
+        true
+    }
+
+    fn energy_of_whole(&self) -> f64 {
+        if self.bodies.iter().all(|b| b.mass > 0.0) {
+            return self.energy();
+        }
+        let mut o = self.clone();
+        o.bodies.retain(|b| b.mass > 0.0);
+        o.energy()
+    }
+
+    /// Everything needed to go on to the same bit.
+    pub fn put(&self, w: &mut crate::wire::Writer) {
+        w.f64(self.centre);
+        w.vec3(self.middle.0);
+        w.vec3(self.middle.1);
+        w.u64(self.heavy as u64);
+        w.u64(self.steps);
+        w.f64(self.dt);
+        w.f64(self.before);
+        w.u64(self.ids);
+        w.f64(self.booked);
+        w.u64(self.met);
+        w.u64(self.fine);
+        w.seq(self.bodies.len());
+        for b in &self.bodies {
+            w.vec3(b.pos);
+            w.vec3(b.vel);
+            w.f64(b.mass);
+            w.f64(b.radius);
+            w.u64(b.id);
+            w.f64(b.reach);
+        }
+        w.seq(self.quiet.len());
+        for (k, x) in &self.quiet {
+            w.u64(k.0);
+            w.u64(k.1);
+            w.f64(x.0);
+            w.f64(x.1);
+        }
+    }
+
+    pub fn get(r: &mut crate::wire::Reader) -> crate::wire::Result<Orbits> {
+        let mut o = Orbits {
+            centre: r.f64()?,
+            middle: (r.vec3()?, r.vec3()?),
+            heavy: r.u64()? as usize,
+            steps: r.u64()?,
+            dt: r.f64()?,
+            before: r.f64()?,
+            ids: r.u64()?,
+            booked: r.f64()?,
+            met: r.u64()?,
+            fine: r.u64()?,
+            bodies: Vec::new(),
+            quiet: Default::default(),
+            pull: None,
+        };
+        for _ in 0..r.seq("orbiting bodies", 80)? {
+            o.bodies.push(Moving { pos: r.vec3()?, vel: r.vec3()?, mass: r.f64()?, radius: r.f64()?, id: r.u64()?, reach: r.f64()? });
+        }
+        for _ in 0..r.seq("quiet passes", 32)? {
+            let k = (r.u64()?, r.u64()?);
+            o.quiet.insert(k, (r.f64()?, r.f64()?));
+        }
+        Ok(o)
+    }
+}
+
+/// Half the long axis (negative if it is on its way out for good) and how
+/// stretched it is, of an orbit about something that pulls by `gm`.
+pub fn ellipse(gm: f64, pos: Vec3, vel: Vec3) -> (f64, f64) {
+    let a = 1.0 / (2.0 / pos.norm() - vel.norm2() / gm);
+    (a, (1.0 - pos.cross(vel).norm2() / (gm * a)).max(0.0).sqrt())
+}
+
+/// One over the distance, and inside touching that of two balls overlapped: the
+/// pull falls off evenly to nothing at the middle.
+fn well(r: f64, touch: f64) -> f64 {
+    if r >= touch { 1.0 / r } else { (1.5 - 0.5 * (r / touch).powi(2)) / touch }
+}
+
+/// Along an orbit about something that pulls by `gm`, exactly, however long.
+/// Universal variables, so round, stretched and open orbits are one case.
+pub fn along(gm: f64, pos: &mut Vec3, vel: &mut Vec3, dt: f64) {
+    if dt < 0.0 {
+        *vel = vel.scale(-1.0);
+        along(gm, pos, vel, -dt);
+        *vel = vel.scale(-1.0);
+        return;
+    }
+    let (r0, v2, u) = (pos.norm(), vel.norm2(), pos.dot(*vel));
+    let b = 2.0 * gm / r0 - v2;
+    let mut dt = dt;
+    let mut s = dt / r0;
+    s -= 0.5 * u * s * s / r0;
+    let (mut lo, mut hi) = (0.0, f64::INFINITY);
+    if !(b * s * s < 0.5 && (u * s / r0).abs() < 0.5) {
+        // Far enough round that a guess may be wild. Whole turns are nothing,
+        // and `s` cannot outrun a body that stayed where it is nearest.
+        if b > 0.0 {
+            dt %= std::f64::consts::TAU * gm / (b * b.sqrt());
+        }
+        let (h2, e) = (pos.cross(*vel).norm2(), ellipse(gm, *pos, *vel).1);
+        hi = dt * gm * (1.0 + e) / h2;
+        s = (dt / r0).min(0.5 * hi);
+    }
+    let (mut g1, mut g2, mut g3, mut r) = (0.0, 0.0, 0.0, r0);
+    for _ in 0..200 {
+        let x = b * s * s;
+        let (c2, c3) = stumpff(x);
+        g2 = s * s * c2;
+        g3 = s * s * s * c3;
+        g1 = s - b * g3;
+        let f = r0 * g1 + u * g2 + gm * g3 - dt;
+        r = r0 + u * g1 + (gm - r0 * b) * g2;
+        // Time only grows with `s`, so what is too far stays too far.
+        if f > 0.0 { hi = s } else { lo = s }
+        let ds = -f / r;
+        if ds.abs() <= 1e-9 * s.abs() {
+            // The next would change it by under a part in 10^17: carried by
+            // the slopes in hand.
+            g3 += g2 * ds;
+            g2 += g1 * ds;
+            g1 += (1.0 - b * g2) * ds;
+            r = r0 + u * g1 + (gm - r0 * b) * g2;
+            break;
+        }
+        s += ds;
+        if !(s > lo && s < hi) {
+            s = 0.5 * (lo + hi);
+        }
+    }
+    // Written as changes, so a short step does not round what it hardly moves.
+    let (f, g) = (-gm * g2 / r0, dt - gm * g3);
+    let (df, dg) = (-gm * g1 / (r0 * r), -gm * g2 / r);
+    let (q, v) = (*pos, *vel);
+    *pos += q.scale(f) + v.scale(g);
+    *vel += q.scale(df) + v.scale(dg);
+}
+
+/// (1 - cos sqrt x)/x and (sqrt x - sin sqrt x)/sqrt(x)^3, through zero.
+fn stumpff(x: f64) -> (f64, f64) {
+    if x.abs() < 0.5 {
+        return series(x);
+    }
+    if x > 0.0 {
+        let k = x.sqrt();
+        ((1.0 - k.cos()) / x, (k - k.sin()) / (x * k))
+    } else {
+        let k = (-x).sqrt();
+        ((1.0 - k.cosh()) / x, (k.sinh() - k) / (-x * k))
+    }
+}
+
+/// Good to the last bit for |x| < 0.5.
+#[inline(always)]
+fn series(x: f64) -> (f64, f64) {
+    let c2 = 0.5 * (1.0 - x / 12.0 * (1.0 - x / 30.0 * (1.0 - x / 56.0 * (1.0 - x / 90.0 * (1.0 - x / 132.0 * (1.0 - x / 182.0))))));
+    let c3 = (1.0 - x / 20.0 * (1.0 - x / 42.0 * (1.0 - x / 72.0 * (1.0 - x / 110.0 * (1.0 - x / 156.0 * (1.0 - x / 210.0)))))) / 6.0;
+    (c2, c3)
+}
+
+/// Every body along its orbit, four at a time where a short series is enough.
+fn coast_all(gm: f64, b: &mut [Moving], dt: f64) {
+    let mut left = 0;
+    for c in b.chunks_exact_mut(LANES) {
+        left += LANES;
+        if !four(gm, c, dt) {
+            for x in c.iter_mut() {
+                along(gm, &mut x.pos, &mut x.vel, dt);
+            }
+        }
+    }
+    for x in &mut b[left..] {
+        along(gm, &mut x.pos, &mut x.vel, dt);
+    }
+}
+
+direct::wide! {
+/// False, and nothing done, if any of the four has too far to go.
+fn four(gm: f64, c: &mut [Moving], dt: f64) -> bool {
+    type L = [f64; LANES];
+    let c: &mut [Moving; LANES] = c.try_into().unwrap();
+    let f = |g: &dyn Fn(&Moving) -> f64| -> L { [g(&c[0]), g(&c[1]), g(&c[2]), g(&c[3])] };
+    let q = [f(&|x| x.pos.x), f(&|x| x.pos.y), f(&|x| x.pos.z)];
+    let v = [f(&|x| x.vel.x), f(&|x| x.vel.y), f(&|x| x.vel.z)];
+    let (mut r0, mut b, mut u, mut s) = ([0.0; LANES], [0.0; LANES], [0.0; LANES], [0.0; LANES]);
+    let mut far = 0.0f64;
+    for k in 0..LANES {
+        r0[k] = (q[0][k] * q[0][k] + q[1][k] * q[1][k] + q[2][k] * q[2][k]).sqrt();
+        b[k] = 2.0 * gm / r0[k] - (v[0][k] * v[0][k] + v[1][k] * v[1][k] + v[2][k] * v[2][k]);
+        u[k] = q[0][k] * v[0][k] + q[1][k] * v[1][k] + q[2][k] * v[2][k];
+        s[k] = dt / r0[k];
+        let w = u[k] / r0[k];
+        s[k] -= 0.5 * w * s[k] * s[k];
+        far = far.max((b[k] * s[k] * s[k]).abs()).max((w * s[k]).abs());
+    }
+    if !(far < 0.2) {
+        return false;
+    }
+    let (mut g1, mut g2, mut g3, mut r, mut ds) = ([0.0; LANES], [0.0; LANES], [0.0; LANES], r0, [0.0; LANES]);
+    for _ in 0..4 {
+        for k in 0..LANES {
+            let (c2, c3) = series(b[k] * s[k] * s[k]);
+            g2[k] = s[k] * s[k] * c2;
+            g3[k] = s[k] * s[k] * s[k] * c3;
+            g1[k] = s[k] - b[k] * g3[k];
+            let f = r0[k] * g1[k] + u[k] * g2[k] + gm * g3[k] - dt;
+            r[k] = r0[k] + u[k] * g1[k] + (gm - r0[k] * b[k]) * g2[k];
+            ds[k] = -f / r[k];
+            s[k] += ds[k];
+        }
+    }
+    let mut good = true;
+    for k in 0..LANES {
+        good &= ds[k].abs() < 1e-9 * s[k].abs();
+    }
+    if !good {
+        return false;
+    }
+    for k in 0..LANES {
+        g3[k] += g2[k] * ds[k];
+        g2[k] += g1[k] * ds[k];
+        g1[k] += (1.0 - b[k] * g2[k]) * ds[k];
+        r[k] = r0[k] + u[k] * g1[k] + (gm - r0[k] * b[k]) * g2[k];
+        let (f, g) = (-gm * g2[k] / r0[k], dt - gm * g3[k]);
+        let (df, dg) = (-gm * g1[k] / (r0[k] * r[k]), -gm * g2[k] / r[k]);
+        let (p, w) = (v3(q[0][k], q[1][k], q[2][k]), v3(v[0][k], v[1][k], v[2][k]));
+        c[k].pos = p + (p.scale(f) + w.scale(g));
+        c[k].vel = w + (p.scale(df) + w.scale(dg));
+    }
+    true
+}
+}
+
+/// How much of a pair's pull the long step carries, and its slope.
+fn share(d: f64, reach: f64) -> (f64, f64) {
+    let y = (d / reach - 0.1) / 0.9;
+    if y >= 1.0 {
+        return (1.0, 0.0);
+    }
+    if y <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let z = 2.0 * y * y - 2.0 * y + 1.0;
+    (y * y / z, (2.0 * y * z - y * y * (4.0 * y - 2.0)) / (z * z) / (0.9 * reach))
+}
+
+/// What a long step gives: every pull but the close pairs' own part. And who
+/// may come within reach of whom before the next.
+#[derive(Debug, Clone)]
+struct Pull { on: Vec<Vec3>, near: Vec<(u32, u32)> }
+
+fn far_pull(b: &[Moving], gm: f64, dt: f64) -> Pull {
+    let axis = b.iter().fold(Vec3::ZERO, |s, x| s + x.pos.cross(x.vel).scale(x.mass));
+    let axis = axis.scale(1.0 / axis.norm().max(f64::MIN_POSITIVE));
+    let (mut on, look) = direct::pulls(b.len(), 0.0, |i| {
+        let b = &b[i];
+        // Two close by go past each other by how each goes past what is on a
+        // round orbit there, and by those round orbits' own turn and slip: under
+        // twice the angle they turn through, of how far apart the two are.
+        let r = b.pos.norm();
+        let turns = (gm / (r * r * r)).sqrt();
+        let own = (b.vel - axis.cross(b.pos).scale(turns)).norm();
+        let left = 1.0 - 2.0 * turns * dt;
+        (b.pos, b.mass, if left > 0.3 { 1.1 * (b.reach + dt * own) / left } else { f64::INFINITY })
+    });
+    // The few close ones were given in full: take back the part that is not
+    // the long step's.
+    for &(i, j) in &look {
+        let (i, j) = (i as usize, j as usize);
+        if (b[i].pos - b[j].pos).norm() < b[i].reach.max(b[j].reach) {
+            let (d, k) = held_back(&b[i], &b[j]);
+            on[i] -= d.scale(k * b[j].mass);
+            on[j] += d.scale(k * b[i].mass);
+        }
+    }
+    Pull { on, near: look }
+}
+
+/// The part of a close pair's full pull (over distance, times G) that the
+/// small steps give, from `p` towards `q`.
+fn held_back(p: &Moving, q: &Moving) -> (Vec3, f64) {
+    let d = q.pos - p.pos;
+    let r = d.norm();
+    let (k, s) = share(r, p.reach.max(q.reach));
+    (d, G * ((1.0 - k) / (r * r) + s / r) / r)
+}
+
+/// The pulls inside a group that the small steps give.
+fn near_pull(b: &[Moving], g: &[usize], a: &mut Vec<Vec3>) {
+    a.clear();
+    a.resize(g.len(), Vec3::ZERO);
+    for x in 0..g.len() {
+        for y in x + 1..g.len() {
+            let (p, q) = (&b[g[x]], &b[g[y]]);
+            if p.mass <= 0.0 || q.mass <= 0.0 {
+                continue;
+            }
+            let (d, touch) = (q.pos - p.pos, p.radius + q.radius);
+            let r = d.norm();
+            if r >= p.reach.max(q.reach) {
+                continue;
+            }
+            let w = if r < touch { G / (touch * touch * touch) } else { held_back(p, q).1 };
+            a[x] += d.scale(w * q.mass);
+            a[y] -= d.scale(w * p.mass);
+        }
+    }
+}
+
+/// The next small step: a part of the time the quickest pair takes to change,
+/// as it will be at the step's middle, from places and speeds at one moment.
+/// Nothing in it switches: the times to pass and to fall are blended, and so
+/// are the pairs, since each switch is a small kick always the same way.
+fn pace(b: &[Moving], g: &[usize]) -> f64 {
+    let (mut sum, mut slope) = (0.0, 0.0);
+    for x in 0..g.len() {
+        for y in x + 1..g.len() {
+            let (p, q) = (&b[g[x]], &b[g[y]]);
+            if p.mass <= 0.0 || q.mass <= 0.0 {
+                continue;
+            }
+            let (d, u, gm) = (q.pos - p.pos, q.vel - p.vel, G * (p.mass + q.mass));
+            let touch = p.radius + q.radius;
+            let r2 = d.norm2().max(touch * touch);
+            let (pass, fall) = (PASSING * u.norm2() / r2, gm / (r2 * r2.sqrt()));
+            // One over the pair's time squared, and how that changes.
+            let w = pass + fall;
+            let turn = -d.dot(u) / r2 * (2.0 * pass + (3.0 + 2.0 * PASSING) * fall);
+            sum += w * w;
+            slope += 2.0 * w * turn;
+        }
+    }
+    if sum <= 0.0 {
+        // One body left of a pair that joined: nothing hurries it.
+        return f64::INFINITY;
+    }
+    let time = 1.0 / sum.sqrt().sqrt();
+    let grows = -0.25 * time * slope / sum;
+    FINE * time / (1.0 - 0.5 * FINE * grows).max(0.5)
+}
+
+/// Who comes within reach of whom in this step, gathered: of the pairs worth
+/// looking at, those whose straight paths over it come within a tenth more than
+/// their reach. The bend of the two paths apart, over a step, is far less.
+fn groups(start: &[Moving], end: &[Moving], look: &[(u32, u32)]) -> Vec<Vec<usize>> {
+    fn top(g: &mut [usize], mut i: usize) -> usize {
+        while g[i] != i {
+            g[i] = g[g[i]];
+            i = g[i];
+        }
+        i
+    }
+    let mut of: Vec<usize> = Vec::new();
+    for &(i, j) in look {
+        let (i, j) = (i as usize, j as usize);
+        if meet_in(start, end, i, j) {
+            if of.is_empty() {
+                of = (0..start.len()).collect();
+            }
+            let (x, y) = (top(&mut of, i), top(&mut of, j));
+            of[x.max(y)] = x.min(y);
+        }
+    }
+    let mut sets: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+    for i in 0..of.len() {
+        let g = top(&mut of, i);
+        if g != i {
+            sets.entry(g).or_insert_with(|| vec![g]).push(i);
+        }
+    }
+    sets.into_values().collect()
+}
+
+fn meet_in(start: &[Moving], end: &[Moving], i: usize, j: usize) -> bool {
+    let (d, e) = (start[j].pos - start[i].pos, end[j].pos - end[i].pos);
+    let along = e - d;
+    let l2 = along.norm2();
+    let at = if l2 > 0.0 { (-d.dot(along) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let far = 1.1 * start[i].reach.max(start[j].reach);
+    (d + along.scale(at)).norm2() < far * far
+}
+
+/// That the pairs worth looking at are all there are.
+#[cfg(debug_assertions)]
+fn nobody_missed(start: &[Moving], end: &[Moving], look: &[(u32, u32)]) {
+    let look: std::collections::BTreeSet<_> = look.iter().collect();
+    for i in 0..start.len() {
+        for j in i + 1..start.len() {
+            assert!(!meet_in(start, end, i, j) || look.contains(&(i as u32, j as u32)), "a pair came near unlooked for");
+        }
+    }
+}

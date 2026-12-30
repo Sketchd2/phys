@@ -1,0 +1,6 @@
+water taken to three atoms: without 242.6190, relativity -0.2488; first order by atom -0.2695, whole -0.2693 kcal/mol
+HCl taken apart: without 108.8818, relativity -0.2426; first order by atom -0.3035, whole -0.3035 kcal/mol
+Cl2 taken apart: without 70.5387, relativity -0.1753; first order by atom -0.2074, whole -0.2080 kcal/mol
+water pair at 2.7 A, less two waters: without -3.0914, relativity +0.0085; first order by atom +0.0061, whole +0.0068 kcal/mol
+water pair at 2.9 A, less two waters: without -4.0020, relativity +0.0110; first order by atom +0.0094, whole +0.0105 kcal/mol
+Cu2 taken apart, from 2.22 A: without 48.9442, relativity +3.4148; first order by atom +4.6163, whole +4.6158 kcal/mol
