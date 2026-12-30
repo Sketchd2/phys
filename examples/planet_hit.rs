@@ -14,7 +14,8 @@
 //! (`COOL AFTER`, hours, is a stand-in: see where it is used).
 //!
 //! `MASS1 MASS2` (Earths) `SPEED ANGLE` (m/s and degrees at contact) `SHAPE`
-//! (`1.5,1,0.7`: longer and shorter axes) `COUNT HOURS T0 FRAMES OUT SPIN`
+//! (`1.5,1,0.7`: longer and shorter axes) `COUNT HOURS T0 FRAMES OUT NEAR FROM`
+//! (`NEAR=1.5 ANGLE=90`: a pass whose closest point is 1.5 times touching)
 use phys::chem::{react::{heat_of_fusion, heat_of_vaporisation}, Registry};
 use phys::material::{Formation, Material};
 use phys::math::{v3, Vec3};
@@ -27,6 +28,10 @@ use std::io::Write;
 type M = [f64; 9];
 /// Off to look at a hit alone (`WEIGHT=0`), without the rocks' own gravity.
 static WEIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// Every pair of bits summed where there are few: the shortcut pulls the two
+/// rocks a little unequally, which over a pass changes their orbit by as much as
+/// the tide does.
+fn opening(n: usize) -> f64 { static T: std::sync::OnceLock<f64> = std::sync::OnceLock::new(); *T.get_or_init(|| env("OPENING", if n <= 3000 { 0.0 } else { 0.6 })) }
 fn weighs() -> bool { WEIGHT.load(std::sync::atomic::Ordering::Relaxed) }
 fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|p| p.parse().ok()).unwrap_or(d) }
 fn on(m: &M, v: Vec3) -> Vec3 { v3(m[0] * v.x + m[1] * v.y + m[2] * v.z, m[3] * v.x + m[4] * v.y + m[5] * v.z, m[6] * v.x + m[7] * v.y + m[8] * v.z) }
@@ -101,7 +106,7 @@ fn step(b: &mut Vec<Body>, x: &mut [Bit], rock: &Rock, h: f64, still: f64) -> f6
     let squeeze = x.iter().map(|x| x.rho).fold(rock.rho, f64::max) / rock.rho;
     let sound = ((rock.k * squeeze.powf(rock.stiffening - 1.0) + 4.0 / 3.0 * rock.g) / rock.rho).sqrt();
     let dt = 0.25 * h / (sound + 0.5 * fastest);
-    let tree = Octree::build(b, GravityParams { theta: 0.6, softening: 0.3 * h, retarded: false, post_newtonian: false, quadrupole: true });
+    let tree = Octree::build(b, GravityParams { theta: opening(b.len()), softening: 0.3 * h, retarded: false, post_newtonian: false, quadrupole: true });
     let grid = NeighbourGrid::build(b, 2.0 * h);
     let (bb, xx): (&[Body], &[Bit]) = (b, x);
     let near: Vec<Vec<(u32, Vec3)>> = spread(n, Vec::new, |nb: &mut Vec<u32>, i| {
@@ -271,6 +276,11 @@ fn main() {
         let k = (r * axes[0].max(axes[1]).max(axes[2]) / gap).ceil() as i64;
         let mut b = vec![];
         for i in -k..=k { for j in -k..=k { for l in -k..=k { let p = v3(i as f64 + 0.25, j as f64 + 0.13, l as f64 + 0.37).scale(gap); if (p.x / axes[0]).powi(2) + (p.y / axes[1]).powi(2) + (p.z / axes[2]).powi(2) < r * r { b.push(Body { pos: p, mass: gap.powi(3) * rock.rho, radius: 0.62 * gap, kind: BodyKind::Grain, ..Default::default() }); } } } }
+        // The bits that fall inside are not quite the rock's mass: draw them out
+        // a little, so that the rock weighs what it should.
+        let each = m / b.len() as f64;
+        let draw = (each / rock.rho).cbrt() / gap;
+        for b in b.iter_mut() { b.mass = each; b.pos = b.pos.scale(draw); b.radius *= draw; }
         let u = rock.warm[env("T0", 300.0) as usize];
         let fresh = Bit { rho: rock.rho, u, s: [0.0; 9], broken: false, weld: false, runny: false, of, size: r, t: env("T0", 300.0), melt: 0.0, vap: 0.0, p: 0.0 };
         let mut x = vec![fresh; b.len()];
@@ -291,17 +301,22 @@ fn main() {
         let (mut c, y) = make(m2, 2);
         let (r1, r2) = (x[0].size, y[0].size);
         let a = env("ANGLE", 45.0).to_radians();
-        let far = r1 * axes[0] + r2 * axes[0] + 1.5 * h;
+        let touch = r1 * axes[0] + r2 * axes[0];
+        // `NEAR`: how far apart `SPEED` and `ANGLE` are given at, in the two
+        // radii: 1 is touching, more is a pass. `FROM`: how far back to begin,
+        // in the same, so that each rock feels the other's pull come on.
+        let near = touch * env("NEAR", 1.0);
+        let far = (touch + 1.5 * h).max(near * 1.0001).max(touch * env("FROM", 1.0));
         let v = env("SPEED", 2400.0);
         let (mut pos, mut vel) = (v3(far * a.cos(), far * a.sin(), 0.0), v3(-v, 0.0, 0.0));
         // `SPEED` and `ANGLE` are as they touch, and the bits need a gap to
         // begin with: so back along the pair's own path, to where they were.
         if weighs() {
-            let (gm, r0) = (G * (m1 + m2), r1 * axes[0] + r2 * axes[0]);
+            let (gm, r0) = (G * (m1 + m2), near);
             let (mut p, mut u) = (v3(r0 * a.cos(), r0 * a.sin(), 0.0), v3(v, 0.0, 0.0));
             let dt = 1e-4 * r0 / v.max((gm / r0).sqrt());
             let pull = |p: Vec3| p.scale(-gm / p.norm().powi(3));
-            while p.norm() < far { u += pull(p).scale(0.5 * dt); p += u.scale(dt); u += pull(p).scale(0.5 * dt); if p.dot(u) <= 0.0 { break; } }
+            while p.norm() < far { u += pull(p).scale(0.5 * dt); p += u.scale(dt); u += pull(p).scale(0.5 * dt); if p.dot(u) < 0.0 { break; } }
             pos = p; vel = u.scale(-1.0);
         }
         for b in c.iter_mut() { b.pos += pos; b.vel += vel; }
@@ -331,6 +346,8 @@ fn main() {
     let (p, v) = b.iter().fold((Vec3::ZERO, Vec3::ZERO), |a, b| (a.0 + b.pos.scale(b.mass / m), a.1 + b.vel.scale(b.mass / m)));
     for b in b.iter_mut() { b.pos -= p; b.vel -= v; }
     let e0 = energy(&b, &x, h);
+    let heat = |x: &[Bit]| x.iter().map(|x| rock.split(x).0).sum::<f64>() / x.len() as f64;
+    let (heat0, sound0) = (heat(&x), x.iter().filter(|x| !x.broken).count());
     let end = env("HOURS", 12.0) * 3600.0;
     let mut out = std::env::var("OUT").ok().map(|f| std::io::BufWriter::new(std::fs::File::create(f).unwrap()));
     let (mut t, mut said, mut next, began) = (0.0, 0.0, 0.0, std::time::Instant::now());
@@ -345,6 +362,7 @@ fn main() {
         assert!(x.iter().all(|x| x.u.is_finite() && x.rho.is_finite()) && b.iter().all(|b| b.pos.norm().is_finite()), "a value stopped being a number at {t} s");
     }
     say(t, &b, &x, h, e0);
+    println!("HEATED {:.4e} J/kg, newly cracked {:.3}", heat(&x) - heat0, (sound0 as f64 - x.iter().filter(|x| !x.broken).count() as f64) / x.len() as f64);
     // **A stand-in for the long wait between hits**, not a law of cooling: a
     // crust is some 0.4 m thick after 8 hours and 3 km after 50,000 years, so nothing
     // sets while a hit lasts. Heat is drawn off everywhere over `COOL` hours

@@ -10,7 +10,7 @@
 //! With `SOLVER` (the built `planet_hit`) each meeting is worked out there and
 //! its pieces carry on here; without it **a meeting is taken as a merger**.
 //! Taken as given either way: rocks meet cold, round and not spinning, and a
-//! hit's few hours pass at once. `FLOOR` is the smallest rock made, as a part
+//! near miss's or hit's few hours pass at once. `FLOOR` is the smallest rock made, as a part
 //! of a starting rock (0.2); `HITS` writes down each hit and what came of it.
 //!
 //! `COUNT EARTHS INNER OUTER YEARS DAYS SEED FRAMES OUT HITS MINUTES`
@@ -28,7 +28,7 @@ const ROCK: f64 = 2644.0;
 const GM: f64 = G * STAR;
 
 #[derive(Clone, Copy)]
-struct Rock { q: Vec3, v: Vec3, m: f64, r: f64, reach: f64 }
+struct Rock { q: Vec3, v: Vec3, m: f64, r: f64, reach: f64, id: u64 }
 
 fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|p| p.parse().ok()).unwrap_or(d) }
 fn size(m: f64) -> f64 { (0.75 * m / (std::f64::consts::PI * ROCK)).cbrt() }
@@ -124,11 +124,27 @@ fn pace(b: &[Rock], g: &[usize]) -> f64 {
     (0.05 * h / (1.0 - 0.025 * turn).max(0.5)).max(1.0)
 }
 
+/// How near two rocks must pass for the pull across either to leave a mark.
+///
+/// The pull across a rock stretches it by about 3 (M/m) (r/d)^3 of what its own
+/// weight holds it together with, and crushed rock gives when it is sheared by
+/// `BEARS` of that. A quarter of it is taken, since a rock bears least where
+/// its weight presses least; the rock solver finds nothing at that distance.
+fn marks_within(p: &Rock, q: &Rock) -> f64 {
+    let one = |p: &Rock, q: &Rock| p.r * (12.0 * q.m / (BEARS * p.m)).cbrt();
+    one(p, q).max(one(q, p)).max(p.r + q.r)
+}
+/// `neighbourhood::friction` of a bonded solid: 1/(3 sqrt 3).
+const BEARS: f64 = 0.19245008972987526;
+/// The rock solver's own error in a pass's energy, of its speed squared over
+/// two: measured, 6e-4 at 400 bits where the pass is too far to leave a mark.
+const UNSURE: f64 = 2e-3;
+
 /// Two rocks bound close together with no other near: along their exact orbit
 /// about each other, and their middle round the star. The star's pull across
 /// so small an orbit is left out (under 1e-3 of their own). False if they will
 /// touch, or are not such a pair.
-fn waltz(b: &mut [Rock], g: &[usize], dt: f64) -> bool {
+fn waltz(b: &mut [Rock], g: &[usize], dt: f64, clear: impl Fn(&Rock, &Rock, f64, f64) -> bool) -> bool {
     let &[i, j] = g else { return false };
     let (p, q) = (b[i], b[j]);
     let (m, d, u) = (p.m + q.m, q.q - p.q, q.v - p.v);
@@ -137,7 +153,7 @@ fn waltz(b: &mut [Rock], g: &[usize], dt: f64) -> bool {
     if w >= 0.0 { return false }
     let a = -0.5 * gm / w;
     let e = (1.0 - d.cross(u).norm2() / (gm * a)).max(0.0).sqrt();
-    if a * (1.0 + e) > 0.025 * p.reach.max(q.reach) || a * (1.0 - e) <= p.r + q.r { return false }
+    if a * (1.0 + e) > 0.025 * p.reach.max(q.reach) || a * (1.0 - e) <= p.r + q.r || !clear(&p, &q, a * (1.0 - e), (gm / a * (1.0 + e) / (1.0 - e)).sqrt()) { return false }
     let (mut mq, mut mv) = (p.q + d.scale(q.m / m), p.v + u.scale(q.m / m));
     coast(&mut mq, &mut mv, dt);
     let (mut d, mut u) = (d, u);
@@ -157,11 +173,13 @@ fn ask(solver: &str, p: &Rock, q: &Rock, floor: f64) -> Option<(Vec<(f64, Vec3, 
     let y = if side.norm() > 1e-9 * d.norm() { side.scale(1.0 / side.norm()) } else { let k = x.cross(v3(0.0, 0.0, 1.0)); k.scale(1.0 / k.norm()) };
     let z = x.cross(y);
     let m = a.m + b.m;
+    let (touch, near) = (a.r + b.r, d.norm().max(a.r + b.r));
     // At least 60 bits in the smaller, as far as can be paid for.
     let count = (60.0 * m / b.m).clamp(env("BITS", 800.0), 3000.0);
     let out = std::process::Command::new(solver)
         .env("MASS1", format!("{:e}", a.m / EARTH)).env("MASS2", format!("{:e}", b.m / EARTH))
         .env("SPEED", v.norm().to_string()).env("ANGLE", side.norm().atan2(d.dot(x)).to_degrees().to_string())
+        .env("NEAR", (near / touch).to_string()).env("FROM", (1.5 * marks_within(p, q).max(near) / touch).to_string())
         .env("COUNT", count.to_string()).env("HOURS", env("HITHOURS", 8.0).to_string()).env("FLOOR", format!("{floor:e}"))
         .env_remove("OUT").env_remove("MINUTES").env_remove("SHAPE").env_remove("T0").env_remove("COOL").env_remove("DEPTH").env_remove("WEIGHT").env_remove("FRAMES")
         .output().ok()?;
@@ -196,7 +214,14 @@ fn energy(b: &[Rock]) -> f64 {
 fn spin(b: &[Rock]) -> Vec3 { b.iter().fold(Vec3::ZERO, |a, x| a + x.q.cross(x.v).scale(x.m)) }
 fn reach_of(m: f64, q: Vec3) -> f64 { 4.0 * q.norm() * (m / (3.0 * STAR)).cbrt() }
 
+/// Passes the rock solver found to leave no mark: the two rocks, how near, and
+/// how fast. It holds for the same two no nearer and no slower.
+type Bare = std::collections::HashMap<(u64, u64), (f64, f64)>;
+fn known(bare: &Bare, p: &Rock, q: &Rock, near: f64, fast: f64) -> bool { bare.get(&(p.id.min(q.id), p.id.max(q.id))).is_some_and(|x| near > 0.99 * x.0 && fast > 0.99 * x.1) }
+
 fn main() {
+    let mut bare = Bare::new();
+    let (mut ids, mut passes, mut marked) = (0u64, 0u64, 0u64);
     let solver = std::env::var("SOLVER").ok();
     let (n, earths, years, dt) = (env("COUNT", 200.0) as usize, env("EARTHS", 2.5), env("YEARS", 1e6), env("DAYS", 8.0) * DAY);
     let mut s = (env("SEED", 7.0) as u64).wrapping_mul(0x9E3779B97F4A7C15) | 1;
@@ -209,7 +234,7 @@ fn main() {
         let (a, c, d, z) = (j(), j(), j(), j());
         let (co, si) = (turn.cos(), turn.sin());
         let q = v3(r * co, r * si, r * z);
-        Rock { q, v: v3(-si * (1.0 + a) + co * c, co * (1.0 + a) + si * c, d).scale((GM / r).sqrt()), m, r: size(m), reach: reach_of(m, q) }
+        Rock { q, v: v3(-si * (1.0 + a) + co * c, co * (1.0 + a) + si * c, d).scale((GM / r).sqrt()), m, r: size(m), reach: reach_of(m, q), id: { ids += 1; ids } }
     }).collect();
     // Velocities are the centre of mass's own; places are from the star.
     let p = b.iter().fold(Vec3::ZERO, |a, x| a + x.v.scale(x.m)).scale(1.0 / (STAR + earths * EARTH));
@@ -219,7 +244,7 @@ fn main() {
     let mut hits: Vec<Hit> = Vec::new();
     let mut gone = 0;
     let file = |k: &str| std::env::var(k).ok().map(|f| std::io::BufWriter::new(std::fs::File::create(f).unwrap()));
-    let (mut out, mut log) = (file("OUT"), file("HITS"));
+    let (mut out, mut log, mut near_log) = (file("OUT"), file("HITS"), file("PASSES"));
     let frames = env("FRAMES", 1500.0);
     let (mut next, mut said, began, limit) = (0.0, 0.0, std::time::Instant::now(), env("MINUTES", 1e9) * 60.0);
     let (mut fine, mut finest) = (0u64, f64::INFINITY);
@@ -238,7 +263,7 @@ fn main() {
         if t >= said || last {
             let mut ms: Vec<f64> = b.iter().map(|x| x.m / EARTH).collect();
             ms.sort_by(|a, b| b.total_cmp(a));
-            println!("{t:>9.0} yr  rocks {:>4}  biggest {:.3?}  hits {}  lost {gone}  energy {:+.1e}  spin {:+.1e}  fine steps {fine}, shortest {finest:.0} s  {:.0?}", b.len(), &ms[..ms.len().min(4)], hits.len(), (energy(&b) - booked - e0) / e0, (spin(&b) - l0).norm() / l0.norm(), began.elapsed());
+            println!("{t:>9.0} yr  rocks {:>4}  biggest {:.3?}  hits {}  near misses {passes}, {marked} left a mark  lost {gone}  energy {:+.1e}  spin {:+.1e}  fine steps {fine}, shortest {finest:.0} s  {:.0?}", b.len(), &ms[..ms.len().min(4)], hits.len(), (energy(&b) - booked - e0) / e0, (spin(&b) - l0).norm() / l0.norm(), began.elapsed());
             said += years / 20.0;
         }
         if last { break; }
@@ -267,11 +292,13 @@ fn main() {
         for i in 0..len { let g = top(&mut group, i); sets.entry(g).or_default().push(i); }
         for mut g in sets.into_values().filter(|g| g.len() > 1) {
             for &i in &g { b[i] = start[i]; }
-            if waltz(&mut b, &g, dt) { continue; }
+            if waltz(&mut b, &g, dt, |p, q, near, fast| solver.is_none() || near > marks_within(p, q) || known(&bare, p, q, near, fast)) { continue; }
             let mut done = 0.0;
             let mut a = near_pull(&b, &g);
             while done < dt {
                 let step = pace(&b, &g).min(dt - done);
+                let closing: Vec<bool> = if solver.is_some() { g.iter().flat_map(|&i| g.iter().map(move |&j| (i, j))).map(|(i, j)| (b[j].q - b[i].q).dot(b[j].v - b[i].v) < 0.0).collect() } else { vec![] };
+                let width = g.len();
                 for (k, &i) in g.iter().enumerate() { b[i].v += a[k].scale(0.5 * step); }
                 for &i in &g { if b[i].m > 0.0 { let mut x = b[i]; coast(&mut x.q, &mut x.v, step); b[i] = x; } }
                 fine += 1;
@@ -285,7 +312,32 @@ fn main() {
                     if b[i].m <= 0.0 || b[j].m <= 0.0 { continue; }
                     let (p, q) = (b[i], b[j]);
                     let (d, v) = (q.q - p.q, q.v - p.v);
-                    if d.norm() >= p.r + q.r { continue; }
+                    if d.norm() >= p.r + q.r {
+                        // Not touching. At their closest, and near enough for
+                        // the pull across them to tell, it is worked out all
+                        // the same: by the same solver, from the same laws.
+                        let Some(s) = &solver else { continue };
+                        if y >= width || !closing[x * width + y] || d.dot(v) < 0.0 || d.norm() >= marks_within(&p, &q) || known(&bare, &p, &q, d.norm(), v.norm()) { continue; }
+                        passes += 1;
+                        let (m, fast) = (p.m + q.m, 0.5 * v.norm2());
+                        let was = fast - G * m / d.norm();
+                        let (got, free, melt) = ask(s, &p, &q, env("FLOOR", 0.2) * earths * EARTH / n as f64).expect("no answer from the rock solver");
+                        let now = if got.len() == 2 { 0.5 * (got[1].2 - got[0].2).norm2() - G * m / (got[1].1 - got[0].1).norm() } else { f64::NAN };
+                        let same = got.len() == 2 && (got[0].0 - p.m.max(q.m)).abs() < 1e-3 * m && (now - was).abs() < UNSURE * fast;
+                        if let Some(f) = near_log.as_mut() { writeln!(f, "{:.1},{:.5},{:.5},{:.0},{:.3},{:.4},{:.4},{},{:.5},{:.5},{:.4},{:.4}", t + done / YEAR, p.m.max(q.m) / EARTH, p.m.min(q.m) / EARTH, v.norm(), d.norm() / (p.r + q.r), was / fast, now / fast, got.len(), got[0].0 / EARTH, got.get(1).map_or(0.0, |g| g.0 / EARTH), free, melt).unwrap(); f.flush().unwrap(); }
+                        if same { bare.insert((p.id.min(q.id), p.id.max(q.id)), (d.norm(), v.norm())); continue; }
+                        marked += 1;
+                        let before = energy(&b.iter().filter(|x| x.m > 0.0).copied().collect::<Vec<_>>());
+                        let (mq, mv) = ((p.q.scale(p.m) + q.q.scale(q.m)).scale(1.0 / m), (p.v.scale(p.m) + q.v.scale(q.m)).scale(1.0 / m));
+                        let mut rock = |g: &(f64, Vec3, Vec3)| Rock { q: mq + g.1, v: mv + g.2, m: g.0, r: size(g.0), reach: reach_of(g.0, mq), id: { ids += 1; ids } };
+                        b[i] = rock(&got[0]);
+                        b[j].m = 0.0;
+                        if let Some(k) = got.get(1) { b[j] = rock(k); }
+                        for k in got.iter().skip(2) { b.push(rock(k)); g.push(b.len() - 1); }
+                        booked += energy(&b.iter().filter(|x| x.m > 0.0).copied().collect::<Vec<_>>()) - before;
+                        met = true;
+                        continue;
+                    }
                     let m = p.m + q.m;
                     let before = energy(&b.iter().filter(|x| x.m > 0.0).copied().collect::<Vec<_>>());
                     let hit = Hit { t: t + done / YEAR, big: p.m.max(q.m) / EARTH, small: p.m.min(q.m) / EARTH, speed: v.norm(), escape: (2.0 * G * m / (p.r + q.r)).sqrt(), angle: (d.cross(v).norm() / (d.norm() * v.norm())).min(1.0).asin().to_degrees() };
@@ -295,7 +347,7 @@ fn main() {
                     let floor = env("FLOOR", 0.2) * earths * EARTH / n as f64;
                     let (got, free, melt) = match &solver { Some(s) => ask(s, &p, &q, floor).expect("no answer from the rock solver"), None => (vec![(m, Vec3::ZERO, Vec3::ZERO)], 0.0, 0.0) };
                     if let Some(f) = log.as_mut() { writeln!(f, ",{},{:.5},{:.5},{:.4},{:.4}", got.len(), got[0].0 / EARTH, got.get(1).map_or(0.0, |g| g.0 / EARTH), free, melt).unwrap(); f.flush().unwrap(); }
-                    let rock = |g: &(f64, Vec3, Vec3)| Rock { q: mq + g.1, v: mv + g.2, m: g.0, r: size(g.0), reach: reach_of(g.0, mq) };
+                    let mut rock = |g: &(f64, Vec3, Vec3)| Rock { q: mq + g.1, v: mv + g.2, m: g.0, r: size(g.0), reach: reach_of(g.0, mq), id: { ids += 1; ids } };
                     b[i] = rock(&got[0]);
                     b[j].m = 0.0;
                     if let Some(k) = got.get(1) { b[j] = rock(k); }
@@ -329,7 +381,7 @@ mod tests {
         let v = v3(0.0, (GM / q.norm()).sqrt(), 0.0);
         let (m, k) = (0.2087 * EARTH, 0.0167 * EARTH);
         let a = 1.1 * (size(m) + size(k)) / (1.0 - e);
-        let rock = |m: f64, q: Vec3, v: Vec3| Rock { q, v, m, r: size(m), reach: reach_of(m, q) };
+        let rock = |m: f64, q: Vec3, v: Vec3| Rock { q, v, m, r: size(m), reach: reach_of(m, q), id: 0 };
         let (d, u) = (v3(a * (1.0 - e), 0.0, 0.0), v3(0.0, (G * (m + k) / a * (1.0 + e) / (1.0 - e)).sqrt(), 0.0));
         let part = k / (m + k);
         vec![rock(m, q - d.scale(part), v - u.scale(part)), rock(k, q + d.scale(1.0 - part), v + u.scale(1.0 - part))]
@@ -349,7 +401,7 @@ mod tests {
                 let (a0, e0) = shape(&b);
                 let (g, dt) = ([0, 1], 4.0 * DAY);
                 for _ in 0..(20.0 * YEAR / dt) as usize {
-                    if exact { assert!(waltz(&mut b, &g, dt)); continue; }
+                    if exact { assert!(waltz(&mut b, &g, dt, |_, _, _, _| true)); continue; }
                     let mut done = 0.0;
                     let mut a = near_pull(&b, &g);
                     while done < dt {

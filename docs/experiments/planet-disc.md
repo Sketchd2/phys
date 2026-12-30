@@ -120,6 +120,41 @@ rock's own radius (bit spacing: in the smaller one's), by where the matter was b
   mass and takes 24% of the heat.
 - No vapour, so 12 km/s is the least sure.
 
+## Near misses
+
+A near miss is not a new rule. It goes to the same solver as a hit: every piece
+pulls on every piece, so the near side of a rock is pulled harder, and what that
+does is read off afterwards. `planet_hit` takes `NEAR` (closest point, in
+touching distances) and `FROM` (how far back to begin); `PASSES` in the disc
+writes each one down.
+
+| rocks (Earths) | speed / escape | closest (touching = 1) | orbit's energy, of v^2/2 | heated, kJ/kg |
+|---|---|---|---|---|
+| 0.05 + 0.05 | 1.05 | 1.05 | 0.0930 -> 0.0264 | 112 |
+| | | 1.2 | -> 0.0678 (0.0679 at 800 pieces) | 40 (37) |
+| | | 1.4 | -> 0.0907 (0.0915) | 6.8 (3.9) |
+| | | 1.7 | -> 0.0936 | 0.9 |
+| | | 2.2, 3 | -> 0.0936 | 0.4, 0.3 |
+| 0.05 + 0.05 | 1.5 | 1.05 | 0.5556 -> 0.5307 | 90 |
+| | | 1.2 | -> 0.5502 | 20 |
+| | | 1.4 | -> 0.5551 | 4.9 |
+| | | 1.7 | -> 0.5560 | 0.7 |
+| 0.2 + 0.025 | 1.05 | 1.2 | 0.0930 -> 0.0638 | 30 |
+| | | 1.6 | -> 0.0908 | 3.3 |
+| | | 2.2, 2.8 | -> 0.0930, 0.0932 | 1.2, 1.1 |
+
+- The energy the orbit loses is the heat the rocks gain: 116 against 112 kJ/kg at
+  1.05, 38 against 40 at 1.2. The orbit's own error is about 6e-4.
+- **How near is near enough** is worked out for each pair from what crushed rock
+  bears (`marks_within`): 1.98 touching distances for equal rocks, 2.64 for the
+  unequal pair. Every mark seen was inside it. The form is an estimate, with a
+  factor to be safe, and it rests on the 0.192 friction the owner has not decided
+  for crushed rock.
+- A pair found to leave no mark is not asked about again unless nearer or slower.
+- Two faults came out of this and are mended: rocks weighed up to 1.5% too little,
+  and a shortcut in the gravity pulled the two unequally. Both changed orbits as
+  much as a tide does. **Hits worked out before this had both.**
+
 ## Known problems
 
 - Cooling is a stand-in, and the disc forgets heat, shape and spin between hits.
@@ -127,10 +162,12 @@ rock's own radius (bit spacing: in the smaller one's), by where the matter was b
   pieces as at 1,200. So it is not coarseness; how the start-up shakes them is
   not ruled out.
 - No vapour, no change of melting with pressure, silica only.
-- **No tides between hits.** Inside a hit every piece pulls on every other, so
-  each rock stretches the other. In the disc a rock is a point: close passes that
-  do not touch leave no mark, and a moon's orbit does not age. The star's pull
-  across a rock is left out everywhere.
+- **No slow tides.** Near misses are worked out (above), but a moon going round
+  for years is not slowed or drawn in. That needs how fast rock creeps when
+  pressed for a long time, and neither the engine nor its plan has a law for it.
+  Not decided by the owner. The star's pull across a rock is left out too.
+- Near misses still find each rock cold, round and not spinning, so a hot or
+  melted one stretches less here than it should.
 - To settle here when the disc carries rocks from hit to hit: what a merged rock
   must keep (what it was made of, where it is hot, melted and crushed) and what
   can be dropped. The engine will need the same answer.
