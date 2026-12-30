@@ -963,5 +963,14 @@ engine's to find.
   faster it comes to one free energy, 15.036 and 15.031 +- 0.011 kcal/mol (old network, 280 K, 8 waters), a minute each. That test alone passes with the field counted 2% short, so two more hold it: tied wholly, the rings have the energy known of them; tied in part and with no bath they keep their energy, four times as well in half the step.
 - **It is large: -0.5 kcal/mol for ice on the new network** (-0.7 on the old), **and -0.20 for a water by itself**, whose levels were found exactly on its stored energy (zero point 12.700 kcal/mol for the waves' 12.901; levels 1566, 3485 and 3591 cm-1). So ice gains 0.3 on the liquid by it, some 40 K: a freezing point by waves alone is worth nothing.
   The lone molecule's part is by a grid made for three atoms, outside the engine; another substance will need one of its own or a way that asks nothing of its shape.
-- **Under way**: W3's liquid (two runs of the 32 states, twelve of the cold ones) on two child sessions, and its ice of 64 and 216 here.
+- **A freezing point with ice taught and its nuclei whole: vdW-DF2 freezes water at about 235 K, give or take 10** (measured 273.15; 30 December, `spread/liquid`: `melt.py`).
+
+  | step | freezes at, K |
+  |---|---|
+  | W3: four runs of the 32 states, fourteen of the cold ones; ice of 64 waters at three rooms and three temperatures | 238 (241 and 236 by either half of the liquid's runs) |
+  | a box without end (216 waters lie 0.02 kcal/mol lower) | 241 |
+  | the electrons less W3: ice -0.17, the liquid at over 0.85 g/cm3 -0.18 to -0.21 with some -0.03 more for its wider scatter | **230 to 237** |
+
+  Melting takes 1.42 kcal/mol at that temperature (measured 1.44), and ice has 0.863 g/cm3 (0.917): the crystal has the right hold and too much room. Ice alone corrected would have said 267 K; the liquid is off by nearly as much. That both are is the charges': Y1 was taught beside another surface's charges than W3 carries.
+  What is left in doubt: that last step, some 8 K; the liquid's runs, 3 K; the order of the hydrogens, 1 K. **Ice and liquid have to be taught, run and corrected together, on one surface**, as the new run will.
 
