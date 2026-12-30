@@ -129,4 +129,13 @@ apart, so it would *lower* both) and whatever lies past CCSD(T).
 
 **Which one to pick is not settled by this trial.** Three or four functionals are tied; it can throw out PBE-vdW-DF1, optB88-vdW and optB86b-vdW and no more. That the energy of *each* corrected functional comes to about one place is the stronger outcome: before the correction the six lay over 62 K (water) and 49 K (ammonia), after it over 12 and 19.
 
-@@REST@@ (5: the comparison; 6 the recommendation)
+### Held against what is measured, after the commit above (`227c9662`)
+
+| boiling at 1 atm, K | foretold, blind | the engine's own word on its error | measured | out by |
+|---|---|---|---|---|
+| water | 394.8 | 6 at the best | 373.1 | **+22** (0.56 kcal/mol a molecule too strong) |
+| ammonia | 250.9 | 6 at the best | 239.8 | **+11** (0.25) |
+
+**It did not come out within a degree, and water missed by more than the error it stated.** That is the finding, and what follows does not change it: a system that states 6 and is 22 out has left something out that it did not know of.
+
+@@REST@@ (5: why; 6 the recommendation)
