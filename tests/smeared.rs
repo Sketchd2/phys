@@ -106,3 +106,75 @@ fn waves_are_the_larger_cells_functions() {
     assert!(one.converged && all.converged);
     assert!((one.energy - all.energy / 2.0).abs() < 1e-7 && (few.fermi - many.fermi).abs() < 1e-5 && far < 2e-6);
 }
+
+/// A finer grid of waves asked in the potential of a coarser one's density is, to second order in how the density would
+/// have moved, the finer grid solved; and asked of the solve's own waves it moves nothing.
+#[test]
+fn a_finer_grid_in_the_same_potential_is_nearly_the_finer_solve() {
+    use phys::electrons::linear::sampled::smeared::waves;
+    let with = |times: [usize; 3], denser: Vec<([f64; 3], f64)>| {
+        let (s, r) = solve(&metal([1; 3], 0.4), 40, 1e-10, &Settings { waves: waves(times, 0.5), denser, ..settings([1; 3], &[], WIDTH) });
+        assert!(s.converged);
+        (s.energy, r.smeared.unwrap())
+    };
+    let each = |times| -> Vec<([f64; 3], f64)> { waves(times, 0.5).into_iter().map(|w| (w, 1.0)).collect() };
+    let (few, same) = with([2, 2, 2], each([2, 2, 2]));
+    let same = same.denser.unwrap();
+    assert!((same.free - few).abs() < 1e-9, "{} against {few}", same.free);
+    // A wave and its opposite are one, so half of them with twice the weight are the grid; one here is told its half in two parts.
+    let mut finer: Vec<([f64; 3], f64)> = each([4, 2, 2]).into_iter().filter(|w| w.0[0] < 0.5).map(|w| (w.0, 2.0)).collect();
+    finer[0].1 = 0.5;
+    finer.push((finer[0].0.map(|x| 1.0 - x), 1.5));
+    let (_, asked) = with([2, 2, 2], finer);
+    let asked = asked.denser.unwrap();
+    let (many, solved) = with([4, 2, 2], Vec::new());
+    println!("free: few {few:.7}, asked {:.7}, solved {many:.7}; heat {:.6} for {:.6}; Fermi {:.5} for {:.5}", asked.free, asked.heat, solved.heat, asked.fermi, solved.fermi);
+    assert!((asked.free - many).abs() < 0.005 * (few - many).abs(), "{:.2e} of {:.2e}", asked.free - many, few - many);
+    assert!((asked.cold - solved.cold).abs() < 0.005 * (few - many).abs() && asked.levels.len() == 9);
+}
+
+/// With relativity, and in a crystal: the waves its symmetry leaves are asked for the whole grid's answer.
+#[test]
+fn a_crystals_waves_are_asked_for_once() {
+    use phys::electrons::linear::sampled::smeared::{standing, waves};
+    // Body-centred, on a square post.
+    let sides = [6.4, 6.4, 6.9];
+    let atoms = [(3.0, [0.0; 3]), (3.0, [3.2, 3.2, 3.45])];
+    let mut p = problem([1; 3], &atoms, (6, 0.12), (1, 0.15));
+    p.relativistic = true;
+    let ask = |denser| {
+        let mut s = Settings { waves: waves([2, 2, 2], 0.5), denser, ..settings([1; 3], &[], WIDTH) };
+        s.periodic = Some(Periodic::new(Cell::of(sides), 1.5));
+        let (s, r) = solve(&p, 40, 1e-10, &s);
+        (s.energy, r.smeared.unwrap().denser.unwrap())
+    };
+    let (own, same) = ask(waves([2, 2, 2], 0.5).into_iter().map(|w| (w, 1.0)).collect());
+    let once = standing([4, 4, 2], 0.5, sides, &atoms);
+    // An eighth by the mirrors, and the two sides of the square are one.
+    assert_eq!(once.iter().map(|w| w.1).collect::<Vec<_>>(), [8.0, 16.0, 8.0]);
+    let (_, few) = ask(once);
+    let (_, all) = ask(waves([4, 4, 2], 0.5).into_iter().map(|w| (w, 1.0)).collect());
+    println!("own {own:.9} {:.9}; once {:.9}, all {:.9}", same.free, few.free, all.free);
+    assert!((same.free - own).abs() < 1e-9 && (few.free - all.free).abs() < 1e-6 && (few.free - own).abs() > 1e-4);
+    // One atom out of its place leaves only what it leaves.
+    let moved = [atoms[0], (3.0, [3.3, 3.2, 3.45])];
+    assert_eq!(standing([2, 2, 2], 0.5, sides, &moved).len(), 1);
+    assert_eq!(standing([4, 4, 2], 0.5, sides, &moved).iter().map(|w| w.1).collect::<Vec<_>>(), [8.0; 4]);
+}
+
+/// Every wave together and from the orbitals is the same solve: energies, forces, and what a finer grid makes of it.
+#[test]
+fn waves_together_are_the_waves_one_by_one() {
+    let with = |together| {
+        let denser = vec![([0.1, 0.3, 0.2], 1.0), ([0.4, 0.15, 0.3], 2.0)];
+        let s = Settings { waves: vec![[0.1, 0.2, 0.35], [0.3, 0.45, 0.6], [0.0, 0.0, 0.5]], denser, together, ..settings([1; 3], &[], WIDTH) };
+        let (s, r, g) = solve_with_gradient(&metal([1; 3], 0.4), 40, 1e-11, &s);
+        assert!(s.converged);
+        (s.energy, r.smeared.unwrap(), g)
+    };
+    let ((one, a, g), (all, b, h)) = (with(false), with(true));
+    let far = g.iter().zip(&h).flat_map(|(a, b)| (0..3).map(move |e| (a[e] - b[e]).abs())).fold(0.0, f64::max);
+    let (x, y) = (a.denser.unwrap(), b.denser.unwrap());
+    println!("{one:.11} against {all:.11}, Fermi {:.9} {:.9}, forces off {far:.1e}, finer {:.11} against {:.11}", a.fermi, b.fermi, x.free, y.free);
+    assert!((one - all).abs() < 2e-9 && (a.fermi - b.fermi).abs() < 1e-7 && far < 1e-7 && (x.free - y.free).abs() < 5e-9);
+}

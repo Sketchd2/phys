@@ -20,6 +20,7 @@
 
 pub mod alone;
 pub mod any;
+pub mod atoms;
 pub mod boiling;
 pub mod charges;
 pub mod crystal;
