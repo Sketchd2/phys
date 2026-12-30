@@ -877,6 +877,43 @@ cut at 0.1; a finer one takes 2.3 K off water and 3.2 off ammonia (below).
 **The owner, 30 December: "Try the rev-vdW-DF2 with relativity and the finer basis."** Water first, by child sessions (the PC is without power until 2 January); the engine's own defaults stay as they are until it is seen what comes of it.
 
 - **Every box as it will be asked** (`RELATIVISTIC=1 CUT=0.05 partner/rev-df2`, four ways, with forces): the 154 boxes Y1 was taught and judged on, two sizes of one arrangement among them, and the sixteen of ice, 170 in all (`spread/rev-boxes.txt`, dealt out at random in `rev-00` to `rev-13`), and the 252 shapes of a water by itself (`rev-mol`).
+- **All 170 boxes are in** (30 December, 22:41 AEST): 168 of eight waters, two of ice of sixteen, all settled, by seven child sessions and this one in some 15 hours; 14 to 32 minutes a box on four cores. 133 taught, 37 kept back (two of ice among them).
+- **How many boxes a network wants** (`spread/liquid/*.said`; three starts of each, five of the last; on the 37 kept back):
+
+  | boxes taught | forces, meV/A | push between two sizes, rms bar |
+  |---|---|---|
+  | 16 | 45 to 82 | 1605, 2326, 2598 |
+  | 33 | 36 to 61 | 694, 978, 1088 |
+  | 66 | 24 to 45 | 336, 611, 636 |
+  | 133 | 19 to 45 | 259, 338, 604, 657, 794 |
+
+  Forces gain a quarter to a third with every doubling, and have not levelled off. The push gains until 66 and then hangs on the start as much as on the boxes: **the start is to be chosen among several, at five minutes each**, which is cheaper than boxes. The boxes were taken as they stand in the list and not drawn, so the smaller sets have less of some kinds.
+- **Starts 3 and 5 are the best, and their mean is as good as either everywhere** (forces 17 to 32, push -11, 258 rms); the mean of all five is no better (473): their misses are alike and do not cancel. The mean of 3 and 5 teaches the small network.
+- **Ice where a hydrogen has swung far towards its neighbour** (O to H up to 1.28 A) was 100 to 300 meV/A off on half the boxes, and is 31 to 39 on all of them.
+- Ice at rest on starts 5: 15.56 to 15.59 kcal/mol a molecule, 1.006 to 1.014 g/cm3 before its waves (vdW-DF2's was 14.1 and 0.89).
+- **The first small network of it (R1) has holes, and the large ones see them.** Its runs take 13 minutes for the 32 states and 8 for five cold ones on four cores, but 9 to 12 of the 32 lose a molecule (W3 lost 3), at 260 and 330 K among them.
+  On the 379 glimpses its runs kept from before the breaks (`holes.txt`, 10 fs apart), the worst atom's force: 50 to 100 fs before, R1 is 1,100 to 1,200 meV/A off the five large networks' mean, and they are 250 to 370 off one another; only in the last 10 fs do they part.
+  Most are two hydrogens of different molecules at 1.0 to 1.6 A. R1 was taught on what runs of *another* surface had drawn. So a small network is taught, run, and **taught again on what its own runs drew and where they broke** (`spread/gather.sh`): the way for every molecule. Its second teaching goes on from the first.
+- **What came of it: rev-vdW-DF2 with relativity and the finer basis boils water at 393 K and freezes it at 346** (31 December, 07:52 AEST; `spread/liquid/R2.surface`, `r2/`, `r2-heard.txt`, `r2-properties.txt`). On the electrons, the last correction in:
+
+  | | rev-vdW-DF2, relativity, cut 0.05 | vdW-DF2 | measured |
+  |---|---|---|---|
+  | boils at 1 bar, K | **393.2 +- 1.6** | 391.9 +- 1.5 | 372.8 |
+  | at 10, 50, 100, 150, 200 bar | 474, 559, 608, 641, 667 (+- 2 to 6) | 478 at 10 | 453, 537, 584, 615, 639 |
+  | heat of vaporisation at 1 bar, kcal/mol | 10.77 +- 0.04 | 10.07 | 9.72 |
+  | liquid at 315 K, g/cm3 | 1.030 +- 0.016 | 1.006 | 0.992 |
+  | critical point | 718 +- 16 K, 322 +- 40 bar | | 647 K, 221 bar |
+  | **freezes at 1 bar, K** | **346 +- 7** | 227 +- 10 | 273.15 |
+  | at 1000 bar | 343 +- 8 | | 264 |
+  | melting takes, kcal/mol | 2.36 +- 0.12 | 1.41 | 1.44 |
+  | ice there, g/cm3 | 0.972 | 0.864 | 0.917 |
+
+  - **The road is sound.** The electrons move the boiling point by 0.1 K from what the small network said (393.3) and the freezing point by 3 (349); two halves of the runs boil at 393.6 and 393.1. What is off is the functional's.
+  - It holds ice 1.5 kcal/mol harder than vdW-DF2 and the liquid by 0.7. The two boil alike and freeze 120 K apart: **a functional is not to be judged by the boiling point alone.**
+  - **The last boxes of ice are drawn from a run of ice** (rings at 350 K, as the network is asked), not from waves swung along straight lines: of twelve drawn so one had a hydrogen halfway between two oxygens and was 6 kcal/mol off every network,
+    which no more than one bead in 2,400 of ice comes near. Taken as it was it would have moved ice by -0.34 +- 0.16 kcal/mol, some 50 K; the twelve drawn rightly move it by +0.029 +- 0.020. (Networks are poor for a shared hydrogen: that is what they have not been taught.)
+  - The second small network lost 2 states of 218, where the first, taught on another surface's runs, lost 41 of 128.
+  - **What it cost:** some 15 hours for the 170 boxes on seven or eight machines of four cores, 5 minutes a large network, half an hour a small one and twice, 15 minutes the liquid's states, 90 ice, 6 hours the last 72 boxes.
 - Then: the molecule's own energy and charges, a large network on all of it, ice and liquid together, a small one from that, the 32 states and the cold ones, ice at rest, its waves and beyond them, and the last boxes drawn from the new runs, liquid and ice.
 - **The molecule by itself is in** (`spread/liquid/R.surface`: its own energy and charges, nothing between molecules yet): 252 shapes, 0.0015 kcal/mol and 0.030 kcal/mol/A on those held out; at rest 0.9712 A and 104.34 degrees, -76.3934957 Ha where the solver itself says -76.3934957, a dipole of 1.813 D, charges -0.6337 and +0.3168 (W3's: -0.6283 and +0.3141).
 - A box of eight takes 18 to 26 minutes with its forces on a machine of four cores.

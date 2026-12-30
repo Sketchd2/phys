@@ -1,0 +1,2 @@
+group g27 molecules 1 basis top3 functions 181
+part 0 converged true hf -56.2114963963 mp2 -0.2417861182 same-spin -0.0537082582 seconds 6.1 0.2

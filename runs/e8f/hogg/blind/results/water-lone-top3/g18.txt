@@ -1,0 +1,2 @@
+group g18 molecules 1 basis top3 functions 146
+part 0 converged true hf -76.0552991460 mp2 -0.2638958988 same-spin -0.0647839448 seconds 2.7 0.1

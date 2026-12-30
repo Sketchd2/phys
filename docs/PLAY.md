@@ -3438,7 +3438,7 @@ into deriving a substance from its electrons (E1 to E12 below), which every
 later phase stands on. So it is a phase of its own; the program's decisions
 are unchanged and wait for it.
 
-*What it covers:* items 1 to 9, 11 and 12 below, and the electronic-structure route the
+*What it covers:* items 1 to 9 and 11 to 13 below, and the electronic-structure route the
 owner chose for deriving them. The optics law (item 10) stays with the
 program, which is where light is modelled; it will draw on this phase's
 in-molecule polarisabilities (E6).
@@ -5606,6 +5606,28 @@ the start of the phase, ahead of the renderer**. In order:
      coupling. Whether hot iron, whose spins are in disorder above some 1,040 K and
      are still there, can be had from cells with the spins up and down at random is
      to be measured when it is reached.
+   - **E13, which crystal a substance takes, found and not given.** *The owner,
+     2026-12-31: "We should try to figure out the crystals structure ourselves."*
+     (Numbered after E12 and put before E11, which stands on it.) *Why:* a crystal's
+     free energy is derived (`src/learned/crystal.rs`, `freezing.rs`), but the
+     crystal it is derived for is typed in (`runs/substances/water/crystals`), and
+     so is in how many ways its molecules can lie in it (`WAYS`, 1.5 for ice). That
+     is being told, and it cannot be done for the other molecules.
+     *What it is to give,* from what a substance is made of and nothing else: the
+     crystals that hold and lie lowest at a temperature and pressure, how many
+     molecules repeat and how they lie, and the count of ways; one method for atoms
+     (copper, tin), molecules and later oxides, the settings the same for all. Which
+     of them is met at each temperature and pressure is then the free energy's to
+     say, and what comes out is locked as E11 has it.
+     *What it meets:* a box here has three square corners (`Arrangement::sides`),
+     and many crystals have slanted ones; and a network taught on the liquid alone
+     was 1.6 kcal/mol wrong on ice, so what is found has to be asked of the
+     electrons and taught, and looked for again.
+     *What to hold it against, after it has chosen:* copper, tin's white and grey,
+     ice and ammonia, whose crystals are known; it must be shown to find them from
+     random starts, more than once. *Who:* Bell, Plumb and Pebble settle it among
+     themselves, by the owner's word. *Until it is there* the crystals given by hand
+     stand in, said to be so.
    - **E11, condensed matter that is not molecular: oxide melts, metals, and
      the melting and boiling points a planet needs.** *Put on the plan by the
      owner, 2026-10-11: a final goal of the project is simulating a planet from
@@ -5673,6 +5695,24 @@ the start of the phase, ahead of the renderer**. In order:
      strength, and what tin does to both in copper. Neither is in the engine yet. The heaviest
      atom a basis has been grown for is chlorine (17 electrons); copper has 29 and tin 50, whose
      inner ones are fast enough for relativity to count, which `electrons/` does not have.
+     **The plan for copper, tin and bronze is agreed to** (*the owner, 2026-12-31:
+     "Metal plans are ok, as long as 1. Follows the axioms, 2. Once the temperature
+     parameters are defined, they are locked in, so experiments are repeatable"*).
+     The plan is `runs/e8f/heavy/plan.md`, with its seven recommendations. *What
+     the first asks of them, as read by the orchestrator:* the settings and the
+     rules are the same for every metal, set by the engine's own convergence;
+     **the crystal is found** (E13), and until it can be, one list is tried for
+     every element and not a metal's own handed to it, the lowest free energy
+     choosing; **no measured value chooses
+     anything**, so PBE is not changed for tin because tin melts wrong, only by a
+     rule that never saw the answer; what tin does to strength is worked out from
+     elasticity with no number fitted; spin-orbit coupling is a rule for every atom
+     and not for tin; and measured values are for the report alone. *What the
+     second asks:* a substance's stored rules (still functions of temperature,
+     pressure and share) are derived once, written with the settings, seeds, version
+     of the code and range they came from, and from then on read and never derived
+     again in place. A better derivation, or a wider range, is a new version beside
+     the old; a world says which version it runs on and keeps it.
      *What is stored:* **the melting and boiling points as formulas per compound,
      which the world uses without ever running the molecular simulation** - the
      'derive once, store the shortcut' axiom, at intern and memoised by the
@@ -5868,6 +5908,31 @@ the start of the phase, ahead of the renderer**. In order:
      An alloy's atoms out of place scatter too, which is most of it for bronze.
      *It waits on E10's small cells for copper and tin; iron waits on a solver
      that holds a magnetic metal,* which is E12.
+13. **A solid under a long load gives way slowly.** *The owner, 2026-12-30, asked by
+   the planet-formation session whether a law for how rock creeps goes on the plan
+   before the story planet: "That should be part of the logic that goes in the
+   description for the node".* So it is no solver of its own and no case for
+   planets and moons: it is a rule in the thing's generated program, beside what a
+   blow leaves (item 12).
+
+   *What is there:* nothing. `Material` breaks a solid or holds it for ever.
+
+   *What is wanted:* how fast a solid gives by its temperature, its pressure, how
+   hard it is pressed and for how long, as a function kept and never an outcome, so
+   that a node asked after an age answers with how far it has crept, and one
+   squeezed again and again with how much of each squeeze it lost as heat (a moon's
+   slow tides ask for that, over hours to weeks). Derived, as every law here: from
+   what it takes an atom to leave its place and to move on, which the electrons
+   say. The energy lost is found again as heat.
+
+   *What stands on it:* moons that tides warm, a planet that rounds itself and
+   turns over within, ice that flows. Hot metal under a hammer gives way by the same
+   means and much faster, which is on Phase 12's list.
+
+   *The owner's to decide when it is begun:* which way of giving is derived first,
+   atoms wandering through and round the grains, or planes slipping; and whether the
+   grain's size, on which the first hangs strongly, is what the thing froze with
+   (`recipe::Granular` has it from the cooling) or grows with time as well.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->

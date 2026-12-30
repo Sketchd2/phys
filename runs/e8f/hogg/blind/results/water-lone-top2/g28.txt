@@ -1,0 +1,2 @@
+group g28 molecules 1 basis top2 functions 84
+part 0 converged true hf -76.0573814692 mp2 -0.2315683003 same-spin -0.0586286211 seconds 2.4 0.1
