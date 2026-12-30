@@ -108,4 +108,25 @@ come to **some 20 hours a substance of water's size on this machine, and near tw
 | MP2 in a box | none | large, and not needed if beyond Hartree-Fock everything is pairs |
 | random phase | none | large, but the only one of these that reaches metals. Its own error is bigger than a degree by far |
 
-@@REST@@ (5 the trial, 6 the recommendation)
+## 5. The trial
+
+### The choice, written down and pushed before it is held against anything measured (30 December 2026, 21:30 UTC)
+
+By the rule at the top, carried out by `blind/choose.py`; its whole output is `blind/choice-water.txt` and `blind/choice-ammonia.txt`.
+
+| | water | ammonia |
+|---|---|---|
+| **chosen alone** | **vdW-DF-cx**, off by -0.03 +- 0.35 kcal/mol a molecule | **vdW-DF-cx**, off by -0.26 +- 0.36 |
+| tied with it | vdW-DF2, rev-vdW-DF2 | rev-vdW-DF2, vdW-DF1, vdW-DF2 |
+| **the mixture** | **0.78 rev-vdW-DF2 + 0.22 optB88-vdW** | the same, **0.78 and 0.22** |
+| the mixture without the two fitted to molecules (section 1) | 0.91 rev-vdW-DF2 + 0.09 PBE-vdW-DF1 | the same, 0.91 and 0.09 |
+| **boiling at 1 atm it foretells** | **394.8 K**, the six scatter by 4.6 | **250.9 K**, the six scatter by 7.4 |
+| the check with a known answer (rule 6) | holds: worst 0.36 out where the draw errs by 0.37; none past 1.4 of its errors | holds: worst 0.26 out where the draw errs by 0.20; none past 1.4 |
+
+**What the system says of its own error, also before the comparison.** The scatter of the six is too kind, as all of them share one reference and one draw of groups. The best known `D` is good to 0.14 to 0.16 kcal/mol, so the
+boiling points are no better than **+- 6 K**, and by the poorer ones 14. Two things are left out on purpose and known: the dispersion of three molecules (at the most 6 K for water and 8 for ammonia; between molecules packed on all sides it mostly pushes
+apart, so it would *lower* both) and whatever lies past CCSD(T).
+
+**Which one to pick is not settled by this trial.** Three or four functionals are tied; it can throw out PBE-vdW-DF1, optB88-vdW and optB86b-vdW and no more. That the energy of *each* corrected functional comes to about one place is the stronger outcome: before the correction the six lay over 62 K (water) and 49 K (ammonia), after it over 12 and 19.
+
+@@REST@@ (5: the comparison; 6 the recommendation)
