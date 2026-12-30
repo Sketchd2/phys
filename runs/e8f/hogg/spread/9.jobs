@@ -1,0 +1,3 @@
+# results directory | settings | arrangements | partner | which
+ammonia-optb88 | OTHERS=1 ENERGY=1 TURNS=faces | runs/e8f/hogg/simulation/trial/pc-ammonia/last.txt | optb88 | l04 l08
+ammonia-said | OTHERS=1 ENERGY=1 TURNS=faces | runs/e8f/hogg/simulation/trial/pc-ammonia/last.txt | df2 | l10 l11

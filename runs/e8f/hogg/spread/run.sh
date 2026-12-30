@@ -1,8 +1,8 @@
 #!/bin/bash
 # One machine's share of the boxes the PC was to solve: `run.sh N` works down `N.jobs` on the processor, and commits and
-# pushes what is done every five minutes. What is done is skipped, so after a restart the same command goes on.
+# pushes what is done to the branch it is on every five minutes. What is done is skipped, so after a restart the same command goes on.
 N=$1; cd "$(git rev-parse --show-toplevel)" || exit 1
-H=runs/e8f/hogg/spread; B=claude/spread-$N
+H=runs/e8f/hogg/spread; B=$(git branch --show-current)
 exec 9> /tmp/spread-$N.lock; flock -n 9 || { echo "already running"; exit 0; }
 send() {
   git add $H/results-$N >/dev/null 2>&1
