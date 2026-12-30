@@ -875,7 +875,14 @@ and test speed after Water, and chemistry ahead of the program).
 
 ---
 
-## Exchange has a radiative coefficient and no conductive one
+## ~~Exchange has a radiative coefficient and no conductive one~~ — conduction done in Phase 5
+
+**Closed for conduction, 2026-09-24:** `src/transport.rs`, the minimum conductivity for
+what is condensed and kinetic theory for a gas, by the owner's decision, called from
+`World::exchange_within`. This entry was not marked then, and was read as current on
+2026-12-30. What it still says truly: there is no electronic term, so a metal is low
+by an order (`PLAY.md` §7, Phase 6, item 12), and diffusion has no coefficient. The
+rest is as it was written.
 
 **Noticed:** building D3's transport half.
 **Where:** `neighbourhood::radiative_conductance` is the only coefficient there is.
@@ -2340,7 +2347,7 @@ parent's luminosity reaching a child through `environment_at`, and
 | **Electromagnetism above molecular tier** | absent | `md.rs` has a shifted-force Coulomb term, so charge is real at Molecular/Atomic tier. `Body::charge` is read by **no other solver** — an ion at Continuum tier has a charge that does nothing. |
 | **Magnetism** | dead state | `Matter::magnetic_energy` is persisted and initialised and **read by nothing**. No field, no Lorentz force, no MHD. |
 | **Radiative transfer** | one hop only | `environment_at` gives a child the flux from its *parent's* luminosity. No sibling-to-sibling light, no shadowing, no opacity attenuation. The opacity functions exist but serve stellar burning. |
-| **Heat conduction between nodes** | absent | A hot node beside a cold one never equilibrates. Conduction exists *within* a structure (`Mechanism::ConductedEnergy`) and within SPH neighbours, never across a node boundary. |
+| **Heat conduction between nodes** | done in Phase 5 | `src/transport.rs`, between touching things of one node, children included. No electronic term, so a metal is low by an order. |
 | **Mass diffusion between nodes** | absent | Chemistry runs within one node's `Mixture`. Nothing crosses a boundary, so a solute cannot spread from one node into the next. |
 | **Free surfaces and interfaces** | absent | A node holds one `Mixture` with phase fractions, not a *surface* between them. So no buoyancy, no capillarity, no surface tension, no sloshing, no "water level". |
 | **Reactions beyond phase change** | absent | Combustion, corrosion, acid/base, redox. `react` may not move the elemental account by construction. |
