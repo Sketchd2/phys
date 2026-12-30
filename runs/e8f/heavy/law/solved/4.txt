@@ -4,3 +4,4 @@ cell m16 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 16
   -0.02302088 0.01186215 -0.00093051
   0.02799866 -0.01155053 0.00183869
 cell c03 | 1e-4 0.1 0.01 200,24,16 apart:0.35@half relativistic denser apart:0.15@0.5 | atoms 4 ways 18 free -6621.85836924 cold -6621.85119572 heat 0.014347 fermi 0.38465 settled true full 3 coarse 10 left 1.4e-6 functions 560 kept 552 1182 s 5.0 GB | denser waves 10 free -6621.85772543 cold -6621.84921330 heat 0.017024 fermi 0.38126
+cell c08 | 1e-4 0.1 0.01 200,24,16 apart:0.35@half relativistic denser apart:0.15@0.5 | atoms 4 ways 16 free -6621.90658563 cold -6621.90001687 heat 0.013138 fermi 0.54513 settled true full 3 coarse 14 left 2.8e-7 functions 560 kept 528 1987 s 5.6 GB | denser waves 20 free -6621.90813999 cold -6621.90101872 heat 0.014243 fermi 0.53064
