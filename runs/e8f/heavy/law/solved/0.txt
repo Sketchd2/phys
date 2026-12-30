@@ -7,3 +7,5 @@ cell l21 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 8 ways 9 
   0.03815089 0.01262416 -0.06571900
   0.00658107 0.00611817 -0.02221980
   -0.02133732 -0.01368424 0.03791272
+cell s31 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 1 ways 25 free -1655.43765735 cold -1655.43474559 heat 0.005824 fermi -0.02185 settled true full 3 coarse 18 left 3.9e-7 functions 140 kept 140 167 s 0.7 GB forces
+  0.00000000 -0.00000000 0.00000000
