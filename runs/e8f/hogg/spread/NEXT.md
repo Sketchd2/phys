@@ -11,13 +11,20 @@ and `runs/TEAM.md`. The engine's defaults stay until it is seen what comes of it
 - [x] R1's runs (`liquid/r1/`): a third of the hot states lost, so not used but to teach from.
 - [x] **The second small network, `liquid/R2.surface`**, on from R1 with 379 glimpses of its breaks and 1,279 arrangements of its own runs, 26 minutes: on the glimpses the worst atom is 480 meV/A off its teachers
   (half of them under 172) where R1 was 2,490; on the electrons' boxes as good as before, no kind of box off by more than 0.05 kcal/mol a molecule.
-- [ ] The liquid on R2, on the helpers since 00:23 AEST on 31 December (`liquid.sh R2.surface r2 ..`): 1 all:5001 cold:5101 cold:5107; 2 all:5002 cold:5102 cold:5108; 4 all:5003 cold:5103 cold:5109; 5 all:5004 cold:5104 cold:5110; 6 cold:5105 cold:5111 cold:5113 cold:5114 cold:5115; 7 cold:5106 cold:5112 cold:5116 cold:5117 cold:5118. If states are still lost, `gather.sh` and teach again.
-- [ ] Ice on R2: `phys-crystal hear liquid/R2.surface runs/substances/water/crystals/ice-64.txt liquid/r2-heard.txt 1.5 230,265,300` (R1's was stopped; both have to be on one surface).
+- [x] The liquid on R2 (`liquid/r2/`, 22 runs, 2 states lost of 218, both at 1000 K and 1.05 g/cm3): **boils at 393.3 +- 1.4 K** at 1 bar, 474 at 10, 667 at 200, before the last correction; 1.036 g/cm3 at 315 K.
+- [x] Ice on R2 at 230, 265 and 300 K (`liquid/r2-heard.txt`): **the crystal is still the better at 300 K**, by 0.303 kcal/mol (0.638 at 230, 0.488 at 265), so it melts past where it was heard, near 345 K by eye.
+- [x] Ice at 335 and 365 K too: **freezes at 349 +- 5 K** at 1 bar (measured 273), 348.7 at 200 and 345.6 at 1000, melting taking 2.38 +- 0.07 kcal/mol there (measured 1.44 at 273), ice 0.971 g/cm3; the hottest three alone say 349.3. Before the last correction.
 - [ ] **The last boxes** (`last-boxes.txt`, 48 of the liquid and gas, one a state and two where it boils and freezes; `last-ice.txt`, 12 of ice swung at 230, 265 and 300 K): drawn from R2's own runs of eight waters
   (every bead, scratchpad `rev/beads`, 37 states, none lost). `run.sh last-N` on helper N, `last-8` here; results in `results-last-N/boxes`. Some 24 minutes a box, nine each.
   Then the last correction: `phys-properties R2.surface 1,.. RUNS.. -- R-3.large,R-5.large BEADS -- SOLVED=last-boxes.txt last.conditions`, and the crystal's as a line `moved` in `r2-heard.txt`.
 - [ ] Boiling and freezing at 1 to 200 bar: `CRYSTAL=r2-heard.txt phys-properties ..`. Then tell the owner, with a push notification.
-- [ ] Then ammonia, if water bears the forecast out: some 389 K where 373.1 is measured; vdW-DF2 froze at 227 +- 10 K, measured 273.15.
+- [ ] Then ammonia, if water bears the forecast out: some 389 K where 373.1 is measured; vdW-DF2 froze at 227 +- 10 K, measured 273.15. *Boiling did (393); freezing did not get better but went over to the other side: 349.*
 - To put to the owner with water's result: a crystal and its count of ways (1.5 for ice) are given by hand; no way yet to find them for the other 50.
 - **To be merged when these runs are done, together, with the whole suite run on the merge:** Bell's `claude/copper-tin` (nothing old moved, with relativity on and off) and Pebble's `claude/orbits`
   (solvers for bodies round one that outweighs them, a long run saved and gone on with; `engine.rs` untouched: `advance_node` does not choose it, for it has neither the post-Newtonian terms nor the retardation of the step there, so whether it is to is the owner's).
+
+## After water's last boxes: Bell's copper cells
+
+Five shares, 6 to 8 hours each on four cores (Bell, 02:19 AEST on 31 December). As a helper comes free: a branch `claude/copper-N` cut from `1e4c1c2ca5518dbe048921d25015ab7c73ae2b47`, a swap file of
+16 GB first (two cells a share want 13.3 GB, so nothing else beside it), then `bash runs/e8f/heavy/law/run.sh N` in the background, begun again after the two-hour limit; it pushes `runs/e8f/heavy/law/solved/N.txt`.
+Tell Bell (session_016vymdxpbFPwYQ5WqzWRrN4) when each starts and ends; Bell gathers them. First helper free takes 1, the next 2, and so on.
