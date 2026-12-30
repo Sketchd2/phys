@@ -42,7 +42,7 @@ In cold copper an electron goes a hundred atoms or more between scatterings, far
 
 | what | what it does to melting | to boiling |
 |---|---|---|
-| 1 meV an atom between crystal and liquid | about 10 K for copper, 8 for tin | |
+| 1 meV an atom between crystal and liquid | about 10 K for copper, 7 for tin | |
 | 1 meV an atom between liquid and vapour | | about 1 K |
 | settings of tin, 2 meV an atom each (measured) | up to some 15 K, less where both sides share it | some 2 K |
 
