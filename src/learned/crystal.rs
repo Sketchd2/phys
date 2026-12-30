@@ -222,7 +222,7 @@ pub fn beyond(surface: &Surface, engine: &dyn Between, rest: &Arrangement, still
         let stream = Stream::at(way.seed, i as u128, 1, Purpose::Velocities);
         let mut v = Vessel::placed(surface, rest.at.clone(), rest.edge, kelvin, stream);
         v.sides = rest.sides;
-        v.tie = Some(std::sync::Arc::new(Tie { share: stops[i % 3].0, rest: rest.at.clone(), pull: pull.clone() }));
+        v.tie = Some(std::sync::Arc::new(Tie { share: stops[i % 3].0, rest: rest.at.clone(), pull: pull.clone(), hold: 0.0 }));
         v
     }).collect();
     let mut all = Boxes { surface, engine, boxes: vessels, pace: Pace::default(), spent: [0.0; 3], still: false };
@@ -251,8 +251,11 @@ pub fn beyond(surface: &Surface, engine: &dyn Between, rest: &Arrangement, still
     Ok((sum(|a| a.0, 1.0), sum(|a| a.1, 2.0).sqrt(), at))
 }
 
-/// The program: `SURFACE CRYSTAL.txt OUT.txt [A.large]`. Brings each arrangement of a file to rest and says what it is there.
+/// The program: `SURFACE CRYSTAL.txt OUT.txt [A.large]` brings each arrangement of a file to rest and says what it is there; `hear ..` is [`super::freezing::hear`].
 pub fn run(args: Vec<String>) {
+    if args.first().is_some_and(|a| a == "hear") {
+        return super::freezing::hear(&args[1..]);
+    }
     let [surface, given, out, large @ ..] = &args[..] else { panic!("phys-crystal SURFACE CRYSTAL.txt OUT.txt [A.large]") };
     let read = |f: &str| std::fs::read_to_string(f).unwrap_or_else(|e| panic!("{f}: {e}"));
     let surface = Surface::read(&read(surface)).expect("a surface");
@@ -383,7 +386,7 @@ mod tests {
             let boxes = (0..many).map(|i| {
                 let mut v = Vessel::placed(&s, rest.at.clone(), rest.edge, t, Stream::at(4, i as u128, 1, Purpose::Velocities));
                 v.sides = rest.sides;
-                v.tie = Some(std::sync::Arc::new(Tie { share, rest: rest.at.clone(), pull: pull.clone() }));
+                v.tie = Some(std::sync::Arc::new(Tie { share, rest: rest.at.clone(), pull: pull.clone(), hold: 0.0 }));
                 v
             }).collect();
             let mut all = Boxes { surface: &s, engine: &s.network, boxes, pace: Pace::default(), spent: [0.0; 3], still: !bathed };

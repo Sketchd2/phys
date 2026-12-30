@@ -189,30 +189,54 @@ pub struct Waves {
     pub line: bool,
 }
 
+/// A lone molecule's curvature about rest over the roots of the masses it moves: hartree/bohr^2 an electron's mass.
+fn curved(surface: &Surface) -> Matrix {
+    let n = surface.own.atoms;
+    const H: f64 = 1e-3;
+    let mut m = Matrix::zeros(3 * n);
+    for i in 0..3 * n {
+        let pull = |by: f64| {
+            let mut x = surface.own.shape.clone();
+            x[i / 3][i % 3] += by;
+            let mut f = vec![[0.0; 3]; n];
+            surface.own.answer(&x, &mut f);
+            f
+        };
+        let (a, b) = (pull(H), pull(-H));
+        for j in 0..3 * n {
+            m.a[i * 3 * n + j] = (b[j / 3][j % 3] - a[j / 3][j % 3]) / (2.0 * H) / (surface.masses[i / 3] * surface.masses[j / 3]).sqrt();
+        }
+    }
+    for i in 0..3 * n {
+        for j in 0..i {
+            let mean = 0.5 * (m.a[i * 3 * n + j] + m.a[j * 3 * n + i]);
+            (m.a[i * 3 * n + j], m.a[j * 3 * n + i]) = (mean, mean);
+        }
+    }
+    m
+}
+
+/// The field of a lone molecule's own waves about its rest, hartree/bohr^2, its moving and turning left out.
+pub fn field(surface: &Surface) -> Matrix {
+    let own = Waves::of(surface).kelvins.len();
+    let n = 3 * surface.own.atoms;
+    let (w, by) = eigh(&curved(surface));
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|a, b| w[*b].total_cmp(&w[*a]));
+    let root = |i: usize| surface.masses[i / 3].sqrt();
+    let mut out = Matrix::zeros(n);
+    for i in 0..n {
+        for j in 0..n {
+            out.a[i * n + j] = order[..own].iter().map(|k| w[*k] * by.a[i * n + k] * by.a[j * n + k]).sum::<f64>() * root(i) * root(j);
+        }
+    }
+    out
+}
+
 impl Waves {
     pub fn of(surface: &Surface) -> Waves {
         let n = surface.own.atoms;
-        const H: f64 = 1e-3;
-        let mut m = Matrix::zeros(3 * n);
-        for i in 0..3 * n {
-            let pull = |by: f64| {
-                let mut x = surface.own.shape.clone();
-                x[i / 3][i % 3] += by;
-                let mut f = vec![[0.0; 3]; n];
-                surface.own.answer(&x, &mut f);
-                f
-            };
-            let (a, b) = (pull(H), pull(-H));
-            for j in 0..3 * n {
-                m.a[i * 3 * n + j] = (b[j / 3][j % 3] - a[j / 3][j % 3]) / (2.0 * H) / (surface.masses[i / 3] * surface.masses[j / 3]).sqrt();
-            }
-        }
-        for i in 0..3 * n {
-            for j in 0..i {
-                let mean = 0.5 * (m.a[i * 3 * n + j] + m.a[j * 3 * n + i]);
-                (m.a[i * 3 * n + j], m.a[j * 3 * n + i]) = (mean, mean);
-            }
-        }
+        let m = curved(surface);
         // On a line if no atom is off the one the first two are on.
         let of = |i: usize| -> [f64; 3] { std::array::from_fn(|k| surface.own.shape[i][k] - surface.own.shape[0][k]) };
         let line = n < 3 || (2..n).all(|i| {
@@ -228,15 +252,9 @@ impl Waves {
         Waves { kelvins: all.into_iter().map(|w| w.max(0.0).sqrt() / crate::liquid::K_B).collect(), line: line && n > 1 }
     }
 
-    /// The free energy of a molecule of the ideal gas, kcal/mol above one at rest, at a density in molecules a cubic bohr: it moves
-    /// and turns as things do that are not very cold, its waves are quantum ones, and `alike` is how many ways of turning it
-    /// leave it as it was. (An anharmonic molecule's own waves are not in it; a crystal's waves leave out the same.)
-    pub fn free(&self, surface: &Surface, t: f64, density: f64, alike: f64) -> f64 {
-        const PI: f64 = std::f64::consts::PI;
-        let kt = crate::liquid::K_B * t;
+    /// How hard it is to turn about each of its own axes, the easiest first, electron masses by square bohrs.
+    pub fn heavy(&self, surface: &Surface) -> Vec<f64> {
         let whole: f64 = surface.masses.iter().sum();
-        // In atomic units h is 2 pi.
-        let moving = (whole * kt / (2.0 * PI)).powf(1.5) / density;
         let shape = &surface.own.shape;
         let middle: [f64; 3] = std::array::from_fn(|k| shape.iter().zip(&surface.masses).map(|(x, m)| m * x[k]).sum::<f64>() / whole);
         let mut heavy = Matrix::zeros(3);
@@ -247,8 +265,20 @@ impl Waves {
                 (0..3).for_each(|j| heavy.a[3 * i + j] += m * (if i == j { size } else { 0.0 } - d[i] * d[j]));
             }
         }
-        let about = eigh(&heavy).0;
-        let turning = match (shape.len(), self.line) {
+        eigh(&heavy).0
+    }
+
+    /// The free energy of a molecule of the ideal gas, kcal/mol above one at rest, at a density in molecules a cubic bohr: it moves
+    /// and turns as things do that are not very cold, its waves are quantum ones, and `alike` is how many ways of turning it
+    /// leave it as it was. What it is beyond that is [`super::alone`]'s.
+    pub fn free(&self, surface: &Surface, t: f64, density: f64, alike: f64) -> f64 {
+        const PI: f64 = std::f64::consts::PI;
+        let kt = crate::liquid::K_B * t;
+        let whole: f64 = surface.masses.iter().sum();
+        // In atomic units h is 2 pi.
+        let moving = (whole * kt / (2.0 * PI)).powf(1.5) / density;
+        let about = self.heavy(surface);
+        let turning = match (surface.own.atoms, self.line) {
             (1, _) => 1.0,
             (_, true) => 2.0 * about[2] * kt / alike,
             _ => PI.sqrt() / alike * about.iter().map(|i| (2.0 * i * kt).sqrt()).product::<f64>(),
