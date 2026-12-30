@@ -41,9 +41,44 @@ biggest or second world. **Those two moons are not to be believed**: the
 rounding also lifts an orbit's lowest point, which can keep a rock from falling
 back. The steps now come out the same backwards (`a_moon_keeps_its_orbit`
 checks it), and a tight pair with nobody near follows its exact orbit, so a real
-moon would not stall a run. Reruns of seeds 10 and 11, with and without
-`SOLVER`, are under way. No tides raised in the rocks themselves are included,
-so even a sound moon's orbit would not age as a real one does.
+moon would not stall a run.
+
+Reruns with the steps mended, 100 rocks at 0.7-1.0 AU, stopped by the clock at
+112 minutes or at 3,000,000 years:
+
+| hits | seed | years | left | biggest (Earths) | hits | joined | energy drift |
+|---|---|---|---|---|---|---|---|
+| always merge | 10 | 3,000,000 | 28 | 0.800, 0.525 | 72 | 72 | -4.6e-4 |
+| always merge | 11 | 3,000,000 | 33 | 0.750, 0.250 | 67 | 67 | -6.6e-4 |
+| worked out | 10 | 1,559,564 | 59 | 0.434, 0.200 | 83 | 51 | -6.2e-4 |
+| worked out | 11 | 1,308,679 | 62 | 0.560, 0.339 | 102 | 63 | -2.2e-4 |
+
+The same runs at the same year (rocks left; two biggest):
+
+| year | 10, merge | 10, worked out | 11, merge | 11, worked out |
+|---|---|---|---|---|
+| 300,000 | 58; 0.375, 0.225 | 64; 0.200, 0.165 | 66; 0.250, 0.100 | 70; 0.243, 0.100 |
+| 900,000 | 47; 0.425, 0.325 | 60; 0.234, 0.200 | 45; 0.575, 0.125 | 63; 0.290, 0.243 |
+| 1,300,000 | 41; 0.550, 0.325 | 58; 0.434, 0.200 | 39; 0.575, 0.250 | 62; 0.560, 0.339 |
+
+- With hits worked out more rocks are left at every year looked at, for both
+  seeds: about two in five hits do not join. The biggest world is behind for
+  most of the run, but by 1,300,000 years seed 11's was level. Two seeds are too
+  few to say how much slower a world grows.
+- Nothing is lost from the disc: what flies off a hit too fine to follow is
+  gathered into rocks, and too little to make one goes back to the biggest.
+- **The worked-out runs had the two solver faults told under Near misses, and no
+  near misses.** Four of seed 11's hits redone on the mended solver at 2,000
+  pieces came out alike (one body; two; shattered; one body), with melt
+  0.09, 0.04, 0.56 and 0.50 against 0.12, 0.05, 0.46 and 0.57.
+- Runs with near misses included are under way (seeds 10 to 13).
+
+### The film
+
+`planet-disc-film.py` (its head says how) made the low-resolution rehearsal from
+seed 11, worked out, with lines 2, 23, 81 and 97 of its `HITS` redone at 2,000
+pieces and `FRAMES=220 HOURS=8`. Captions: `captions_h11.py`; `limits_h11.py` was
+`LIM={23:2.6,81:1.3}` and `WIDE={2:1.2,23:1.15,81:1.7,97:1.1}`.
 
 ## `examples/planet_hit.rs`: one hit
 

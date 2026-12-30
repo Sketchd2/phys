@@ -11,9 +11,11 @@
 //! its pieces carry on here; without it **a meeting is taken as a merger**.
 //! Taken as given either way: rocks meet cold, round and not spinning, and a
 //! near miss's or hit's few hours pass at once. `FLOOR` is the smallest rock made, as a part
-//! of a starting rock (0.2); `HITS` writes down each hit and what came of it.
+//! of a starting rock (0.2); `HITS` writes down each hit and what came of it, and
+//! `PASSES` each near miss (how near is worked out: `marks_within`).
 //!
-//! `COUNT EARTHS INNER OUTER YEARS DAYS SEED FRAMES OUT HITS MINUTES`
+//! `COUNT EARTHS INNER OUTER YEARS DAYS SEED FRAMES OUT HITS PASSES MINUTES
+//! BITS HITHOURS`
 use phys::math::{v3, Vec3};
 use phys::units::G;
 use std::io::Write;
