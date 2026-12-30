@@ -3,7 +3,7 @@
 Started 30 December 2026, branch `claude/copper-tin`. PBE, relativity on (the exact two-component operator, asked for here; the engine's defaults are
 untouched). Cells are solved by `examples/metal_cell.rs`, a cell a block of a text file.
 
-**Next step:** copper's 35 cells (section 3), whose settings and cost are being measured; tin's grids of waves (`tin/waves.sh`) wait for that and go on where they stopped. No tin curve exists yet.
+**Next step:** gather copper's cells (section 3; five shares offered to December's helpers on 30 December, `law/shares/`) and teach the law; meanwhile tin's grids of waves, `tin/waves.sh` (goes on where it stopped). No tin curve exists yet.
 
 **Settings used and not yet answered by the owner** (`solver.md`, section 9): 200 radial points at 2 bohr, 24 angles and lmax 16 off the crystal
 (16 and 12 in a perfect one), diffuse primitives cut at 0.1, levels filled over 0.01 hartree with the cold energy.
@@ -63,7 +63,8 @@ once is good enough for so large a change is what the next cells of `tin/waves.s
 
   The finest is not known to be converged. Forces are good at 0.3; **energies are not**, 1 mH an atom being 29 meV.
 - **Basis and grid**: at 1e-4, cut 0.1 and 200,24,16 the forces are 0.0009 (8%) off the cheap ones, so the cheap settings will not do for a law.
-- **Cost as it is to be solved**: four atoms, 9 waves, 1480 s and **7.8 GB**.
+- **Cost as it is to be solved**: four atoms, 9 waves, 1480 s and **7.8 GB**; eight atoms (l21), 9 waves, 5702 s and **13.3 GB**, both with forces.
+  One atom in a slab (s31), 25 waves, 167 s. All 35 reckoned at about 35 hours of one machine of four cores.
 
 So the plan for the 35: cells with atoms moved, liquid-like cells and slabs with forces at 0.3; perfect crystals, which have no forces, settled at 0.35 with
 a finer grid (0.15) asked once for their energy, the crystal's symmetry taken out. `law/run.sh` splits them over machines.
