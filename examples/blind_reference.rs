@@ -14,20 +14,16 @@ use phys::electrons::molecule::Molecule;
 use phys::electrons::scf::Problem;
 use std::fmt::Write;
 
-/// Every atom's own orbitals with exponents beside them in a run of threes from the widest: `top` is the highest
-/// angular momentum of a heavy atom's (a hydrogen's is one less), and each angular momentum has as many as makes the ladder even: `top - l + 1`.
+/// Every atom's own orbitals have these primitives beside them: `top` is the highest angular momentum of a heavy atom's (a
+/// hydrogen's is one less), each angular momentum has one function more than the next above it, two at the top, and they go up from the widest by 2.5.
+///
+/// **A stand-in.** The widest exponents were set by hand from the size of the outer orbitals, the same for every element of the first
+/// row, and a set of the engine's own derivation is still wanted. What they do is measured by how the energies settle as `top` grows.
 fn functions(z: u32, top: usize) -> Vec<(usize, f64)> {
     let heavy = z > 2;
     let top = if heavy { top } else { top - 1 };
-    // From the element's own valence: the widest exponent that its outermost electrons are made with, half of it, and up by 2.6.
-    let mut out = Vec::new();
-    for l in 0..=top {
-        let least = if heavy { [0.09, 0.07, 0.25, 0.45, 0.9] } else { [0.04, 0.12, 0.3, 0.6, 1.0] }[l];
-        for k in 0..(top - l + 1 + usize::from(l < 2)) {
-            out.push((l, least * 2.8f64.powi(k as i32)));
-        }
-    }
-    out
+    let widest = if heavy { [0.08, 0.06, 0.2, 0.35, 0.6] } else { [0.03, 0.1, 0.25, 0.5, 0.9] };
+    (0..=top).flat_map(|l| (0..top - l + 2).map(move |k| (l, widest[l] * 2.5f64.powi(k as i32)))).collect()
 }
 
 fn problem(m: &Molecule, basis: &str) -> Problem {
