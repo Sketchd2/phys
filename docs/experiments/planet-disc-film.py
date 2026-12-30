@@ -2,7 +2,8 @@
 
 python3 planet-disc-film.py RUN KEY,KEY,... OUT.mp4            (or OUT.png and seconds, for stills)
 RUN: path of RUN.bin and RUN.csv, from planet_disc's OUT and HITS. KEY: line of
-RUN.csv, from 0. FOOTAGE (a folder, default "."): RUN_KEY.bin from planet_hit
+RUN.csv, from 0, or p and a line of RUN.pass (PASSES) for a near miss, whose
+footage also takes ANGLE=90 NEAR=<its closest> FROM=<2.5 times that>. FOOTAGE (a folder, default "."): RUN_KEY.bin from planet_hit
 with that line's MASS1 MASS2 SPEED ANGLE; captions_RUN.py (S_: from, to, text in
 seconds; `seg` and `end` are given); limits_RUN.py if wanted (LIM, WIDE).
 """
@@ -11,7 +12,7 @@ FOOT=os.environ.get('FOOTAGE','.')
 from PIL import Image,ImageDraw,ImageFont
 import importlib.util
 _s=importlib.util.spec_from_file_location('draw',os.path.join(os.path.dirname(os.path.abspath(__file__)),'planet-hit-draw.py'));draw=importlib.util.module_from_spec(_s);_s.loader.exec_module(draw)
-run,keys,out=sys.argv[1],[int(k) for k in sys.argv[2].split(',')],sys.argv[3]
+run,names,out=sys.argv[1],sys.argv[2].split(','),sys.argv[3]
 stills=[float(x) for x in sys.argv[4:]]
 W,H,F=640,360,24;I='/usr/share/fonts/opentype/inter/'
 big=ImageFont.truetype(I+'Inter-SemiBold.otf',21);sm=ImageFont.truetype(I+'Inter-Regular.otf',11);mid=ImageFont.truetype(I+'Inter-SemiBold.otf',16)
@@ -25,6 +26,13 @@ def load(p):
     return r
 FR=load(run+'.bin');TT=np.array([t for t,_ in FR])
 C=np.array([[float(x) for x in l.split(',')] for l in open(run+'.csv') if l.count(',')==10])
+# A near miss is a hit that did not touch: its row follows the hits'.
+keys=[];near=set()
+for k in names:
+    if k[0]=='p':
+        x=[float(v) for v in open(run+'.pass').read().split('\n')[int(k[1:])].split(',')];near.add(len(C));keys.append(len(C));C=np.vstack([C,x[:4]+[0]*7])
+    else:keys.append(int(k))
+name=lambda n:names[n] if names[n][0]=='p' else int(names[n])
 def elements(a):
     x=a[:,:3]*AU;v=a[:,3:6];r=np.linalg.norm(x,axis=1)
     A=1/(2/r-(v**2).sum(1)/GM);h=np.cross(x,v);ev=np.cross(v,h)/GM-x/r[:,None];e=np.linalg.norm(ev,axis=1)
@@ -83,7 +91,7 @@ for n,(a,b,s) in enumerate(zip([t0]+stops[:-1],stops,span)):
     if n<len(keys):
         i,g=changed(keys[n])
         for k in range(int(.9*F)):plan.append(('flash',i,g,k))
-        hs=now();fr=draw.load(f'{FOOT}/{os.path.basename(run)}_{keys[n]}.bin');T=min(fr[-1][0],3600*LIM.get(keys[n],99))
+        hs=now();fr=draw.load(f'{FOOT}/{os.path.basename(run)}_{names[n]}.bin');T=min(fr[-1][0],3600*LIM.get(name(n),99))
         N=int(6.5*F);ts=np.array([f[0] for f in fr])
         for k in range(N):plan.append(('hit',n,int(np.argmin(abs(ts-T*(k/(N-1))**1.7))),T))
         seg.append((hs,now()))
@@ -101,11 +109,11 @@ def picture(n):
     elif p[0]=='end':im=disc(len(FR)-1,0,1);t=TT[-1];lab=f'year {int(t):,}'
     else:
         k=p[1]
-        if k not in HF:HF[k]=draw.load(f'{FOOT}/{os.path.basename(run)}_{keys[k]}.bin')
+        if k not in HF:HF[k]=draw.load(f'{FOOT}/{os.path.basename(run)}_{names[k]}.bin')
         t,a=HF[k][p[2]];a=a.copy();x0=HF[k][0][1]
         rad=np.abs(x0[:,:3]).max()
-        z=(1.15+.5*smooth(t/p[3]*4))*WIDE.get(keys[k],1);im=draw.frame(a,2*rad*z*W/H,W,H);r=C[keys[k]]
-        d=ImageDraw.Draw(im);h=t/3600;d.text((14,12),f'year {int(r[0]):,} · slowed right down · {int(h)} h {int(h%1*60):02d} min after contact' if h>=0 else 'before contact',font=sm,fill=(190,195,205),stroke_width=2,stroke_fill=(8,8,9))
+        z=(1.15+.5*smooth(t/p[3]*4))*WIDE.get(name(k),1);im=draw.frame(a,2*rad*z*W/H,W,H);r=C[keys[k]]
+        d=ImageDraw.Draw(im);h=(t-(HF[k][0][0] if keys[k] in near else 0))/3600;how='in' if keys[k] in near else 'after contact';d.text((14,12),f'year {int(r[0]):,} · slowed right down · {int(h)} h {int(h%1*60):02d} min {how}' if h>=0 else 'before contact',font=sm,fill=(190,195,205),stroke_width=2,stroke_fill=(8,8,9))
         d.text((W-14,12),f'phys · rehearsal · {len(a):,} pieces',font=sm,fill=(190,195,205),stroke_width=2,stroke_fill=(8,8,9),anchor='ra')
         km=10**np.floor(np.log10(rad/1e3));L=km*1e3*W/(2*rad*z*W/H);d.line([(14,H-14),(14+L,H-14)],fill=(200,200,205),width=2);d.text((14,H-30),f'{int(km):,} km',font=sm,fill=(190,195,205),stroke_width=2,stroke_fill=(8,8,9));return im
     d=ImageDraw.Draw(im);d.text((14,12),lab,font=mid,fill=(225,228,235));i=max(np.searchsorted(TT,t,'right')-1,0);m=FR[i][1][:,6]
