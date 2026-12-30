@@ -10,7 +10,7 @@
 //! and its opposite are one, whatever the atoms, by the running of time.
 //! A cell already in `OUT` under the same settings is skipped. `FORCES=1` for forces, a line an atom after the cell's.
 //! `DENSER=i,j,k@q` asks a finer grid of the finished density's potential (`smeared::denser`), the crystal's symmetry
-//! taken out: ` | denser waves N free F cold C heat H fermi M` at the line's end.
+//! taken out (`apart:D@q` for `D` radians a bohr between them, on any cell): ` | denser waves N free F cold C heat H fermi M` at the line's end.
 //! `runs/e8f/heavy/copper-tin.md`.
 #[path = "heavy/common.rs"]
 mod common;
@@ -96,7 +96,10 @@ fn main() {
         let ways = waves_of(said, *sides);
         let denser: Vec<(String, Vec<([f64; 3], f64)>)> = std::env::var("DENSER").unwrap_or_default().split_whitespace().map(|d| {
             let (times, by) = d.split_once('@').expect("i,j,k@q");
-            let times: Vec<usize> = times.split(',').map(|x| x.parse().unwrap()).collect();
+            let times: Vec<usize> = match times.strip_prefix("apart:") {
+                Some(apart) => sides.iter().map(|a| (2.0 * std::f64::consts::PI / (a * apart.parse::<f64>().unwrap()) - 1e-9).ceil().max(1.0) as usize).collect(),
+                None => times.split(',').map(|x| x.parse().unwrap()).collect(),
+            };
             let of: Vec<(f64, [f64; 3])> = atoms.iter().map(|(z, x)| (*z as f64, *x)).collect();
             (d.to_string(), standing([times[0], times[1], times[2]], by.parse().unwrap(), *sides, &of))
         }).collect();

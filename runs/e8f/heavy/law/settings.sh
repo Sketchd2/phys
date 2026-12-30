@@ -9,3 +9,10 @@ run 1e-3 0.2 0.01 100,16,12 apart:0.3@half m13
 run 1e-3 0.2 0.01 100,16,12 apart:0.23@half m13
 # As it is to be solved, to see its cost.
 run 1e-4 0.1 0.01 200,24,16 apart:0.45@half m13
+# A crystal's energy by a finer grid asked once, from two settled ones: is it the same?
+unset FORCES; export DENSER=apart:0.15@0.5
+"$P" cu-1.txt settings.txt 1e-3 0.2 0.01 100,16,12 apart:0.45@half c01 c02
+"$P" cu-1.txt settings.txt 1e-3 0.2 0.01 100,16,12 apart:0.3@half c01 c02
+unset DENSER; export FORCES=1
+# Eight atoms as they are to be solved: memory and time. This one is kept, being one of the thirty-five.
+"$P" cu-1.txt cu-1-solved.txt 1e-4 0.1 0.01 200,24,16 apart:0.3@half l21
