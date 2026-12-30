@@ -916,5 +916,16 @@ engine's to find.
   (or a functional that holds ice too well), so the step from waves to the real crystal is next. This is all on the small network and vdW-DF2, whose boiling point is 19 K high itself.
 - **The ice's box: settled to a degree.** 216 waters, found at rest and their waves at four rooms in seven minutes (`simulation/trial/pc-water/cold/ice-sizes.txt`). Free energy at 280 K at the room ice likes best, kcal/mol a molecule over 8, 16, 64 and 216 waters: 7.069, 7.093, 7.028, 7.011. From 64 to 216 it falls
   0.017, some 0.004 of it chance in how the hydrogens lie, and by 1/N another 0.007 to a crystal without end: ice 0.02 to 0.025 better held than the 64 above, and **freezing some 3 K higher, near 299 K**.
+- **The electrons' own ice: the networks above hold it far too well, and 290, 296 and 299 K are withdrawn** (30 December). Ten of the sixteen boxes are in, solved on the processor by child sessions while the PC is without power (`spread/results-7`, 12 to 19 minutes and 4 more for the forces). Of the energy and the forces, the
+  networks less the electrons (`spread/ice-scored.txt`):
+
+  | | at rest | swung as at 200 and 273 K | forces off, of some 370 meV/A |
+  |---|---|---|---|
+  | the run's small network, which every freezing point above is on | -1.6 kcal/mol a molecule | -0.9 to -1.3 | 63 to 180 |
+  | its large one | -1.6 | -1.0 to -1.4 | 44 to 130 |
+  | Y1, taught 119 boxes with some ice among them | **+0.13** | **+0.15 to +0.18** | **19 to 61** |
+
+  A run of water is taught liquids, and what it says of a crystal it never saw is worth nothing. At 0.0077 kcal/mol a degree, 1 kcal/mol is over a hundred. By Y1 ice at rest is held 14.1 kcal/mol (the electrons a little more) and is 0.89 g/cm3 where the small network had 15.8 and 0.99.
+- **So a crystal has to be among what is taught**, as any arrangement that is asked about has: boxes of it, swung as it would be met, beside the liquid's rounds. Being tried: a small network taught by Y1 on 7,300 arrangements of liquid and gas and 2,400 of ice, then liquid, ice and the last correction again on that one.
 - **What is left is the crystal beyond its waves**, for ice and, in the same breath, for a molecule by itself: the liquid's free energy starts from a lone molecule's by waves too, and the anharmonic part of a bond's own motion is some tenths of a kcal/mol in each and cancels only in part.
 
