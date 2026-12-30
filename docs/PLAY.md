@@ -5578,7 +5578,7 @@ the start of the phase, ahead of the renderer**. In order:
      (`src/electrons/dressed.rs`), and **off** (`dressed::BY_DEFAULT`); off, every answer checked is the same to the bit. On, copper goes from 3.670 A and
      126.5 GPa to 3.631 A and 140.9 GPa: a change of -0.039 A and +14.4 GPa where the published one is -0.040 and +15. Water's binding
      changes by 0.25 kcal/mol and two waters' by about 0.01. A copper solve takes about a tenth longer, eight waters about half as long again. Not done: spin-orbit coupling, and
-     any metal but copper. When the functional is changed it is switched on and everything stored is made again.
+     any metal but copper. *Wanted of it as well (the owner, 30 December): how each metal conducts heat, item 12 below.* When the functional is changed it is switched on and everything stored is made again.
    - **E11, condensed matter that is not molecular: oxide melts, metals, and
      the melting and boiling points a planet needs.** *Put on the plan by the
      owner, 2026-10-11: a final goal of the project is simulating a planet from
@@ -5806,14 +5806,39 @@ the start of the phase, ahead of the renderer**. In order:
    small one took 24% of the heat with 1/65 of the mass, so sharing it by heat
    capacity is wrong too. A thing to check a law with, not to fit one to.
 
-   *The owner's to decide when it is begun:*
-   - **The law for how deep,** which nothing here names.
-   - **Where the rule is kept** on a thing that has no recipe, such as a plain
-     rock; a made or grown thing has one, and `Morphology::field` beside it.
-   - **Whether a metal's electrons are derived.** `transport.rs` prices a metal
-     as an insulator and says it is low by an order; what it lacks is an
-     electrical resistivity derived rather than stated. A blade's quench waits
-     on it, a rock does not.
+   *Decided by the owner, 2026-12-30:*
+   - **The law is derived from first principles,** by the axioms: no depth, share
+     or coefficient fitted to a run or taken from a table, the experiment's own
+     included. What there is to derive it from: mass, momentum and energy across
+     a shock, with the material's own equation of state and the heat pressure
+     that follows from its stiffness; the work of crushing and shearing what the
+     blow loads past its strength (`Material::strength_of`); and conduction
+     afterwards. The friction of 0.192 and the viscosities the experiment runs
+     with are not derived, and do not come with its figures.
+   - **What is left is kept in the program of the thing's node,** and not the
+     heat alone. *The owner: "The engine needs to be able to record things like
+     the distribution of heat, merged rocks, etc, so that when the node is
+     coarsened the detail is not lost."* So a thing's generated program
+     (`recipe::Recipe`, with `Morphology::field` and `events` beside it; not a
+     variant of `morph::Program`, which D11 closed) says how it is put together
+     **and what has happened to it**, and a node with no program is given one by
+     the first event that leaves something to say. Today a rock has none: a blow's
+     heat is one number, and two rocks that `Tree::merge` made one are, once
+     coarsened, one even ball drawn afresh. Wanted of it: two rocks joined come
+     back as the two of them with the face between; heat, melt and crushing come
+     back where they were; what decays runs down by its own physics and is
+     dropped when nothing could observe it; the size stays small whatever has
+     happened, many small events becoming one description as footprints do
+     (D19, section 5); and it is saved.
+   - **How a metal conducts heat is worked out in this phase,** with this item.
+     `transport.rs` prices a metal as an insulator, and is low by an order. What
+     it lacks is what its electrons carry: the levels about the Fermi energy and
+     how the atoms' vibrations scatter them, which the solver for metals is there
+     to ask (E10: levels filled in part, waves of any length), and from which
+     the electrical resistivity follows as well, stated today and then derived.
+     An alloy's atoms out of place scatter too, which is most of it for bronze.
+     *It waits on E10's small cells for copper and tin; iron waits on a solver
+     that holds a magnetic metal,* which there is not yet (`heavy/solver.md`).
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
