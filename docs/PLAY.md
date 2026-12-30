@@ -3438,7 +3438,7 @@ into deriving a substance from its electrons (E1 to E10 below), which every
 later phase stands on. So it is a phase of its own; the program's decisions
 are unchanged and wait for it.
 
-*What it covers:* items 1 to 9 and 11 below, and the electronic-structure route the
+*What it covers:* items 1 to 9, 11 and 12 below, and the electronic-structure route the
 owner chose for deriving them. The optics law (item 10) stays with the
 program, which is where light is modelled; it will draw on this phase's
 in-molecule polarisabilities (E6).
@@ -5759,6 +5759,54 @@ the start of the phase, ahead of the renderer**. In order:
      Trouton's, and Richard's is used two ways: a mole of *formula units* in
      `chem::react`, a mole of *atoms* in `material.rs`, three times as much
      for silica. One of them is to stand.
+12. **A blow heats where it lands.** *The owner, 2026-12-30: "Yes, put the impact
+   heating on the plan", having asked whether only the colliding surface heats,
+   and whether a thing should be subdivided until its heat is even again.*
+   After item 11, which it needs: a hot spot is a temperature, and the
+   temperature a blow gives is wrong until then.
+
+   *What is there.* `neighbourhood::contact` finds how much of a blow became
+   heat, and shares it between the two **by heat capacity over the whole of
+   each**; `apply_contact` hands a child its share as one sum. A struck rock
+   warms a little all through and never has a hot spot. Parcels of one node
+   that run into each other do heat where they meet (`solvers::hydro`).
+   Conduction is there, for whatever is resolved (`src/transport.rs`, since
+   Phase 5; D3 above and the text of that phase were written before it).
+
+   *What is wanted:*
+   - **The heat at the contact, as deep as the blow puts it.** A slow blow is
+     over before heat has gone anywhere, and warms a skin. One near the speed of
+     sound in the material or above it drives a shock, which heats as it goes,
+     and most of the way through where two planets meet.
+   - **Only what is near the contact subdivided,** and only where the heat is
+     enough to tell from none.
+   - **Simplified again when a rule can say what is left, not when the heat is
+     even.** Evening out takes a time that goes as the square of the size:
+     minutes for a centimetre of rock, some 30,000 years for a kilometre, longer
+     than the universe has had for a planet. What is kept is a function (how hot,
+     how deep, since when) that conduction and radiation run down, and the
+     region is drawn again from it, hot face and all: D19's rule for a break,
+     and `erode.rs`'s for a mark, which is gone when it could not be observed.
+   - Energy conserved through all of it, and a save and a coarsen leaving the
+     pattern where it was. What melts at the contact is item 11's phase change.
+
+   *Phase 12 stands on it:* a blade is hot at one end and quenched from the
+   outside in.
+
+   *What to hold it against:* `examples/planet_hit.rs` on
+   `claude/planet-disc-experiment`, two rocks as particles, where heat comes up
+   where the shock and the shearing are. It is asked for the depth holding half
+   and nine tenths of the heat, by speed and size. A thing to check a law with,
+   not to fit one to.
+
+   *The owner's to decide when it is begun:*
+   - **The law for how deep,** which nothing here names.
+   - **Where the rule is kept** on a thing that has no recipe, such as a plain
+     rock; a made or grown thing has one, and `Morphology::field` beside it.
+   - **Whether a metal's electrons are derived.** `transport.rs` prices a metal
+     as an insulator and says it is low by an order; what it lacks is an
+     electrical resistivity derived rather than stated. A blade's quench waits
+     on it, a rock does not.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
