@@ -1,0 +1,33 @@
+# kelvin, g/cm3, molecules, ps in all | energy above separate molecules, kcal/mol a molecule, and its error | pressure, bar, and its error | warmth
+260.0 0.8000 27 10.0 | -10.7807 0.0621 | -5423.6 268.9 | 0.9933
+260.0 0.8900 27 10.0 | -10.9105 0.1825 | -5391.7 249.2 | 0.9937
+260.0 0.9800 27 10.0 | -11.2894 0.0429 | -4163.4 568.7 | 0.9930
+260.0 1.0400 27 10.0 | -11.3189 0.0548 | -85.4 497.4 | 0.9926
+260.0 1.1000 27 10.0 | -11.6114 0.0657 | 1318.3 568.9 | 0.9937
+330.0 0.7700 27 10.0 | -10.4369 0.1585 | -3550.6 768.5 | 0.9932
+330.0 0.8700 27 10.0 | -10.6027 0.1228 | -3804.7 272.2 | 0.9922
+330.0 0.9600 27 10.0 | -10.4726 0.0952 | -2703.4 415.8 | 0.9940
+330.0 1.0200 27 10.0 | -10.9988 0.0543 | 30.2 816.7 | 0.9929
+330.0 1.0800 27 10.0 | -11.3822 0.1559 | 835.8 304.5 | 0.9928
+420.0 0.7000 27 10.0 | -8.2549 0.1018 | -2195.4 317.3 | 0.9924
+420.0 0.7900 27 10.0 | -8.6885 0.0495 | -3024.4 216.6 | 0.9931
+420.0 0.8800 27 10.0 | -9.1446 0.1108 | -1839.4 218.8 | 0.9935
+420.0 0.9700 27 10.0 | -9.6435 0.1246 | -137.4 356.2 | 0.9931
+420.0 1.0600 27 lost: after 1.31 ps a molecule came apart, where the surface was never taught
+480.0 0.6500 27 lost: after 2.37 ps a molecule came apart, where the surface was never taught
+480.0 0.7600 27 10.0 | -7.9898 0.0869 | -1554.9 148.8 | 0.9912
+550.0 0.5500 27 lost: after 2.80 ps a molecule came apart, where the surface was never taught
+550.0 0.6500 27 10.0 | -6.5766 0.1080 | -909.0 158.1 | 0.9913
+550.0 0.7500 27 10.0 | -7.3566 0.0975 | -925.8 155.0 | 0.9938
+550.0 0.8800 27 10.0 | -8.0205 0.0400 | 611.4 185.0 | 0.9916
+550.0 1.0000 27 lost: after 0.01 ps a molecule came apart, where the surface was never taught
+720.0 0.1200 27 lost: after 9.86 ps a molecule came apart, where the surface was never taught
+720.0 0.3500 27 10.0 | -3.5313 0.1196 | 323.2 34.5 | 0.9928
+720.0 0.5000 27 lost: after 7.07 ps a molecule came apart, where the surface was never taught
+720.0 0.6500 27 lost: after 2.78 ps a molecule came apart, where the surface was never taught
+1000.0 0.1000 27 10.0 | -0.6821 0.0917 | 421.9 5.2 | 0.9932
+1000.0 0.2500 27 lost: after 2.64 ps a molecule came apart, where the surface was never taught
+1000.0 0.4500 27 lost: after 2.56 ps a molecule came apart, where the surface was never taught
+1000.0 0.6500 27 lost: after 0.10 ps a molecule came apart, where the surface was never taught
+1000.0 0.8500 27 lost: after 1.24 ps a molecule came apart, where the surface was never taught
+1000.0 1.0500 27 lost: after 0.35 ps a molecule came apart, where the surface was never taught
