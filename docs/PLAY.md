@@ -5673,6 +5673,23 @@ the start of the phase, ahead of the renderer**. In order:
      strength, and what tin does to both in copper. Neither is in the engine yet. The heaviest
      atom a basis has been grown for is chlorine (17 electrons); copper has 29 and tin 50, whose
      inner ones are fast enough for relativity to count, which `electrons/` does not have.
+     **The plan for copper, tin and bronze is agreed to** (*the owner, 2026-12-31:
+     "Metal plans are ok, as long as 1. Follows the axioms, 2. Once the temperature
+     parameters are defined, they are locked in, so experiments are repeatable"*).
+     The plan is `runs/e8f/heavy/plan.md`, with its seven recommendations. *What
+     the first asks of them, as read by the orchestrator:* the settings and the
+     rules are the same for every metal, set by the engine's own convergence;
+     **the crystals tried are one list for every element** and not a metal's own
+     handed to it, the lowest free energy choosing; **no measured value chooses
+     anything**, so PBE is not changed for tin because tin melts wrong, only by a
+     rule that never saw the answer; what tin does to strength is worked out from
+     elasticity with no number fitted; spin-orbit coupling is a rule for every atom
+     and not for tin; and measured values are for the report alone. *What the
+     second asks:* a substance's stored rules (still functions of temperature,
+     pressure and share) are derived once, written with the settings, seeds, version
+     of the code and range they came from, and from then on read and never derived
+     again in place. A better derivation, or a wider range, is a new version beside
+     the old; a world says which version it runs on and keeps it.
      *What is stored:* **the melting and boiling points as formulas per compound,
      which the world uses without ever running the molecular simulation** - the
      'derive once, store the shortcut' axiom, at intern and memoised by the
