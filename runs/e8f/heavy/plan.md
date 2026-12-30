@@ -95,7 +95,8 @@ Every seed and setting is fixed before a run that counts, and one such run is ma
 | an electron solve (one and three coppers, forces) | the same to all that is written, 8 places | the same |
 | teaching the large network (60 lessons) | the same to the last digit | **not the same** |
 
-The second is because `large.rs` adds its sums up in as many pieces as there are processors. Until that is mended, networks that count are taught with four, and that is written with them.
+The second was because `large.rs` added its sums up in as many pieces as there were processors. Mended the same day by the orchestrator: always four pieces, so the same file from 1, 2 and 4 processors. Another kind of processor may still
+differ in the last figures, which is one more reason why what is stored is read and not taught again.
 
 ## The crystal, found
 
@@ -104,7 +105,9 @@ the lowest few are asked of the electrons and taught, and it is run again until 
 
 What the other two added: a few crystals least like anything taught are asked of the electrons as well, wherever the law puts them, for it may hold a good one too high; the count of those met once is kept apart for each number of atoms and for with and without symmetry;
 the waves' free energy, zero point included, ranks them and not the still energy; what lies within the errors, the functional's own among them, is given as undecided; and the numbers it stops by are committed before tin's run, and what it found is pushed before it is compared.
-What it cannot find is said with it: corners that are not square, more than 8 atoms.
+And the orchestrator, who agreed to it: a crystal whose waves do not hold at rest is kept and marked, since heat holds some up, and its free energy beyond the waves decides; the number of atoms grows until two sizes running find nothing lower, or the result says that nothing larger was looked at;
+the functional's own error between crystals must be had without a measured crystal, by a second functional's ranks beside PBE's if by nothing better; and the seeds are committed, each winner to be found from two sets of them at least.
+What it cannot find is said with it: corners that are not square until slanted boxes are there (Pebble), more atoms than were tried.
 
 *Built and tried on a made-up law* of atoms that only want to be near one another: from 144 starts of 1, 2 and 4 atoms both closest packings came out lowest, met 73 and 12 times.
 
