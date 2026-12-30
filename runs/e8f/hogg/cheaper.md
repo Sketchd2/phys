@@ -975,4 +975,9 @@ engine's to find.
 
   Melting takes 1.42 kcal/mol at that temperature (measured 1.44), and ice has 0.863 g/cm3 (0.917): the crystal has the right hold and too much room. Ice alone corrected would have said 267 K; the liquid is off by nearly as much. That both are is the charges': Y1 was taught beside another surface's charges than W3 carries.
   What is left in doubt: that last step, some 8 K; the liquid's runs, 3 K; the order of the hydrogens, 1 K. **Ice and liquid have to be taught, run and corrected together, on one surface**, as the new run will.
+- **The lone molecule for any substance, and the freezing point in the engine** (30 December, `learned::alone`, `learned::freezing`; `phys-crystal hear`, then `CRYSTAL=.. phys-properties`). A molecule is held by weak springs at one way of lying, carried from its waves to its own energy by the crystal's way, and the springs are then taken off over every place and turn in closed form.
+  It is right where the levels can be counted, turning and all: two atoms -0.093 +- 0.003 for -0.095 kcal/mol; a water -0.227 to -0.237 +- 0.01 to 0.02 with springs of 600, 1000 and 1600 K, for -0.223 with no turning and some -0.015 of turning.
+  **The -0.20 above was too small**: its grid was too coarse (zero point 12.678 on finer ones, not 12.700), and it had no turning. By the new way a water of W3's is -0.237 +- 0.004 at 240 K and -0.247 +- 0.004 at 280.
+  With that and all of W3's runs the engine says **230.3 +- 2.7 K** for W3 where the scripts said 238, melting taking 1.41 +- 0.13 kcal/mol; with the box's 3 K and the electrons' step, **vdW-DF2 freezes water at about 227 K, give or take 10**, in place of the 235 above.
+  A crystal's `WAYS` (1.5 for ice, Pauling's count) is given with the crystal, as the crystal is.
 
