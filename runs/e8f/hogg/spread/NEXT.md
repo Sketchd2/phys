@@ -8,12 +8,14 @@ and `runs/TEAM.md`. The engine's defaults stay until it is seen what comes of it
 - [x] Large networks: five starts; 3 and 5 chosen (`liquid/R-3.large`, `R-5.large`), their mean teaches.
 - [x] The small network, `liquid/R1.surface`, taught by the mean of 3 and 5 on 9,727 arrangements in 30 minutes: 29 meV/A and 0.57 meV an atom off its teachers;
   against the electrons' own boxes no kind of box is off by more than 0.05 kcal/mol a molecule, ice among them.
-- [ ] The liquid, on the helpers since 23:23 AEST on 30 December: `liquid.sh R1.surface r1 ..`, results in `liquid/r1/` on each branch.
-  1: all:4001 cold:4101 cold:4107; 2: all:4002 cold:4102 cold:4108; 4: all:4003 cold:4103 cold:4109; 5: all:4004 cold:4104 cold:4110;
-  6: cold:4105 cold:4111 cold:4113 cold:4114 cold:4115; 7: cold:4106 cold:4112 cold:4116 cold:4117 cold:4118.
-- [ ] Ice, by the parent since 23:23 AEST: `phys-crystal hear liquid/R1.surface runs/substances/water/crystals/ice-64.txt liquid/r1-heard.txt 1.5 230,265,300`; goes on where it left off.
+- [x] R1's runs (`liquid/r1/`): a third of the hot states lost, so not used but to teach from.
+- [x] **The second small network, `liquid/R2.surface`**, on from R1 with 379 glimpses of its breaks and 1,279 arrangements of its own runs, 26 minutes: on the glimpses the worst atom is 480 meV/A off its teachers
+  (half of them under 172) where R1 was 2,490; on the electrons' boxes as good as before, no kind of box off by more than 0.05 kcal/mol a molecule.
+- [ ] The liquid on R2, on the helpers since 00:23 AEST on 31 December (`liquid.sh R2.surface r2 ..`): 1 all:5001 cold:5101 cold:5107; 2 all:5002 cold:5102 cold:5108; 4 all:5003 cold:5103 cold:5109; 5 all:5004 cold:5104 cold:5110; 6 cold:5105 cold:5111 cold:5113 cold:5114 cold:5115; 7 cold:5106 cold:5112 cold:5116 cold:5117 cold:5118. If states are still lost, `gather.sh` and teach again.
+- [ ] Ice on R2: `phys-crystal hear liquid/R2.surface runs/substances/water/crystals/ice-64.txt liquid/r2-heard.txt 1.5 230,265,300` (R1's was stopped; both have to be on one surface).
 - [ ] Boxes drawn from the new runs, liquid and ice, solved (`run.sh`), for the last correction of both; the crystal's as a line `moved` in the heard file.
-- [ ] Boiling and freezing at 1 to 200 bar: `CRYSTAL=r1-heard.txt phys-properties ..`. Then tell the owner, with a push notification.
+- [ ] Boiling and freezing at 1 to 200 bar: `CRYSTAL=r2-heard.txt phys-properties ..`. Then tell the owner, with a push notification.
 - [ ] Then ammonia, if water bears the forecast out: some 389 K where 373.1 is measured; vdW-DF2 froze at 227 +- 10 K, measured 273.15.
 - To put to the owner with water's result: a crystal and its count of ways (1.5 for ice) are given by hand; no way yet to find them for the other 50.
-- Bell's branch (`claude/copper-tin`) waits to be merged until these runs are done, with the whole suite run on the merge.
+- **To be merged when these runs are done, together, with the whole suite run on the merge:** Bell's `claude/copper-tin` (nothing old moved, with relativity on and off) and Pebble's `claude/orbits`
+  (solvers for bodies round one that outweighs them, a long run saved and gone on with; `engine.rs` untouched: `advance_node` does not choose it, for it has neither the post-Newtonian terms nor the retardation of the step there, so whether it is to is the owner's).
