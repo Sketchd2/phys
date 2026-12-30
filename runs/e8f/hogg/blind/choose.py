@@ -75,4 +75,5 @@ def main(name):
             if D[a]*D[b]<0:
                 w=D[b]/(D[b]-D[a]);v=sum(st.variance([w*r[a]+(1-w)*r[b] for r in s])/len(s) for s in S if len(s)>1);best.append((v**.5,F[a],w,F[b],1-w))
     for v,a,w,b,u in sorted(best)[:4]:print('mixture: %.2f %s + %.2f %s, error %.3f'%(w,a,u,b,v))
+    return D,[v**.5 for v in V],fore
 if __name__=='__main__':main(sys.argv[1])
