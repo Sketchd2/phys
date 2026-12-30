@@ -880,7 +880,8 @@ cut at 0.1; a finer one takes 2.3 K off water and 3.2 off ammonia (below).
 - Then: the molecule's own energy and charges, a large network on all of it, ice and liquid together, a small one from that, the 32 states and the cold ones, ice at rest, its waves and beyond them, and the last boxes drawn from the new runs, liquid and ice.
 - **The molecule by itself is in** (`spread/liquid/R.surface`: its own energy and charges, nothing between molecules yet): 252 shapes, 0.0015 kcal/mol and 0.030 kcal/mol/A on those held out; at rest 0.9712 A and 104.34 degrees, -76.3934957 Ha where the solver itself says -76.3934957, a dipole of 1.813 D, charges -0.6337 and +0.3168 (W3's: -0.6283 and +0.3141).
 - A box of eight takes 18 to 26 minutes with its forces on a machine of four cores.
-- The two boxes of sixteen, both ice (`ic`, `ict200g0`), are not among it: with relativity and the finer basis one takes more than the 15 GB these machines have (stopped at 14.0). Fourteen boxes of ice, of eight waters each, are left to teach by.
+- The two boxes of sixteen, both ice (`ic`, `ict200g0`), do not fit the 15 GB these machines have (stopped at 14.0) but go through with **disk for memory** (the owner's idea: `dd` a file, `mkswap`, `swapon`; sixteen gigabytes of it). `ic` was at 14.7 GB at its most, 1.5 of that on disk, and lost no time by it: 124 minutes, 102 of them the solve, beside a box of eight's 18 to 26.
+  It holds each molecule by 15.45 kcal/mol, as it lies and not yet at rest for this functional; the ordered ice of eight waters `ib` by 15.41.
 - Relativity in the solver was checked here before that: off, two molecules come out the same to every digit; its tests and the others' pass.
 
 ## Borrowed functions
