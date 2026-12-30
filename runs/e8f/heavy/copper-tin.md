@@ -78,4 +78,4 @@ a finer grid (0.15) asked once for their energy, the crystal's symmetry taken ou
 | | 0.30 | 18 | -0.094812 | -0.090696 |
 
   From 18 and from 32 waves, 11 mH apart, the same comes out to 0.018 mH a cell (0.1 meV an atom). From only 4 waves, 75 mH out, it is 0.8 mH a cell
-  (5 meV an atom) off, so a cell wants more than that to start with: 0.35 gives every crystal here at least 9. Whether 0.15 itself is fine enough is not measured.
+  (5 meV an atom) off, so a cell wants more than that to start with: 0.35 gives every crystal here at least 8 (8 to 18). Whether 0.15 itself is fine enough is not measured.
