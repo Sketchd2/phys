@@ -1,0 +1,11 @@
+box l08 edge 12.8449980694 atoms 32
+energy -451.836097360224
+converged true steps 2 coarse 14 kept 1336 of 1360 gate 9.6e-8 resumed None ways 4
+seconds solve 1014 forces 0
+other pbe-df1 -2.032462414686
+other df1 -2.442024156444
+other cx 0.609248369637
+other df2 -3.690882055493
+other rev-df2 0.000000000000
+other optb88 -1.268802898317
+other optb86b -0.003769937705
