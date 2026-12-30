@@ -3,7 +3,7 @@
 Started 30 December 2026, branch `claude/copper-tin`. PBE, relativity on (the exact two-component operator, asked for here; the engine's defaults are
 untouched). Cells are solved by `examples/metal_cell.rs`, a cell a block of a text file.
 
-**Next step:** tin's two crystals by grids of waves, `tin/waves.sh`, running since 30 December (goes on where it stopped). No tin curve exists yet.
+**Next step:** copper's 35 cells (section 3), whose settings and cost are being measured; tin's grids of waves (`tin/waves.sh`) wait for that and go on where they stopped. No tin curve exists yet.
 
 **Settings used and not yet answered by the owner** (`solver.md`, section 9): 200 radial points at 2 bohr, 24 angles and lmax 16 off the crystal
 (16 and 12 in a perfect one), diffuse primitives cut at 0.1, levels filled over 0.01 hartree with the cold energy.
@@ -38,8 +38,32 @@ basis, on a machine doing other work too), so a grid of a hundred cannot be sett
 - **`learned::atoms`**: teaches the large network cells of loose atoms. A test's made-up law is learned; no copper has been solved for it yet.
 
 Forces with waves of any length were there already: on lithium they agree with a doubled cell to 3.9e-10, and with the free energy's slope
-(0.009454 against 0.009451). On copper this is still to be checked.
+(0.009454 against 0.009451). Copper is in section 3.
 
 **Nothing that was there has moved.** `dressed_unmoved` (a water by two solvers, in a repeating box, turning, in waves with levels filled in part, and
 eight waters with forces) built from the commit this branch began at and from now: every energy and force the same to the last bit. With
 relativity on as well: one water by the linear solver alone, in a box, turning and in waves (four answers, the same to the last bit). The whole suite has not been run on this branch.
+
+**Tin's first cell by waves** (white, 28 A^3, c/a 0.54, cheap basis): settled with 8 waves, then 70 asked for once, which moves the cold energy by 9.6 mH
+a cell, 65 meV an atom. That is more than what lies between the two crystals, so eight waves alone cannot tell them apart. Whether asking
+once is good enough for so large a change is what the next cells of `tin/waves.sh` are for.
+
+## 3. Copper: what its cells want before a law is taught
+
+`law/settings.sh`, `law/settings.txt`: the cell m13, four atoms moved from body-centred places, relativity on.
+
+- **The force is the free energy's slope**: one atom moved 0.02 bohr either way gives 0.002488 hartree a bohr, the solver 0.002491 (9 waves, cheap basis).
+- **Waves** (cheap basis; the forces' own size is 0.0114, all differences rms):
+
+| waves no further apart than, a bohr | waves | s | forces off the finest | cold energy an atom off the finest |
+|---|---|---|---|---|
+| 0.45 | 9 | 233 | 0.0008 (7%) | -1.2 mH |
+| 0.30 | 24 | 547 | 0.0002 (2%) | -1.1 mH |
+| 0.23 | 32 | 755 | | |
+
+  The finest is not known to be converged. Forces are good at 0.3; **energies are not**, 1 mH an atom being 29 meV.
+- **Basis and grid**: at 1e-4, cut 0.1 and 200,24,16 the forces are 0.0009 (8%) off the cheap ones, so the cheap settings will not do for a law.
+- **Cost as it is to be solved**: four atoms, 9 waves, 1480 s and **7.8 GB**.
+
+So the plan for the 35: cells with atoms moved, liquid-like cells and slabs with forces at 0.3; perfect crystals, which have no forces, settled at 0.45 with
+a finer grid (0.15) asked once for their energy, the crystal's symmetry taken out. `law/run.sh` splits them over machines.
