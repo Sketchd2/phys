@@ -3,3 +3,4 @@ cell m13 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 24
   0.00240433 0.01498363 -0.00395745
   0.01123501 0.01561486 -0.01014967
   0.00170176 -0.01021038 0.01389745
+cell c00 | 1e-4 0.1 0.01 200,24,16 apart:0.35@half relativistic denser apart:0.15@0.5 | atoms 4 ways 18 free -6621.87513410 cold -6621.87205133 heat 0.006166 fermi 0.80305 settled true full 3 coarse 11 left 2.5e-7 functions 560 kept 488 2305 s 7.0 GB | denser waves 20 free -6621.87013941 cold -6621.86484994 heat 0.010579 fermi 0.79746
