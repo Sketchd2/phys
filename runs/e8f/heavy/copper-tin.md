@@ -45,8 +45,16 @@ eight waters with forces) built from the commit this branch began at and from no
 relativity on as well: one water by the linear solver alone, in a box, turning and in waves (four answers, the same to the last bit). The whole suite has not been run on this branch.
 
 **Tin's first cell by waves** (white, 28 A^3, c/a 0.54, cheap basis): settled with 8 waves, then 70 asked for once, which moves the cold energy by 9.6 mH
-a cell, 65 meV an atom. That is more than what lies between the two crystals, so eight waves alone cannot tell them apart. Whether asking
-once is good enough for so large a change is what the next cells of `tin/waves.sh` are for.
+a cell, 65 meV an atom. That is more than what lies between the two crystals, so eight waves alone cannot tell them apart. Asking
+once is good enough all the same, by the runs after it (each difference in the cold energy, an atom, against 40 meV between the crystals):
+
+| changed | meV an atom |
+|---|---|
+| settled with 12 waves for 8, both asked at 8,8,14 (alone they differ by 64) | 1.4 |
+| asked at 12,12,20 (210 waves) for 8,8,14 (70) | 1.7 |
+| levels filled over 0.005 hartree for 0.01, asked at 12,12,20 | -2.2 |
+
+These are at one volume; how much of each is the same at every volume is not measured. White tin's curve follows (`tin/curves.sh`).
 
 ## 3. Copper: what its cells want before a law is taught
 
