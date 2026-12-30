@@ -15,7 +15,7 @@
 
 use super::hf::{product_cpu, HartreeFock};
 use super::integrals::one_electron;
-use super::linalg::product_nt;
+use super::linalg::{eigh, product_nt, Matrix};
 use super::scf::{diis_weights, parallel_in_turn, Fitted, Problem};
 
 /// Numbers by several indices, the last running fastest.
@@ -106,6 +106,7 @@ pub struct Coupled {
 
 /// CCSD(T) on a Hartree-Fock solution, the first `frozen` orbitals left out. `tolerance` is on the energy, hartree.
 pub fn coupled(problem: &Problem, hf: &HartreeFock, frozen: usize, tolerance: f64) -> Coupled {
+    let (clock, profile) = (std::time::Instant::now(), std::env::var_os("PHYS_PROFILE").is_some());
     let n = problem.basis.size;
     let (s, _, _) = one_electron(&problem.basis, &problem.nuclei);
     let fit = Fitted::new(&problem.basis, problem.auxiliary.as_ref().expect("an auxiliary basis"), &s);
@@ -118,8 +119,9 @@ pub fn coupled(problem: &Problem, hf: &HartreeFock, frozen: usize, tolerance: f6
         let c = Tensor { dims: vec![with.len(), n], a: with.flat_map(|q| (0..n).map(move |i| hf.c[i * m + q])).collect() };
         contract("pmk,qm->pqk", &half, &c)
     };
-    let (loo, lov, lvv) = (table(frozen, o, frozen..occupied), table(frozen, o, occupied..m), table(occupied, v, occupied..m));
+    let whole = (table(frozen, o, frozen..occupied), table(frozen, o, occupied..m), table(occupied, v, occupied..m));
     drop(fit);
+    let (loo, lov, lvv) = fewer(whole, FAINT);
     let nk = lvv.dims[2];
     let oooo = contract("ijx,klx->ijkl", &loo, &loo);
     let ovoo = contract("iax,jkx->iajk", &lov, &loo);
@@ -240,8 +242,36 @@ pub fn coupled(problem: &Problem, hf: &HartreeFock, frozen: usize, tolerance: f6
         converged = (now - e).abs() < tolerance && step < tolerance.sqrt();
         e = now;
     }
+    if profile {
+        eprintln!("  coupled: {o} and {v} orbitals, {nk} directions; {iterations} iterations by {:.1} s", clock.elapsed().as_secs_f64());
+    }
     let triples = triples(&t1, &t2, &ijab, &ovvv, &ovoo, eo, ev);
+    if profile {
+        eprintln!("  coupled: triples by {:.1} s", clock.elapsed().as_secs_f64());
+    }
     Coupled { mp2, ccsd: e, triples, converged, iterations }
+}
+
+/// Directions of the fitted table that hold less than this, hartree summed over every pair of orbitals, are left out. The
+/// fitting set is made for the cores' sharp densities as well, and most of it says nothing of the outer electrons: on a
+/// water, 1e-6 moves the energies by under 1e-7 (`the_faint_directions_do_not_matter`).
+const FAINT: f64 = 1e-6;
+
+/// The three tables on as few directions as hold all but `faint` of them.
+fn fewer(t: (Tensor, Tensor, Tensor), faint: f64) -> (Tensor, Tensor, Tensor) {
+    let nk = t.0.dims[2];
+    let mut held = Matrix::zeros(nk);
+    for (t, by) in [(&t.0, 1.0), (&t.1, 2.0), (&t.2, 1.0)] {
+        let turned = Tensor { dims: vec![t.a.len() / nk, nk], a: t.a.clone() }.turned(&[1, 0]);
+        let mut part = vec![0.0; nk * nk];
+        product_cpu(&turned.a, &turned.a, nk, nk, t.a.len() / nk, &mut part);
+        held.a.iter_mut().zip(&part).for_each(|(x, y)| *x += by * y);
+    }
+    let (values, vectors) = eigh(&held);
+    let kept: Vec<usize> = (0..nk).filter(|k| values[*k] > faint).collect();
+    let onto = Tensor { dims: vec![kept.len(), nk], a: kept.iter().flat_map(|k| (0..nk).map(|i| vectors.get(i, *k)).collect::<Vec<_>>()).collect() };
+    let on = |t: Tensor| contract("pqk,xk->pqx", &t, &onto);
+    (on(t.0), on(t.1), on(t.2))
 }
 
 /// `sum_cd (ac|bd) tau_ijcd` with each `(ac|` dressed by the singles, `L_ac - sum_k t_ka L_kc`: the integrals between four
