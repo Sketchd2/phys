@@ -1,0 +1,14 @@
+# vdW-DF2's ice on W3, 64 waters: spread/liquid/ice-64.txt as phys-crystal hear writes it; the lone water by learned::alone
+ways 1.5
+alone 220 -0.235 0.005
+alone 250 -0.239 0.004
+alone 280 -0.243 0.004
+crystal 220 226.900301 0.58199 0.00398
+crystal 250 226.900301 0.35824 0.00503
+crystal 280 226.900301 0.11370 0.00769
+crystal 220 233.775607 0.56284 0.00368
+crystal 250 233.775607 0.34025 0.00481
+crystal 280 233.775607 0.09050 0.00707
+crystal 220 240.788414 0.58254 0.00373
+crystal 250 240.788414 0.35811 0.00471
+crystal 280 240.788414 0.10274 0.00674
