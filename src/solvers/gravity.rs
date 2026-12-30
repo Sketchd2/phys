@@ -105,6 +105,7 @@ impl Cell {
     }
 }
 
+#[derive(Clone)]
 pub struct Octree {
     cells: Vec<Cell>,
     pub params: GravityParams,
@@ -510,6 +511,51 @@ pub fn step_leapfrog(bodies: &mut [Body], dt: f64, params: GravityParams) -> Sol
         outside: after.momentum - before.momentum,
         unrest,
     }
+}
+
+/// EXPERIMENT (`docs/experiments/planet-collapse.md`): rock held by its own
+/// gravity that also pushes back and heats when it is crushed.
+pub fn step_condensed(
+    bodies: &mut [Body],
+    dt: f64,
+    params: GravityParams,
+    c: crate::eos::Condensed,
+) -> SolveReport {
+    use crate::solvers::hydro;
+    let before = crate::solvers::measure(bodies, 0.0);
+    let k = bodies.iter().filter(|b| b.mass > 0.0).count().max(1);
+    let mass: f64 = bodies.iter().map(|b| b.mass).sum();
+    let hp = hydro::HydroParams { h: 1.3 * (mass / k as f64 / c.rest_density).cbrt(), cooling: false, ..Default::default() };
+    let eos = vec![crate::eos::Eos::Condensed(c); bodies.len()];
+    let mut done = 0.0;
+    let mut out = SolveReport::default();
+    while done < dt && out.steps < 512 {
+        // Priced at twice rest density: the middle of a planet is squeezed.
+        let fastest = bodies.iter().map(|b| b.vel.norm()).fold(0.0, f64::max);
+        let h = (std::env::var("CFL").ok().and_then(|p| p.parse().ok()).unwrap_or(0.3) * hp.h / (c.sound_speed(2.0 * c.rest_density) + fastest)).min(dt - done);
+        let tree = Octree::build(bodies, params);
+        let acc: Vec<Vec3> = {
+            let view: &[Body] = bodies;
+            hydro::spread(view.len(), || tree.clone(), |t, i| t.acceleration(view[i].pos, view[i].vel, i as i32))
+        };
+        out.unrest = acc.iter().map(|a| a.norm()).fold(0.0, f64::max);
+        for (b, a) in bodies.iter_mut().zip(acc) {
+            b.vel += a.scale(h);
+        }
+        if std::env::var_os("SLOW").is_some() {
+            out.interactions += hydro::step_with(bodies, h, hp, &eos, &[]).interactions;
+        } else {
+            hydro::step_ball(bodies, h, hp, c);
+        }
+        out.steps += 1;
+        done += h;
+    }
+    out.before = before;
+    out.after = crate::solvers::measure(bodies, 0.0);
+    out.outside = out.after.momentum - out.before.momentum;
+    out.dt_used = done;
+    if std::env::var_os("TALK").is_some() { let mut r: Vec<f64> = bodies.iter().map(|b| b.pos.norm()).collect(); r.sort_by(|a, b| a.partial_cmp(b).unwrap()); eprintln!("solve dt {dt:.1} done {done:.1} steps {} soft {:.2e} r10 {:.2e} r50 {:.2e} r90 {:.2e} L {:.2e}", out.steps, params.softening, r[r.len()/10], r[r.len()/2], r[r.len()*9/10], bodies.iter().fold(crate::math::Vec3::ZERO, |a, b| a + b.pos.cross(b.vel).scale(b.mass)).norm()); }
+    out
 }
 
 /// Total mechanical energy, for drift diagnostics.

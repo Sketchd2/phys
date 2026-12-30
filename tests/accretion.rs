@@ -56,7 +56,7 @@ fn a_ball_in_orbit(seed: u64) -> (World, NodeIdx) {
     let spec = SampleSpec::new(64, Profile::Uniform, MassSpectrum::Equal, BodyKind::Grain);
     let star = Matter::neutral(2.0e30, 7.0e8, 5800.0, Composition::primordial());
     let mut w = World::new(Tree::new(seed, star, Tier::Stellar, spec), 20.0);
-    w.pace_fixed(500.0);
+    w.pace_fixed(std::env::var("PACE").ok().and_then(|p| p.parse().ok()).unwrap_or(500.0));
     let sun = w.tree.root;
     w.tree.refine(sun);
     let ball = w.tree.promote(sun, 0, spec);
@@ -69,7 +69,7 @@ fn a_ball_in_orbit(seed: u64) -> (World, NodeIdx) {
         n.matter.internal_energy = 0.05 * n.matter.gravitational_binding.abs();
         n.motion.offset = v3(1.496e11, 0.0, 0.0);
         n.motion.velocity = v3(0.0, 29_780.0, 0.0);
-        n.spec.count = 256;
+        n.spec.count = std::env::var("COUNT").ok().and_then(|p| p.parse().ok()).unwrap_or(256);
     }
     let silica = w
         .substances
@@ -116,10 +116,24 @@ fn a_loose_ball_of_matter_in_orbit_becomes_a_planet() {
 
     let mut became: Option<(usize, f64)> = None;
     let mut smallest = f64::INFINITY;
-    for frame in 0..200 {
+    for frame in 0..std::env::var("STEPS").ok().and_then(|p| p.parse().ok()).unwrap_or(200usize) {
         w.step_frame(GENEROUS_US);
+        if let Some(ms) = std::env::var("NAP").ok().and_then(|p| p.parse().ok()) { std::thread::sleep(std::time::Duration::from_millis(ms)); }
         film.take(&w);
         let size = size_of(&w, ball);
+        if std::env::var_os("NOSWAP").is_some() && frame % 25 == 0 {
+            let n = &w.tree.nodes[ball.get()];
+            let m: f64 = n.bodies.iter().map(|b| b.mass).sum();
+            let c = n.bodies.iter().fold(v3(0.0,0.0,0.0), |a, b| a + b.pos.scale(b.mass / m));
+            let mut r: Vec<f64> = n.bodies.iter().map(|b| (b.pos - c).norm()).collect();
+            r.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            let (mut xx, mut yy, mut zz, mut ke) = (0.0, 0.0, 0.0, 0.0);
+            for b in &n.bodies { let d = b.pos - c; xx += d.x*d.x; yy += d.y*d.y; zz += d.z*d.z; ke += 0.5*b.mass*b.vel.norm2(); }
+            let (hi, lo) = (xx.max(yy).max(zz), xx.min(yy).min(zz));
+            let t: f64 = n.bodies.iter().map(|b| b.temperature).sum::<f64>() / n.bodies.len() as f64;
+            let q = |f: f64| r[((r.len()-1) as f64 * f) as usize];
+            println!("  t {:>6.0} s  size {:.3e}  r50 {:.3e}  r90 {:.3e}  far {:.3e}  axis ratio {:.2}  ke {:.2e}  T {:.0} K  n {} kind {:?} r_body {:.2e}", w.time, size, q(0.5), q(0.9), q(1.0), (hi/lo).sqrt(), ke, t, n.bodies.len(), n.bodies[0].kind, n.bodies[0].radius);
+        }
         smallest = smallest.min(size);
         if became.is_none() && w.tree.nodes[ball.get()].morphology.is_some() {
             became = Some((frame, size));

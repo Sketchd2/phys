@@ -742,6 +742,29 @@ pub fn step_indexed(
             rho[i] += c.rest_density * inside_walls(solid, &walls, bodies[i].pos, i, params.h);
         }
     }
+    // EXPERIMENT: a free surface. The neighbours' centre of mass, off to one side,
+    // says how much of the kernel is empty space (Reinhardt & Stadel 2017).
+    let ball = !params.cooling && walls.is_empty() && condensed.iter().all(|c| *c);
+    if ball && std::env::var_os("NOEDGE").is_none() {
+        let table = edge_table();
+        let grid = NeighbourGrid::build(bodies, 2.0 * params.h);
+        let mut nb = Vec::new();
+        for i in 0..n {
+            grid.neighbours(bodies[i].pos, &mut nb);
+            let (mut m0, mut m1) = (0.0, Vec3::ZERO);
+            for &j in nb.iter() {
+                let d = bodies[j as usize].pos - bodies[i].pos;
+                let w = bodies[j as usize].mass * kernel(d.norm(), params.h);
+                m0 += w;
+                m1 += d.scale(w);
+            }
+            if m0 > 0.0 {
+                let off = m1.norm() / m0 / params.h;
+                let full = table.iter().find(|(o, _)| *o <= off).map(|(_, f)| *f).unwrap_or(1.0);
+                rho[i] /= full;
+            }
+        }
+    }
     let mut pressure = vec![0.0; n];
     let mut cs = vec![0.0; n];
     for i in 0..n {
@@ -757,6 +780,7 @@ pub fn step_indexed(
     let mut dw = vec![0.0; n];
     let mut nb = Vec::with_capacity(128);
     let mut interactions = 0u64;
+    let mut pairs: Vec<(u32, u32, Vec3, f64, f64)> = Vec::new();
 
     for i in 0..n {
         grid.neighbours(bodies[i].pos, &mut nb);
@@ -805,7 +829,21 @@ pub fn step_indexed(
             if matches!(eos_at(eos, i), Eos::Condensed(_)) {
                 dw[i] += pressure[i] / (rho[i] * rho[i]) * bj.mass * grad * v_ij.dot(dir);
             }
+            if ball { pairs.push((i as u32, jj, dir, bj.mass * grad * visc, bj.mass * grad)); }
             interactions += 1;
+        }
+    }
+
+    if ball {
+        // EXPERIMENT: work is force times the velocity it acted through, which is
+        // the step's middle one and not its first.
+        du.iter_mut().for_each(|x| *x = 0.0);
+        dw.iter_mut().for_each(|x| *x = 0.0);
+        for (i, j, dir, fv, g) in pairs {
+            let (i, j) = (i as usize, j as usize);
+            let mid = (bodies[i].vel + acc[i].scale(0.5 * dt)) - (bodies[j].vel + acc[j].scale(0.5 * dt));
+            du[i] += 0.5 * fv * mid.dot(dir);
+            dw[i] += pressure[i] / (rho[i] * rho[i]) * g * mid.dot(dir);
         }
     }
 
@@ -1028,5 +1066,118 @@ mod tests {
         }
         println!("  a floor integrated on the kernel's points: worst {worst:.4} of a whole kernel off the plane's closed form");
         assert!(worst < 0.03, "{worst}");
+    }
+}
+
+/// EXPERIMENT: for a parcel a distance under a flat surface, how far off centre
+/// its neighbours sit (in smoothing lengths) and how full its kernel is.
+fn edge_table() -> &'static Vec<(f64, f64)> {
+    static T: std::sync::OnceLock<Vec<(f64, f64)>> = std::sync::OnceLock::new();
+    T.get_or_init(|| {
+        // Area density of the kernel over a plane at height z.
+        let slab = |z: f64| -> f64 {
+            let k = 400;
+            (0..k).map(|a| { let s = (a as f64 + 0.5) * 2.0 / k as f64; 2.0 * std::f64::consts::PI * s * kernel((s * s + z * z).sqrt(), 1.0) * 2.0 / k as f64 }).sum()
+        };
+        let m = 200;
+        let zs: Vec<(f64, f64)> = (0..2 * m).map(|a| { let z = -2.0 + (a as f64 + 0.5) * 2.0 / m as f64; (z, slab(z) * 2.0 / m as f64) }).collect();
+        // From the surface itself down to where the kernel is full.
+        (0..=m).map(|a| {
+            let depth = a as f64 * 2.0 / m as f64;
+            let (f, o) = zs.iter().filter(|(z, _)| *z < depth).fold((0.0, 0.0), |(f, o), (z, w)| (f + w, o - z * w));
+            (o / f, f)
+        }).collect()
+    })
+}
+
+/// EXPERIMENT: `f(i)` for every i, over the machine's cores, in order.
+pub fn spread<S, T: Send>(n: usize, make: impl Fn() -> S + Sync, f: impl Fn(&mut S, usize) -> T + Sync) -> Vec<T> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    const BLOCK: usize = 256;
+    let mut parts: Vec<(usize, Vec<T>)> = std::thread::scope(|s| {
+        let hands: Vec<_> = (0..std::thread::available_parallelism().map(|c| c.get()).unwrap_or(1)).map(|_| s.spawn(|| {
+            let mut own = make();
+            let mut got = Vec::new();
+            loop {
+                let a = next.fetch_add(BLOCK, std::sync::atomic::Ordering::Relaxed);
+                if a >= n { break got; }
+                got.push((a, (a..(a + BLOCK).min(n)).map(|i| f(&mut own, i)).collect::<Vec<T>>()));
+            }
+        })).collect();
+        hands.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    parts.sort_by_key(|p| p.0);
+    parts.into_iter().flat_map(|p| p.1).collect()
+}
+
+/// EXPERIMENT: [`step_with`] for a ball of one condensed matter and nothing else,
+/// over every core. The same sums in the same order.
+pub fn step_ball(bodies: &mut [Body], dt: f64, params: HydroParams, c: crate::eos::Condensed) {
+    let n = bodies.len();
+    let h = params.h;
+    let table = edge_table();
+    let spacing = (bodies[0].mass / c.rest_density).cbrt();
+    let sum = lattice_sum(h, spacing);
+    let grid = NeighbourGrid::build(bodies, 2.0 * h);
+    let b: &[Body] = bodies;
+    let near: Vec<(Vec<u32>, f64)> = spread(n, Vec::new, |nb: &mut Vec<u32>, i| {
+        grid.neighbours(b[i].pos, nb);
+        let (mut m0, mut m1) = (0.0, Vec3::ZERO);
+        let mut keep = Vec::with_capacity(96);
+        for &j in nb.iter() {
+            let d = b[j as usize].pos - b[i].pos;
+            let r = d.norm();
+            if r >= 2.0 * h { continue; }
+            let w = b[j as usize].mass * kernel(r, h);
+            m0 += w;
+            m1 += d.scale(w);
+            keep.push(j);
+        }
+        let off = m1.norm() / m0 / h;
+        let full = table.iter().find(|(o, _)| *o <= off).map(|(_, f)| *f).unwrap_or(1.0);
+        (keep, m0 / sum / full)
+    });
+    let state: Vec<(f64, f64)> = near.iter().zip(b).map(|(x, b)| state_of(b, x.1, Eos::Condensed(c), params.gamma)).collect();
+    let pair = |i: usize, j: usize| -> Option<(Vec3, f64, f64, f64)> {
+        let d = b[i].pos - b[j].pos;
+        let r = d.norm();
+        if j == i || r <= 0.0 || r >= 2.0 * h { return None; }
+        let (ri, rj) = (near[i].1, near[j].1);
+        let term = state[i].0 / (ri * ri) + state[j].0 / (rj * rj);
+        let vr = (b[i].vel - b[j].vel).dot(d);
+        let visc = if vr < 0.0 {
+            let mu = h * vr / (r * r + 0.01 * h * h);
+            (-params.alpha * (0.5 * (state[i].1 + state[j].1)) * mu + params.beta * mu * mu) / (0.5 * (ri + rj))
+        } else { 0.0 };
+        Some((d.scale(1.0 / r), term, visc, b[j].mass * kernel_grad(r, h)))
+    };
+    let acc: Vec<Vec3> = spread(n, || (), |_, i| {
+        let mut a = Vec3::ZERO;
+        for &j in &near[i].0 {
+            if let Some((dir, term, visc, g)) = pair(i, j as usize) { a += dir.scale(-(g * (term + visc))); }
+        }
+        a
+    });
+    let work: Vec<(f64, f64)> = spread(n, || (), |_, i| {
+        let (mut du, mut dw) = (0.0, 0.0);
+        for &j in &near[i].0 {
+            let j = j as usize;
+            if let Some((dir, _, visc, g)) = pair(i, j) {
+                let mid = ((b[i].vel + acc[i].scale(0.5 * dt)) - (b[j].vel + acc[j].scale(0.5 * dt))).dot(dir);
+                du += 0.5 * g * visc * mid;
+                dw += state[i].0 / (near[i].1 * near[i].1) * g * mid;
+            }
+        }
+        (du, dw)
+    });
+    for i in 0..n {
+        let b = &mut bodies[i];
+        b.vel += acc[i].scale(dt);
+        b.pos += b.vel.scale(dt);
+        let heat = work[i].0 * dt * b.mass;
+        b.internal_energy += heat + work[i].1 * dt * b.mass;
+        let mu = b.composition.mean_molecular_mass(b.temperature);
+        let particles = if mu > 0.0 { b.mass / mu } else { 0.0 };
+        if particles > 0.0 { b.temperature = (b.temperature + heat / (1.5 * particles * K_B)).max(2.725); }
     }
 }

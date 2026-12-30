@@ -1122,6 +1122,7 @@ impl World {
     /// mixture's business, and `bake_surface` already answers it by presenting
     /// no solid for a node that holds none.
     pub fn assess_surface(&mut self, idx: NodeIdx) -> bool {
+        if std::env::var_os("NOSWAP").is_some() { return false; }
         if idx.is_none() || !self.tree.nodes[idx.get()].alive {
             return false;
         }
@@ -1176,6 +1177,17 @@ impl World {
         let packed = self.packing_at(idx, radius).unwrap_or(0.0);
         if !(packed >= Self::RANDOM_LOOSE_PACKING) {
             return false;
+        }
+        // EXPERIMENT: and it has stopped falling in: what its parts still move with
+        // is under a hundredth of what holds it together.
+        if std::env::var_os("CRUSH").is_some() {
+            let b = &self.tree.nodes[idx.get()].bodies;
+            let m: f64 = b.iter().map(|b| b.mass).sum();
+            if m > 0.0 {
+                let v = b.iter().fold(crate::math::Vec3::ZERO, |a, b| a + b.vel.scale(b.mass / m));
+                let ke: f64 = b.iter().map(|b| 0.5 * b.mass * (b.vel - v).norm2()).sum();
+                if ke > 0.01 * 0.6 * crate::units::G * mass * mass / radius { return false; }
+            }
         }
         // It is a body now, so its matter is brought into step with the detail
         // that made it one before anything is written down. `Tree::settle` is
@@ -2134,7 +2146,9 @@ impl World {
             } else {
                 f64::INFINITY
             };
-            return moving.min(pushed).min(coupled).min(self.floated(idx)).min(self.lake_cadence(idx));
+            // EXPERIMENT: solved every frame while filming.
+            let live = std::env::var("LIVE").ok().and_then(|p| p.parse().ok()).unwrap_or(f64::INFINITY);
+            return moving.min(live).min(pushed).min(coupled).min(self.floated(idx)).min(self.lake_cadence(idx));
         }
         n.matter.characteristic_time(n.matter.radius)
     }
@@ -3355,6 +3369,8 @@ impl World {
         // promoted children — those answer with their own law and are not the
         // node's liquid.
         let liquid_node = self.tree.nodes[idx.get()].matter.mixture.in_phase(crate::chem::Phase::Liquid) > 0.0;
+        let crush = std::env::var_os("CRUSH")
+            .and_then(|_| crate::eos::Eos::of_matter(&self.tree.nodes[idx.get()].matter, &self.substances).condensed());
         let stand_in: Vec<bool> =
             self.tree.nodes[idx.get()].children.iter().map(|c| !c.is_none()).collect();
         // **A packed solid is not a fluid, whether or not anything built it.**
@@ -3469,7 +3485,11 @@ impl World {
                     // observer could resolve the difference.
                     quadrupole: tier >= Tier::Planetary,
                 };
-                solvers::gravity::step_leapfrog(bodies, dt, params)
+                // EXPERIMENT: rock under its own gravity also pushes back.
+                match crush {
+                    Some(c) => solvers::gravity::step_condensed(bodies, dt, params, c),
+                    None => solvers::gravity::step_leapfrog(bodies, dt, params),
+                }
             }
             SolverKind::Hydro => {
                 // **The equation of state, applied outside its validity, says

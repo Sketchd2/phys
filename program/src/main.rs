@@ -182,7 +182,23 @@ fn take_picture(events: &Receiver<Event>, test: Option<&mut Running>, how: &Shoo
     let mut moves = how.moves.iter();
     let mut wait = 0u64;
     let mut wrong: Option<String> = None;
+    let seq = std::env::var("SEQ").ok();
+    let turn: f64 = std::env::var("TURN").ok().and_then(|t| t.parse().ok()).unwrap_or(0.0);
+    let mut last = u64::MAX;
     let mut session = attend(events, test, Duration::from_secs(120), |s| {
+        if let Some(dir) = &seq {
+            if s.known.number != last {
+                last = s.known.number;
+                let p = s.picture(&optics, how.size.0, how.size.1);
+                let _ = screen.shoot(&p, &phys_program::hud::Words::none()).save(&format!("{dir}/{:06}.png", s.known.instant.round() as u64));
+                if turn != 0.0 {
+                    let mut h = Hands::default();
+                    h.orbit = [turn, 0.0];
+                    s.step(1.0, &h, true);
+                }
+            }
+            return last >= how.frames;
+        }
         if s.known.number < how.frames.max(1) {
             return false;
         }
