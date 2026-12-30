@@ -9,8 +9,9 @@ and `runs/TEAM.md`. The engine's defaults stay until it is seen what comes of it
 - [x] The small network, `liquid/R1.surface`, taught by the mean of 3 and 5 on 9,727 arrangements in 30 minutes: 29 meV/A and 0.57 meV an atom off its teachers;
   against the electrons' own boxes no kind of box is off by more than 0.05 kcal/mol a molecule, ice among them.
 - [x] R1's runs (`liquid/r1/`): a third of the hot states lost, so not used but to teach from.
-- [ ] **The second small network, `liquid/R2.surface`**: taught by the parent since 23:56 AEST (scratchpad `rev/small2.log`), on from R1, with 379 glimpses twice and 1,279 arrangements of R1's own runs.
-- [ ] The liquid on R2: helpers 1, 2, 4, 5 `liquid.sh R2.surface r2 all:SEED cold:..` as before with seeds 5001.. and 5101..; 6 and 7 cold ones. If states are still lost, `gather.sh` and teach again.
+- [x] **The second small network, `liquid/R2.surface`**, on from R1 with 379 glimpses of its breaks and 1,279 arrangements of its own runs, 26 minutes: on the glimpses the worst atom is 480 meV/A off its teachers
+  (half of them under 172) where R1 was 2,490; on the electrons' boxes as good as before, no kind of box off by more than 0.05 kcal/mol a molecule.
+- [ ] The liquid on R2, on the helpers since 00:23 AEST on 31 December (`liquid.sh R2.surface r2 ..`): 1 all:5001 cold:5101 cold:5107; 2 all:5002 cold:5102 cold:5108; 4 all:5003 cold:5103 cold:5109; 5 all:5004 cold:5104 cold:5110; 6 cold:5105 cold:5111 cold:5113 cold:5114 cold:5115; 7 cold:5106 cold:5112 cold:5116 cold:5117 cold:5118. If states are still lost, `gather.sh` and teach again.
 - [ ] Ice on R2: `phys-crystal hear liquid/R2.surface runs/substances/water/crystals/ice-64.txt liquid/r2-heard.txt 1.5 230,265,300` (R1's was stopped; both have to be on one surface).
 - [ ] Boxes drawn from the new runs, liquid and ice, solved (`run.sh`), for the last correction of both; the crystal's as a line `moved` in the heard file.
 - [ ] Boiling and freezing at 1 to 200 bar: `CRYSTAL=r2-heard.txt phys-properties ..`. Then tell the owner, with a push notification.
