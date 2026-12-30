@@ -201,8 +201,9 @@ writes each one down.
 - No vapour, no change of melting with pressure, silica only.
 - **No slow tides.** Near misses are worked out (above), but a moon going round
   for years is not slowed or drawn in. That needs how fast rock creeps when
-  pressed for a long time, and neither the engine nor its plan has a law for it.
-  Not decided by the owner. The star's pull across a rock is left out too.
+  pressed for a long time, and the engine has no law for it yet.
+  The owner, 30 December: "That should be part of the logic that goes in the
+  description for the node". The star's pull across a rock is left out too.
 - Near misses still find each rock cold, round and not spinning, so a hot or
   melted one stretches less here than it should.
 - To settle here when the disc carries rocks from hit to hit: what a merged rock
