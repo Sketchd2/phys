@@ -1,0 +1,114 @@
+# Copper, tin and bronze from their electrons
+
+Started 30 December 2026, branch `claude/copper-tin`. PBE, relativity on (the exact two-component operator, asked for here; the engine's defaults are
+untouched). Cells are solved by `examples/metal_cell.rs`, a cell a block of a text file.
+
+**Next step:** gather copper's cells (section 3; five shares offered to December's helpers on 30 December, `law/shares/`) and teach the law; meanwhile tin's grids of waves, `tin/waves.sh` (goes on where it stopped). No tin curve exists yet.
+
+**Settings used and not yet answered by the owner** (`solver.md`, section 9): 200 radial points at 2 bohr, 24 angles and lmax 16 off the crystal
+(16 and 12 in a perfect one), diffuse primitives cut at 0.1, levels filled over 0.01 hartree with the cold energy.
+
+## 1. Tin as a metal
+
+White tin (a square post, `a, a, c`) and grey tin (diamond's arrangement) are one family: the same four places in the post, with `c/a` near 0.54 and
+`2^(1/2)`. So one program and one kind of cell serve both (`tin/cells.py`).
+
+What published PBE says, **read through search excerpts only** (arxiv.org cannot be reached from here):
+
+| | a, A | c/a | bulk modulus, GPa | source |
+|---|---|---|---|---|
+| white | 5.97 | 0.539 | | OpenMX, companion data of Tatsumi and others 2026 |
+| white | 5.939 (the excerpt's row has no headings) | 0.542 | | arXiv:2601.11177 |
+| grey | | | 35.8 | arXiv:2601.11177 |
+| white above grey | 40 and 42 meV an atom | | | arXiv:2010.07168, arXiv:2607.25978 |
+
+**The order of the two, and a trap.** White at 28 A^3 an atom (`c/a` 0.54) less grey at 36, meV an atom, relativity on, waves settled as below
+(`tin/curves.txt`, `tin/cut.txt`):
+
+| basis, cut, grid | white less grey |
+|---|---|
+| 1e-3, 0.1, 100 radial 12 angular lmax 8 (cheap) | **-360** (wrong order) |
+| 1e-4, 0.1, 200 radial 16 angular lmax 12 (to be used) | **+39.1** |
+| 1e-4, 0.1, 200 radial 24 angular lmax 16 | **+37.2** |
+| published PBE, each at its own best volume | +40, +42 |
+
+So nothing about tin's energies may be read from the cheap settings, except how they move with the waves. The two rows differ in basis and in grid, and which
+of them does it is being measured (`tin/cut.sh`). A finer grid of angles moves grey by 2.0 meV an atom, white by 0.02, so the grid to be used is fine
+enough; the cut at 0.05 is still being measured. The 39.1 is at two chosen
+volumes and not at the bottoms of the curves, so its agreement is not yet a result.
+
+**Waves** (cheap settings, cut 0.2, width 0.01, cold energy; `tin/waves.txt`), what each step moves, meV an atom:
+
+| | settling waves 8 to more | finer grid asked once | width 0.01 to 0.005 |
+|---|---|---|---|
+| white | 1.4 (12) | 1.7 (8,8,14 to 12,12,20) | -2.2 |
+| grey | 1.1 (18) | 2.2 (6,6,4 to 8,8,6) | not measured |
+
+White takes 36 minutes and 5.8 GB a cell at the full settings, grey 22 minutes and 5.3 GB.
+
+## 2. What the solver was given for this
+
+A metal needs many waves, and each wave of a cell of four tin atoms costs memory and time of its own (12 kinds of wave: 2.7 GB and 496 s in a cheap
+basis, on a machine doing other work too), so a grid of a hundred cannot be settled here. Three additions, all off by default:
+
+- **`Settings::denser`**: the potential is settled with few waves, then the levels of many are asked for in it once. The error is of second order in
+  what the density would still have changed. Lithium, from 2,2,2 to 4,2,2: few -14.9723404, asked -14.9607582, solved in full -14.9607622 hartree.
+  A crystal's own symmetries are found and each kind of wave is asked for once; the same as the whole grid to 1e-9.
+- **`Settings::together`**: all waves' densities and matrices in one pass over large pieces of the grid. The same as one by one to 1e-11 hartree in the
+  energy and 9e-15 in the forces (lithium). Five planted
+  defects were all caught by its test. **It gains little at two waves**: white tin, cheap basis, 77 s against 88 s, the same answer to 1e-10. Half of what
+  is left of a step on the grid is working out functions, half arithmetic; the set-up (6 s a wave) and the levels (6 s a wave) are now as large. More waves
+  should gain more, the images being shared; not measured.
+- **`learned::atoms`**: teaches the large network cells of loose atoms. A test's made-up law is learned; no copper has been solved for it yet.
+
+Forces with waves of any length were there already: on lithium they agree with a doubled cell to 3.9e-10, and with the free energy's slope
+(0.009454 against 0.009451). Copper is in section 3.
+
+**Nothing that was there has moved.** `dressed_unmoved` (a water by two solvers, in a repeating box, turning, in waves with levels filled in part, and
+eight waters with forces) built from the commit this branch began at and from now: every energy and force the same to the last bit. With
+relativity on as well: one water by the linear solver alone, in a box, turning and in waves (four answers, the same to the last bit). The whole suite has not been run on this branch.
+
+**Tin's first cell by waves** (white, 28 A^3, c/a 0.54, cheap basis): settled with 8 waves, then 70 asked for once, which moves the cold energy by 9.6 mH
+a cell, 65 meV an atom. That is more than what lies between the two crystals, so eight waves alone cannot tell them apart. Asking
+once is good enough all the same, by the runs after it (each difference in the cold energy, an atom, against 40 meV between the crystals):
+
+| changed | meV an atom |
+|---|---|
+| settled with 12 waves for 8, both asked at 8,8,14 (alone they differ by 64) | 1.4 |
+| asked at 12,12,20 (210 waves) for 8,8,14 (70) | 1.7 |
+| levels filled over 0.005 hartree for 0.01, asked at 12,12,20 | -2.2 |
+
+These are at one volume; how much of each is the same at every volume is not measured. White tin's curve follows (`tin/curves.sh`).
+
+## 3. Copper: what its cells want before a law is taught
+
+`law/settings.sh`, `law/settings.txt`: the cell m13, four atoms moved from body-centred places, relativity on.
+
+- **The force is the free energy's slope**: one atom moved 0.02 bohr either way gives 0.002488 hartree a bohr, the solver 0.002491 (9 waves, cheap basis).
+- **Waves** (cheap basis; the forces' own size is 0.0114, all differences rms):
+
+| waves no further apart than, a bohr | waves | s | forces off the finest | cold energy an atom off the finest |
+|---|---|---|---|---|
+| 0.45 | 9 | 233 | 0.0008 (7%) | -1.2 mH |
+| 0.30 | 24 | 547 | 0.0002 (2%) | -1.1 mH |
+| 0.23 | 32 | 755 | | |
+
+  The finest is not known to be converged. Forces are good at 0.3; **energies are not**, 1 mH an atom being 29 meV.
+- **Basis and grid**: at 1e-4, cut 0.1 and 200,24,16 the forces are 0.0009 (8%) off the cheap ones, so the cheap settings will not do for a law.
+- **Cost as it is to be solved**: four atoms, 9 waves, 1480 s and **7.8 GB**; eight atoms (l21), 9 waves, 5702 s and **13.3 GB**, both with forces.
+  One atom in a slab (s31), 25 waves, 167 s. All 35 reckoned at about 35 hours of one machine of four cores.
+
+So the plan for the 35: cells with atoms moved, liquid-like cells and slabs with forces at 0.3; perfect crystals, which have no forces, settled at 0.35 with
+a finer grid (0.15) asked once for their energy, the crystal's symmetry taken out. `law/run.sh` splits them over machines.
+
+**A crystal's energy by the finer grid asked once** (cheap basis, cold energy of the four atoms, hartree, less -6621.8):
+
+| cell | settled at | waves | its own | asked at 0.15 |
+|---|---|---|---|---|
+| c01, packed cube near rest | 0.45 | 18 | -0.100062 | -0.094616 |
+| | 0.30 | 32 | -0.089024 | -0.094633 |
+| c02, the same stretched | 0.45 | 4 | -0.015908 | -0.091476 |
+| | 0.30 | 18 | -0.094812 | -0.090696 |
+
+  From 18 and from 32 waves, 11 mH apart, the same comes out to 0.018 mH a cell (0.1 meV an atom). From only 4 waves, 75 mH out, it is 0.8 mH a cell
+  (5 meV an atom) off, so a cell wants more than that to start with: 0.35 gives every crystal here at least 8 (8 to 18). Whether 0.15 itself is fine enough is not measured.
