@@ -1,0 +1,53 @@
+        0 yr  rocks  100  biggest [0.025, 0.025, 0.025, 0.025]  hits 0  near misses 0, 0 left a mark  lost 0  energy -0.0e0  spin +0.0e0  fine steps 0  29µs
+going on from 39440 yr
+  1500000 yr  rocks   47  biggest [0.351, 0.226, 0.207, 0.197]  hits 85  near misses 141, 61 left a mark  lost 0  energy -6.5e-5  spin +2.9e-7  fine steps 2660044669  3949s
+  3000000 yr  rocks   49  biggest [0.351, 0.226, 0.207, 0.197]  hits 98  near misses 194, 68 left a mark  lost 0  energy -1.9e-4  spin +2.9e-7  fine steps 4435164451  6634s
+  3134503 yr  rocks   49  biggest [0.351, 0.226, 0.207, 0.197]  hits 98  near misses 200, 69 left a mark  lost 0  energy -2.0e-4  spin +2.9e-7  fine steps 4594318045  6840s
+going on from 3134503 yr
+  4338777 yr  rocks   63  biggest [0.384, 0.351, 0.269, 0.197]  hits 121  near misses 251, 74 left a mark  lost 1  energy -3.0e-4  spin +1.3e-4  fine steps 7699862517  6842s
+going on from 4338777 yr
+going on from 4338777 yr
+going on from 4338777 yr
+  4500000 yr  rocks   66  biggest [0.384, 0.351, 0.269, 0.197]  hits 123  near misses 259, 74 left a mark  lost 1  energy -3.2e-4  spin +1.3e-4  fine steps 8190788882  760s
+  5218112 yr  rocks   71  biggest [0.468, 0.398, 0.351, 0.184]  hits 131  near misses 310, 77 left a mark  lost 1  energy -3.6e-4  spin +1.3e-4  fine steps 10779989490  6480s
+going on from 5218112 yr
+  6000000 yr  rocks   87  biggest [0.486, 0.398, 0.351, 0.184]  hits 141  near misses 364, 80 left a mark  lost 3  energy -4.2e-4  spin +4.8e-4  fine steps 14256154434  6512s
+  6021389 yr  rocks   87  biggest [0.486, 0.398, 0.351, 0.184]  hits 141  near misses 365, 80 left a mark  lost 3  energy -4.2e-4  spin +4.8e-4  fine steps 14382821990  6720s
+going on from 6021389 yr
+  6290569 yr  rocks   88  biggest [0.486, 0.398, 0.351, 0.184]  hits 142  near misses 383, 80 left a mark  lost 3  energy -4.5e-4  spin +4.8e-4  fine steps 16012321668  6821s
+going on from 6290569 yr
+  6692516 yr  rocks  101  biggest [0.486, 0.398, 0.351, 0.184]  hits 151  near misses 404, 81 left a mark  lost 3  energy -4.8e-4  spin +4.8e-4  fine steps 18863048699  6720s
+going on from 6692516 yr
+  6955694 yr  rocks  107  biggest [0.486, 0.398, 0.351, 0.184]  hits 152  near misses 428, 81 left a mark  lost 3  energy -4.9e-4  spin +4.8e-4  fine steps 21154409179  6720s
+going on from 6955694 yr
+  7138867 yr  rocks  107  biggest [0.486, 0.398, 0.351, 0.184]  hits 153  near misses 445, 81 left a mark  lost 3  energy -4.9e-4  spin +4.8e-4  fine steps 22771689281  6720s
+going on from 7138867 yr
+  7373957 yr  rocks  114  biggest [0.486, 0.398, 0.351, 0.184]  hits 156  near misses 468, 83 left a mark  lost 3  energy -5.1e-4  spin +4.8e-4  fine steps 24952159488  6720s
+going on from 7373957 yr
+  7500000 yr  rocks  114  biggest [0.486, 0.398, 0.351, 0.184]  hits 156  near misses 479, 83 left a mark  lost 3  energy -5.1e-4  spin +4.8e-4  fine steps 26154219240  5526s
+  7543146 yr  rocks  113  biggest [0.487, 0.398, 0.351, 0.184]  hits 157  near misses 482, 83 left a mark  lost 3  energy -5.1e-4  spin +4.8e-4  fine steps 26560521870  6720s
+going on from 7543146 yr
+  7677201 yr  rocks  124  biggest [0.488, 0.398, 0.351, 0.184]  hits 162  near misses 497, 83 left a mark  lost 3  energy -5.2e-4  spin +4.8e-4  fine steps 27960838717  6720s
+going on from 7677201 yr
+  7806685 yr  rocks  132  biggest [0.494, 0.423, 0.351, 0.184]  hits 169  near misses 513, 85 left a mark  lost 5  energy -5.2e-4  spin +4.8e-4  fine steps 29677629465  6720s
+going on from 7806685 yr
+  7965493 yr  rocks  135  biggest [0.519, 0.423, 0.351, 0.184]  hits 178  near misses 533, 86 left a mark  lost 8  energy -5.3e-4  spin +1.2e-3  fine steps 31813680884  6720s
+going on from 7965493 yr
+going on from 8015295 yr
+  8103049 yr  rocks  141  biggest [0.519, 0.423, 0.351, 0.184]  hits 180  near misses 553, 87 left a mark  lost 10  energy -5.3e-4  spin +1.2e-3  fine steps 33629045024  6720s
+going on from 8103049 yr
+  8176578 yr  rocks  146  biggest [0.519, 0.423, 0.351, 0.184]  hits 184  near misses 565, 88 left a mark  lost 12  energy -5.4e-4  spin +1.3e-3  fine steps 34608004061  6971s
+going on from 8176578 yr
+  8314292 yr  rocks  153  biggest [0.519, 0.423, 0.352, 0.184]  hits 189  near misses 578, 88 left a mark  lost 14  energy -5.4e-4  spin +1.3e-3  fine steps 36525554896  6720s
+going on from 8314292 yr
+  8376550 yr  rocks  158  biggest [0.519, 0.423, 0.352, 0.184]  hits 192  near misses 587, 88 left a mark  lost 17  energy -5.4e-4  spin +1.4e-3  fine steps 37433595989  6720s
+going on from 8376550 yr
+  8440431 yr  rocks  165  biggest [0.519, 0.423, 0.352, 0.184]  hits 193  near misses 593, 88 left a mark  lost 17  energy -5.5e-4  spin +1.4e-3  fine steps 38411523516  6720s
+going on from 8440431 yr
+  8593092 yr  rocks  173  biggest [0.519, 0.423, 0.352, 0.184]  hits 195  near misses 609, 88 left a mark  lost 19  energy -5.6e-4  spin +2.2e-3  fine steps 40812830535  6720s
+going on from 8593092 yr
+  8722795 yr  rocks  177  biggest [0.530, 0.423, 0.352, 0.184]  hits 199  near misses 628, 88 left a mark  lost 19  energy -5.6e-4  spin +2.2e-3  fine steps 42956150323  6720s
+going on from 8722795 yr
+  8815353 yr  rocks  182  biggest [0.530, 0.423, 0.352, 0.184]  hits 200  near misses 645, 88 left a mark  lost 21  energy -5.6e-4  spin +2.2e-3  fine steps 44491178712  6720s
+going on from 8815353 yr
+  8881818 yr  rocks  201  biggest [0.530, 0.423, 0.352, 0.184]  hits 204  near misses 657, 88 left a mark  lost 22  energy -5.6e-4  spin +2.3e-3  fine steps 45525911119  6720s
