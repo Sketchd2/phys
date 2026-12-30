@@ -30,11 +30,12 @@ What published PBE says, **read through search excerpts only** (arxiv.org cannot
 | 1e-3, 0.1, 100 radial 12 angular lmax 8 (cheap) | **-360** (wrong order) |
 | 1e-4, 0.1, 200 radial 16 angular lmax 12 (to be used) | **+39.1** |
 | 1e-4, 0.1, 200 radial 24 angular lmax 16 | **+37.2** |
+| 1e-4, 0.05, 200 radial 16 angular lmax 12 | **+39.2** |
 | published PBE, each at its own best volume | +40, +42 |
 
 So nothing about tin's energies may be read from the cheap settings, except how they move with the waves. The two rows differ in basis and in grid, and which
-of them does it is being measured (`tin/cut.sh`). A finer grid of angles moves grey by 2.0 meV an atom, white by 0.02, so the grid to be used is fine
-enough; the cut at 0.05 is still being measured. The 39.1 is at two chosen
+of them does it is not measured yet (last in `tin/cut.sh`, after the curves). A finer grid of angles moves grey by 2.0 meV an atom, white by 0.02, so the grid to be used is fine
+enough; and with the cut at 0.05 both crystals move by 0.9 meV an atom and the gap by nothing, so 0.1 holds for tin. The 39.1 is at two chosen
 volumes and not at the bottoms of the curves, so its agreement is not yet a result.
 
 **Waves** (cheap settings, cut 0.2, width 0.01, cold energy; `tin/waves.txt`), what each step moves, meV an atom:
