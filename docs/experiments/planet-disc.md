@@ -209,3 +209,21 @@ writes each one down.
 - To settle here when the disc carries rocks from hit to hit: what a merged rock
   must keep (what it was made of, where it is hot, melted and crushed) and what
   can be dropped. The engine will need the same answer.
+
+## Near misses included (four runs, 114 minutes each)
+
+COUNT 100, EARTHS 2.5, 0.7 to 1.0 AU, BITS 400, HITHOURS 8, on the solver before
+`claude/orbits`. "Left a mark" is a near miss whose worked-out end differed
+enough from two points passing to be carried on.
+
+| Seed | Years | Rocks | Biggest (Earths) | Hits | Near misses (left a mark) | Energy |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 | 643,024 | 64 | 0.281 | 62 | 115 (41) | -1.2e-4 |
+| 11 | 692,737 | 67 | 0.175 | 50 | 101 (39) | -1.2e-4 |
+| 12 | 633,593 | 70 | 0.315 | 68 | 95 (27) | -1.2e-4 |
+| 13 | about 744,000, stopped by a time limit | 55 at 740,010 | 0.306, 0.367 after its last hit | 88 | not totalled | +5.2e-5 at 600,000 |
+
+Two near misses ended with the pair joined, both among rocks already bound by a
+scrape just before. The film is of seed 13 (`captions_n13.py`, `limits_n13.py`),
+keys `59,67,p74,82`, up to year 740,010. At 2,000 bits all four came out as in
+the run, except that the break-up left four pieces, not three.
