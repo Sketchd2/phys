@@ -1,11 +1,12 @@
 //! A crystal on the stored surface: given an arrangement near enough, where its atoms and its box's three
 //! sides come to rest, what holds it together there, and whether it holds at all (its waves).
 //!
-//! What a crystal's free energy is made of begins here: its still energy, and its waves, which are the whole of the rest
-//! where the swings are small. Which crystal is not found: it is given (`runs/substances/water/crystals`).
+//! What a crystal's free energy is made of is here: its still energy, its waves, which are the whole of the rest
+//! where the swings are small, and what it is beyond them ([`beyond`]). Which crystal is not found: it is given (`runs/substances/water/crystals`).
 
 use super::free::{KCAL, R};
-use super::{shared, Answer, Arrangement, Surface};
+use super::ring::{Boxes, Pace, Tie, Vessel};
+use super::{shared, Answer, Arrangement, Between, Surface};
 use crate::electrons::linalg::{eigh, Matrix};
 use crate::rng::{Purpose, Stream};
 
@@ -165,6 +166,91 @@ pub fn swinging(kelvins: &[f64], t: f64) -> f64 {
     w[3..].iter().map(|w| 0.5 * w + t * (1.0 - (-w / t).exp()).ln()).sum::<f64>() * R
 }
 
+/// The same of rings of `beads` places for each nucleus instead of true quantum ones, which is what the runs have.
+pub fn swinging_by(kelvins: &[f64], t: f64, beads: usize) -> f64 {
+    let mut w: Vec<f64> = kelvins.to_vec();
+    w.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+    let stiff = beads as f64 * t;
+    let ring: Vec<f64> = (0..beads).map(|k| 2.0 * stiff * (std::f64::consts::PI * k as f64 / beads as f64).sin()).collect();
+    w[3..].iter().map(|w| ring.iter().map(|r| 0.5 * t * ((r * r + w * w) / (stiff * stiff)).ln()).sum::<f64>()).sum::<f64>() * R
+}
+
+/// The field of a crystal's waves about its rest, hartree/bohr^2: what [`waves`] was found from, less the whole's moving.
+pub fn field(waves: &(Vec<f64>, Matrix), masses: &[f64]) -> Matrix {
+    let n = waves.0.len();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|a, b| waves.0[*a].abs().total_cmp(&waves.0[*b].abs()));
+    let mut still = vec![false; n];
+    order[..3].iter().for_each(|k| still[*k] = true);
+    let root = |i: usize| masses[i / 3 % masses.len()].sqrt();
+    let rows = shared(&(0..n).collect::<Vec<_>>(), |&i| {
+        let mut row = vec![0.0; n];
+        for k in (0..n).filter(|k| !still[*k]) {
+            let w = waves.0[k] * crate::liquid::K_B;
+            let of = w * w.abs() * waves.1.a[i * n + k] * root(i);
+            row.iter_mut().enumerate().for_each(|(j, r)| *r += of * waves.1.a[j * n + k]);
+        }
+        row.iter_mut().enumerate().for_each(|(j, r)| *r *= root(j));
+        row
+    });
+    let mut out = Matrix::zeros(n);
+    rows.iter().enumerate().for_each(|(i, r)| out.a[i * n..][..n].copy_from_slice(r));
+    out
+}
+
+/// How a crystal is carried from its waves to itself.
+#[derive(Debug, Clone, Copy)]
+pub struct Way {
+    /// Boxes at each stop, and the picoseconds each settles and is then heard for.
+    pub boxes: usize,
+    pub settle: f64,
+    pub keep: f64,
+    pub seed: u64,
+}
+
+/// What a crystal's free energy is beyond its still energy and its waves', kcal/mol of the whole box, and its error; and
+/// how it lies at each stop by the way, which only ever falls. `rest` is at rest and `waves` its own; `kelvin` its temperature.
+///
+/// The nuclei are held by the waves' field, by degrees given up for the surface, and what the two differ by is
+/// heard at Gauss's three stops. The rings are the runs' own, as many beads and as few of them asked about between molecules: what they
+/// leave out is left out of the liquid too.
+pub fn beyond(surface: &Surface, engine: &dyn Between, rest: &Arrangement, still: f64, waves: &(Vec<f64>, Matrix), kelvin: f64, way: Way) -> Result<(f64, f64, [(f64, f64); 3]), String> {
+    let off = 0.5 * 0.6f64.sqrt();
+    let stops = [(0.5 - off, 5.0 / 18.0), (0.5, 8.0 / 18.0), (0.5 + off, 5.0 / 18.0)];
+    let pull = field(waves, &surface.masses);
+    let vessels = (0..3 * way.boxes).map(|i| {
+        let stream = Stream::at(way.seed, i as u128, 1, Purpose::Velocities);
+        let mut v = Vessel::placed(surface, rest.at.clone(), rest.edge, kelvin, stream);
+        v.sides = rest.sides;
+        v.tie = Some(std::sync::Arc::new(Tie { share: stops[i % 3].0, rest: rest.at.clone(), pull: pull.clone() }));
+        v
+    }).collect();
+    let mut all = Boxes { surface, engine, boxes: vessels, pace: Pace::default(), spent: [0.0; 3], still: false };
+    // They are at rest already: only the forces are taken in.
+    all.begin(f64::INFINITY, 1);
+    let steps = |ps: f64| (1000.0 * ps / all.covers()).round() as usize;
+    let (settle, keep) = (steps(way.settle), steps(way.keep));
+    let mut heard = vec![Vec::with_capacity(keep); all.boxes.len()];
+    for i in 0..settle + keep {
+        all.step();
+        if i % 50 == 0 && all.boxes.iter().any(|b| !b.holds(surface)) {
+            return Err("a molecule of the crystal came apart".into());
+        }
+        if i >= settle {
+            all.boxes.iter().zip(&mut heard).for_each(|(b, h)| h.push(b.over_tie() - still));
+        }
+    }
+    // A stop's error by blocks of a fifth of a box's time, over all its boxes.
+    let at: [(f64, f64); 3] = std::array::from_fn(|k| {
+        let blocks: Vec<f64> = heard.iter().skip(k).step_by(3).flat_map(|h| h.chunks_exact((h.len() / 5).max(1)).map(|c| c.iter().sum::<f64>() / c.len() as f64 * KCAL)).collect();
+        let n = blocks.len() as f64;
+        let m = blocks.iter().sum::<f64>() / n;
+        (m, (blocks.iter().map(|b| (b - m).powi(2)).sum::<f64>() / (n * (n - 1.0))).sqrt())
+    });
+    let sum = |of: fn(&(f64, f64)) -> f64, by: f64| at.iter().zip(&stops).map(|(a, s)| (s.1 * of(a)).powf(by)).sum::<f64>();
+    Ok((sum(|a| a.0, 1.0), sum(|a| a.1, 2.0).sqrt(), at))
+}
+
 /// The program: `SURFACE CRYSTAL.txt OUT.txt [A.large]`. Brings each arrangement of a file to rest and says what it is there.
 pub fn run(args: Vec<String>) {
     let [surface, given, out, large @ ..] = &args[..] else { panic!("phys-crystal SURFACE CRYSTAL.txt OUT.txt [A.large]") };
@@ -270,5 +356,90 @@ mod tests {
         // Waves by themselves: hot, each is T ln(w/T).
         let one = [0.0, 0.0, 0.0, 10.0];
         assert!((swinging(&one, 1e4) / (R * 1e4 * (10.0f64 / 1e4).ln()) - 1.0).abs() < 1e-3);
+    }
+
+    /// Rings of few places are the true ones' as there are more of them, and one place is a thing without quanta.
+    #[test]
+    fn rings_swing_as_waves_do() {
+        let (w, t) = ([0.0, 0.0, 0.0, 300.0, 4900.0], 280.0);
+        let true_one = swinging(&w, t);
+        assert!((swinging_by(&w, t, 4000) - true_one).abs() < 1e-3);
+        assert!((swinging_by(&w, t, 1) - R * t * ((300.0f64 / t).ln() + (4900.0f64 / t).ln())).abs() < 1e-9);
+        assert!(swinging_by(&w, t, 34) < true_one && swinging_by(&w, t, 34) > true_one - 0.3);
+    }
+
+    /// Tied to the waves alone, rings of ice hold the energy that is known of them; and tied in part, with no bath at
+    /// all, they keep what they have, so the forces are the slope of the energy that is heard.
+    #[test]
+    fn a_tied_crystal_is_what_it_is_tied_to() {
+        let s = water();
+        let of = |a: &Arrangement| whole(&s, &|a| s.network.answer(a), a);
+        let ice = super::super::teach::arrangements(&s, include_str!("../../runs/substances/water/crystals/ice-8.txt")).expect("ice").remove(0).1;
+        let (rest, _, _) = still(&of, &ice, false, 1e-5);
+        let held = waves(&of, &rest, &s.masses);
+        let pull = field(&held, &s.masses);
+        let t = 280.0;
+        let boxes = |share: f64, many: usize, bathed: bool| {
+            let boxes = (0..many).map(|i| {
+                let mut v = Vessel::placed(&s, rest.at.clone(), rest.edge, t, Stream::at(4, i as u128, 1, Purpose::Velocities));
+                v.sides = rest.sides;
+                v.tie = Some(std::sync::Arc::new(Tie { share, rest: rest.at.clone(), pull: pull.clone() }));
+                v
+            }).collect();
+            let mut all = Boxes { surface: &s, engine: &s.network, boxes, pace: Pace::default(), spent: [0.0; 3], still: !bathed };
+            all.begin(f64::INFINITY, 1);
+            all
+        };
+        let mut all = boxes(0.0, 8, true);
+        (0..150).for_each(|_| all.step());
+        let mut mean = 0.0;
+        for _ in 0..350 {
+            all.step();
+            mean += all.boxes.iter().map(|b| b.tied()).sum::<f64>() / 8.0 / 350.0;
+        }
+        let beads = all.boxes[0].beads;
+        let stiff = beads as f64 * t;
+        let mut w = held.0.clone();
+        w.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+        let want: f64 = w[3..].iter().map(|w| (0..beads).map(|k| 0.5 * w * w * t / ((2.0 * stiff * (std::f64::consts::PI * k as f64 / beads as f64).sin()).powi(2) + w * w)).sum::<f64>()).sum::<f64>() * R;
+        println!("tied to the waves: {:.4} for {:.4} kcal/mol a molecule", mean * KCAL / 8.0, want / 8.0);
+        assert!((mean * KCAL / want - 1.0).abs() < 0.008);
+
+        // Warmed first, so that it has something to keep; and in steps half as long it keeps it four times as well.
+        let kept = [1.0, 0.5].map(|by| {
+            let mut all = boxes(0.5, 1, true);
+            (0..150).for_each(|_| all.step());
+            all.still = true;
+            all.pace.step *= by;
+            let begun = all.boxes[0].kept();
+            (0..(150.0 / by) as usize).map(|_| { all.step(); (all.boxes[0].kept() - begun).abs() }).fold(0.0f64, f64::max) / beads as f64 * KCAL / 8.0
+        });
+        println!("kept to {kept:.4?} kcal/mol a molecule");
+        assert!(kept[0] < 0.15 && kept[1] < 0.35 * kept[0], "{kept:?}");
+    }
+
+    /// What ice is has nothing to do with the field it is carried from: from its own waves, and from waves a
+    /// tenth faster, the free energy is one; and what it is over the field falls all the way.
+    #[test]
+    fn the_way_from_the_waves_does_not_matter() {
+        let s = water();
+        let of = |a: &Arrangement| whole(&s, &|a| s.network.answer(a), a);
+        let ice = super::super::teach::arrangements(&s, include_str!("../../runs/substances/water/crystals/ice-8.txt")).expect("ice").remove(0).1;
+        let (rest, e, _) = still(&of, &ice, false, 1e-5);
+        let own = waves(&of, &rest, &s.masses);
+        let t = 280.0;
+        let beads = super::super::ring::beads(t).0;
+        let way = Way { boxes: 3, settle: 0.4, keep: 1.6, seed: 9 };
+        let all: Vec<(f64, f64)> = [1.0, 1.1].iter().map(|by| {
+            let w = (own.0.iter().map(|w| w * by).collect::<Vec<f64>>(), own.1.clone());
+            let clock = std::time::Instant::now();
+            let (over, error, at) = beyond(&s, &s.network, &rest, e, &w, t, way).expect("ice that holds");
+            println!("waves {by} of its own: {:.4} by them and {:.4} +- {:.4} beyond, kcal/mol a molecule; at the stops {:?}; {:.0} s", swinging_by(&w.0, t, beads) / 8.0, over / 8.0, error / 8.0, at.map(|a| (a.0 / 8.0, a.1 / 8.0)), clock.elapsed().as_secs_f64());
+            assert!(at[0].0 > at[1].0 - 2.0 * at[1].1 && at[1].0 > at[2].0 - 2.0 * at[2].1);
+            ((swinging_by(&w.0, t, beads) + over) / 8.0, error / 8.0)
+        }).collect();
+        let error = all[0].1.hypot(all[1].1);
+        println!("{:.4} for {:.4}, +- {error:.4}", all[1].0, all[0].0);
+        assert!(error < 0.05 && (all[1].0 - all[0].0).abs() < 3.0 * error.max(0.01), "{all:?}");
     }
 }

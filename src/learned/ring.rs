@@ -15,6 +15,7 @@
 //! nothing inside a molecule does. The springs and the molecules' own energies then have no part in it.
 
 use super::{shared, Arrangement, Between, Surface};
+use crate::electrons::linalg::Matrix;
 use crate::liquid::K_B;
 use crate::rng::{Purpose, Stream};
 use std::sync::Arc;
@@ -41,6 +42,17 @@ impl Default for Pace {
 /// Beads a temperature needs, and how many of them what is between molecules is asked for.
 pub fn beads(kelvin: f64) -> (usize, usize) {
     ((9600.0 / kelvin).ceil().max(1.0) as usize, if kelvin < 450.0 { 3 } else { 1 })
+}
+
+/// Part of what holds a crystal's nuclei given over to the field of its own waves about where it rests: `share` of the
+/// surface and the rest of that field, on every bead. From none to all of the surface, what the two differ by, summed
+/// up by the way, is the free energy one is over the other (`super::crystal::beyond`).
+#[derive(Debug, Clone)]
+pub struct Tie {
+    pub share: f64,
+    pub rest: Vec<[f64; 3]>,
+    /// Hartree/bohr^2, every way of every atom by every other.
+    pub pull: Matrix,
 }
 
 /// One box: its state, its temperature, and its ring.
@@ -71,6 +83,9 @@ pub struct Vessel {
     own_pull: f64,
     between: f64,
     molecular_stretch: f64,
+    /// What else holds it, if anything, and that field's energy, a mean over the ring.
+    pub tie: Option<Arc<Tie>>,
+    tied: f64,
 }
 
 /// What a box says of itself at one instant.
@@ -172,6 +187,8 @@ impl Vessel {
             own_pull: 0.0,
             between: 0.0,
             molecular_stretch: 0.0,
+            tie: None,
+            tied: 0.0,
         }
     }
 
@@ -258,6 +275,29 @@ self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
         for (row, out) in self.waves.iter().zip(&mut self.inside) {
             mixed(row.iter().copied().zip(&forces), out);
         }
+        // The field is the same linear one for every bead, and so for every wave of the ring.
+        let Some(tie) = self.tie.clone() else { return };
+        self.tied = 0.0;
+        let root = (self.beads as f64).sqrt();
+        let n = 3 * tie.rest.len();
+        for (k, (x, f)) in self.place.iter().zip(&mut self.inside).enumerate() {
+            let off: Vec<f64> = x.iter().zip(&tie.rest).flat_map(|(x, r)| (0..3).map(move |i| x[i] - if k == 0 { r[i] * root } else { 0.0 })).collect();
+            for (i, f) in f.iter_mut().flatten().enumerate() {
+                let pull: f64 = tie.pull.a[i * n..][..n].iter().zip(&off).map(|(h, x)| h * x).sum();
+                self.tied += 0.5 * pull * off[i] / self.beads as f64;
+                *f = tie.share * *f - (1.0 - tie.share) * pull;
+            }
+        }
+    }
+
+    /// The energy of the field it is tied to, a mean over the ring.
+    pub fn tied(&self) -> f64 {
+        self.tied
+    }
+
+    /// The surface's energy, own and between, less that of the field it is tied to, a mean over the ring.
+    pub fn over_tie(&self) -> f64 {
+        self.own + self.between - self.tied
     }
 
     /// Takes in what the surface between molecules said of the drawn beads.
@@ -284,6 +324,7 @@ self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
         if asked.is_empty() {
             return;
         }
+        let scale = scale * self.tie.as_ref().map_or(1.0, |t| t.share);
         for (k, row) in &self.drawn {
             mixed(row.iter().map(|w| w * scale).zip(forces.iter().copied()), &mut self.outside[*k]);
         }
@@ -323,7 +364,8 @@ self.middles().chunks_exact(s.own.atoms).all(|x| s.own.whole(x))
     /// energy, every bead's own, and what is between molecules at the drawn beads for all of them.
     pub fn kept(&self) -> f64 {
         let hot = K_B * self.kelvin * self.beads as f64;
-        let mut out = self.beads as f64 * (self.own + self.between);
+        let share = self.tie.as_ref().map_or(1.0, |t| t.share);
+        let mut out = self.beads as f64 * (share * (self.own + self.between) + (1.0 - share) * self.tied);
         for k in 0..self.beads {
             let w = 2.0 * hot * (std::f64::consts::PI * k as f64 / self.beads as f64).sin();
             for ((x, v), m) in self.place[k].iter().zip(&self.speed[k]).zip(&self.masses) {
