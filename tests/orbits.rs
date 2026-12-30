@@ -1,0 +1,223 @@
+//! Bodies going round one that outweighs them (`solvers::orbits`).
+
+use phys::math::{v3, Vec3};
+use phys::persist::Kept;
+use phys::rng::Stream;
+use phys::solvers::orbits::*;
+use phys::state::Body;
+use phys::units::G;
+
+const AU: f64 = 1.495978707e11;
+const DAY: f64 = 86400.0;
+const YEAR: f64 = 3.15576e7;
+const STAR: f64 = 1.989e30;
+const EARTH: f64 = 5.972e24;
+
+fn body(mass: f64, radius: f64, pos: Vec3, vel: Vec3) -> Body {
+    Body { mass, radius, pos, vel, ..Default::default() }
+}
+
+fn ball(m: f64) -> f64 {
+    (0.75 * m / (std::f64::consts::PI * 2644.0)).cbrt()
+}
+
+/// A star and `n` rocks round it, stirred by `e`.
+fn disc(n: usize, m: f64, e: f64, seed: u64) -> Vec<Body> {
+    let mut r = Stream::at(seed, 0, 0, phys::rng::Purpose::Positions);
+    let mut b = vec![body(STAR, 7e8, Vec3::ZERO, Vec3::ZERO)];
+    for _ in 0..n {
+        let (a, t) = (r.range(0.7, 1.0) * AU, r.range(0.0, std::f64::consts::TAU));
+        let v = (G * STAR / a).sqrt();
+        let j = v3(r.normal(), r.normal(), 0.5 * r.normal()).scale(e * v);
+        b.push(body(m, ball(m), v3(a * t.cos(), a * t.sin(), 0.5 * e * a * r.normal()), v3(-v * t.sin(), v * t.cos(), 0.0) + j));
+    }
+    let p = b.iter().fold(Vec3::ZERO, |s, x| s + x.vel.scale(x.mass));
+    b[0].vel -= p.scale(1.0 / STAR);
+    b
+}
+
+#[test]
+fn what_outweighs_the_rest_is_measured() {
+    assert_eq!(heavy(&disc(5, EARTH, 0.01, 1)), Some(0));
+    let mut b = disc(5, EARTH, 0.01, 1);
+    b.swap(0, 3);
+    assert_eq!(heavy(&b), Some(3));
+    let two = vec![body(STAR, 7e8, Vec3::ZERO, Vec3::ZERO), body(0.5 * STAR, 7e8, v3(AU, 0.0, 0.0), Vec3::ZERO)];
+    assert_eq!(heavy(&two), None);
+    assert!(Orbits::of(&two, None).is_none());
+}
+
+/// One body round another is exact, however long the step.
+#[test]
+fn a_lone_orbit_comes_back_to_where_it_was() {
+    for e in [0.0, 0.3, 0.9] {
+        let (q, m) = (AU * (1.0 - e), STAR);
+        let v = (G * m / AU * (1.0 + e) / (1.0 - e)).sqrt();
+        let b = vec![body(m, 7e8, Vec3::ZERO, Vec3::ZERO), body(1.0, 1.0, v3(q, 0.0, 0.0), v3(0.0, v, 0.0))];
+        let year = std::f64::consts::TAU * (AU.powi(3) / (G * m)).sqrt();
+        for cuts in [1u32, 7, 50] {
+            let mut o = Orbits::of(&b, Some(year / cuts as f64)).unwrap();
+            for _ in 0..100 * cuts {
+                o.step(&mut Through);
+            }
+            let off = (o.bodies[0].pos - v3(q, 0.0, 0.0)).norm() / AU;
+            // Rounding alone: a solve 10^4 times stricter is off by as much. The
+            // nearer the star it goes, the more of the last digit it feels.
+            assert!(off < 1e-10 / (1.0 - e).powi(2), "stretch {e}, {cuts} steps a turn: {off:e} off after 100 turns");
+        }
+    }
+}
+
+/// The energy of a stirred disc wanders by under a millionth, and what may not
+/// change at all does not.
+#[test]
+fn a_stirred_disc_keeps_its_energy_and_its_spin() {
+    let b = disc(60, 0.04 * EARTH, 0.1, 3);
+    let mut o = Orbits::of(&b, Some(4.0 * DAY)).unwrap();
+    let (e, l, mut most) = (o.energy(), o.spin(), 0.0f64);
+    while o.time() < 1000.0 * YEAR {
+        o.step(&mut Through);
+        most = most.max(((o.energy() - e) / e).abs());
+    }
+    let turned = (o.spin() - l).norm() / l.norm();
+    println!("1,000 years: energy off by {most:.1e} at most, spin by {turned:.1e}, small steps {}", o.fine);
+    assert!(most < 1e-6 && turned < 1e-12, "{most:e} {turned:e}");
+    assert!(o.fine > 0, "nothing ever came near anything, so this tested nothing");
+}
+
+/// A moon's stretched orbit stays stretched, near enough to its planet that
+/// only small steps or the exact path will do.
+#[test]
+fn a_moon_keeps_its_orbit() {
+    struct Asks;
+    impl Meetings for Asks {
+        // Asking about every pass keeps it off the exact path.
+        fn within(&self, _: &Moving, _: &Moving) -> f64 { f64::INFINITY }
+        fn meet(&mut self, _: &Meeting) -> Option<Vec<Piece>> { None }
+    }
+    for e in [0.1, 0.4, 0.8] {
+        for exact in [false, true] {
+            let (m, k) = (0.2087 * EARTH, 0.0167 * EARTH);
+            let near = 1.1 * (ball(m) + ball(k));
+            let a = near / (1.0 - e);
+            let v = v3(0.0, (G * STAR / (0.8 * AU)).sqrt(), 0.0);
+            let u = v3(0.0, (G * (m + k) / a * (1.0 + e) / (1.0 - e)).sqrt(), 0.0);
+            let q = v3(0.8 * AU, 0.0, 0.0);
+            let part = k / (m + k);
+            let b = vec![
+                body(STAR, 7e8, Vec3::ZERO, Vec3::ZERO),
+                body(m, ball(m), q - v3(near * part, 0.0, 0.0), v - u.scale(part)),
+                body(k, ball(k), q + v3(near * (1.0 - part), 0.0, 0.0), v + u.scale(1.0 - part)),
+            ];
+            let mut o = Orbits::of(&b, Some(4.0 * DAY)).unwrap();
+            let shape = |o: &Orbits| ellipse(G * (m + k), o.bodies[1].pos - o.bodies[0].pos, o.bodies[1].vel - o.bodies[0].vel);
+            let (a0, e0) = shape(&o);
+            while o.time() < 5.0 * YEAR {
+                if exact { o.step(&mut Through) } else { o.step(&mut Asks) }
+            }
+            let (a1, e1) = shape(&o);
+            println!("stretch {e}, exact {exact}: size {:+.5}, stretch {e0:.4} -> {e1:.4}, small steps {}", a1 / a0 - 1.0, o.fine);
+            assert!((a1 / a0 - 1.0).abs() < 0.01 && (e1 - e0).abs() < 0.01);
+        }
+    }
+}
+
+/// Stopped, written down, read back and gone on with: the same to the bit as
+/// never stopped, through meetings and all.
+#[test]
+fn a_kept_run_goes_on_to_the_same_bit() {
+    #[derive(Debug)]
+    struct Run(Orbits);
+    impl Kept for Run {
+        const KIND: &'static str = "test orbits 1";
+        fn put(&self, w: &mut phys::wire::Writer) { self.0.put(w) }
+        fn get(r: &mut phys::wire::Reader) -> phys::wire::Result<Run> { Ok(Run(Orbits::get(r)?)) }
+    }
+    struct Other;
+    impl Kept for Other {
+        const KIND: &'static str = "something else";
+        fn put(&self, _: &mut phys::wire::Writer) {}
+        fn get(_: &mut phys::wire::Reader) -> phys::wire::Result<Other> { Ok(Other) }
+    }
+    let path = std::env::temp_dir().join(format!("phys-orbits-{}", std::process::id()));
+    assert!(Run::go_on(&path).unwrap().is_none(), "no file is a run not begun");
+    // Fat rocks, so that some meet.
+    let mut b = disc(60, 0.04 * EARTH, 0.05, 5);
+    b[1..].iter_mut().for_each(|x| x.radius *= 200.0);
+    let mut whole = Orbits::of(&b, Some(4.0 * DAY)).unwrap();
+    let mut parts = whole.clone();
+    for part in 0..10 {
+        for _ in 0..500 {
+            whole.step(&mut Join);
+            parts.step(&mut Join);
+        }
+        Run(parts).keep(&path).unwrap();
+        parts = Run::go_on(&path).unwrap().unwrap().0;
+        assert_eq!(whole.bodies, parts.bodies, "part {part}");
+        assert_eq!((whole.booked.to_bits(), whole.fine, whole.met), (parts.booked.to_bits(), parts.fine, parts.met));
+    }
+    println!("{} meetings, {} bodies left", whole.met, whole.bodies.len());
+    assert!(whole.met > 5);
+    assert!(Other::go_on(&path).is_err(), "another kind of run was taken for this one");
+    std::fs::remove_file(path).unwrap();
+}
+
+/// What meetings take is booked, and nothing is lost but energy.
+#[test]
+fn joining_keeps_mass_and_momentum_and_books_the_energy() {
+    let mut b = disc(60, 0.04 * EARTH, 0.05, 6);
+    b[1..].iter_mut().for_each(|x| x.radius *= 200.0);
+    let mut o = Orbits::of(&b, Some(4.0 * DAY)).unwrap();
+    let mass = |o: &Orbits| o.bodies.iter().map(|x| x.mass).sum::<f64>();
+    let p = |o: &Orbits| o.bodies.iter().fold(Vec3::ZERO, |s, x| s + x.vel.scale(x.mass));
+    let scale = b[1..].iter().map(|x| x.mass * x.vel.norm()).sum::<f64>();
+    let (m0, e0) = (mass(&o), o.energy());
+    // What the heavy one carries balances the rest, so it stands for both.
+    while o.time() < 50.0 * YEAR { o.step(&mut Join); }
+    let (_, v) = o.centre_at();
+    let all = p(&o) + v.scale(o.centre);
+    println!("met {}, energy {:.1e} of which booked {:.1e}, left over {:.1e}", o.met, (o.energy() - e0) / e0, o.booked / e0, (o.energy() - o.booked - e0) / e0);
+    assert!(o.met > 5);
+    assert!((mass(&o) / m0 - 1.0).abs() < 1e-13);
+    assert!(all.norm() < 1e-9 * scale, "{:e}", all.norm() / scale);
+    assert!(((o.energy() - o.booked - e0) / e0).abs() < 1e-6);
+}
+
+/// Taken up and put back, the caller's bodies are where they were.
+#[test]
+fn bodies_come_back_in_their_own_frame() {
+    let mut b = disc(9, EARTH, 0.01, 8);
+    b.swap(0, 4);
+    for x in b.iter_mut() { x.pos += v3(1e12, -3e11, 5e10); x.vel += v3(2e4, 1e3, -7e3); }
+    let was = b.clone();
+    let o = Orbits::of(&b, None).unwrap();
+    assert!(o.give(&mut b));
+    for (x, y) in b.iter().zip(&was) {
+        assert!((x.pos - y.pos).norm() < 1e-2 && (x.vel - y.vel).norm() < 1e-7, "{:?} {:?}", x.pos - y.pos, x.vel - y.vel);
+    }
+}
+
+/// Four at a time gives what the tree gives with nothing left out.
+#[test]
+fn every_pair_at_once_is_the_tree_with_nothing_left_out() {
+    use phys::solvers::{direct, gravity::{GravityParams, Octree}};
+    for n in [1usize, 2, 3, 4, 5, 63, 64, 200] {
+        let mut b = disc(n, EARTH, 0.1, n as u64);
+        b.remove(0);
+        let soft = 1e9;
+        let look = 5e9;
+        let (a, near) = direct::pulls(n, soft, |i| (b[i].pos, b[i].mass, look));
+        let mut t = Octree::build(&b, GravityParams { theta: 0.0, softening: soft, retarded: false, post_newtonian: false, quadrupole: false });
+        let most = b.iter().enumerate().map(|(i, x)| t.acceleration(x.pos, x.vel, i as i32)).collect::<Vec<_>>();
+        let size = most.iter().map(|x| x.norm()).fold(0.0, f64::max);
+        for (x, y) in a.iter().zip(&most) {
+            assert!((*x - *y).norm() <= 1e-12 * size, "{n} bodies: {x:?} {y:?}");
+        }
+        let mut want = vec![];
+        for i in 0..n { for j in i + 1..n { if (b[i].pos - b[j].pos).norm() < 2.0 * look { want.push((i as u32, j as u32)); } } }
+        assert_eq!(near, want);
+    }
+    // Two in one place pull with nothing.
+    let (a, _) = direct::pulls(2, 0.0, |_| (Vec3::ZERO, 1e20, 0.0));
+    assert_eq!(a, vec![Vec3::ZERO; 2]);
+}
