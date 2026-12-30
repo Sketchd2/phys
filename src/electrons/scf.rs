@@ -929,6 +929,16 @@ pub fn table_budget(free: Option<u64>, setting: Option<&str>) -> usize {
 /// Physical memory free now, in bytes, where the system says: Windows'
 /// `GlobalMemoryStatusEx`, Linux's `/proc/meminfo`; `None` elsewhere.
 pub fn free_physical_memory() -> Option<u64> {
+    memory().map(|m| m[1])
+}
+
+/// How much memory the machine has, bytes, whoever holds it; `None` where [`free_physical_memory`] is.
+pub fn physical_memory() -> Option<u64> {
+    memory().map(|m| m[0])
+}
+
+/// All of it and what is free.
+fn memory() -> Option<[u64; 2]> {
     #[cfg(windows)]
     {
         #[repr(C)]
@@ -952,16 +962,15 @@ pub fn free_physical_memory() -> Option<u64> {
         // which is all the call requires.
         let ok = unsafe { GlobalMemoryStatusEx(&mut status) };
         if ok != 0 {
-            return Some(status.avail_phys);
+            return Some([status.total_phys, status.avail_phys]);
         }
         None
     }
     #[cfg(target_os = "linux")]
     {
         let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-        let line = text.lines().find(|l| l.starts_with("MemAvailable:"))?;
-        let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-        Some(kb * 1024)
+        let of = |what: &str| Some(text.lines().find_map(|l| l.strip_prefix(what))?.split_whitespace().next()?.parse::<u64>().ok()? * 1024);
+        Some([of("MemTotal:")?, of("MemAvailable:")?])
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {

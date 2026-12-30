@@ -16,3 +16,5 @@ arg t27
 arg t28
 arg t29
 arg t3
+needs card 6
+needs memory 16
