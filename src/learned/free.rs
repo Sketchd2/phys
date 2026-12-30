@@ -599,6 +599,15 @@ pub fn run(args: Vec<String>) {
             }
             out
         };
+        // What the crystal has over the liquid where it was heard: where they are in balance may lie outside of that.
+        let over: Vec<String> = crystal.iter().flat_map(|c| c.kelvins().into_iter().map(|t| {
+            let liquid = f.density(t, bars[0]).map(|r| f.potential(&surface, &waves, t, r, same));
+            match (liquid, c.potential(t, bars[0])) {
+                (Some(l), Some((s, _))) => format!("{:+.3} at {t:.0} K", s - l),
+                (None, _) => format!("no liquid at {t:.0} K"),
+                _ => format!("no crystal at {t:.0} K"),
+            }
+        })).collect();
         let (is, again) = (numbers(&(f, crystal.clone())), shared(&drawn, numbers));
         let say = |i: usize, digits: usize| -> String {
             let Some(x) = is[i] else { return "none".into() };
@@ -618,6 +627,7 @@ pub fn run(args: Vec<String>) {
             println!("  liquid at {t:.0} K and {} bar: {} g/cm3; heat capacity {} cal/mol/K; a bar takes off {} millionths", bars[0], say(from, 3), say(from + 1, 1), say(from + 2, 0));
         }
         if crystal.is_some() {
+            println!("  the crystal less the liquid at {} bar, kcal/mol a molecule: {}", bars[0], over.join(", "));
             println!("  bar | freezes at, K | takes, kcal/mol | crystal, g/cm3");
             let from = is.len() - 3 * bars.len();
             for (i, bar) in bars.iter().enumerate() {
