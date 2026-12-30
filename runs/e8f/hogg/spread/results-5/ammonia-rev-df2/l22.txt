@@ -1,0 +1,11 @@
+box l22 edge 26.2302133893 atoms 32
+energy -451.768261536477
+converged true steps 2 coarse 11 kept 1360 of 1360 gate 5.5e-9 resumed None ways 4
+seconds solve 332 forces 0
+other pbe-df1 -1.994107955701
+other df1 -2.441036843568
+other cx 0.613930570655
+other df2 -3.686262641988
+other rev-df2 0.000000000000
+other optb88 -1.253684044824
+other optb86b 0.010443978162
