@@ -1,0 +1,1 @@
+cell w28-0.54 | 1e-4 0.1 0.01 200,16,12 2,2,2@0.25 relativistic denser 8,8,14@0.5 | atoms 4 ways 8 free -24723.81138419 cold -24723.80319888 heat 0.016371 fermi 0.47796 settled true full 3 coarse 13 left 9.9e-8 functions 1056 kept 1044 2180 s 5.8 GB | denser waves 70 free -24723.80266527 cold -24723.79362198 heat 0.018087 fermi 0.48220
