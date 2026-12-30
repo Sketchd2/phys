@@ -1,9 +1,7 @@
 # Matching any molecule without being told the answer (30 December 2026)
 
-**Next step:** `blind/resume.sh` starts whatever of the queue is neither done nor running (`run.sh`, then `run2.sh`, then `run3.sh`; what has an answer is
-skipped, and each result is pushed as it comes). When `results/done`, `done2` and `done3` are all there: check that no group is missing,
-let `choose.py` count the farther threes (`t2..`, `farther-counts.txt`), run it for `water` and `ammonia`, **commit the choice before** it is held against anything
-measured, then compare; fill in the places marked `@@`; the last checks (the whole suite, the wasm check; each test of `coupled.rs` has been seen to fail on a planted fault); merge `claude/e8f-orchestrator`; tell December.
+**Next step:** the trial is over: chosen, pushed, then compared (section 5): 22 and 11 K too high. `run4.sh` (started again by `blind/resume.sh`) now works out what a molecule *by itself* costs to
+stretch, which the pairs and threes leave out (`lone.py`); when `results/done4` is there, count it, write section 5's end and section 6 and the top; the last checks (the whole suite, the wasm check; each test of `coupled.rs` has been seen to fail on a planted fault); merge `claude/e8f-orchestrator`; tell December.
 
 **Found so far (30 December, midday; nothing chosen yet):**
 - The coupled clusters built for this (`src/electrons/coupled.rs`, off) agree with an outside program on the same functions to 3e-8 Hartree for H2 and 2e-7 for water.
