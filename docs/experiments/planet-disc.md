@@ -6,7 +6,7 @@ is changed for them.
 ## `examples/planet_disc.rs`: the disc
 
 Rocks at their real sizes. Big steps along exact orbits, small ones for rocks
-that are close (Chambers 1999). **Every meeting is still taken as a merger.**
+that are close (Chambers 1999). Without `SOLVER` every meeting is a merger.
 `HITS` writes each one: year, both masses (Earths), speed, escape speed (m/s),
 angle (degrees).
 
@@ -27,7 +27,23 @@ too large for a final run.
 Those four took every meeting as a merger. With `SOLVER` set to the built
 `planet_hit`, each meeting is worked out there and its pieces carry on in the
 disc; `HITS` then also gives pieces, the two biggest (Earths), the part that
-flew free as fine rock, and the part melted. Two such runs are under way.
+flew free as fine rock, and the part melted.
+
+| rocks | AU | seed | years | left | biggest (Earths) | hits | joined | energy drift |
+|---|---|---|---|---|---|---|---|---|
+| 100 | 0.7-1.0 | 10 | 1,174,052 | 66 | 0.300, 0.252 | 76 | 44 | -2.9e-4 |
+| 100 | 0.7-1.0 | 11 | 733,714 | 64 | 0.303, 0.228 | 78 | 47 | -1.3e-5 |
+
+**All six runs above had a stepping fault** (up to commit 27f6e544): the small
+steps rounded a stretched orbit into a circle within some 30 years. Both runs
+with worked-out hits stalled following a small rock in a round orbit about the
+biggest or second world. **Those two moons are not to be believed**: the
+rounding also lifts an orbit's lowest point, which can keep a rock from falling
+back. The steps now come out the same backwards (`a_moon_keeps_its_orbit`
+checks it), and a tight pair with nobody near follows its exact orbit, so a real
+moon would not stall a run. Reruns of seeds 10 and 11, with and without
+`SOLVER`, are under way. No tides raised in the rocks themselves are included,
+so even a sound moon's orbit would not age as a real one does.
 
 ## `examples/planet_hit.rs`: one hit
 

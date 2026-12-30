@@ -33,10 +33,13 @@ struct Rock { q: Vec3, v: Vec3, m: f64, r: f64, reach: f64 }
 fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|p| p.parse().ok()).unwrap_or(d) }
 fn size(m: f64) -> f64 { (0.75 * m / (std::f64::consts::PI * ROCK)).cbrt() }
 
-/// Along an orbit round the star, exactly, by universal variables.
-fn coast(q: &mut Vec3, v: &mut Vec3, dt: f64) {
+/// Along an orbit round the star, exactly.
+fn coast(q: &mut Vec3, v: &mut Vec3, dt: f64) { along(GM, q, v, dt) }
+
+/// Along an orbit round whatever pulls by `gm`, by universal variables.
+fn along(gm: f64, q: &mut Vec3, v: &mut Vec3, dt: f64) {
     let (r0, v2, u) = (q.norm(), v.norm2(), q.dot(*v));
-    let b = 2.0 * GM / r0 - v2;
+    let b = 2.0 * gm / r0 - v2;
     let mut s = dt / r0;
     let (mut g1, mut g2, mut g3, mut r) = (0.0, 0.0, 0.0, r0);
     for _ in 0..50 {
@@ -47,14 +50,14 @@ fn coast(q: &mut Vec3, v: &mut Vec3, dt: f64) {
         else { let k = (-x).sqrt(); ((1.0 - k.cosh()) / x, (k.sinh() - k) / (-x * k)) };
         g2 = s * s * c2; g3 = s * s * s * c3; g1 = s - b * g3;
         let g0 = 1.0 - b * g2;
-        let f = r0 * g1 + u * g2 + GM * g3 - dt;
-        r = r0 * g0 + u * g1 + GM * g2;
+        let f = r0 * g1 + u * g2 + gm * g3 - dt;
+        r = r0 * g0 + u * g1 + gm * g2;
         let ds = -f / r;
         s += ds;
         if ds.abs() < 1e-14 * s.abs() { break; }
     }
-    let (f, g) = (1.0 - GM * g2 / r0, dt - GM * g3);
-    let (df, dg) = (-GM * g1 / (r0 * r), 1.0 - GM * g2 / r);
+    let (f, g) = (1.0 - gm * g2 / r0, dt - gm * g3);
+    let (df, dg) = (-gm * g1 / (r0 * r), 1.0 - gm * g2 / r);
     let (a, c) = (q.scale(f) + v.scale(g), q.scale(df) + v.scale(dg));
     *q = a; *v = c;
 }
@@ -84,24 +87,64 @@ fn far_kick(b: &mut [Rock], h: f64) {
     for (x, a) in b.iter_mut().zip(a) { x.v += a.scale(h); }
 }
 
-fn near_pull(b: &[Rock], g: &[usize]) -> (Vec<Vec3>, f64) {
+/// The pulls inside a group.
+fn near_pull(b: &[Rock], g: &[usize]) -> Vec<Vec3> {
     let mut a = vec![Vec3::ZERO; g.len()];
-    let mut h = f64::INFINITY;
     for x in 0..g.len() { for y in x + 1..g.len() {
         let (p, q) = (&b[g[x]], &b[g[y]]);
         if p.m <= 0.0 || q.m <= 0.0 { continue; }
         let d = q.q - p.q;
         let r = d.norm();
         let reach = p.reach.max(q.reach);
-        // A part of the time the meeting takes to change.
-        h = h.min((r / (q.v - p.v).norm()).min((r.powi(3) / (G * (p.m + q.m))).sqrt()));
         if r >= reach { continue; }
         let (k, s) = share(r, reach);
         let w = G * ((1.0 - k) / (r * r) + s / r) / r;
         a[x] += d.scale(w * q.m);
         a[y] -= d.scale(w * p.m);
     } }
-    (a, h)
+    a
+}
+
+/// The next small step: a part of the time the quickest pair takes to change,
+/// as it will be at the step's middle, from places and speeds at one moment.
+/// It must come out the same run backwards, or a stretched orbit is rounded off
+/// within decades. The times to pass and to fall are blended because a switch
+/// between them, equal on a round orbit, does that too.
+fn pace(b: &[Rock], g: &[usize]) -> f64 {
+    let (mut h, mut turn) = (f64::INFINITY, 0.0);
+    for x in 0..g.len() { for y in x + 1..g.len() {
+        let (p, q) = (&b[g[x]], &b[g[y]]);
+        if p.m <= 0.0 || q.m <= 0.0 { continue; }
+        let (d, u, gm) = (q.q - p.q, q.v - p.v, G * (p.m + q.m));
+        let r2 = d.norm2();
+        let (pass, fall) = (u.norm2() / r2, gm / (r2 * r2.sqrt()));
+        let time = 1.0 / (pass + fall).sqrt();
+        if time < h { h = time; turn = 0.5 * time.powi(3) * d.dot(u) / r2 * (2.0 * pass + 5.0 * fall); }
+    } }
+    (0.05 * h / (1.0 - 0.025 * turn).max(0.5)).max(1.0)
+}
+
+/// Two rocks bound close together with no other near: along their exact orbit
+/// about each other, and their middle round the star. The star's pull across
+/// so small an orbit is left out (under 1e-3 of their own). False if they will
+/// touch, or are not such a pair.
+fn waltz(b: &mut [Rock], g: &[usize], dt: f64) -> bool {
+    let &[i, j] = g else { return false };
+    let (p, q) = (b[i], b[j]);
+    let (m, d, u) = (p.m + q.m, q.q - p.q, q.v - p.v);
+    let gm = G * m;
+    let w = 0.5 * u.norm2() - gm / d.norm();
+    if w >= 0.0 { return false }
+    let a = -0.5 * gm / w;
+    let e = (1.0 - d.cross(u).norm2() / (gm * a)).max(0.0).sqrt();
+    if a * (1.0 + e) > 0.025 * p.reach.max(q.reach) || a * (1.0 - e) <= p.r + q.r { return false }
+    let (mut mq, mut mv) = (p.q + d.scale(q.m / m), p.v + u.scale(q.m / m));
+    coast(&mut mq, &mut mv, dt);
+    let (mut d, mut u) = (d, u);
+    along(gm, &mut d, &mut u, dt % (std::f64::consts::TAU * (a.powi(3) / gm).sqrt()));
+    b[i].q = mq - d.scale(q.m / m); b[i].v = mv - u.scale(q.m / m);
+    b[j].q = mq + d.scale(p.m / m); b[j].v = mv + u.scale(p.m / m);
+    true
 }
 
 /// Ask the rock solver. Pieces come back about the pair's centre of mass, in
@@ -224,16 +267,17 @@ fn main() {
         for i in 0..len { let g = top(&mut group, i); sets.entry(g).or_default().push(i); }
         for mut g in sets.into_values().filter(|g| g.len() > 1) {
             for &i in &g { b[i] = start[i]; }
+            if waltz(&mut b, &g, dt) { continue; }
             let mut done = 0.0;
-            let (mut a, mut h) = near_pull(&b, &g);
+            let mut a = near_pull(&b, &g);
             while done < dt {
-                let step = (0.04 * h).max(1.0).min(dt - done);
+                let step = pace(&b, &g).min(dt - done);
                 for (k, &i) in g.iter().enumerate() { b[i].v += a[k].scale(0.5 * step); }
                 for &i in &g { if b[i].m > 0.0 { let mut x = b[i]; coast(&mut x.q, &mut x.v, step); b[i] = x; } }
                 fine += 1;
                 finest = finest.min(step);
                 done += step;
-                (a, h) = near_pull(&b, &g);
+                a = near_pull(&b, &g);
                 for (k, &i) in g.iter().enumerate() { b[i].v += a[k].scale(0.5 * step); }
                 let mut met = false;
                 for x in 0..g.len() { for y in x + 1..g.len() {
@@ -259,7 +303,7 @@ fn main() {
                     booked += energy(&b.iter().filter(|x| x.m > 0.0).copied().collect::<Vec<_>>()) - before;
                     met = true;
                 } }
-                if met { (a, h) = near_pull(&b, &g); }
+                if met { a = near_pull(&b, &g); }
             }
         }
         b.retain(|x| x.m > 0.0);
@@ -272,6 +316,54 @@ fn main() {
             b.retain(|x| x.q.norm() > 0.1 * AU && x.q.norm() < 30.0 * AU);
             booked += energy(&b) - before;
             gone += was - b.len();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair(e: f64) -> Vec<Rock> {
+        let q = v3(0.8 * AU, 0.0, 0.0);
+        let v = v3(0.0, (GM / q.norm()).sqrt(), 0.0);
+        let (m, k) = (0.2087 * EARTH, 0.0167 * EARTH);
+        let a = 1.1 * (size(m) + size(k)) / (1.0 - e);
+        let rock = |m: f64, q: Vec3, v: Vec3| Rock { q, v, m, r: size(m), reach: reach_of(m, q) };
+        let (d, u) = (v3(a * (1.0 - e), 0.0, 0.0), v3(0.0, (G * (m + k) / a * (1.0 + e) / (1.0 - e)).sqrt(), 0.0));
+        let part = k / (m + k);
+        vec![rock(m, q - d.scale(part), v - u.scale(part)), rock(k, q + d.scale(1.0 - part), v + u.scale(1.0 - part))]
+    }
+    fn shape(b: &[Rock]) -> (f64, f64) {
+        let (d, u, gm) = (b[1].q - b[0].q, b[1].v - b[0].v, G * (b[0].m + b[1].m));
+        let a = -0.5 * gm / (0.5 * u.norm2() - gm / d.norm());
+        (a, (1.0 - d.cross(u).norm2() / (gm * a)).max(0.0).sqrt())
+    }
+
+    /// A stretched orbit stays stretched, in small steps and on the exact path.
+    #[test]
+    fn a_moon_keeps_its_orbit() {
+        for e in [0.1, 0.4, 0.8] {
+            for exact in [false, true] {
+                let mut b = pair(e);
+                let (a0, e0) = shape(&b);
+                let (g, dt) = ([0, 1], 4.0 * DAY);
+                for _ in 0..(20.0 * YEAR / dt) as usize {
+                    if exact { assert!(waltz(&mut b, &g, dt)); continue; }
+                    let mut done = 0.0;
+                    let mut a = near_pull(&b, &g);
+                    while done < dt {
+                        let step = pace(&b, &g).min(dt - done);
+                        for k in 0..2 { b[k].v += a[k].scale(0.5 * step); let mut x = b[k]; coast(&mut x.q, &mut x.v, step); b[k] = x; }
+                        done += step;
+                        a = near_pull(&b, &g);
+                        for k in 0..2 { b[k].v += a[k].scale(0.5 * step); }
+                    }
+                }
+                let (a1, e1) = shape(&b);
+                println!("e {e} exact {exact}: size {:+.4}, stretch {e0:.4} -> {e1:.4}", a1 / a0 - 1.0);
+                assert!((a1 / a0 - 1.0).abs() < 0.01 && (e1 - e0).abs() < 0.01);
+            }
         }
     }
 }
