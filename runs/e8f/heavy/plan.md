@@ -99,8 +99,14 @@ The second is because `large.rs` adds its sums up in as many pieces as there are
 
 ## The crystal, found
 
-The proposal, with the two other sessions now: from many random starts (1 to 8 atoms, sides and places drawn) each comes to rest on the taught law; like ones are counted as one; it ends when hardly any crystal has been met only once and the lowest has been met often;
+Agreed between the three sessions on 31 December, with the orchestrator for its word before anything large is run (`src/learned/search.rs`): from many random starts (1 to 8 atoms, sides and places drawn) each comes to rest on the taught law; like ones are counted as one; it ends when hardly any crystal has been met only once and the lowest has been met often;
 the lowest few are asked of the electrons and taught, and it is run again until nothing new comes lowest. **Tin is the fair trial:** its first cells (`law/sn-1.txt`, made by copper's own rule) hold no white tin, and the solves of white and grey here are kept out of its teaching.
+
+What the other two added: a few crystals least like anything taught are asked of the electrons as well, wherever the law puts them, for it may hold a good one too high; the count of those met once is kept apart for each number of atoms and for with and without symmetry;
+the waves' free energy, zero point included, ranks them and not the still energy; what lies within the errors, the functional's own among them, is given as undecided; and the numbers it stops by are committed before tin's run, and what it found is pushed before it is compared.
+What it cannot find is said with it: corners that are not square, more than 8 atoms.
+
+*Built and tried on a made-up law* of atoms that only want to be near one another: from 144 starts of 1, 2 and 4 atoms both closest packings came out lowest, met 73 and 12 times.
 
 **Until then one list for every element:** packed cubic, packed hexagonal, body-centred, simple cubic, diamond, and the square post that lies between diamond and body-centred, all free to change their sides. The first five are in every metal's first cells already, so the list
 costs one more kind: some 4 cells, about 2 hours of one machine a metal, and nothing on the law. It is a stand-in and will be said to be one: the last of the six is on it because tin is known to take it.
