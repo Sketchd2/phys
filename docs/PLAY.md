@@ -3434,7 +3434,7 @@ one.* What a substance is — its density, the temperatures at which it boils
 and melts, its dipole, how it expands — derived from what it is made of, and
 right before anything is drawn from it. The program's first item was the
 chemistry its picture stands on, and that item grew from fixing one density
-into deriving a substance from its electrons (E1 to E10 below), which every
+into deriving a substance from its electrons (E1 to E12 below), which every
 later phase stands on. So it is a phase of its own; the program's decisions
 are unchanged and wait for it.
 
@@ -5579,6 +5579,33 @@ the start of the phase, ahead of the renderer**. In order:
      126.5 GPa to 3.631 A and 140.9 GPa: a change of -0.039 A and +14.4 GPa where the published one is -0.040 and +15. Water's binding
      changes by 0.25 kcal/mol and two waters' by about 0.01. A copper solve takes about a tenth longer, eight waters about half as long again. Not done: spin-orbit coupling, and
      any metal but copper. *Wanted of it as well (the owner, 30 December): how each metal conducts heat, item 12 below.* When the functional is changed it is switched on and everything stored is made again.
+   - **E12, magnetic metals: iron.** *The owner, 2026-12-30: "Add the magnetic
+     metals solver for iron to phase 6."* (Numbered after E11 and put here, for it
+     goes on from E10's solver.) *Why:* iron's electrons do not pair off: about two
+     an atom more point one way than the other, and that is part of what holds its
+     crystal open, decides which crystal it is, and scatters its electrons. The
+     solver for metals (`Settings::smearing`) has both spins alike, so iron asked
+     of it comes out as another metal. The free atom is solved with its spins
+     apart already (E1).
+     *What it takes* (`runs/e8f/heavy/solver.md`, section 8): two densities, up and
+     down, with one Fermi level over both, through every part of `smeared.rs`, the
+     forces and the grids of waves with it; the functional told the two apart, which
+     for a metal is PBE by E11's decision; relativity on, which iron needs; and a
+     start with the spins set one way, the other way about in turn, and not at all,
+     the lowest kept, since a solve started unmagnetised may stay so.
+     *What to hold it against:* copper and every closed molecule the same to the
+     bit with the two spins alike; one iron atom in a large box against E1's; and
+     then the body-centred crystal's moment, lattice constant and bulk modulus
+     against published PBE ones, with it lower than the same crystal unmagnetised
+     and than the close-packed one.
+     *What stands on it:* iron's melting and boiling points and its strength (E11),
+     its conduction of heat (item 12), its second crystal and the rest of Phase
+     12's list of iron, nickel after it, and a planet's core. *Order:* after the
+     small cells of copper and tin, which do not need it and which Phase 12 works
+     first. *Not in it:* spins that lean at an angle to each other, and spin-orbit
+     coupling. Whether hot iron, whose spins are in disorder above some 1,040 K and
+     are still there, can be had from cells with the spins up and down at random is
+     to be measured when it is reached.
    - **E11, condensed matter that is not molecular: oxide melts, metals, and
      the melting and boiling points a planet needs.** *Put on the plan by the
      owner, 2026-10-11: a final goal of the project is simulating a planet from
@@ -5839,7 +5866,7 @@ the start of the phase, ahead of the renderer**. In order:
      the electrical resistivity follows as well, stated today and then derived.
      An alloy's atoms out of place scatter too, which is most of it for bronze.
      *It waits on E10's small cells for copper and tin; iron waits on a solver
-     that holds a magnetic metal,* which there is not yet (`heavy/solver.md`).
+     that holds a magnetic metal,* which is E12.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
