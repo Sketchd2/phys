@@ -5795,9 +5795,16 @@ the start of the phase, ahead of the renderer**. In order:
 
    *What to hold it against:* `examples/planet_hit.rs` on
    `claude/planet-disc-experiment`, two rocks as particles, where heat comes up
-   where the shock and the shearing are. It is asked for the depth holding half
-   and nine tenths of the heat, by speed and size. A thing to check a law with,
-   not to fit one to.
+   where the shock and the shearing are. Measured there (`planet-disc.md`, "How
+   deep a hit's heat goes", 5577e463), equal rocks of silica head on, the depth
+   holding half and nine tenths of the heat in radii of the rock: 0.30 and 0.65
+   at 1 km/s, 0.44 and 1.00 at 3, 0.65 and 1.22 at 6, 0.72 and 1.36 at 12, with
+   1 m and 50 km alike. So a hit well under the speed of sound (8.3 km/s) already
+   heats deep, by crushing and shearing and not by a shock, and the depth goes
+   by the speed over that of sound. Below some 0.3 km/s the depth is that run's
+   own coarseness and an upper bound. Of two unequal rocks, 1 to 4 in radius, the
+   small one took 24% of the heat with 1/65 of the mass, so sharing it by heat
+   capacity is wrong too. A thing to check a law with, not to fit one to.
 
    *The owner's to decide when it is begun:*
    - **The law for how deep,** which nothing here names.
