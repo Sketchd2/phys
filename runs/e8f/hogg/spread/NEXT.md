@@ -8,12 +8,12 @@ and `runs/TEAM.md`. The engine's defaults stay until it is seen what comes of it
 - [x] Large networks: five starts; 3 and 5 chosen (`liquid/R-3.large`, `R-5.large`), their mean teaches.
 - [x] The small network, `liquid/R1.surface`, taught by the mean of 3 and 5 on 9,727 arrangements in 30 minutes: 29 meV/A and 0.57 meV an atom off its teachers;
   against the electrons' own boxes no kind of box is off by more than 0.05 kcal/mol a molecule, ice among them.
-- [ ] The liquid, on the helpers since 23:23 AEST on 30 December: `liquid.sh R1.surface r1 ..`, results in `liquid/r1/` on each branch.
-  1: all:4001 cold:4101 cold:4107; 2: all:4002 cold:4102 cold:4108; 4: all:4003 cold:4103 cold:4109; 5: all:4004 cold:4104 cold:4110;
-  6: cold:4105 cold:4111 cold:4113 cold:4114 cold:4115; 7: cold:4106 cold:4112 cold:4116 cold:4117 cold:4118.
-- [ ] Ice, by the parent since 23:23 AEST: `phys-crystal hear liquid/R1.surface runs/substances/water/crystals/ice-64.txt liquid/r1-heard.txt 1.5 230,265,300`; goes on where it left off.
+- [x] R1's runs (`liquid/r1/`): a third of the hot states lost, so not used but to teach from.
+- [ ] **The second small network, `liquid/R2.surface`**: taught by the parent since 23:56 AEST (scratchpad `rev/small2.log`), on from R1, with 379 glimpses twice and 1,279 arrangements of R1's own runs.
+- [ ] The liquid on R2: helpers 1, 2, 4, 5 `liquid.sh R2.surface r2 all:SEED cold:..` as before with seeds 5001.. and 5101..; 6 and 7 cold ones. If states are still lost, `gather.sh` and teach again.
+- [ ] Ice on R2: `phys-crystal hear liquid/R2.surface runs/substances/water/crystals/ice-64.txt liquid/r2-heard.txt 1.5 230,265,300` (R1's was stopped; both have to be on one surface).
 - [ ] Boxes drawn from the new runs, liquid and ice, solved (`run.sh`), for the last correction of both; the crystal's as a line `moved` in the heard file.
-- [ ] Boiling and freezing at 1 to 200 bar: `CRYSTAL=r1-heard.txt phys-properties ..`. Then tell the owner, with a push notification.
+- [ ] Boiling and freezing at 1 to 200 bar: `CRYSTAL=r2-heard.txt phys-properties ..`. Then tell the owner, with a push notification.
 - [ ] Then ammonia, if water bears the forecast out: some 389 K where 373.1 is measured; vdW-DF2 froze at 227 +- 10 K, measured 273.15.
 - To put to the owner with water's result: a crystal and its count of ways (1.5 for ice) are given by hand; no way yet to find them for the other 50.
 - Bell's branch (`claude/copper-tin`) waits to be merged until these runs are done, with the whole suite run on the merge.
