@@ -1,13 +1,21 @@
 # What each functional has too little or too much for a molecule's own bending and stretching on its way from the gas into the liquid, by the
 # reference: `D` of `choose.py` for one molecule. More than nothing: the functional holds the liquid too weakly. `lone_count.py water|ammonia`
 # d(shape) = functional less reference is fitted on all shapes that were done; the liquid's mean of d is taken as it is, the gas's from the fit
-# over some thousands of gas shapes.
+# over some thousands of gas shapes. `more` counts the liquid by the fit too, over many more of the runs' liquid molecules than were solved.
 import sys,os,glob,numpy as np
-from groups import boxes
+from groups import boxes,molecules,H
 from read import group
 from choose import F,K
 from lone import lengths,words
+def wide(name):
+    # The liquid's molecules by boxes: water's from the runs' saved beads (`lone-liquid-water.npz`, the trial's four states), ammonia's from
+    # every liquid box of the last ones below 400 K.
+    if name=='water':
+        f=np.load('lone-liquid-water.npz');return [f[k][f[k+'i']==b] for k in f if k[-1]!='i' for b in np.unique(f[k+'i'])]
+    T={l.split()[0]:[float(v) for v in l.split()[1].split('-')] for l in open(H+'simulation/trial/pc-ammonia/last.conditions') if l.strip()}
+    D=boxes(H+'simulation/trial/pc-ammonia/last.txt');return [np.array([[a[1:4] for a in m] for m in molecules(*D[b],4)]) for b,(t,d) in T.items() if t<400 and d>.4]
 def main(name):
+    W=wide(name);print(name,len(W),'liquid boxes,',sum(map(len,W)),'molecules')
     M=boxes(name+'-lone.txt');gas=np.load('lone-%s.npz'%name)['gas'];R='results/'+name+'-lone-'
     def have(b):return {os.path.basename(p)[:-4]:group(p)['0'] for p in glob.glob(R+b+'/*.txt')}
     part={}
@@ -19,7 +27,8 @@ def main(name):
         # liquid less gas of y, and its error by the liquid's scatter; and how well the fit does
         ids=list(ids);y=np.array(y)*K;y=y-y.mean(0);X=words(*lengths(x(ids)),False);c=np.linalg.lstsq(X,y,rcond=None)[0];off=y-X@c
         liq=np.array([i[0]=='l' for i in ids]);g=(words(*lengths(gas),False)@c).mean(0);L=words(*lengths(x(['l%02d'%k for k in range(32)])),False)@c
-        n=liq.sum();return L.mean(0)-g,np.sqrt(L.var(0,ddof=1)/32+off.var(0,ddof=X.shape[1])/n),off.std(0,ddof=X.shape[1])
+        n=liq.sum();more=np.array([(words(*lengths(w),False)@c).mean(0) for w in W])
+        return more.mean(0)-g,np.sqrt(more.var(0,ddof=1)/len(more)+off.var(0,ddof=X.shape[1])/n),off.std(0,ddof=X.shape[1])
     ids=sorted(set(part)&set(t3)&set(t4));corr=lambda t,i:t[i][1]-t[i][0]
     # Hartree-Fock of the widest set; MP2 carried on from the last two rungs.
     mp2={i:t4[i][0]+(64*corr(t4,i)-27*corr(t3,i))/37 for i in ids}
