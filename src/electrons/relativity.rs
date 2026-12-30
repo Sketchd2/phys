@@ -638,6 +638,25 @@ fn coupled(s: &Matrix, t: &Matrix, v: &Matrix, w: &Matrix, light: f64) -> Couple
     Coupled { c, m, p, v: up, low, y, r }
 }
 
+/// What the atom makes of any function `chi` by its overlaps `o` with the primitives: its large part is `chi + E o` and its small one, whose
+/// `sigma.p / 2 c` is the lower component, `chi + G o`, these primitives' sums. `(E, G)`.
+pub(super) fn changes(s: &Matrix, t: &Matrix, v: &Matrix, w: &Matrix, light: f64) -> (Matrix, Matrix) {
+    let Coupled { c, m, p, y, r, .. } = coupled(s, t, v, w, light);
+    let mut large = r.clone();
+    let mut small = y.mul(&r);
+    for i in 0..m {
+        for j in 0..m {
+            small.set(i, j, small.get(i, j) * 2.0 * light / p[i]);
+        }
+        small.add(i, i, -1.0);
+        large.add(i, i, -1.0);
+    }
+    // c M c^T.
+    let n = s.n;
+    let rows: Vec<f64> = (0..m).flat_map(|j| (0..n).map(move |i| (i, j))).map(|(i, j)| c[i * m + j]).collect();
+    (congruence(&rows, n, &large), congruence(&rows, n, &small))
+}
+
 /// What the decoupled operator has between the functions `over` (`n x k`, over the primitives) that `taken` has not, nor,
 /// where `kinetic` says so, the kinetic energy. As
 /// [`transformed`] less that, made between orthonormal functions: tight primitives close together cancel to more than a

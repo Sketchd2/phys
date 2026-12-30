@@ -46,9 +46,9 @@ use super::basis::{component_scale, components, primitive_norm, Basis};
 use super::boys::boys_tabulated;
 use super::functional::{evaluate, Functional};
 use super::integrals::hermite_from_seeds;
-use super::linalg::{eigh, Matrix};
+use super::linalg::{eigh, product_nt_shared, Matrix};
 use super::linear::periodic::{atoms_near, Cell, Part};
-use super::relativity::{self, decouple, even_tempered, Nucleus, Occupation, Treatment, LIGHT};
+use super::relativity::{self, even_tempered, Nucleus, Occupation, Treatment, LIGHT};
 use super::scf::{parallel_interleaved, Problem};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -240,7 +240,7 @@ fn fitted(exponents: &[f64], r: &[f64], v: &[f64], z: f64, weight: impl Fn(usize
 }
 
 /// One shell of an atom's primitives.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Primitive {
     l: usize,
     exponent: f64,
@@ -248,59 +248,21 @@ struct Primitive {
     at: usize,
 }
 
-/// An atom's functions: the large and small parts of each over its primitives.
+/// An atom's primitives, or those of them that matter to another.
 struct Site {
     atom: usize,
     centre: [f64; 3],
     primitives: Vec<Primitive>,
-    /// Primitive functions, and the basis's: which of the basis each is.
     n: usize,
-    functions: Vec<usize>,
-    /// `n` rows of a number a function.
-    whole: Vec<f64>,
-    large: Vec<f64>,
-    small: Vec<f64>,
+    /// Which of all the primitive functions each of these `n` is.
+    index: Vec<usize>,
 }
 
-/// `a^T b`, `a` of `n x m`, `b` of `n x k`.
-fn tn(a: &[f64], b: &[f64], n: usize) -> Vec<f64> {
-    let (m, k) = (a.len() / n.max(1), b.len() / n.max(1));
-    let mut out = vec![0.0; m * k];
-    for i in 0..n {
-        for p in 0..m {
-            let x = a[i * m + p];
-            if x != 0.0 {
-                out[p * k..(p + 1) * k].iter_mut().zip(&b[i * k..(i + 1) * k]).for_each(|(o, b)| *o += x * b);
-            }
-        }
-    }
-    out
-}
-
-/// `a b`, `a` of `m x n`, `b` of `n x k`.
-fn nn(a: &[f64], b: &[f64], n: usize) -> Vec<f64> {
-    let (m, k) = (a.len() / n.max(1), b.len() / n.max(1));
-    let mut out = vec![0.0; m * k];
-    for p in 0..m {
-        for i in 0..n {
-            let x = a[p * n + i];
-            if x != 0.0 {
-                out[p * k..(p + 1) * k].iter_mut().zip(&b[i * k..(i + 1) * k]).for_each(|(o, b)| *o += x * b);
-            }
-        }
-    }
-    out
-}
-
-/// `a b^T`, `a` of `m x k`, `b` of `n x k`.
+/// `a b^T`, rows of `k` each.
 fn nt(a: &[f64], b: &[f64], k: usize) -> Vec<f64> {
     let (m, n) = (a.len() / k.max(1), b.len() / k.max(1));
     let mut out = vec![0.0; m * n];
-    for p in 0..m {
-        for q in 0..n {
-            out[p * n + q] = a[p * k..(p + 1) * k].iter().zip(&b[q * k..(q + 1) * k]).map(|(x, y)| x * y).sum();
-        }
-    }
+    product_nt_shared(a, b, m, n, k, &mut out);
     out
 }
 
@@ -479,9 +441,9 @@ fn met(x: &Primitive, y: &Primitive, ab2: f64) -> bool {
     x.exponent * y.exponent / (x.exponent + y.exponent) * ab2 < 40.0 && size(x, y, ab2) > NO_PRODUCT
 }
 
-/// The kinetic energy, `V`, `p V p` and `U` between the primitives of `a` and of `b` moved by `shift`.
-fn between(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], work: &mut Work) -> [Vec<f64>; 4] {
-    let mut out: [Vec<f64>; 4] = std::array::from_fn(|_| vec![0.0; a.n * b.n]);
+/// The kinetic energy, `V`, `p V p`, `U` and the overlap between the primitives of `a` and of `b` moved by `shift`.
+fn between(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], work: &mut Work) -> [Vec<f64>; 5] {
+    let mut out: [Vec<f64>; 5] = std::array::from_fn(|_| vec![0.0; a.n * b.n]);
     let ab: [f64; 3] = std::array::from_fn(|k| a.centre[k] - b.centre[k] - shift[k]);
     let ab2 = ab.iter().map(|x| x * x).sum::<f64>();
     let parts: Vec<Vec<[usize; 3]>> = (0..=a.primitives.iter().chain(&b.primitives).map(|x| x.l).max().unwrap_or(0)).map(components).collect();
@@ -530,6 +492,7 @@ fn between(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], work: &mut Work) 
                     let [sx, sy, sz] = of;
                     let at = (x.at + ka) * b.n + y.at + kb;
                     out[0][at] = 0.5 * norm * volume * (sx[1][0] * sy[0][0] * sz[0][0] + sx[0][0] * sy[1][0] * sz[0][0] + sx[0][0] * sy[0][0] * sz[1][0]);
+                    out[4][at] = norm * volume * sx[0][0] * sy[0][0] * sz[0][0];
                     out[1][at] = norm * attraction * sum(&work.tables[0], sx[0], sy[0], sz[0]);
                     out[2][at] = norm * attraction * (sum(&work.tables[0], sx[1], sy[0], sz[0]) + sum(&work.tables[0], sx[0], sy[1], sz[0]) + sum(&work.tables[0], sx[0], sy[0], sz[1]));
                     out[3][at] = norm * attraction * sum(&work.tables[1], sx[0], sy[0], sz[0]);
@@ -540,9 +503,9 @@ fn between(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], work: &mut Work) 
     out
 }
 
-/// The slope of `sum P_T T + P_V V + P_W pVp + P_U U` between two sites' primitives, by the first one's
+/// The slope of `sum P_T T + P_V V + P_W pVp + P_U U + P_S S` between two sites' primitives, by the first one's
 /// centre and by each nucleus near; by the second's it is less all of those.
-fn slope(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], density: &[Vec<f64>; 4], work: &mut Work, pull: &mut [[f64; 3]]) -> [f64; 3] {
+fn slope(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], density: &[Vec<f64>; 5], work: &mut Work, pull: &mut [[f64; 3]]) -> [f64; 3] {
     let mut first = [0.0; 3];
     let ab: [f64; 3] = std::array::from_fn(|k| a.centre[k] - b.centre[k] - shift[k]);
     let ab2 = ab.iter().map(|x| x * x).sum::<f64>();
@@ -571,8 +534,8 @@ fn slope(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], density: &[Vec<f64>
                 for (kb, cb) in parts[y.l].iter().enumerate() {
                     let norm = x.norm * y.norm * component_scale(x.l, *ca) * component_scale(y.l, *cb);
                     let at = (x.at + ka) * b.n + y.at + kb;
-                    let [dt, dv, dw, du] = std::array::from_fn(|k| norm * density[k][at]);
-                    heaviest = heaviest.max(density.iter().map(|d| d[at].abs()).fold(0.0, f64::max));
+                    let [dt, dv, dw, du, ds] = std::array::from_fn(|k| norm * density[k][at]);
+                    heaviest = heaviest.max(density[1..4].iter().map(|d| d[at].abs()).fold(0.0, f64::max));
                     let of = |axis: usize, kind: usize| work.axes[axis].of(kind, y.l, ca[axis], cb[axis]);
                     for moving in 0..4 {
                         // Which expansion each axis has, with one axis's slopes or none, and the moving one's own.
@@ -591,7 +554,8 @@ fn slope(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], density: &[Vec<f64>
                         (0..3).for_each(|sloped| put(0, dw, sloped));
                         if moving > 0 {
                             let kinetic: f64 = (0..3).map(|sloped| (0..3).map(|k| of(k, kind(k, sloped))[0]).product::<f64>()).sum();
-                            first[moving - 1] += 0.5 * volume * dt * kinetic;
+                            let product: f64 = (0..3).map(|k| of(k, kind(k, 3))[0]).product();
+                            first[moving - 1] += volume * (0.5 * dt * kinetic + ds * product);
                         }
                     }
                 }
@@ -627,24 +591,61 @@ fn slope(a: &Site, b: &Site, shift: [f64; 3], near: &[Near], density: &[Vec<f64>
     first
 }
 
-/// What relativity adds between two atoms' functions, one image of the second.
+/// The integrals between two atoms' primitives, one image of the second: those with a product.
 struct Block {
     a: usize,
     b: usize,
     shift: [f64; 3],
-    values: Vec<f64>,
+    rows: Vec<usize>,
+    columns: Vec<usize>,
+    /// As [`between`] has them.
+    values: [Vec<f64>; 5],
+}
+
+/// What an atom changes of a function by its overlaps with the atom's primitives, from the `from`-th on (`relativity::changes`).
+struct Changes {
+    from: usize,
+    n: usize,
+    of: Arc<Changed>,
+}
+
+/// An atom's `[E, G]`. A function of one centre has its `free` part, what its motion alone does to it, once and from its own centre;
+/// `field` is the rest, which the atom does to every function that overlaps it. (With the free part in what each atom
+/// does to its neighbours' functions, two coppers held together a quarter too hard.)
+struct Changed {
+    /// Times the overlaps between the site's own primitives: of a function's sum of them.
+    free: [Matrix; 2],
+    field: [Matrix; 2],
 }
 
 /// What relativity adds to a problem's one-electron operator ([`self`]).
 pub struct Relativity {
     sites: Vec<Site>,
+    changes: Vec<Changes>,
     centres: Vec<[f64; 3]>,
     dressings: Vec<Option<Arc<Dressing>>>,
     /// The box, its functions' turning set aside.
     cell: Option<Cell>,
-    /// The basis's functions, a wave's once.
+    /// The basis's functions, a wave's once, and the primitives.
     size: usize,
+    primitives: usize,
+    /// A row of the primitives for each function.
+    functions: Vec<f64>,
+    /// Their large and small parts, free.
+    free: [Vec<f64>; 2],
     work: Vec<(usize, usize, [f64; 3])>,
+}
+
+/// The functions of one way of turning, a wave's its cosines and then its sines.
+struct Way {
+    n: usize,
+    primitives: usize,
+    whole: Vec<f64>,
+    large: Vec<f64>,
+    small: Vec<f64>,
+    /// `(V large + T small)` and `(T large + (W / 4 c^2 - T) small)`, a row each function.
+    on_large: Vec<f64>,
+    on_small: Vec<f64>,
 }
 
 impl Relativity {
@@ -658,23 +659,52 @@ impl Relativity {
         for (i, sh) in basis.shells[..shells].iter().enumerate() {
             on[nuclei.iter().position(|(_, x)| *x == sh.centre).expect("every shell on a nucleus")].push(i);
         }
-        // Atoms of one element with the same functions are the same.
-        let mut made: Vec<(usize, Site)> = Vec::new();
+        let (mut sites, mut changes): (Vec<Site>, Vec<Changes>) = Default::default();
+        let mut all = 0;
         for (atom, of) in on.iter().enumerate().filter(|(_, of)| !of.is_empty()) {
-            let functions: Vec<usize> = of.iter().flat_map(|&i| basis.offsets[i]..basis.offsets[i] + basis.shells[i].size()).collect();
-            let alike = made.iter().find(|(other, _)| {
-                nuclei[*other].0 == nuclei[atom].0 && on[*other].len() == of.len() && on[*other].iter().zip(of).all(|(&i, &j)| {
-                    let (x, y) = (&basis.shells[i], &basis.shells[j]);
-                    x.l == y.l && x.exponents == y.exponents && x.coefficients == y.coefficients
-                })
+            let mut primitives: Vec<Primitive> = Vec::new();
+            let mut n = 0;
+            for sh in of.iter().map(|&i| &basis.shells[i]) {
+                for &exponent in &sh.exponents {
+                    if !primitives.iter().any(|p| p.l == sh.l && p.exponent == exponent) {
+                        primitives.push(Primitive { l: sh.l, exponent, norm: primitive_norm(exponent, sh.l), at: n });
+                        n += sh.size();
+                    }
+                }
+            }
+            let site = Site { atom, centre: nuclei[atom].1, primitives, n, index: (all..all + n).collect() };
+            all += n;
+            // Atoms of one element with the same primitives are the same.
+            let alike = changes.iter().find(|c| {
+                let other = sites.iter().find(|s: &&Site| s.index[0] == c.from).expect("its site");
+                nuclei[other.atom].0 == nuclei[atom].0 && other.primitives == site.primitives
             });
-            let site = match alike {
-                Some((_, s)) => Site { atom, centre: nuclei[atom].1, functions, primitives: s.primitives.clone(), whole: s.whole.clone(), large: s.large.clone(), small: s.small.clone(), ..*s },
-                None => Site::new(basis, of, atom, nuclei[atom].1, functions, dressings[atom].as_deref()),
-            };
-            made.push((atom, site));
+            let of = alike.map(|c| c.of.clone()).unwrap_or_else(|| Arc::new(site.changes(dressings[atom].as_deref())));
+            changes.push(Changes { from: site.index[0], n, of });
+            sites.push(site);
         }
-        let sites: Vec<Site> = made.into_iter().map(|x| x.1).collect();
+        let mut functions = vec![0.0; size * all];
+        for (site, of) in sites.iter().zip(on.iter().filter(|of| !of.is_empty())) {
+            for &i in of {
+                let sh = &basis.shells[i];
+                for (exponent, c) in sh.exponents.iter().zip(&sh.coefficients) {
+                    let p = site.primitives.iter().find(|p| p.l == sh.l && p.exponent == *exponent).expect("put there above");
+                    (0..sh.size()).for_each(|k| functions[(basis.offsets[i] + k) * all + site.index[p.at] + k] += c / p.norm);
+                }
+            }
+        }
+        let free = [0, 1].map(|part| {
+            let mut out = functions.clone();
+            for c in &changes {
+                let m = &c.of.free[part];
+                for (from, to) in functions.chunks_exact(all).zip(out.chunks_exact_mut(all)) {
+                    for (x, m) in from[c.from..c.from + c.n].iter().zip(m.a.chunks_exact(c.n)).filter(|(x, _)| **x != 0.0) {
+                        to[c.from..c.from + c.n].iter_mut().zip(m).for_each(|(o, m)| *o += x * m);
+                    }
+                }
+            }
+            out
+        });
         let cell = cell.map(|c| Cell::of(c.lengths));
         let mut work = Vec::new();
         for (i, a) in sites.iter().enumerate() {
@@ -693,11 +723,11 @@ impl Relativity {
                 }).map(|t| (i, j, t)));
             }
         }
-        Relativity { sites, centres: nuclei.iter().map(|x| x.1).collect(), dressings, cell, size, work }
+        Relativity { sites, changes, centres: nuclei.iter().map(|x| x.1).collect(), dressings, cell, size, primitives: all, functions, free, work }
     }
 
     /// The nuclei whose charges can be told from points by a product of two sites' functions.
-    fn near(&self, a: &Site, b: &Site, shift: [f64; 3]) -> Vec<Near> {
+    fn near(&self, a: &Site, b: &Site, shift: [f64; 3]) -> Vec<Near<'_>> {
         let least = |s: &Site| s.primitives.iter().map(|p| p.exponent).fold(f64::INFINITY, f64::min);
         let p = least(a) + least(b);
         let ab: [f64; 3] = std::array::from_fn(|k| a.centre[k] - b.centre[k] - shift[k]);
@@ -711,22 +741,20 @@ impl Relativity {
         found.into_iter().filter_map(|(atom, centre)| self.dressings[atom].as_ref().map(|d| Near { atom, centre, charges: &d.charges })).collect()
     }
 
-    /// Every pair's block. In a box these serve all its ways of turning.
-    pub fn blocks(&self) -> Blocks {
+    /// The two sites of a piece of work, with what of each meets the other.
+    fn pair(&self, k: usize) -> (Site, Site, [f64; 3]) {
+        let (i, j, shift) = self.work[k];
+        (self.sites[i].beside(&self.sites[j], shift, 1.0), self.sites[j].beside(&self.sites[i], shift, -1.0), shift)
+    }
+
+    /// Every pair's integrals. In a box these serve all its ways of turning.
+    pub fn blocks(&self) -> Blocks<'_> {
         let job = |idx: &mut dyn Iterator<Item = usize>| {
             let mut w = Work::new();
             idx.map(|k| {
-                let (i, j, shift) = self.work[k];
-                let (a, b) = (&self.sites[i].beside(&self.sites[j], shift, 1.0), &self.sites[j].beside(&self.sites[i], shift, -1.0));
-                let [t, v, pvp, u] = between(a, b, shift, &self.near(a, b, shift), &mut w);
-                let on_large: Vec<f64> = nn(&v, &b.large, b.n).iter().zip(nn(&t, &b.small, b.n)).map(|(x, y)| x + y).collect();
-                let low: Vec<f64> = pvp.iter().zip(&t).map(|(w, t)| w / (4.0 * LIGHT * LIGHT) - t).collect();
-                let on_small: Vec<f64> = nn(&t, &b.large, b.n).iter().zip(nn(&low, &b.small, b.n)).map(|(x, y)| x + y).collect();
-                let plain: Vec<f64> = t.iter().zip(&u).map(|(t, u)| t + u).collect();
-                let mut values = tn(&a.large, &on_large, a.n);
-                let (s, p) = (tn(&a.small, &on_small, a.n), tn(&a.whole, &nn(&plain, &b.whole, b.n), a.n));
-                values.iter_mut().zip(s.iter().zip(&p)).for_each(|(x, (s, p))| *x += s - p);
-                (k, Block { a: i, b: j, shift, values })
+                let (a, b, shift) = self.pair(k);
+                let values = between(&a, &b, shift, &self.near(&a, &b, shift), &mut w);
+                (k, Block { a: self.work[k].0, b: self.work[k].1, shift, rows: a.index, columns: b.index, values })
             }).collect::<Vec<_>>()
         };
         let mut all: Vec<(usize, Block)> = parallel_interleaved(self.work.len(), &job).into_iter().flatten().collect();
@@ -736,41 +764,64 @@ impl Relativity {
 
     /// The slope of `sum_ways tr(D C)` by where each atom is: `ways` are the cells the functions turn by, or none, and each
     /// way's density of both spins, already weighed.
+    ///
+    /// `C` is a sum of products of the integrals between primitives; what each integral is multiplied by in the energy is worked out way by way, and
+    /// their slopes are then taken once.
     pub fn gradient(&self, ways: &[(Option<Cell>, &Matrix)]) -> Vec<[f64; 3]> {
-        let n = self.size;
+        let blocks = self.blocks();
+        let mut densities: Vec<[Vec<f64>; 5]> = blocks.all.iter().map(|b| std::array::from_fn(|_| vec![0.0; b.values[0].len()])).collect();
+        for (cell, d) in ways {
+            let way = blocks.way(cell.as_ref(), None);
+            let k = way.primitives;
+            // Rows of the functions times the density.
+            let times = |rows: &[f64]| -> Vec<f64> {
+                let mut out = vec![0.0; way.n * k];
+                let by: Vec<f64> = (0..k).flat_map(|p| (0..way.n).map(move |f| (f, p))).map(|(f, p)| rows[f * k + p]).collect();
+                product_nt_shared(&d.a, &by, way.n, k, way.n, &mut out);
+                out
+            };
+            let over = |a: &[f64], b: &[f64]| -> Vec<f64> { nt(&transposed(a, k), &transposed(b, k), way.n) };
+            let (large, small, whole) = (times(&way.large), times(&way.small), times(&way.whole));
+            let ll = over(&way.large, &large);
+            let mixed = over(&way.small, &large);
+            let ss = over(&way.small, &small);
+            let plain = over(&way.whole, &whole);
+            // By way of the overlaps: the large and small parts have those in them.
+            let changed: Vec<f64> = blocks.of.changed(&way.on_large, k, false, true).iter().zip(blocks.of.changed(&way.on_small, k, true, true)).map(|(x, y)| x + y).collect();
+            let overlaps = over(&whole, &changed);
+            let of = |which: usize, i: usize, j: usize| -> f64 {
+                let (at, back) = (i * k + j, j * k + i);
+                match which {
+                    0 => mixed[at] + mixed[back] - ss[at] - plain[at],
+                    1 => ll[at],
+                    2 => ss[at] / (4.0 * LIGHT * LIGHT),
+                    3 => -plain[at],
+                    _ => overlaps[at] + overlaps[back],
+                }
+            };
+            let n = self.primitives;
+            let one = |idx: &mut dyn Iterator<Item = usize>| -> Vec<(usize, [Vec<f64>; 5])> {
+                idx.map(|at| {
+                    let b = &blocks.all[at];
+                    let (cos, sin) = turned(cell, b.shift);
+                    let twice = if b.a == b.b { 1.0 } else { 2.0 };
+                    (at, std::array::from_fn(|which| b.rows.iter().flat_map(|&i| b.columns.iter().map(move |&j| (i, j))).map(|(i, j)| twice * match sin {
+                        None => cos * of(which, i, j),
+                        Some(sin) => cos * (of(which, i, j) + of(which, n + i, n + j)) + sin * (of(which, i, n + j) - of(which, n + i, j)),
+                    }).collect()))
+                }).collect()
+            };
+            for (at, more) in parallel_interleaved(blocks.all.len(), &one).into_iter().flatten() {
+                densities[at].iter_mut().zip(&more).for_each(|(d, m)| d.iter_mut().zip(m).for_each(|(d, m)| *d += m));
+            }
+        }
         let atoms = self.centres.len();
         let job = |idx: &mut dyn Iterator<Item = usize>| {
             let mut w = Work::new();
             idx.map(|k| {
-                let (i, j, shift) = self.work[k];
-                let (a, b) = (&self.sites[i].beside(&self.sites[j], shift, 1.0), &self.sites[j].beside(&self.sites[i], shift, -1.0));
-                let (ma, mb) = (a.functions.len(), b.functions.len());
-                // The density between these two, an image at `shift` away.
-                let mut d = vec![0.0; ma * mb];
-                for (cell, of) in ways {
-                    let (cos, sin) = turned(cell, shift);
-                    for (p, &f) in a.functions.iter().enumerate() {
-                        for (q, &g) in b.functions.iter().enumerate() {
-                            d[p * mb + q] += match sin {
-                                None => cos * of.a[f * n + g],
-                                Some(sin) => cos * (of.a[f * 2 * n + g] + of.a[(n + f) * 2 * n + n + g]) + sin * (of.a[f * 2 * n + n + g] - of.a[(n + f) * 2 * n + g]),
-                            };
-                        }
-                    }
-                }
-                if i != j {
-                    d.iter_mut().for_each(|x| *x *= 2.0);
-                }
-                let onto = |left: &[f64], right: &[f64]| nt(&nn(left, &d, ma), right, mb);
-                let (ll, ls, sl, ss, whole) = (onto(&a.large, &b.large), onto(&a.large, &b.small), onto(&a.small, &b.large), onto(&a.small, &b.small), onto(&a.whole, &b.whole));
-                let density = [
-                    (0..ll.len()).map(|k| ls[k] + sl[k] - ss[k] - whole[k]).collect(),
-                    ll,
-                    ss.iter().map(|x| x / (4.0 * LIGHT * LIGHT)).collect(),
-                    whole.iter().map(|x| -x).collect(),
-                ];
+                let (a, b, shift) = self.pair(k);
                 let mut g = vec![[0.0; 3]; atoms];
-                let first = slope(a, b, shift, &self.near(a, b, shift), &density, &mut w, &mut g);
+                let first = slope(&a, &b, shift, &self.near(&a, &b, shift), &densities[k], &mut w, &mut g);
                 for e in 0..3 {
                     let nuclei: f64 = g.iter().map(|x| x[e]).sum();
                     g[a.atom][e] += first[e];
@@ -787,6 +838,39 @@ impl Relativity {
         }
         out
     }
+
+    /// Every atom's `E`, or its `G`, on each row `o` of `rows`: `M o`, or `M^T o` where `back` says so, which is how a slope by `o` comes
+    /// (`E` is symmetric and `G` is not). `k` numbers a row, all the primitives once or twice.
+    fn changed(&self, rows: &[f64], k: usize, small: bool, back: bool) -> Vec<f64> {
+        let mut out = vec![0.0; rows.len()];
+        for (row, to) in rows.chunks_exact(k).zip(out.chunks_exact_mut(k)) {
+            for part in 0..k / self.primitives {
+                for c in &self.changes {
+                    let from = part * self.primitives + c.from;
+                    let m = &c.of.field[small as usize];
+                    let (row, to) = (&row[from..from + c.n], &mut to[from..from + c.n]);
+                    for (i, m) in m.a.chunks_exact(c.n).enumerate() {
+                        if back {
+                            to.iter_mut().zip(m).for_each(|(o, m)| *o += row[i] * m);
+                        } else {
+                            to[i] += row.iter().zip(m).map(|(x, m)| x * m).sum::<f64>();
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// `a`, rows of `k`, by columns.
+fn transposed(a: &[f64], k: usize) -> Vec<f64> {
+    let n = a.len() / k.max(1);
+    let mut out = vec![0.0; a.len()];
+    for (i, row) in a.chunks_exact(k).enumerate() {
+        row.iter().enumerate().for_each(|(p, x)| out[p * n + i] = *x);
+    }
+    out
 }
 
 /// What a function's image `t` away is times: the cosine, and of a wave the sine as well.
@@ -803,25 +887,24 @@ fn turned(cell: &Option<Cell>, t: [f64; 3]) -> (f64, Option<f64>) {
     }
 }
 
-/// Every pair of atoms' block of what relativity adds.
+/// The integrals between every pair of atoms' primitives.
 pub struct Blocks<'a> {
     of: &'a Relativity,
     all: Vec<Block>,
 }
 
 impl Blocks<'_> {
-    /// The matrix over the basis, for functions that turn as the cell says.
-    pub fn matrix(&self, cell: Option<&Cell>) -> Matrix {
-        let n = self.of.size;
+    /// `sum by[k] values[k]` between all the primitives, for functions that turn as the cell says.
+    fn sum(&self, by: [f64; 5], cell: Option<&Cell>) -> Matrix {
+        let n = self.of.primitives;
         let twice = cell.is_some_and(|c| c.wave.is_some());
         let mut out = Matrix::zeros(if twice { 2 * n } else { n });
         let width = out.n;
         for block in &self.all {
-            let (a, b) = (&self.of.sites[block.a], &self.of.sites[block.b]);
             let (cos, sin) = turned(&cell.copied(), block.shift);
-            for (p, &f) in a.functions.iter().enumerate() {
-                for (q, &g) in b.functions.iter().enumerate() {
-                    let x = block.values[p * b.functions.len() + q];
+            for (p, &f) in block.rows.iter().enumerate() {
+                for (q, &g) in block.columns.iter().enumerate() {
+                    let x: f64 = by.iter().zip(&block.values).filter(|(b, _)| **b != 0.0).map(|(b, v)| b * v[p * block.columns.len() + q]).sum();
                     // An atom with its own images has each pair from either side already.
                     for (f, g, side) in [(f, g, 1.0), (g, f, -1.0)].into_iter().take(1 + (block.a != block.b) as usize) {
                         out.a[f * width + g] += cos * x;
@@ -836,6 +919,59 @@ impl Blocks<'_> {
         }
         out
     }
+
+    /// The functions' large and small parts and what the operator makes of them; into `plain`, if it is given, `T + U` between them.
+    fn way(&self, cell: Option<&Cell>, plain: Option<&mut Vec<f64>>) -> Way {
+        let r = self.of;
+        let doubled = 1 + cell.is_some_and(|c| c.wave.is_some()) as usize;
+        let (n, k) = (doubled * r.size, doubled * r.primitives);
+        let laid = |rows: &[f64]| {
+            let mut out = vec![0.0; n * k];
+            for part in 0..doubled {
+                for f in 0..r.size {
+                    let from = (part * r.size + f) * k + part * r.primitives;
+                    out[from..from + r.primitives].copy_from_slice(&rows[f * r.primitives..(f + 1) * r.primitives]);
+                }
+            }
+            out
+        };
+        let whole = laid(&r.functions);
+        let onto = |rows: &[f64], m: &Matrix| nt(rows, &m.a, k);
+        let plus = |x: Vec<f64>, y: &[f64]| -> Vec<f64> { x.iter().zip(y).map(|(x, y)| x + y).collect() };
+        let overlaps = onto(&whole, &self.sum([0.0, 0.0, 0.0, 0.0, 1.0], cell));
+        let (large, small) = (plus(r.changed(&overlaps, k, false, false), &laid(&r.free[0])), plus(r.changed(&overlaps, k, true, false), &laid(&r.free[1])));
+        let t = self.sum([1.0, 0.0, 0.0, 0.0, 0.0], cell);
+        let on_large = plus(onto(&large, &self.sum([0.0, 1.0, 0.0, 0.0, 0.0], cell)), &onto(&small, &t));
+        let on_small = plus(onto(&large, &t), &onto(&small, &self.sum([-1.0, 0.0, 1.0 / (4.0 * LIGHT * LIGHT), 0.0, 0.0], cell)));
+        if let Some(plain) = plain {
+            *plain = nt(&onto(&whole, &self.sum([1.0, 0.0, 0.0, 1.0, 0.0], cell)), &whole, k);
+        }
+        Way { n, primitives: k, whole, large, small, on_large, on_small }
+    }
+
+    /// What relativity adds over the basis, for functions that turn as the cell says.
+    pub fn matrix(&self, cell: Option<&Cell>) -> Matrix {
+        let mut plain = Vec::new();
+        let w = self.way(cell, Some(&mut plain));
+        let (x, y) = (nt(&w.on_large, &w.large, w.primitives), nt(&w.on_small, &w.small, w.primitives));
+        let mut out = Matrix::zeros(w.n);
+        for i in 0..w.n {
+            for j in 0..w.n {
+                // Symmetric but for rounding, which is taken out.
+                let of = |at: usize| x[at] + y[at] - plain[at];
+                out.a[i * w.n + j] = 0.5 * (of(i * w.n + j) + of(j * w.n + i));
+            }
+        }
+        out
+    }
+
+    /// The same with the whole molecule decoupled at once in its atoms' fields, which is what the atoms' own changes stand in for. For isolated
+    /// molecules, and for measuring: it is the cube of all the primitives, and has no slope here.
+    pub fn exact(&self) -> Matrix {
+        let of = |k: usize| self.sum(std::array::from_fn(|i| (i == k) as usize as f64), None);
+        let over = transposed(&self.of.functions, self.of.primitives);
+        relativity::added(&of(4), &of(0), &of(1), &of(2), &of(3), true, LIGHT, &over)
+    }
 }
 
 impl Site {
@@ -843,53 +979,24 @@ impl Site {
     /// Most of a box's images meet by their loosest functions alone.
     fn beside(&self, other: &Site, shift: [f64; 3], way: f64) -> Site {
         let ab2 = (0..3).map(|k| (other.centre[k] + way * shift[k] - self.centre[k]).powi(2)).sum();
-        let m = self.functions.len();
-        let mut out = Site { atom: self.atom, centre: self.centre, primitives: Vec::new(), n: 0, functions: self.functions.clone(), whole: Vec::new(), large: Vec::new(), small: Vec::new() };
+        let mut out = Site { atom: self.atom, centre: self.centre, primitives: Vec::new(), n: 0, index: Vec::new() };
         for p in self.primitives.iter().filter(|x| other.primitives.iter().any(|y| met(x, y, ab2))) {
-            let rows = p.at * m..(p.at + (p.l + 1) * (p.l + 2) / 2) * m;
-            out.whole.extend(&self.whole[rows.clone()]);
-            out.large.extend(&self.large[rows.clone()]);
-            out.small.extend(&self.small[rows]);
+            let size = (p.l + 1) * (p.l + 2) / 2;
+            out.index.extend(&self.index[p.at..p.at + size]);
             out.primitives.push(Primitive { at: out.n, ..*p });
-            out.n += (p.l + 1) * (p.l + 2) / 2;
+            out.n += size;
         }
         out
     }
 
-    fn new(basis: &Basis, shells: &[usize], atom: usize, centre: [f64; 3], functions: Vec<usize>, dressing: Option<&Dressing>) -> Site {
-        let mut primitives: Vec<Primitive> = Vec::new();
-        let mut n = 0;
-        for &i in shells {
-            let sh = &basis.shells[i];
-            for &exponent in &sh.exponents {
-                if !primitives.iter().any(|p| p.l == sh.l && p.exponent == exponent) {
-                    primitives.push(Primitive { l: sh.l, exponent, norm: primitive_norm(exponent, sh.l), at: n });
-                    n += sh.size();
-                }
-            }
-        }
-        let m = functions.len();
-        let mut whole = vec![0.0; n * m];
-        let mut from = 0;
-        for &i in shells {
-            let sh = &basis.shells[i];
-            for (exponent, c) in sh.exponents.iter().zip(&sh.coefficients) {
-                let p = primitives.iter().find(|p| p.l == sh.l && p.exponent == *exponent).expect("put there above");
-                for k in 0..sh.size() {
-                    whole[(p.at + k) * m + from + k] += c / p.norm;
-                }
-            }
-            from += sh.size();
-        }
-        let mut site = Site { atom, centre, primitives, n, functions, whole, large: Vec::new(), small: Vec::new() };
-        // The atom by itself. A place without a nucleus has free electrons' functions.
-        let near: Vec<Near> = dressing.iter().map(|d| Near { atom, centre, charges: &d.charges }).collect();
-        let mut work = Work::new();
-        let [t, v, w, _] = between(&site, &site, [0.0; 3], &near, &mut work);
-        let s = overlap(&site);
+    /// What the atom by itself changes of a function; a place without a nucleus has no field.
+    fn changes(&self, dressing: Option<&Dressing>) -> Changed {
+        let n = self.n;
+        let near: Vec<Near> = dressing.iter().map(|d| Near { atom: self.atom, centre: self.centre, charges: &d.charges }).collect();
+        let [t, v, w, _, s] = between(self, self, [0.0; 3], &near, &mut Work::new());
         // Nothing couples functions that a mirror through the atom changes differently.
-        let kinds: Vec<usize> = site.primitives.iter().flat_map(|p| components(p.l)).map(|c| c[0] % 2 + 2 * (c[1] % 2) + 4 * (c[2] % 2)).collect();
-        let (mut large, mut small) = (vec![0.0; n * m], vec![0.0; n * m]);
+        let kinds: Vec<usize> = self.primitives.iter().flat_map(|p| components(p.l)).map(|c| c[0] % 2 + 2 * (c[1] % 2) + 4 * (c[2] % 2)).collect();
+        let mut out = Changed { free: [Matrix::zeros(n), Matrix::zeros(n)], field: [Matrix::zeros(n), Matrix::zeros(n)] };
         for kind in 0..8 {
             let of: Vec<usize> = (0..n).filter(|&i| kinds[i] == kind).collect();
             if of.is_empty() {
@@ -897,44 +1004,28 @@ impl Site {
             }
             let k = of.len();
             let cut = |x: &[f64]| Matrix { n: k, a: of.iter().flat_map(|&i| of.iter().map(move |&j| x[i * n + j])).collect() };
-            let (x, r) = decouple(&cut(&s), &cut(&t), &cut(&v), &cut(&w), LIGHT);
-            let c: Vec<f64> = of.iter().flat_map(|&i| site.whole[i * m..(i + 1) * m].iter().copied()).collect();
-            let f = nn(&r.a, &c, k);
-            let g = nn(&x.a, &f, k);
-            for (p, &i) in of.iter().enumerate() {
-                large[i * m..(i + 1) * m].copy_from_slice(&f[p * m..(p + 1) * m]);
-                small[i * m..(i + 1) * m].copy_from_slice(&g[p * m..(p + 1) * m]);
-            }
-        }
-        (site.large, site.small) = (large, small);
-        site
-    }
-}
-
-/// The overlap of a site's primitives with each other.
-fn overlap(a: &Site) -> Vec<f64> {
-    let mut out = vec![0.0; a.n * a.n];
-    let mut axis = Axis::new();
-    for x in &a.primitives {
-        for y in &a.primitives {
-            axis.fill(x.l, y.l, x.exponent, y.exponent, 0.0, false);
-            let volume = (std::f64::consts::PI / (x.exponent + y.exponent)).powf(1.5);
-            for (ka, ca) in components(x.l).iter().enumerate() {
-                for (kb, cb) in components(y.l).iter().enumerate() {
-                    let each: f64 = (0..3).map(|k| axis.of(0, y.l, ca[k], cb[k])[0]).product();
-                    out[(x.at + ka) * a.n + y.at + kb] = x.norm * y.norm * component_scale(x.l, *ca) * component_scale(y.l, *cb) * volume * each;
+            let (s, t, none) = (cut(&s), cut(&t), Matrix::zeros(k));
+            let whole = relativity::changes(&s, &t, &cut(&v), &cut(&w), LIGHT);
+            let alone = relativity::changes(&s, &t, &none, &none, LIGHT);
+            for (part, (whole, alone)) in [(whole.0, alone.0), (whole.1, alone.1)].into_iter().enumerate() {
+                let once = s.mul(&alone);
+                for (p, &i) in of.iter().enumerate() {
+                    for (q, &j) in of.iter().enumerate() {
+                        out.free[part].set(i, j, once.get(p, q));
+                        out.field[part].set(i, j, whole.get(p, q) - alone.get(p, q));
+                    }
                 }
             }
         }
+        out
     }
-    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Each of the four integrals' slope, by each centre, against its differences: apart, so that one's miss is not hidden among the others.
+    /// Each of the five integrals' slope, by each centre, against its differences: apart, so that one's miss is not hidden among the others.
     #[test]
     fn each_integral_has_its_slope() {
         let d = Dressing::of(8);
@@ -945,7 +1036,7 @@ mod tests {
                 primitives.push(Primitive { l, exponent, norm: primitive_norm(exponent, l), at: n });
                 n += components(l).len();
             }
-            Site { atom, centre, primitives, n, functions: Vec::new(), whole: Vec::new(), large: Vec::new(), small: Vec::new() }
+            Site { atom, centre, primitives, n, index: (0..n).collect() }
         };
         let centres = [[0.1, 0.2, 0.3], [0.5, 1.4, -0.2], [-0.4, 0.9, 0.8]];
         let all = |x: &[[f64; 3]; 3]| {
@@ -954,8 +1045,8 @@ mod tests {
         };
         let n = site(centres[0], 0).n;
         let weight: Vec<f64> = (0..n * n).map(|k| (k as f64 * 1.7).sin()).collect();
-        for (which, name) in ["kinetic", "V", "p V p", "U"].iter().enumerate() {
-            let mut density: [Vec<f64>; 4] = std::array::from_fn(|_| vec![0.0; n * n]);
+        for (which, name) in ["kinetic", "V", "p V p", "U", "overlap"].iter().enumerate() {
+            let mut density: [Vec<f64>; 5] = std::array::from_fn(|_| vec![0.0; n * n]);
             density[which] = weight.clone();
             let near: Vec<Near> = centres.iter().enumerate().map(|(atom, &centre)| Near { atom, centre, charges: &d.charges }).collect();
             let mut g = vec![[0.0; 3]; 3];
