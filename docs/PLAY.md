@@ -5831,7 +5831,8 @@ the start of the phase, ahead of the renderer**. In order:
    by the speed over that of sound. Below some 0.3 km/s the depth is that run's
    own coarseness and an upper bound. Of two unequal rocks, 1 to 4 in radius, the
    small one took 24% of the heat with 1/65 of the mass, so sharing it by heat
-   capacity is wrong too. A thing to check a law with, not to fit one to.
+   capacity is wrong too. (Two faults in those runs' gravity were mended
+   later; it was off in these, and the four at 1 m run again came out the same.) A thing to check a law with, not to fit one to.
 
    *Decided by the owner, 2026-12-30:*
    - **The law is derived from first principles,** by the axioms: no depth, share
