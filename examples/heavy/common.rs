@@ -8,7 +8,10 @@ use std::fmt::Write;
 /// The basis of element `z` derived to `tolerance`, from `runs/e8f/heavy/basis` (or the directory `BASES`) if it is there.
 /// With `RELATIVISTIC` set, one derived with relativity, in a file of its own.
 pub fn basis_of(z: u32, tolerance: f64) -> ElementBasis {
-    let relativistic = relativistic();
+    basis_with(z, tolerance, relativistic())
+}
+
+pub fn basis_with(z: u32, tolerance: f64, relativistic: bool) -> ElementBasis {
     let kept = std::env::var("BASES").unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/runs/e8f/heavy/basis").to_string());
     let path = format!("{kept}/{z}-{tolerance:e}{}.txt", if relativistic { "-relativistic" } else { "" });
     if let Ok(t) = std::fs::read_to_string(&path) {
