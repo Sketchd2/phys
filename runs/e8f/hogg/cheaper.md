@@ -851,6 +851,29 @@ The same road for the second molecule, vdW-DF2, nothing by hand but the grown mo
 - **A pair is not where it goes wrong.** The S22 pair is held 3.00 kcal/mol with each among the other's functions where the accurate value is 3.17 (CCSD(T)): 5% too weak. (No published vdW-DF2 value was found to hold it to; with the first kernel, revPBE and PBE exchange, a published table, arXiv:0910.1250, has 2.44 and 3.71, and ours are 2.37 and 3.73.) A pair is 5% too weak, and the liquid 15% too strong. So it is what many molecules do together, or pairs that lie otherwise.
 - **14.7 hours** for the 8 wanted: 64 boxes 7.0, the last 36 3.8, everything else 3.9. A box took 361 to 431 s, a third more than water's 239 to twice it, with the card at 1200 of its 2145 MHz throughout.
 
+### Ammonia and water, every functional (30 December)
+
+Ammonia asked as water was (36 boxes, 320 lone shapes; `spread/results-1` to `-9`, by child sessions in five hours without a card), six boxes solved anew with each of three. What asking leaves out between molecules, by the density in g/cm3: vdW-DF1 -0.090, optB88 +0.038, rev-vdW-DF2 +0.001 kcal/mol a molecule, each box within 0.005 of that. All of it on the basis
+cut at 0.1; a finer one takes 2.3 K off water and 3.2 off ammonia (below).
+
+| boils at, K | water, 1 atm | 10 bar | 100 bar | ammonia, 1 atm | 10 bar | 50 bar | water off | ammonia off |
+|---|---|---|---|---|---|---|---|---|
+| **measured** | **373.1** | **453.0** | **584.1** | **239.8** | **298.1** | **362.0** | | |
+| vdW-DF1 | 365.5 | 447.6 | 592 | 272.9 | 346.2 | 430 | -2% | +14% |
+| **rev-vdW-DF2** | 390.9 | 472.1 | 600 | **249.5** | **307.7** | **368** | +4.8% | **+4.0%** |
+| vdW-DF-cx (asked) | 390.9 | 474.9 | 612 | 271.5 | 341.4 | 422 | +4.8% | +13% |
+| vdW-DF2 (ours) | 391.9 | 477.7 | 619 | 268.3 | 337.0 | 414 | +5.0% | +12% |
+| optB86b (asked) | 421.7 | 509.5 | 651 | 297.2 | 368.7 | 449 | +13% | +24% |
+| optB88 | 427.1 | 515.8 | 658 | 298.0 | 368.0 | 446 | +14% | +24% |
+| PBE exchange, first kernel (asked) | 499 | 613 | 808 | 395 | 501 | 622 | +34% | +65% |
+
+(Each +- 1.5 to 3.5 K at 1 atm.) Densities, g/cm3, rev-vdW-DF2 and measured: water 1.022 +- 0.014 (0.992) at 313 K, 0.993 +- 0.017 (0.959) at 371; ammonia 0.713 +- 0.019 (0.713) at 214 K, 0.681 +- 0.019 (0.664) at 254. vdW-DF1 has both liquids 6 to 16% too thin.
+
+- **rev-vdW-DF2 is the only one that is off by the same for both**, +4 to 5%, and with a finer basis +4.2 and +2.7%. vdW-DF1, nearest for water, is as wrong as the present one for ammonia, and a mixture of it and vdW-DF2 that hits water would be 30 K out for ammonia: tuning to one substance was worth nothing.
+- **None is within a degree**, and none of this family will be: they differ among themselves by more than they miss by. A degree wants the electrons' correlation better than any of these has it, on top of one of them, on fewer and smaller arrangements.
+- What this does not have: rev-vdW-DF2's own runs. Its liquids would lie elsewhere than vdW-DF2's, and the gas's second virial coefficient is still the old one's. To be settled by a run of the whole with it.
+- **Put to the owner, 30 December:** to take rev-vdW-DF2 in vdW-DF2's place, with relativity and the finer basis switched on in the same change, so that what is stored is done over once.
+
 ## Borrowed functions
 
 A molecule in a liquid makes use of its neighbours' functions, and is held by that much too strongly. A pair of ammonias gains 0.06 kcal/mol so (the raw energy less that with each among the other's functions, cut at 0.1). In a liquid there are a dozen neighbours.
@@ -863,7 +886,8 @@ One molecule in a box of the last 36, with its neighbours there as functions alo
 
 - By the same shares together the fourteen come to some 0.2 in ammonia and 0.15 in water. **That is the most it can be, not what is wrong**: the functions the cut takes away also hold molecules together, so the two errors go against one another. Of one box (`z05`, eight waters, `children/t20.md`) cut at 0.05
   instead of 0.1 the energy falls 0.013 kcal/mol a water, and that of a water by itself 0.055 (`basis-cut.md`): held 0.04 less, about 2 K of boiling.
-- **To be measured on the PC** (`024996` to `024999`, after the ice, some three hours): six of the last boxes of each, and the molecules by themselves, cut at 0.05. A degree is worth it, and it is not the functional's, so it has to be known before one is chosen by a degree.
+- **Measured** (`spread/results-6` and `-1`; the shapes of a molecule alone by a fit good to 0.002 and 0.004): six boxes of water are held 0.049 to 0.059 kcal/mol a molecule less with the cut at 0.05 for 0.1, 0.062 by the density; five of ammonia 0.038 to 0.077, 0.109 by the density. **Boiling comes down 2.3 K for water (389.6 +- 1.4) and 3.2 for ammonia (265.1 +- 1.2)**, 3 and 4 at 10 bar.
+  A box takes 840 to 1,200 s for 740 to 910 (water), 1,300 to 1,740 for 850 to 1,440 (ammonia), on four threads. A quarter of it is still in the finer one, by the pair of waters: some half a degree.
 
 ## 64 waters
 
