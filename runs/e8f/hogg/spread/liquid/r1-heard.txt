@@ -1,0 +1,8 @@
+# kelvin, cubic bohrs a molecule, kcal/mol a molecule, its error; a molecule alone beyond its waves
+ways 1.5
+alone 230.0 -0.22902 0.00408
+alone 265.0 -0.22947 0.00442
+alone 300.0 -0.23392 0.00436
+crystal 230.0 199.6281 -0.68705 0.00321
+crystal 265.0 199.6281 -0.92397 0.00320
+crystal 300.0 199.6281 -1.20550 0.00401
