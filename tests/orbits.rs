@@ -122,6 +122,42 @@ fn a_moon_keeps_its_orbit() {
     }
 }
 
+/// The star rocks a wide moon's lowest point in and out. A pass farther out
+/// than one that did nothing is slower too, and still weaker: not asked again.
+#[test]
+fn a_weaker_pass_is_not_asked_about_again() {
+    struct Asks(Vec<f64>, u64);
+    impl Meetings for Asks {
+        fn within(&self, _: &Moving, _: &Moving) -> f64 { f64::INFINITY }
+        fn meet(&mut self, x: &Meeting) -> Option<Vec<Piece>> {
+            self.0.push((x.b.pos - x.a.pos).norm());
+            self.1 += 1;
+            None
+        }
+    }
+    let (m, k) = (0.393 * EARTH, 0.007 * EARTH);
+    let near = 1.7 * (ball(m) + ball(k));
+    let a = 0.35 * 0.8 * AU * ((m + k) / (3.0 * STAR)).cbrt();
+    let e = 1.0 - near / a;
+    let v = v3(0.0, (G * STAR / (0.8 * AU)).sqrt(), 0.0);
+    let u = v3(0.0, (G * (m + k) / a * (1.0 + e) / (1.0 - e)).sqrt(), 0.0);
+    let q = v3(0.8 * AU, 0.0, 0.0);
+    let part = k / (m + k);
+    let b = vec![
+        body(STAR, 7e8, Vec3::ZERO, Vec3::ZERO),
+        body(m, ball(m), q - v3(near * part, 0.0, 0.0), v - u.scale(part)),
+        body(k, ball(k), q + v3(near * (1.0 - part), 0.0, 0.0), v + u.scale(1.0 - part)),
+    ];
+    let mut o = Orbits::of(&b, Some(4.0 * DAY)).unwrap();
+    let mut asks = Asks(vec![], 0);
+    while o.time() < 40.0 * YEAR { o.step(&mut asks) }
+    let turns = 40.0 * YEAR / (std::f64::consts::TAU * (a.powi(3) / (G * (m + k))).sqrt());
+    println!("{} asked of some {turns:.0} passes, at {:.3?}", asks.1, asks.0.iter().map(|d| d / near).collect::<Vec<_>>());
+    assert!(asks.1 >= 1 && asks.1 < 10, "{} asked", asks.1);
+    // Each one asked about is nearer than all before it.
+    assert!(asks.0.windows(2).all(|w| w[1] < w[0]), "asked again about a weaker pass");
+}
+
 /// Stopped, written down, read back and gone on with: the same to the bit as
 /// never stopped, through meetings and all.
 #[test]

@@ -71,7 +71,8 @@ pub trait Meetings {
         a.radius + b.radius
     }
     /// The pieces, or `None` for "they go on as they were". The same two are
-    /// not asked about again for passing, unless nearer or slower.
+    /// not asked about again for passing, unless they pull harder across each
+    /// other than they did then: nearer, or as near and for longer.
     ///
     /// Two that touch and go on as they were pull each other as two balls
     /// overlapping, so there is no infinite pull at the middle.
@@ -115,6 +116,11 @@ const CUTS: f64 = 40.0;
 /// nothing seen beyond the wandering.
 const FINE: f64 = 0.05;
 const PASSING: f64 = 0.25;
+/// Two that passed with nothing to show for it are asked about again when they
+/// pull across each other this much harder. A caller that asks no nearer than
+/// it must loses nothing by a tenth; at a hundredth a moon rocked in and out by
+/// the star was asked about sixty times on its way in, a minute each.
+const HARDER: f64 = 1.1;
 
 /// The bodies, and all that has to be remembered to go on with them.
 #[derive(Debug, Clone)]
@@ -414,8 +420,13 @@ impl Orbits {
         changed
     }
 
+    /// Whether these two have passed before with nothing to show for it, and
+    /// this pass is no harder on either. The pull across a body goes as
+    /// 1/near^3, and the kick it adds up to as that by how long they are near,
+    /// 1/(near^2 fast). Not `fast` alone: a moon whose lowest point the star
+    /// lifts is slower there, and pulled less.
     fn is_quiet(&self, p: &Moving, q: &Moving, near: f64, fast: f64) -> bool {
-        self.quiet.get(&(p.id.min(q.id), p.id.max(q.id))).is_some_and(|x| near > 0.99 * x.0 && fast > 0.99 * x.1)
+        self.quiet.get(&(p.id.min(q.id), p.id.max(q.id))).is_some_and(|x| HARDER * near.powi(3) > x.0.powi(3) && HARDER * near * near * fast > x.0 * x.0 * x.1)
     }
 
     /// Two bound close together with no other near: along their exact orbit

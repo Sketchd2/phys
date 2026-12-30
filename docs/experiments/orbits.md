@@ -63,3 +63,14 @@ to every digit printed**, for about a quarter to a third of the processor time.
 `planet_disc` with `SAVE=file`. A run of 8,000 years with 8 hits and 6 near
 misses, killed outright three times: frames, hits, near misses and the kept file
 are byte for byte those of the run left alone.
+
+## A captured moon asked about at every pass (30 December 2026)
+
+Two that passed with nothing to show for it were asked about again whenever they
+came nearer *or slower*. A moon whose lowest point the star lifts is slower
+there and pulled less, so it was asked about nearly every time round, a minute
+of the rock solver each: seed 10 of the long rehearsal caught a 0.007-Earth rock
+about its 0.393-Earth world and went 45 years in some 100 minutes. Now they are asked
+again when the pull across them (1/near^3) or the kick (1/(near^2 fast)) is a
+tenth harder (`HARDER`). On a moon like it, over 40 years of some 468 passes: 357
+asked before, 3 after (`a_weaker_pass_is_not_asked_about_again`).
