@@ -1,7 +1,20 @@
 # Matching any molecule without being told the answer (30 December 2026)
 
-**Next step:** the queue `blind/run.sh` (then `blind/run2.sh`) is working down the drawn groups; both skip what is done, so after a restart
-start them again. Then `cd blind && python3 choose.py water` and `ammonia`, the choice committed **before** it is held against anything measured.
+**Next step:** `blind/resume.sh` starts whatever of the queue is neither done nor running (`run.sh`, then `run2.sh`, then `run3.sh`; what has an answer is
+skipped, and each result is pushed as it comes). When `results/done`, `done2` and `done3` are all there: check that no group is missing,
+let `choose.py` count the farther threes (`t2..`, `farther-counts.txt`), run it for `water` and `ammonia`, **commit the choice before** it is held against anything
+measured, then compare; fill in the places marked `@@`; the last checks (a planted fault the additivity test sees, the whole suite, the wasm check); merge `claude/e8f-orchestrator`; tell December.
+
+**Found so far (30 December, midday; nothing chosen yet):**
+- The coupled clusters built for this (`src/electrons/coupled.rs`, off) agree with an outside program on the same functions to 3e-8 Hartree for H2 and 2e-7 for water.
+- Nearest pairs alone mislead: three functionals look right there, and all seven are too strong on pairs in the second shell. The reference is
+  within 0.01 kcal/mol of an outside program in a published set on three of those; on a near hydrogen bond it is some 0.1 short, which `run2.sh` measures.
+- Of near threes, what MP2 adds to Hartree-Fock is 0.04 +- 0.05 (water, 8 threes) and -0.01 +- 0.05 (ammonia, 6) kcal/mol a molecule, while the functionals differ
+  there by up to 1. **What many do together is Hartree-Fock's; what is beyond it is nearly all in pairs.**
+- Pairs and near threes do not give back what whole boxes say between two functionals: ammonia is out by up to 0.87 with 0.16 the draw's error. Rule point 6 so fails for now; the farther threes (17 and 24 a molecule) are to say why.
+- Three molecules' dispersion, in neither MP2 nor any functional, is at the most 0.15 (water) and 0.19 (ammonia) kcal/mol a molecule (`triple.py`, an estimate with two numbers from memory): 6 and 8 K.
+- What a pair has beyond Hartree-Fock is smooth: six numbers fitted to 38 pairs foretell the next near one to 0.21 kcal/mol (water) where the mean is out by 0.60 (`smooth.py`).
+- **Leaning to:** Hartree-Fock of the whole box, and the ladder (MP2, coupled clusters) for pairs and near threes, on top of the cheap functional that moves the molecules. Missing: exact exchange in a box, the coupled clusters' speed, a derived function set. Not for metals.
 
 @@TOP@@
 
