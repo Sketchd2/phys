@@ -22,3 +22,9 @@ and `runs/TEAM.md`. The engine's defaults stay until it is seen what comes of it
 - To put to the owner with water's result: a crystal and its count of ways (1.5 for ice) are given by hand; no way yet to find them for the other 50.
 - **To be merged when these runs are done, together, with the whole suite run on the merge:** Bell's `claude/copper-tin` (nothing old moved, with relativity on and off) and Pebble's `claude/orbits`
   (solvers for bodies round one that outweighs them, a long run saved and gone on with; `engine.rs` untouched: `advance_node` does not choose it, for it has neither the post-Newtonian terms nor the retardation of the step there, so whether it is to is the owner's).
+
+## After water's last boxes: Bell's copper cells
+
+Five shares, 6 to 8 hours each on four cores (Bell, 02:19 AEST on 31 December). As a helper comes free: a branch `claude/copper-N` cut from `1e4c1c2ca5518dbe048921d25015ab7c73ae2b47`, a swap file of
+16 GB first (two cells a share want 13.3 GB, so nothing else beside it), then `bash runs/e8f/heavy/law/run.sh N` in the background, begun again after the two-hour limit; it pushes `runs/e8f/heavy/law/solved/N.txt`.
+Tell Bell (session_016vymdxpbFPwYQ5WqzWRrN4) when each starts and ends; Bell gathers them. First helper free takes 1, the next 2, and so on.
