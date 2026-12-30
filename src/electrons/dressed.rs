@@ -7,14 +7,24 @@
 //!
 //! # One matrix
 //!
-//! The Dirac equation without spin couples an electron's large part to a small one. In an atom the coupling `X` and what it does to
-//! the norm, `R`, are found once ([`super::relativity::decouple`]), over the atom's own primitives. A function `c` of that atom is
-//! then two functions, its large part `f = R c` and its small one `g = X R c`, both plain sums of the same primitives, and between
-//! any two functions, of one atom or two,
+//! The Dirac equation without spin couples an electron's large part to a small one. A function `chi` is then two functions, its large
+//! part `f` and its small one `g`, and between any two, of one atom or of many,
 //!
 //! ```text
 //! h = <f|V|f'> + <f|T|g'> + <g|T|f'> - <g|T|g'> + <p g|V|p g'> / 4 c^2
 //! ```
+//!
+//! What makes `f` and `g` of `chi` is found once in each free atom, over its own primitives ([`super::relativity::changes`]), in two pieces:
+//!
+//! ```text
+//! f = chi + (motion alone, about chi's own centre) + sum_atoms E_atom <primitives of the atom|chi>
+//! ```
+//!
+//! and `g` likewise with `G`. Motion alone changes a function wherever it is, so it is counted once. What an atom's *field* does it does to
+//! every function that reaches it, a neighbour's too. Both halves were learned from two coppers: with an atom's changes on its own functions
+//! only, a neighbour's tail in a nucleus's field had no renormalisation and the pair fell by hundreds of hartree; with the
+//! motion in every atom's part, it was bound by a quarter too much. Against the whole molecule decoupled at once it is 0.001 kcal/mol
+//! (water, HCl, Cl2, Cu2, two waters: `examples/dressed_molecules.rs`).
 //!
 //! What is added to the solvers' own `T - Z/r` is `h` less that and less the field that the live repulsion puts back:
 //!
@@ -27,13 +37,13 @@
 //!
 //! **Both are neutral, and that is what makes this one matrix serve everywhere.** Nothing in `C` reaches further than an
 //! atom does, so in a box it is a plain sum over images, whatever the box does about its electrostatics, and nothing in a
-//! solver changes but the matrix it starts from. `X` and `R` do not change as atoms move, so the slope of `C` is the slope of
-//! the integrals in it.
+//! solver changes but the matrix it starts from. `E` and `G` do not change as atoms move, so the slope of `C` is the slope of
+//! the integrals in it, the overlaps among them.
 //!
 //! # An atom's field as Gaussians
 //!
 //! The electrons' field is kept as Gaussian charges on the nucleus, `sum_k s_k erf(a_k^(1/2) r) / r`, whose integrals are the
-//! nucleus's own with another exponent. **How well they fit matters little.** `X` and `R` are made in the *fitted* field, so the
+//! nucleus's own with another exponent. **How well they fit matters little.** `E` and `G` are made in the *fitted* field, so the
 //! decoupling is exact for the potential it is given; what is left of the misfit is what relativity does to it, some
 //! `(Z/c)^2` of it. It is the difference between `V` and `U` that has to be right, and it is fitted by itself: fitted each for itself they
 //! left a force on a water's hydrogens that changed sign with the exponents.
@@ -1068,5 +1078,38 @@ mod tests {
                 assert!((g[a][e] - slope).abs() < 1e-6 * (1.0 + slope.abs()), "{name}, atom {a}: {} against {slope}", g[a][e]);
             }
         }
+    }
+
+    /// Of functions that are waves over a crystal, whose sines join one atom to another's images: the slope, and that the cell an atom is stated in only
+    /// turns its functions' phase, which leaves the sum of squares.
+    #[test]
+    fn a_wave_has_its_slope_and_no_cell_of_its_own() {
+        use crate::electrons::basis::Shell;
+        let cell = Cell { wave: Some(([0.3, 0.0, 0.2], Part::Both)), ..Cell::of([5.0, 6.0, 5.5]) };
+        let at = |x: f64, back: f64| vec![(8.0, [0.4, 0.3, 0.9]), (1.0, [1.9 + x - back, 0.9, 0.2])];
+        let of = |at: &[(f64, [f64; 3])]| {
+            let shells: Vec<Shell> = at.iter().flat_map(|&(z, x)| [Shell::primitive(x, 0, 0.3), Shell::primitive(x, 0, 20.0 * z), Shell::primitive(x, 1, 0.5)]).collect();
+            Relativity::new(&Basis::new([shells.clone(), shells].concat()), at, Some(&cell))
+        };
+        let h = |at: &[(f64, [f64; 3])]| of(at).blocks().matrix(Some(&cell));
+        let here = h(&at(0.0, 0.0));
+        let half = here.n / 2;
+        let (squares, there) = (here.dot(&here), h(&at(0.0, 5.0)));
+        assert!((squares - there.dot(&there)).abs() < 1e-9 * squares, "{squares:e} and {:e}", there.dot(&there));
+        let mut d = Matrix::zeros(2 * half);
+        for i in 0..half {
+            for j in 0..half {
+                let (even, odd) = (((i * j + i + j) as f64).sin(), (i as f64 - j as f64).sin());
+                d.set(i, j, even);
+                d.set(half + i, half + j, even);
+                d.set(i, half + j, odd);
+                d.set(half + i, j, -odd);
+            }
+        }
+        const H: f64 = 2e-3;
+        let e = |x: f64| h(&at(x, 0.0)).dot(&d);
+        let slope = (8.0 * (e(H) - e(-H)) - (e(2.0 * H) - e(-2.0 * H))) / (12.0 * H);
+        let g = of(&at(0.0, 0.0)).gradient(&[(Some(cell), &d)])[1][0];
+        assert!((g - slope).abs() < 1e-7 && slope.abs() > 1e-4, "{g} against {slope}");
     }
 }

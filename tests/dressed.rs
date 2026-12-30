@@ -166,3 +166,18 @@ fn every_solver_has_it_in_the_energy_and_in_the_force() {
     assert!(dense < -0.03 && (dense - effects[0]).abs() < 2e-5);
     assert!(effects.iter().all(|e| (e - dense).abs() < 1e-3), "{effects:?}");
 }
+
+/// The atoms' changes stand in for the whole molecule decoupled at once. Hydrogen chloride, on the density of the free
+/// atoms: a neighbour's function in a nucleus's field, and motion counted by every atom, each miss by far more than this.
+#[test]
+fn the_atoms_changes_are_the_whole_molecules() {
+    let m = phys::electrons::molecule::Molecule { z: vec![17, 1], positions: vec![[0.0; 3], [0.0, 0.0, 2.41]], charge: 0, unpaired: 0 };
+    let p = m.problem_with(Functional::Lda, None);
+    let (a, b) = p.guess.as_ref().expect("a guess");
+    let r = Relativity::new(&p.basis, &p.nuclei, None);
+    let blocks = r.blocks();
+    let of = |h: Matrix| h.dot(a) + h.dot(b);
+    let (atoms, whole) = (of(blocks.matrix(None)), of(blocks.exact()));
+    println!("  by atoms {atoms:.7}, whole {whole:.7}");
+    assert!((atoms - whole).abs() < 1e-5 && whole < -1.0, "{atoms} against {whole}");
+}
