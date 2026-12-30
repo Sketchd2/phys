@@ -9,11 +9,11 @@ from choose import F,K
 from lone import lengths,words
 def wide(name):
     # The liquid's molecules by boxes: water's from the runs' saved beads (`lone-liquid-water.npz`, the trial's four states), ammonia's from
-    # every liquid box of the last ones below 400 K.
+    # every liquid box of the last ones at 284 to 372 K, as the gas is.
     if name=='water':
         f=np.load('lone-liquid-water.npz');return [f[k][f[k+'i']==b] for k in f if k[-1]!='i' for b in np.unique(f[k+'i'])]
     T={l.split()[0]:[float(v) for v in l.split()[1].split('-')] for l in open(H+'simulation/trial/pc-ammonia/last.conditions') if l.strip()}
-    D=boxes(H+'simulation/trial/pc-ammonia/last.txt');return [np.array([[a[1:4] for a in m] for m in molecules(*D[b],4)]) for b,(t,d) in T.items() if t<400 and d>.4]
+    D=boxes(H+'simulation/trial/pc-ammonia/last.txt');return [np.array([[a[1:4] for a in m] for m in molecules(*D[b],4)]) for b,(t,d) in T.items() if 250<t<400 and d>.38]
 def main(name):
     W=wide(name);print(name,len(W),'liquid boxes,',sum(map(len,W)),'molecules')
     M=boxes(name+'-lone.txt');gas=np.load('lone-%s.npz'%name)['gas'];R='results/'+name+'-lone-'
