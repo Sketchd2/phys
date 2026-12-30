@@ -1,0 +1,102 @@
+//! What groups of molecules hold beyond their members, from Hartree-Fock up a ladder that has no constant in it:
+//! MP2, CCSD, CCSD(T) (`runs/e8f/hogg/blind-match.md`).
+//!
+//! ```sh
+//! cargo run --release --example blind_reference -- GROUPS.txt OUT ID...
+//! ```
+//! `GROUPS.txt` as for `surface_box`, isolated, every molecule `ATOMS=n` atoms. Every subset of the molecules is solved among
+//! the whole group's functions (counterpoise), so what two or three hold beyond their parts follows by subtraction.
+//! `BASIS=name` is one of [`functions`]; `UP=mp2|cc`. `DUMP=file` writes the basis out and stops.
+use phys::electrons::coupled::coupled;
+use phys::electrons::functional::Functional;
+use phys::electrons::hf::{frozen_core, hartree_fock, mp2};
+use phys::electrons::molecule::Molecule;
+use phys::electrons::scf::Problem;
+use std::fmt::Write;
+
+/// Every atom's own orbitals with exponents beside them in a run of threes from the widest: `top` is the highest
+/// angular momentum of a heavy atom's (a hydrogen's is one less), and each angular momentum has as many as makes the ladder even: `top - l + 1`.
+fn functions(z: u32, top: usize) -> Vec<(usize, f64)> {
+    let heavy = z > 2;
+    let top = if heavy { top } else { top - 1 };
+    // From the element's own valence: the widest exponent that its outermost electrons are made with, half of it, and up by 2.6.
+    let mut out = Vec::new();
+    for l in 0..=top {
+        let least = if heavy { [0.09, 0.07, 0.25, 0.45, 0.9] } else { [0.04, 0.12, 0.3, 0.6, 1.0] }[l];
+        for k in 0..(top - l + 1 + usize::from(l < 2)) {
+            out.push((l, least * 2.8f64.powi(k as i32)));
+        }
+    }
+    out
+}
+
+fn problem(m: &Molecule, basis: &str) -> Problem {
+    match basis {
+        "engine" => m.problem(Functional::Pbe),
+        t => {
+            let top: usize = t.strip_prefix("top").expect("engine or topN").parse().expect("a number");
+            let extra: Vec<_> = m.z.iter().map(|z| functions(*z, top)).collect();
+            m.problem_with(Functional::Pbe, Some(&extra))
+        }
+    }
+}
+
+fn dump(p: &Problem, file: &str) {
+    let mut s = String::new();
+    for (z, r) in &p.nuclei {
+        writeln!(s, "atom {z} {} {} {}", r[0], r[1], r[2]).expect("a string");
+    }
+    for (what, b) in [("shell", &p.basis), ("aux", p.auxiliary.as_ref().expect("an auxiliary basis"))] {
+        for h in &b.shells {
+            writeln!(s, "{what} {} {} {} {} {:?} {:?}", h.l, h.centre[0], h.centre[1], h.centre[2], h.exponents, h.coefficients).expect("a string");
+        }
+    }
+    std::fs::write(file, s).expect("the basis");
+}
+
+fn main() {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    let text = std::fs::read_to_string(&a[0]).expect("the groups");
+    std::fs::create_dir_all(&a[1]).expect("a directory for the results");
+    let set = |name: &str, or: &str| std::env::var(name).unwrap_or(or.into());
+    let each: usize = set("ATOMS", "3").parse().expect("a count");
+    let (basis, up) = (set("BASIS", "engine"), set("UP", "mp2"));
+    let mut lines = text.lines();
+    while let Some(head) = lines.next() {
+        let h: Vec<&str> = head.split_whitespace().collect();
+        let (id, n) = (h[1], h[3].parse::<usize>().expect("a count"));
+        let atoms: Vec<Vec<f64>> = lines.by_ref().take(n).map(|l| l.split_whitespace().map(|x| x.parse().expect("a number")).collect()).collect();
+        let done = format!("{}/{id}.txt", a[1]);
+        if !a[2..].iter().any(|w| id.starts_with(w.as_str())) || std::path::Path::new(&done).exists() {
+            continue;
+        }
+        let z: Vec<u32> = atoms.iter().map(|x| x[0] as u32).collect();
+        let whole = problem(&Molecule { z: z.clone(), positions: atoms.iter().map(|x| [x[1], x[2], x[3]]).collect(), charge: 0, unpaired: 0 }, &basis);
+        if let Ok(f) = std::env::var("DUMP") {
+            return dump(&whole, &f);
+        }
+        let many = n / each;
+        let mut out = format!("group {id} molecules {many} basis {basis} functions {}\n", whole.basis.size);
+        // The whole first, then every smaller part, each named by its members.
+        for part in (1..1usize << many).rev() {
+            let clock = std::time::Instant::now();
+            let keep: Vec<usize> = (0..n).filter(|i| part >> (i / each) & 1 == 1).collect();
+            let p = whole.with_ghosts(&keep, keep.iter().map(|i| z[*i]).sum::<u32>() as f64);
+            let hf = hartree_fock(&p, 100, 1e-9);
+            let cores = frozen_core(&z, &keep);
+            let solved = clock.elapsed().as_secs_f64();
+            let name: String = (0..many).filter(|i| part >> i & 1 == 1).map(|i| i.to_string()).collect();
+            write!(out, "part {name} converged {} hf {:.10}", hf.converged, hf.energy).expect("a string");
+            if up == "cc" {
+                let c = coupled(&p, &hf, cores, 1e-8);
+                write!(out, " mp2 {:.10} ccsd {:.10} triples {:.10} settled {} in {}", c.mp2, c.ccsd, c.triples, c.converged, c.iterations).expect("a string");
+            } else {
+                let m = mp2(&p, &hf, cores);
+                write!(out, " mp2 {:.10} same-spin {:.10}", m.correlation, m.same_spin).expect("a string");
+            }
+            writeln!(out, " seconds {solved:.1} {:.1}", clock.elapsed().as_secs_f64() - solved).expect("a string");
+        }
+        std::fs::write(&done, &out).expect("the result");
+        print!("{out}");
+    }
+}
