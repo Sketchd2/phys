@@ -22,6 +22,28 @@ What published PBE says, **read through search excerpts only** (arxiv.org cannot
 | grey | | | 35.8 | arXiv:2601.11177 |
 | white above grey | 40 and 42 meV an atom | | | arXiv:2010.07168, arXiv:2607.25978 |
 
+**The order of the two, and a trap.** White at 28 A^3 an atom (`c/a` 0.54) less grey at 36, meV an atom, relativity on, waves settled as below
+(`tin/curves.txt`, `tin/cut.txt`):
+
+| basis, cut, grid | white less grey |
+|---|---|
+| 1e-3, 0.1, 100 radial 12 angular lmax 8 (cheap) | **-360** (wrong order) |
+| 1e-4, 0.1, 200 radial 16 angular lmax 12 (to be used) | **+39.1** |
+| published PBE, each at its own best volume | +40, +42 |
+
+So nothing about tin's energies may be read from the cheap settings, except how they move with the waves. The two rows differ in basis and in grid, and which
+of them does it is being measured (`tin/cut.sh`), as is what the full settings still leave: a finer grid, and the cut at 0.05. The 39.1 is at two chosen
+volumes and not at the bottoms of the curves, so its agreement is not yet a result.
+
+**Waves** (cheap settings, cut 0.2, width 0.01, cold energy; `tin/waves.txt`), what each step moves, meV an atom:
+
+| | settling waves 8 to more | finer grid asked once | width 0.01 to 0.005 |
+|---|---|---|---|
+| white | 1.4 (12) | 1.7 (8,8,14 to 12,12,20) | -2.2 |
+| grey | 1.1 (18) | 2.2 (6,6,4 to 8,8,6) | not measured |
+
+White takes 36 minutes and 5.8 GB a cell at the full settings, grey 22 minutes and 5.3 GB.
+
 ## 2. What the solver was given for this
 
 A metal needs many waves, and each wave of a cell of four tin atoms costs memory and time of its own (12 kinds of wave: 2.7 GB and 496 s in a cheap

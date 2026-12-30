@@ -8,5 +8,8 @@ P=$1
 O=curves.txt; two 1e-4 0.1 0.01 200,16,12
 O=cut.txt
 two 1e-3 0.1 0.01 100,12,8
-two 1e-3 0.05 0.01 100,12,8
+# At the full settings the order is right (39 meV an atom, white above). What those settings themselves leave, from them and not from the cheap ones:
+two 1e-4 0.1 0.01 200,24,16
+two 1e-4 0.05 0.01 200,16,12
+# And which of the two, functions or grid, was wrong with the cheap ones.
 two 1e-3 0.1 0.01 200,16,12
