@@ -161,3 +161,20 @@ fn a_crystals_waves_are_asked_for_once() {
     assert_eq!(standing([2, 2, 2], 0.5, sides, &moved).len(), 1);
     assert_eq!(standing([4, 4, 2], 0.5, sides, &moved).iter().map(|w| w.1).collect::<Vec<_>>(), [8.0; 4]);
 }
+
+/// Every wave together and from the orbitals is the same solve: energies, forces, and what a finer grid makes of it.
+#[test]
+fn waves_together_are_the_waves_one_by_one() {
+    let with = |together| {
+        let denser = vec![([0.1, 0.3, 0.2], 1.0), ([0.4, 0.15, 0.3], 2.0)];
+        let s = Settings { waves: vec![[0.1, 0.2, 0.35], [0.3, 0.45, 0.6], [0.0, 0.0, 0.5]], denser, together, ..settings([1; 3], &[], WIDTH) };
+        let (s, r, g) = solve_with_gradient(&metal([1; 3], 0.4), 40, 1e-11, &s);
+        assert!(s.converged);
+        (s.energy, r.smeared.unwrap(), g)
+    };
+    let ((one, a, g), (all, b, h)) = (with(false), with(true));
+    let far = g.iter().zip(&h).flat_map(|(a, b)| (0..3).map(move |e| (a[e] - b[e]).abs())).fold(0.0, f64::max);
+    let (x, y) = (a.denser.unwrap(), b.denser.unwrap());
+    println!("{one:.11} against {all:.11}, Fermi {:.9} {:.9}, forces off {far:.1e}, finer {:.11} against {:.11}", a.fermi, b.fermi, x.free, y.free);
+    assert!((one - all).abs() < 2e-9 && (a.fermi - b.fermi).abs() < 1e-7 && far < 1e-7 && (x.free - y.free).abs() < 5e-9);
+}

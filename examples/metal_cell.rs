@@ -107,6 +107,7 @@ fn main() {
             periodic: Some(Periodic::new(Cell::of(*sides), 1.5)),
             waves: ways.clone(),
             smearing: width,
+            together: !ways.is_empty() && std::env::var_os("APART").is_none(),
             denser: denser.iter().flat_map(|d| d.1.clone()).collect(),
             ..Settings::default()
         };

@@ -963,6 +963,11 @@ impl BoxCoulomb {
         BoxCoulomb { cell: first.cell, images, overlap: first.overlap, others, ..self }
     }
 
+    /// The two grids themselves, in [`BoxCoulomb::grids`]'s order.
+    pub(super) fn whole_grids(&self) -> [&Grid; 2] {
+        [&self.pgrid, &self.egrid]
+    }
+
     /// One wave more after the others, for as long as `with` has it, by its number.
     pub(super) fn with_wave<T>(&mut self, basis: &Basis, cell: Cell, with: impl FnOnce(&BoxCoulomb, usize) -> T) -> T {
         let ((lo, hi), (elo, ehi)) = (periodic::extent(&self.pgrid), periodic::extent(&self.egrid));

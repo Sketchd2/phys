@@ -197,7 +197,7 @@ impl Grids {
     /// What [`Grids::matrices`] makes its matrices of: the potential on the grid, weighed, with its slopes, and the constant that goes with
     /// the overlap; and its energies.
     fn potential(&mut self, ways: &Ways, p: &[Matrix], timing: &mut [f64; 5]) -> (([Vec<f64>; 4], f64), [f64; 3]) {
-        let (f, cutoff) = (ways.problem.functional, ways.settings.density_cutoff);
+        let cutoff = ways.settings.density_cutoff;
         let clock = Instant::now();
         let [(pbatches, ppoints), _] = self.coulomb.grids();
         let mut rho = vec![0.0; ppoints];
@@ -210,10 +210,17 @@ impl Grids {
             let made = made.map_or_else(|| self.coulomb.density_of_way(k, p), |[n, ..]| n);
             add(&mut rho, &made, 2.0 * ways.share);
         }
+        self.potential_of(ways, p, rho, None, clock, timing)
+    }
+
+    /// [`Grids::potential`] of the density `rho` of both spins on the Poisson grid, and one spin's with its slope on the
+    /// other, if that is known; since `clock` they were made.
+    fn potential_of(&mut self, ways: &Ways, p: &[Matrix], rho: Vec<f64>, dens: Option<xc::AtPoints>, clock: Instant, timing: &mut [f64; 5]) -> (([Vec<f64>; 4], f64), [f64; 3]) {
+        let f = ways.problem.functional;
         let (mut v, constant) = self.coulomb.potential_from(&rho, clock.elapsed().as_secs_f64());
         timing[2] += clock.elapsed().as_secs_f64();
         let clock = Instant::now();
-        let dens = self.density(ways, p);
+        let dens = dens.unwrap_or_else(|| self.density(ways, p));
         // 1/2 sum_p w v n, and the constant's part, which is of the whole charge.
         let charge: f64 = p.iter().zip(&ways.all).map(|(p, way)| 2.0 * ways.share * p.dot(&way.s)).sum();
         let smooth = self.coulomb.nuclear_smooth();

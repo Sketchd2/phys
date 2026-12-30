@@ -160,6 +160,9 @@ pub struct Settings {
     /// With `waves`, a finer grid of them, each with its weight, whose levels are asked for once, in the finished density's
     /// potential ([`sampled::smeared::Denser`]). None is none.
     pub denser: Vec<([f64; 3], f64)>,
+    /// With `waves`, every wave's density and matrix made together and from the orbitals (`sampled::smeared::together`): the same sums in another order, some
+    /// times faster in a small cell. Off by default.
+    pub together: bool,
 }
 
 /// Where a solve on coarse grids ends (`Settings::finish`).
@@ -326,7 +329,7 @@ impl Settings {
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), once: false, others: Vec::new(), smearing: 0.0, waves: Vec::new(), denser: Vec::new() }
+        Settings { filter: 1e-12, breakpoint: None, save_every: 300.0, max_steps: 200, purifier: purify::Purifier::Sp2, inverse: Inverse::NewtonSchulz, bound: None, local_coulomb: None, grid_coulomb: None, xc_skip: 0.0, density_cutoff: super::linalg::DENSITY_CUTOFF, clean_density: true, coarse: Coarse::Derived, periodic: None, answering: 0, start: Start::Given, finish: Finish::Visited, turns: Vec::new(), once: false, others: Vec::new(), smearing: 0.0, waves: Vec::new(), denser: Vec::new(), together: false }
     }
 }
 

@@ -41,6 +41,7 @@
 //! In its own file, with its own loop, so that nothing here can move an answer of the solvers for gaps.
 
 mod denser;
+mod together;
 pub use denser::{standing, Denser};
 
 use super::super::occupied::{applied, between, Reference};
@@ -95,6 +96,36 @@ fn matrices(grids: &mut Grids, ways: &Ways, p: &[Matrix], timing: &mut [f64; 5])
         quarters(&mut f);
     }
     (f, energies)
+}
+
+/// [`matrices`] at the density the levels of `from` make, by `with` where it is given.
+fn matrices_of(grids: &mut Grids, with: Option<&together::Together>, ways: &Ways, from: &Filling, p: &[Matrix], timing: &mut [f64; 5]) -> (Vec<Matrix>, [f64; 3]) {
+    let Some(with) = with else { return matrices(grids, ways, p, timing) };
+    let clock = Instant::now();
+    let (waves, orbitals) = (waves_of(ways), from.rooted(ways.n()));
+    let ((slopes, constant), energies) = from_orbitals(grids, with, ways, &waves, &orbitals, p, clock, timing);
+    let clock = Instant::now();
+    let mut f = with.matrices(1, &waves, &slopes);
+    for (m, way) in f.iter_mut().zip(&ways.all) {
+        add(&mut m.a, &way.h.a, 1.0);
+        add(&mut m.a, &way.s.a, constant);
+    }
+    quarters(&mut f);
+    timing[3] += clock.elapsed().as_secs_f64();
+    (f, energies)
+}
+
+/// The waves the ways are.
+fn waves_of(ways: &Ways) -> Vec<[f64; 3]> {
+    ways.all.iter().map(|w| w.cell.wave.expect("a wave").0).collect()
+}
+
+/// [`Grids::potential`] by `with`, of rooted orbitals.
+#[allow(clippy::too_many_arguments)]
+fn from_orbitals(grids: &mut Grids, with: &together::Together, ways: &Ways, waves: &[[f64; 3]], orbitals: &[Vec<f64>], p: &[Matrix], clock: Instant, timing: &mut [f64; 5]) -> (([Vec<f64>; 4], f64), [f64; 3]) {
+    let [rho, ..] = with.density(0, waves, orbitals, 2.0 * ways.share, false);
+    let dens = with.density(1, waves, orbitals, ways.share, ways.problem.functional.needs_gradient());
+    grids.potential_of(ways, p, rho, Some(dens), clock, timing)
 }
 
 /// The part of a level `x` widths above the Fermi level that is filled.
@@ -164,11 +195,22 @@ impl Filling {
         Filling { of: f.iter().map(Half::of).collect(), ways: of, parts, fermi: mu, heat: 2.0 * ways.share * width * entropy }
     }
 
+    /// The orbitals that hold anything, a row each, times the root of what they hold.
+    fn rooted_of(r: &Reference, parts: &[f64], n: usize) -> Vec<f64> {
+        let some = parts.iter().take_while(|f| **f > EMPTY).count();
+        r.by_level.chunks_exact(n).zip(parts).take(some).flat_map(|(row, f)| row.iter().map(move |x| x * f.sqrt())).collect()
+    }
+
+    /// [`Filling::rooted_of`] each way.
+    fn rooted(&self, n: usize) -> Vec<Vec<f64>> {
+        self.ways.iter().zip(&self.parts).map(|(r, parts)| Self::rooted_of(r, parts, n)).collect()
+    }
+
     /// Each way's density of one spin, and the energy-weighted one.
     fn densities(&self, n: usize) -> (Densities, Densities) {
         self.ways.iter().zip(&self.parts).map(|(r, parts)| {
             let some = parts.iter().take_while(|f| **f > EMPTY).count();
-            let rooted: Vec<f64> = r.by_level.chunks_exact(n).zip(parts).take(some).flat_map(|(row, f)| row.iter().map(move |x| x * f.sqrt())).collect();
+            let rooted = Self::rooted_of(r, parts, n);
             super::super::occupied::Found { orbitals: rooted, levels: r.levels[..some].to_vec(), steps: 0, whole: 1, left: 0.0, gap: None }.densities()
         }).unzip()
     }
@@ -254,13 +296,13 @@ impl Loop<'_> {
 
     /// Steps on the coarse grids with `shift` added, from the filling `from`, whose coarse
     /// matrices `first` are known, until the density would change by less than `enough`.
-    fn settle(&self, coarse: &mut Grids, shift: Option<&[Matrix]>, mut from: std::rc::Rc<Filling>, first: Option<Vec<Matrix>>, seen: &mut Vec<Seen>, enough: f64, timing: &mut [f64; 5]) -> (std::rc::Rc<Filling>, usize, bool) {
+    fn settle(&self, coarse: &mut Grids, with: Option<&together::Together>, shift: Option<&[Matrix]>, mut from: std::rc::Rc<Filling>, first: Option<Vec<Matrix>>, seen: &mut Vec<Seen>, enough: f64, timing: &mut [f64; 5]) -> (std::rc::Rc<Filling>, usize, bool) {
         for s in seen.iter_mut() {
             s.error = self.error(&Self::whole(&s.f, shift), &s.from).0;
         }
         let mut known = first;
         for step in 1.. {
-            let f = known.take().unwrap_or_else(|| matrices(coarse, self.ways, &from.densities(self.ways.n()).0, timing).0);
+            let f = known.take().unwrap_or_else(|| matrices_of(coarse, with, self.ways, &from, &from.densities(self.ways.n()).0, timing).0);
             let clock = Instant::now();
             let half: Vec<Half> = f.iter().map(Half::of).collect();
             let (error, most) = self.error(&Self::whole(&half, shift), &from);
@@ -313,6 +355,10 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
         made.coulomb.overlaps_as(&full.coulomb);
         made
     });
+    assert!(waving || !settings.together, "together is for waves");
+    // The cell's own functions are the first half of a wave's.
+    let half = settings.together.then(|| super::super::super::basis::Basis::new(basis.shells[..basis.shells.len() / 2].to_vec()));
+    let by = [Some(&full), coarse.as_ref()].map(|g| half.as_ref().zip(g).map(|(half, g)| together::Together::new(half, &p.cell, &g.coulomb.whole_grids())));
     timing[1] = clock.elapsed().as_secs_f64();
     let clock = Instant::now();
     let layout = Layout::of_basis(basis);
@@ -345,7 +391,7 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
     let (mut past, mut whole): (Vec<Seen>, Vec<Seen>) = Default::default();
     let mut coarse_steps = 0;
     if let Some(c) = &mut coarse {
-        let (made, steps, _) = run.settle(c, None, now, None, &mut past, BEGUN, &mut timing);
+        let (made, steps, _) = run.settle(c, by[1].as_ref(), None, now, None, &mut past, BEGUN, &mut timing);
         (now, coarse_steps) = (made, steps);
     }
     let e_nn = full.coulomb.nuclear_repulsion();
@@ -356,7 +402,7 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
     for it in 0..max_iterations {
         iterations = it + 1;
         (p_now, weighted) = now.densities(ways.n());
-        let (mut f, [ej, exc, smooth]) = matrices(&mut full, &ways, &p_now, &mut timing);
+        let (mut f, [ej, exc, smooth]) = matrices_of(&mut full, by[0].as_ref(), &ways, &now, &p_now, &mut timing);
         last_nonlocal = dispersion.as_mut().map_or(0.0, |d| {
             let (e, mut v) = d.matrices(&p.cell, &p_now, ways.share);
             if waving {
@@ -387,10 +433,10 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
         }
         if let Some(c) = &mut coarse {
             // What the full grids' matrices have that the coarse ones' lack, at this density.
-            let on_coarse = matrices(c, &ways, &p_now, &mut timing).0;
+            let on_coarse = matrices_of(c, by[1].as_ref(), &ways, &now, &p_now, &mut timing).0;
             let mut shift: Vec<Matrix> = f.clone();
             shift.iter_mut().zip(&on_coarse).for_each(|(f, c)| add(&mut f.a, &c.a, -1.0));
-            let (made, steps, settled) = run.settle(c, Some(&shift), now.clone(), Some(on_coarse), &mut past, (SETTLED * most).max(COMMUTATOR_CONVERGED), &mut timing);
+            let (made, steps, settled) = run.settle(c, by[1].as_ref(), Some(&shift), now.clone(), Some(on_coarse), &mut past, (SETTLED * most).max(COMMUTATOR_CONVERGED), &mut timing);
             coarse_steps += steps;
             if settled {
                 now = made;
@@ -405,7 +451,7 @@ pub(in super::super) fn solve(problem: &Problem, max_iterations: usize, toleranc
     let g = forces.then(|| gradient(&ways, p, &atoms, &grid, &full, dispersion.as_mut(), &p_now, &weighted));
     let denser = (!settings.denser.is_empty()).then(|| {
         assert!(dispersion.is_none(), "a finer grid's potential has no dispersion in it");
-        denser::asked(&mut full, &ways, &p_now, &settings.denser, energy, relativity.as_ref())
+        denser::asked(&mut full, by[0].as_ref().map(|t| (t, now.rooted(ways.n()))), &ways, &p_now, &settings.denser, energy, relativity.as_ref())
     });
     let mean = |of: &[Matrix]| {
         let mut m = Matrix::zeros(ways.n());

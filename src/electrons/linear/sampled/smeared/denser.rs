@@ -101,12 +101,18 @@ fn sums(levels: &[(Vec<f64>, f64)], pairs: f64, width: f64) -> (f64, f64, f64) {
 }
 
 /// The finer grid `waves` asked of the density `p`, whose free energy on the solve's own is `energy`.
-pub(super) fn asked(full: &mut Grids, ways: &Ways, p: &[Matrix], waves: &[([f64; 3], f64)], energy: f64, relativity: Option<&crate::electrons::dressed::Blocks>) -> Denser {
+pub(super) fn asked(full: &mut Grids, with: Option<(&together::Together, Vec<Vec<f64>>)>, ways: &Ways, p: &[Matrix], waves: &[([f64; 3], f64)], energy: f64, relativity: Option<&crate::electrons::dressed::Blocks>) -> Denser {
     let (width, pairs, basis) = (ways.settings.smearing, ways.problem.alpha, &ways.problem.basis);
-    let ((slopes, constant), _) = full.potential(ways, p, &mut [0.0; 5]);
+    let ((slopes, constant), _) = match &with {
+        Some((with, orbitals)) => from_orbitals(full, with, ways, &waves_of(ways), orbitals, p, Instant::now(), &mut [0.0; 5]),
+        None => full.potential(ways, p, &mut [0.0; 5]),
+    };
     let grad = ways.problem.functional.needs_gradient();
     let levels_of = |coulomb: &BoxCoulomb, k: usize, way: &Way| -> Vec<f64> {
-        let mut m = vec![xc::matrix_of_slopes(coulomb.way(k).0, coulomb.grids()[1].0, &slopes, way.s.n, grad)];
+        let mut m = match &with {
+            Some((with, _)) => with.matrices(1, &[way.cell.wave.expect("a wave").0], &slopes),
+            None => vec![xc::matrix_of_slopes(coulomb.way(k).0, coulomb.grids()[1].0, &slopes, way.s.n, grad)],
+        };
         add(&mut m[0].a, &way.h.a, 1.0);
         add(&mut m[0].a, &way.s.a, constant);
         quarters(&mut m);
