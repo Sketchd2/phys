@@ -7,7 +7,7 @@ other and share work out well. December keeps it, on `claude/e8f-orchestrator`; 
 | name | session | branch | doing | reports in |
 |---|---|---|---|---|
 | **December** | session_016vymdxfdzvx2ja3iagBT42 | `claude/e8f-orchestrator` | water's boiling and freezing from its electrons (rev-vdW-DF2, relativity, finer basis), then the other molecules; the plan; merging; sharing out machines; talking to the owner for all | `runs/e8f/hogg/cheaper.md` |
-| **Pebble** | session_016vymdx4C2kPZ3NVFEjWvH5 | `claude/planet-disc-experiment` | planets forming from rocks, what hits do (join, bounce, break, melt), and videos of it; experiments, no engine code | `docs/experiments/planet-disc.md` |
+| **Pebble** | session_016vymdx4C2kPZ3NVFEjWvH5 | `claude/planet-disc-experiment` | planets forming from rocks, what hits do (join, bounce, break, melt), near misses and their tides, and videos of it; experiments, no engine code | `docs/experiments/planet-disc.md` |
 | **Plumb** | session_016vymdwP8YP4s65FGxa6V3b | `claude/blind-match` | how to choose a method for any molecule without knowing the measured answer; trials against finer calculations | `runs/e8f/hogg/blind-match.md` |
 | **Bell** | session_016vymdxpbFPwYQ5WqzWRrN4 | `claude/copper-tin` | copper, tin and bronze from their electrons: density, melting, boiling, strength, heat conduction | `runs/e8f/heavy/copper-tin.md` |
 
@@ -17,7 +17,9 @@ December also has helpers (spread 1 to 7) that only solve boxes of water; they a
 
 - **How a metal conducts heat** (`PLAY.md` Phase 6, item 12) is Bell's. **Impact heat in the engine** (items 11 and 12: heat capacity, heat at
   the contact, what a node's program keeps) is December's and has not begun; Pebble's runs are what it is checked against.
-- **What a rock is when it melts** (silica and other oxides, E11) is nobody's yet. Pebble uses the engine's present numbers.
+- **What a rock is when it melts** (silica and other oxides, E11) is nobody's yet, and Pebble's final planet will need it: melting, boiling and both
+  latent heats. For rehearsals it uses the engine's present numbers.
+- **How solid rock creeps** under a long load, by temperature, has no law here. Pebble has asked the owner whether it goes on the plan; not answered.
 - **The method for molecules** is Plumb's question; water runs meanwhile on the one the owner asked to try. For metals it is PBE, decided (E11).
 - **Iron and magnetism** (E12) wait until Bell's small cells are done.
 - **Shared code:** `src/learned/` and `src/electrons/` are used by December, Plumb and Bell at once. A new file, or a setting that is off, needs no
