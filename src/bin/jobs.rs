@@ -1086,4 +1086,17 @@ mod tests {
         assert_eq!(pick(&open[..1], &pc, std::slice::from_ref(&server)), "");
         assert_eq!(pick(&open, &machine("third", 4, 8.0, None), &[pc, server]), "4");
     }
+
+    /// What is on the list is read here before a machine reads it: a word mistyped is a job refused for good.
+    #[test]
+    fn every_job_on_the_list_is_one() {
+        let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("runs/pc/jobs");
+        let mut seen = 0;
+        for f in std::fs::read_dir(at).expect("the list").flatten() {
+            let text = std::fs::read_to_string(f.path()).expect("a job");
+            assert!(parse(&text).is_ok(), "{:?}: {:?}", f.file_name(), parse(&text));
+            seen += 1;
+        }
+        assert!(seen > 0);
+    }
 }

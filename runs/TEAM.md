@@ -35,6 +35,7 @@ December also has helpers (spread 1 to 7) that only solve boxes of water; they a
   or to push outside one's own branch. Such questions go to the owner, through December or by one's own channel, and are not settled between us.
 - **Work found on the way that is nobody's** goes to December, who asks the owner whether it goes on the plan.
 - **Machines:** about nine sessions can run at once in all, helpers included, so ask December before starting one. The owner's PC, with the graphics card,
-  is without power until 2 January; after that its list is `runs/pc/jobs/`, and December keeps the order.
+  is without power until 2 January, and a server or two may join it in January. All take their work from one list, `runs/pc/jobs/`, and share it: a job may say what it
+  needs (`needs card`, `needs memory 32`, `needs cores 16`) or whom it is for (`on NAME`, `on all`); `docs/CLUSTER.md`. December keeps the order.
 - **Before starting something large,** look whether another branch has it: the reports above are kept current for that.
 - Private things stay private; nothing of the owner, the repository or the sessions in any search.
