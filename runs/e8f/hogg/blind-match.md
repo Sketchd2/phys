@@ -67,4 +67,45 @@ the rule and the tolerance are written and committed first, and the comparison c
 Sources, read as search extracts only (the sites themselves are closed to this machine): a arXiv:2211.16619; b JCTC 21, 11710 (2025), arXiv:2508.13391; c arXiv:1609.02884 and its tables; d arXiv:2009.08927, 2412.16405;
 e PMC12159999 (2025); f arXiv:2307.14514; g arXiv:1606.06868. **None was found that carries this to a boiling point within a degree, and none for liquid ammonia at all.**
 
-@@REST@@
+## 3. How near it has to be
+
+Boiling moves by the hold of a molecule over the entropy of boiling. By the engine's own runs that is **0.026 kcal/mol a kelvin for water and 0.022 for ammonia**; freezing is
+some 0.005 (water, `cheaper.md`), as only the *difference* between liquid and ice counts and melting takes little entropy.
+
+| road | what it leaves out, kcal/mol a molecule | kelvin of boiling, about | from |
+|---|---|---|---|
+| any one functional | up to 3 | 100 | measured here, against one another |
+| MP2 for pairs, top3 functions, extrapolated | 0.1 (water), 0.45 (ammonia) of coupled clusters' change; 0.1 of functions | 4 to 20 | measured here |
+| with CCSD(T) on pairs, and the fourth rung | what lies past CCSD(T): not known here; a few hundredths by what is published of small pairs (memory) | 1 to 2 | |
+| three molecules' dispersion, if left out | up to 0.15 (water), 0.19 (ammonia) | 6 to 8 | an undamped estimate, `triple.py`; two constants from memory |
+| what many do together, by Hartree-Fock instead of MP2 | 0.04 +- 0.05, -0.01 +- 0.05 (near threes only) | 2 | measured here |
+| the draw: 39 pairs and 20 threes | see section 5 | 5 to 15 | measured here; falls as one over the root of the number, faster if fitted (`smooth.py`) |
+
+**So a degree of boiling is at the edge of what this ladder can honestly give, and a degree of freezing is not in reach of it by adding up energies**: that asks 0.005 of a hold of 10 to 14.
+What helps is that much is the same in liquid and ice and falls out of the difference; how much has not been measured. Two or three degrees of boiling, *with an error the engine states itself*, is what I would promise.
+
+## 4. What it costs, and what is missing
+
+Measured on four cores, no card, every part of a group among the whole group's functions:
+
+| | water | ammonia |
+|---|---|---|
+| a pair: MP2 with top2, top3, top4 | 29, 59, 340 s | 49, 104, 616 s |
+| a pair by all seven functionals | 46 s | 67 s |
+| a pair by CCSD(T), top2 | 480 s | 1,270 s |
+| a three: MP2 top2; functionals | 226; 188 s | 408; 348 s |
+
+CCSD(T) grows as the sixth to seventh power of the size, so a three of waters would take about two hours (reckoned, not run). Two hundred pairs, a third of them by CCSD(T), and two hundred threes by MP2
+come to **some 20 hours a substance of water's size on this machine, and near twice that for ammonia**. The goal is eight for everything, so this has to become some ten times faster.
+
+| missing | what is there | size of the work |
+|---|---|---|
+| **exact exchange in a box** (Hartree-Fock of a repeated box) | Hartree-Fock of a molecule or a group, density fitted; the boxes' own Coulomb and grids | the largest: exchange reaches far in a repeated box and wants a cut or a screened form that is shown to converge. Weeks of a person; first try groups carved from boxes, which needs nothing new |
+| **coupled clusters fast enough** | a plain CCSD(T), right to 2e-7 hartree (today, 363 lines) | the four-empty-orbital integrals are made anew each turn and the parts of a pair are done one after another; a card, single precision for the triples and orbitals trimmed to the pair are the known ways. Not tried here |
+| a **set of functions that widens by itself** | top2 to top4, grown by the engine from each element, but the widest functions were set by hand | a rule for them: small, needs care |
+| **three molecules' dispersion** | MP2 has none; CCSD(T) of a three has it | no new code, only time: some tens of threes |
+| forces by any of it | none | not needed if the correction is asked of finished boxes, as is done between functionals now |
+| MP2 in a box | none | large, and not needed if beyond Hartree-Fock everything is pairs |
+| random phase | none | large, but the only one of these that reaches metals. Its own error is bigger than a degree by far |
+
+@@REST@@ (5 the trial, 6 the recommendation)
