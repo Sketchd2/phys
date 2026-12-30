@@ -46,7 +46,7 @@ def coupled(name):
 def main(name):
     counts=[l.split() for l in open('counts.txt') if l.startswith(name)]
     many=[float(c[-1]) for c in counts[:4]]+[float(counts[4][5]),float(counts[4][7])]
-    cc=coupled(name);r4,e4,n4=wider(name);W=0;D=[0]*7;V=[0]*7;R=0;S=[];per={}
+    cc=coupled(name);r4,e4,n4=wider(name);W=0;Y=[0]*7;D=[0]*7;V=[0]*7;R=0;S=[];per={}
     print(name,'  kcal/mol a molecule, functional less reference (more is weaker)\n%-22s%4s'%('','n'),''.join('%9s'%f for f in F),'   reference')
     for k,m in zip(['p0','p1','p2','p3','t0','t1'],many):
         I=ids(name,k)
@@ -55,7 +55,7 @@ def main(name):
         fs=[partners('results/%s-partners/%s.txt'%(name,i)) for i in I];per[k]=(I,ref,fs)
         row=[]
         for j in range(7):
-            d=[f[j]-r for f,r in zip(fs,ref)];x=m*st.mean(d);D[j]+=x;e=m*st.stdev(d)/len(d)**.5 if len(d)>1 else abs(x);V[j]+=e*e;row.append(x)
+            d=[f[j]-r for f,r in zip(fs,ref)];x=m*st.mean(d);D[j]+=x;e=m*st.stdev(d)/len(d)**.5 if len(d)>1 else abs(x);V[j]+=e*e;row.append(x);g=[f[j]-f[3] for f in fs];Y[j]+=m*m*st.variance(g)/len(g) if len(g)>1 else 0
         R+=m*st.mean(ref);S.append([[m*(f[j]-r) for j in range(7)] for f,r in zip(fs,ref)])
         print('%-22s%4d'%('%s, %.2f a molecule'%(k,m),len(I)),''.join('%9.3f'%x for x in row),'%9.3f'%(m*st.mean(ref)),'  CCSD(T) less MP2 %+.3f of %d'%(m*st.mean(c),len(c)) if c!=[0] else '')
     if 'p3' in per:
@@ -64,7 +64,7 @@ def main(name):
         D=[d+y for d,y in zip(D,x)];print('%-26s'%'farther, by r^-6',''.join('%9.3f'%y for y in x))
     print('the third rung moves the reference by %+.3f +- %.3f, of %d pairs (inside the numbers)'%(r4*W,abs(e4*W),n4))
     print('%-26s'%'all',''.join('%9.3f'%x for x in D),'%9.3f'%R);print('%-26s'%'  its error',''.join('%9.3f'%v**.5 for v in V))
-    k=F.index('df2');print('%-26s'%'less vdW-DF2: groups say',''.join('%9.3f'%(d-D[k]) for d in D));print('%-26s'%'  the whole boxes say',''.join('%9.3f'%x for x in WHOLE[name]))
+    k=F.index('df2');print('%-26s'%'less vdW-DF2: groups say',''.join('%9.3f'%(d-D[k]) for d in D));print('%-26s'%'  the whole boxes say',''.join('%9.3f'%x for x in WHOLE[name]));print('%-26s'%'  the draw errs by',''.join('%9.3f'%y**.5 for y in Y))
     T,H,fine=OURS[name];s=H/T['df2'];print('%-26s'%'boils, by its own boxes',''.join('%9.1f'%T[f] for f in F))
     fore=[T[f]-fine+d/s for f,d in zip(F,D)];print('%-26s'%'  and put right',''.join('%9.1f'%t for t in fore),'  %.1f +- %.1f among all but the first'%(st.mean(fore[1:]),st.stdev(fore[1:])))
     o=sorted(range(7),key=lambda j:abs(D[j]));tied=[F[j] for j in o if abs(D[j])<=abs(D[o[0]])+V[o[0]]**.5]
