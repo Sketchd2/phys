@@ -24,44 +24,45 @@ def far(a,b):return math.dist(a[0][1:],b[0][1:])*B
 # Shells by the distance of the heavy atoms, Angstrom: the first holds the nearest neighbours, and how many are drawn of each.
 KIND={'water':(3,['l12','l13','l18','l19'],[0,3.3,4.4,6.0,8.0],[16,10,8,5]),
       'ammonia':(4,['l07','l08','l12','l13'],[0,3.8,4.8,6.4,8.4],[16,10,8,5])}
-count=open('counts.txt','w')
-for name,(each,which,edge,draw) in KIND.items():
-    D=boxes(H+'simulation/trial/pc-%s/last.txt'%name);R=random.Random(20261230)
-    shells=[[] for _ in draw];two=[[],[]]
-    for b in which:
-        e,at=D[b];M=molecules(e,at,each);n=len(M)
-        near=[]
-        for i in range(n):
-            mine=[]
-            for j in range(n):
-                for t in itertools.product((-2,-1,0,1,2),repeat=3):
-                    if i==j and t==(0,0,0):continue
-                    o=moved(M[j],[e*x for x in t]);r=far(M[i],o)
-                    if r<edge[-1]:
-                        k=next(k for k in range(len(draw)) if r<edge[k+1]);shells[k].append((b,i,j,t,r,[M[i],o]))
-                        if k==0:mine.append(((j,t),o))
-            near.append(mine)
-        # Threes: a molecule and two of its nearest. If those two are near each other as well the three is met from each of its members.
-        for i in range(n):
-            for (x,ox),(y,oy) in itertools.combinations(near[i],2):
-                closed=far(ox,oy)<edge[1];two[closed].append((b,i,x,y,far(ox,oy),[M[i],ox,oy]))
-    mol=8*len(which)
-    for k,s in enumerate(shells):print(name,'pairs',edge[k],edge[k+1],'a molecule',len(s)/2/mol,file=count)
-    print(name,'threes open a molecule',len(two[0])/mol,'closed',len(two[1])/3/mol,file=count)
-    f=open(name+'-pairs.txt','w')
-    for k,s in enumerate(shells):
-        # Spread evenly over the shell by distance, one drawn at random from each equal part.
-        s.sort(key=lambda x:x[4]);n=draw[k]
-        for q in range(n):
-            part=s[len(s)*q//n:len(s)*(q+1)//n];g=R.choice(part);print('box %s%d%02d 0 %d'%('p',k,q,2*each),file=f)
-            for m in g[5]:
-                for a in m:print('%d %.8f %.8f %.8f'%(a[0],*[a[c]-g[5][0][0][c] for c in (1,2,3)]),file=f)
-    f=open(name+'-threes.txt','w')
-    for closed,n in((0,24),(1,8)):
-        s=two[closed];s.sort(key=lambda x:x[4])
-        for q in range(n):
-            part=s[len(s)*q//n:len(s)*(q+1)//n]
-            if not part:continue
-            g=R.choice(part);print('box %s%d%02d 0 %d'%('t',closed,q,3*each),file=f)
-            for m in g[5]:
-                for a in m:print('%d %.8f %.8f %.8f'%(a[0],*[a[c]-g[5][0][0][c] for c in (1,2,3)]),file=f)
+if __name__=="__main__":
+  count=open('counts.txt','w')
+  for name,(each,which,edge,draw) in KIND.items():
+      D=boxes(H+'simulation/trial/pc-%s/last.txt'%name);R=random.Random(20261230)
+      shells=[[] for _ in draw];two=[[],[]]
+      for b in which:
+          e,at=D[b];M=molecules(e,at,each);n=len(M)
+          near=[]
+          for i in range(n):
+              mine=[]
+              for j in range(n):
+                  for t in itertools.product((-2,-1,0,1,2),repeat=3):
+                      if i==j and t==(0,0,0):continue
+                      o=moved(M[j],[e*x for x in t]);r=far(M[i],o)
+                      if r<edge[-1]:
+                          k=next(k for k in range(len(draw)) if r<edge[k+1]);shells[k].append((b,i,j,t,r,[M[i],o]))
+                          if k==0:mine.append(((j,t),o))
+              near.append(mine)
+          # Threes: a molecule and two of its nearest. If those two are near each other as well the three is met from each of its members.
+          for i in range(n):
+              for (x,ox),(y,oy) in itertools.combinations(near[i],2):
+                  closed=far(ox,oy)<edge[1];two[closed].append((b,i,x,y,far(ox,oy),[M[i],ox,oy]))
+      mol=8*len(which)
+      for k,s in enumerate(shells):print(name,'pairs',edge[k],edge[k+1],'a molecule',len(s)/2/mol,file=count)
+      print(name,'threes open a molecule',len(two[0])/mol,'closed',len(two[1])/3/mol,file=count)
+      f=open(name+'-pairs.txt','w')
+      for k,s in enumerate(shells):
+          # Spread evenly over the shell by distance, one drawn at random from each equal part.
+          s.sort(key=lambda x:x[4]);n=draw[k]
+          for q in range(n):
+              part=s[len(s)*q//n:len(s)*(q+1)//n];g=R.choice(part);print('box %s%d%02d 0 %d'%('p',k,q,2*each),file=f)
+              for m in g[5]:
+                  for a in m:print('%d %.8f %.8f %.8f'%(a[0],*[a[c]-g[5][0][0][c] for c in (1,2,3)]),file=f)
+      f=open(name+'-threes.txt','w')
+      for closed,n in((0,24),(1,8)):
+          s=two[closed];s.sort(key=lambda x:x[4])
+          for q in range(n):
+              part=s[len(s)*q//n:len(s)*(q+1)//n]
+              if not part:continue
+              g=R.choice(part);print('box %s%d%02d 0 %d'%('t',closed,q,3*each),file=f)
+              for m in g[5]:
+                  for a in m:print('%d %.8f %.8f %.8f'%(a[0],*[a[c]-g[5][0][0][c] for c in (1,2,3)]),file=f)

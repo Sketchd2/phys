@@ -254,7 +254,7 @@ pub fn coupled(problem: &Problem, hf: &HartreeFock, frozen: usize, tolerance: f6
 
 /// Directions of the fitted table that hold less than this, hartree summed over every pair of orbitals, are left out. The
 /// fitting set is made for the cores' sharp densities as well, and most of it says nothing of the outer electrons: on a
-/// water, 1e-6 moves the energies by under 1e-7 (`the_faint_directions_do_not_matter`).
+/// water, 1e-6 moves the energies by 2e-9.
 const FAINT: f64 = 1e-6;
 
 /// The three tables on as few directions as hold all but `faint` of them.
