@@ -7,7 +7,9 @@
 //! * **Why the gas moves inward.** [`spread`] is given each ring's stress and says
 //!   what follows; nothing here says what the stress is. With none, no gas moves.
 //! * **How warm it is.** That wants what dust takes up of light.
-//! * **Drag where the flow past a ball breaks up** ([`drag`] says `None`).
+//! * **Drag where the flow past a ball breaks up** ([`drag`] says `None`). The owner, 2026-12-31: "Use the 0.44 for the
+//!   drag for now, until we replace it, but note that as a limit before we can publish the final planet." So it is used
+//!   ([`drag_on_rock`]), and a world that has used it says so for good ([`World::stand_ins`]).
 //! * **The disc's own weight** on itself: a tenth of the star's or less.
 //! * How grains lie in the layer: here they are mixed through it.
 //!
@@ -334,6 +336,107 @@ pub fn drag(density: f64, warmth: f64, viscosity: f64, radius: f64, v: f64) -> O
     (2.0 * radius * v * density / viscosity <= 1.0).then_some(clings)
 }
 
+/// A number that stands where a law should, by the owner's leave, until there is one. **None may be in the
+/// planet that is published** (`docs/VIDEOS.md`): the world is made again without.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StandIn {
+    /// [`drag_on_rock`]'s 0.44.
+    RockDrag,
+}
+
+impl StandIn {
+    const ALL: [StandIn; 1] = [StandIn::RockDrag];
+    fn bit(self) -> u32 {
+        1 << self as u32
+    }
+    pub fn says(self) -> &'static str {
+        match self {
+            StandIn::RockDrag => "the gas's drag on large rocks went by 0.44, a measured number, and not by the flow behind them",
+        }
+    }
+}
+
+/// The force of gas on a rock of any size, N, and whether it was [`drag`]'s to say. Where the flow behind it breaks up,
+/// `0.44` of what the gas in its way carries, measured on balls between Reynolds' numbers of a thousand and two hundred thousand and well under
+/// the speed of sound; or as if it clung, if that is more. Between, from 1 to a thousand, balls are held some
+/// times harder than this, and past sound's speed about twice.
+pub fn drag_on_rock(density: f64, warmth: f64, viscosity: f64, radius: f64, v: f64) -> (f64, bool) {
+    match drag(density, warmth, viscosity, radius, v) {
+        Some(f) => (f, true),
+        None => ((0.5 * 0.44 * density * v * v * PI * radius * radius).max(6.0 * PI * viscosity * radius * v), false),
+    }
+}
+
+/// Turning given to ring `k`, kg m^2/s: a ring holds what a round orbit has, so gas goes over the next edge out (or in, for
+/// turning taken) until that is so again. What it cannot take, for want of gas, is returned.
+pub fn lift(star: f64, rings: &mut [Ring], k: usize, given: f64) -> f64 {
+    let n = rings.len();
+    if n < 2 || k >= n {
+        return given;
+    }
+    let e = k.min(n - 2);
+    let mass = given / (turning(star, rings[e + 1].place.at()) - turning(star, rings[e].place.at()));
+    let (from, to) = if mass > 0.0 { (e, e + 1) } else { (e + 1, e) };
+    if !(mass.abs() <= 0.5 * rings[from].mass()) {
+        return given;
+    }
+    rings[from].gas -= mass.abs() / rings[from].place.area();
+    rings[to].gas += mass.abs() / rings[to].place.area();
+    0.0
+}
+
+/// The gas round a star as what goes through it meets it, root-aligned and from the star.
+pub(crate) struct Wind {
+    star: f64,
+    up: Vec3,
+    pub pieces: Vec<NodeIdx>,
+    rings: Vec<Ring>,
+    /// Turning given to each, about `up`; what else the rocks lost of it; and their motion that went to heat.
+    pub given: Vec<f64>,
+    pub aside: Vec3,
+    pub lost: f64,
+    pub stood_in: bool,
+}
+
+/// How much of what lies evenly from `inner` to `outer` lies within `r`.
+pub fn share_within(inner: f64, outer: f64, r: f64) -> f64 {
+    ((r * r - inner * inner) / (outer * outer - inner * inner)).clamp(0.0, 1.0)
+}
+
+impl Wind {
+    /// What `h` seconds in it do to the speed of a ball at `pos` going at `vel`, both from the star.
+    pub fn blow(&mut self, pos: Vec3, vel: Vec3, mass: f64, radius: f64, h: f64) -> Vec3 {
+        let z = pos.dot(self.up);
+        let out = pos - self.up.scale(z);
+        let r = out.norm();
+        let Some(k) = self.rings.iter().position(|g| r >= g.place.inner && r < g.place.outer) else { return Vec3::ZERO };
+        let g = &self.rings[k];
+        let out = out.scale(1.0 / r);
+        // It turns at one rate all the way up, but for parts in a thousand.
+        // Its nearer rings pull it as they pull the ball.
+        let holds = self.star + self.rings.iter().map(|g| (g.gas + g.grains.iter().map(|d| d.mass).sum::<f64>()) * g.place.area() * share_within(g.place.inner, g.place.outer, r)).sum::<f64>();
+        let gas = self.up.cross(out).scale(turns(holds, r) * r + g.around) - out.scale(g.inward);
+        let past = vel - gas;
+        let v = past.norm();
+        if !(v > 0.0) || !(mass > 0.0) {
+            return Vec3::ZERO;
+        }
+        let (f, law) = drag_on_rock(g.density(self.star, z), g.warmth(), g.viscosity(), radius, v);
+        if !(f > 0.0) {
+            return Vec3::ZERO;
+        }
+        self.stood_in |= !law;
+        // As a pull that is as the speed over the step: never past the gas's own.
+        let dv = past.scale((-f * h / (mass * v)).exp_m1());
+        let turn = pos.cross(dv.scale(mass));
+        let about = turn.dot(self.up);
+        self.given[k] -= about;
+        self.aside -= turn - self.up.scale(about);
+        self.lost -= mass * (vel.dot(dv) + 0.5 * dv.norm2());
+        dv
+    }
+}
+
 /// What makes a node a piece of a disc.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Piece {
@@ -452,6 +555,86 @@ impl World {
         (b[slot].mass > 0.0).then_some(Star { slot, node, mass: b[slot].mass, radius, pos, vel })
     }
 
+    /// The stand-ins this world has ever used. A world with any is not one to publish as finished.
+    pub fn stand_ins(&self) -> Vec<StandIn> {
+        StandIn::ALL.into_iter().filter(|s| self.stood_in & s.bit() != 0).collect()
+    }
+
+    fn pieces_in(&self, parent: NodeIdx) -> Vec<NodeIdx> {
+        let inner = |c: &NodeIdx| self.tree.nodes[c.get()].disc.as_ref().map(|d| d.ring.place.inner);
+        let mut pieces: Vec<NodeIdx> = self.tree.nodes[parent.get()].children.iter().copied().filter(|c| !c.is_none() && self.tree.nodes[c.get()].alive && inner(c).is_some()).collect();
+        pieces.sort_by(|a, b| inner(a).unwrap_or(0.0).total_cmp(&inner(b).unwrap_or(0.0)));
+        pieces
+    }
+
+    /// The gas in `parent`, for what goes through it.
+    pub(crate) fn wind_in(&self, parent: NodeIdx) -> Option<Wind> {
+        let pieces = self.pieces_in(parent);
+        let first = self.tree.nodes[pieces.first()?.get()].disc.as_ref()?;
+        let star = self.star_in(parent)?.mass;
+        let up = self.tree.facing(pieces[0]).rotate(first.up);
+        let rings: Vec<Ring> = pieces.iter().filter_map(|c| self.tree.nodes[c.get()].disc.as_ref()).map(|d| d.ring.clone()).collect();
+        Some(Wind { star, up, given: vec![0.0; rings.len()], rings, pieces, aside: Vec3::ZERO, lost: 0.0, stood_in: false })
+    }
+
+    /// What went through the gas has given it: turning, which moves it, and heat.
+    pub(crate) fn blown(&mut self, parent: NodeIdx, mut wind: Wind) {
+        if wind.stood_in {
+            self.stood_in |= StandIn::RockDrag.bit();
+        }
+        if wind.given.iter().all(|g| *g == 0.0) && wind.aside == Vec3::ZERO {
+            return;
+        }
+        let Some(star) = self.star_in(parent) else { return };
+        let mut over = wind.aside;
+        for k in 0..wind.rings.len() {
+            over += wind.up.scale(lift(wind.star, &mut wind.rings, k, wind.given[k]));
+        }
+        let was = self.held_by(&wind.pieces);
+        self.write_rings(&wind.pieces, wind.rings, wind.star);
+        // The heat goes to each by how much turning it was given.
+        let heat = wind.lost + was - self.held_by(&wind.pieces);
+        let all: f64 = wind.given.iter().map(|g| g.abs()).sum();
+        for (c, g) in wind.pieces.iter().zip(&wind.given) {
+            if all > 0.0 {
+                self.tree.nodes[c.get()].matter.internal_energy += heat * g.abs() / all;
+            }
+        }
+        // A disc does not tip: what would tip it is the star's.
+        self.turn_star(parent, &star, over);
+    }
+
+    fn turn_star(&mut self, parent: NodeIdx, star: &Star, spin: Vec3) {
+        if spin == Vec3::ZERO {
+            return;
+        }
+        if star.node.is_none() {
+            let own = self.tree.facing(parent).conjugate().rotate(spin);
+            self.tree.nodes[parent.get()].bodies[star.slot].spin += own;
+            return;
+        }
+        let own = self.tree.facing(star.node).conjugate().rotate(spin);
+        let n = &mut self.tree.nodes[star.node.get()];
+        n.matter.spin += spin;
+        let all: f64 = n.bodies.iter().map(|b| b.mass).sum();
+        n.bodies.iter_mut().for_each(|b| b.spin += own.scale(b.mass / all));
+    }
+
+    /// The energy of the rings' going round.
+    fn held_by(&self, pieces: &[NodeIdx]) -> f64 {
+        pieces.iter().map(|c| self.tree.nodes[c.get()].matter.external_potential).sum()
+    }
+
+    fn write_rings(&mut self, pieces: &[NodeIdx], rings: Vec<Ring>, star: f64) {
+        for (c, ring) in pieces.iter().zip(rings) {
+            let n = &mut self.tree.nodes[c.get()];
+            let Some(mut d) = n.disc.take() else { continue };
+            d.ring = ring;
+            d.tell(star, &mut n.matter);
+            n.disc = Some(d);
+        }
+    }
+
     /// Every disc, `dt` on: each stays with its star, and its grains drift.
     ///
     /// Nothing here stirs gas or warms it yet: see the head of `disc.rs`.
@@ -460,10 +643,8 @@ impl World {
             if !self.tree.nodes[i].alive {
                 continue;
             }
-            let mut pieces: Vec<NodeIdx> = self.tree.nodes[i].children.iter().copied().filter(|c| !c.is_none() && self.tree.nodes[c.get()].alive && self.tree.nodes[c.get()].disc.is_some()).collect();
+            let pieces = self.pieces_in(NodeIdx(i as u32));
             if !pieces.is_empty() {
-                let inner = |c: &NodeIdx| self.tree.nodes[c.get()].disc.as_ref().map_or(0.0, |d| d.ring.place.inner);
-                pieces.sort_by(|a, b| inner(a).total_cmp(&inner(b)));
                 self.flow_disc(NodeIdx(i as u32), &pieces, dt);
             }
         }
@@ -487,22 +668,15 @@ impl World {
             drift(star.mass, r, *w);
         }
         let left = carry_grains(star.mass, &mut rings, dt);
-        let held = |w: &World| pieces.iter().map(|c| w.tree.nodes[c.get()].matter.external_potential).sum::<f64>();
-        let (was, warm) = (held(self), self.tree.nodes[pieces[0].get()].matter.internal_energy);
-        for (c, ring) in pieces.iter().zip(rings) {
-            let n = &mut self.tree.nodes[c.get()];
-            let Some(mut d) = n.disc.take() else { continue };
-            d.ring = ring;
-            d.tell(star.mass, &mut n.matter);
-            n.disc = Some(d);
-        }
+        let (was, warm) = (self.held_by(pieces), self.tree.nodes[pieces[0].get()].matter.internal_energy);
+        self.write_rings(pieces, rings, star.mass);
         if left.mass > 0.0 {
             // What it had going round, and what it was warmed by, and what it gains by
             // falling: that last is what the star is then bound by.
             let first = &self.tree.nodes[pieces[0].get()];
             let (of, up) = (first.matter.composition, first.disc.as_ref().map_or(Vec3::ZERO, |d| d.up));
             let falls = G * star.mass * left.mass / star.radius.max(1.0);
-            let heat = was - held(self) + warm - first.matter.internal_energy + falls;
+            let heat = was - self.held_by(pieces) + warm - first.matter.internal_energy + falls;
             self.fall_in(parent, &star, left.mass, up.scale(left.turning), heat, falls, of);
         }
     }
