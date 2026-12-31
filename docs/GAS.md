@@ -2,7 +2,7 @@
 
 *For item 20 of `PLAY.md`, 31 December 2026. **Built so far** (`src/disc.rs`, `tests/disc.rs`, `tests/disc_world.rs`): rings as nodes beside the star,
 their thickness, headwind and slow-grain drag, grains drifting with the gas taking their turning, their weight on what goes round, saving, and what the viewer is sent.
-Built since: what warms it (`disc::warm`), and drag on rocks. Not built: what stirs the gas, sectors, grains settling or sticking. Numbers marked (r) are reckoned by
+Built since: what warms it (`disc::warm`), and drag on rocks. and grains settling (`disc::settle`). Not built: what stirs the gas, sectors, grains sticking. Numbers marked (r) are reckoned by
 `docs/experiments/disc-gas.py`, not simulated: a sun's mass and light, 0.07 suns of gas spread as 1/r out to 60 AU.*
 
 ## Two things to know first
@@ -134,5 +134,10 @@ outward; at 1 AU at most a skin some four thicknesses up. **So where rock planet
 off it, which may be what brings the inner gas in. But a slice in the grid solver would show nothing at 1 AU, and all round the star alike a field there cannot keep itself up, so its strength needs all three directions.
 
 What follows for the order: in still gas grains sink to the middle and stick, and their size decides both reckonings. **Grains settling and sticking come first, then the field.**
+
+**Grains settling, built 31 December 2026** (`disc::settle`). Each size has a thickness of its own, kept as a share of the gas's. It sinks as grains followed one at a time do (to 0.1 % in `tests/disc.rs`): a micrometre grain at 1 AU takes 660,000 years to come
+down to a quarter, a millimetre one a thousandth of that. In still gas nothing would hold a layer but molecules' knocks, two kilometres thick. Before that its own slide against the headwind turns it over (Richardson's number at a quarter, a theorem and not a
+fit; taken as if the layer did not go round, which is not shown to be harmless): it stays about 0.014 of the gas's thickness at 1 AU, with about as much dust in it as gas. The light, the drift and the saves all go by it. Not counted: other ways a layer
+of grains stirs itself (the streaming one, for centimetre grains and up), which want a small piece solved.
 
 **An order that waits for no decision:** rings with warmth, thickness and drag; grains that drift; the grid solver, plain; the stress table; then the decision, with our own measurement of how little stirs.

@@ -12,7 +12,7 @@
 //!   drag for now, until we replace it, but note that as a limit before we can publish the final planet." So it is used
 //!   ([`drag_on_rock`]), and a world that has used it says so for good ([`World::stand_ins`]).
 //! * **The disc's own weight** on itself: a tenth of the star's or less.
-//! * How grains lie in the layer: here they are mixed through it.
+//! * **Grains stirred by anything but their own layer** ([`settle`]): the gas has no other stirring yet.
 //!
 //! **In a world** each ring is a node ([`Piece`]), as a sea or an air is: a child of
 //! what holds the star, centred on it and going where it goes.
@@ -65,6 +65,16 @@ pub struct Grains {
     /// m/s, against a round orbit there.
     pub inward: f64,
     pub around: f64,
+    /// How thick a layer they lie in, over how thick the gas does: 1 is mixed through it ([`settle`]).
+    pub settled: f64,
+}
+
+impl Grains {
+    /// [`Ring::opacity`], of these alone.
+    fn stops(&self, kelvin: f64) -> (f64, bool) {
+        let takes = 2.0 * PI * self.size * kelvin / WIEN;
+        (0.75 * self.mass / (self.density * self.size) * takes.min(1.0), takes >= 1.0)
+    }
 }
 
 /// One ring, or a piece of one.
@@ -114,10 +124,9 @@ impl Ring {
     /// which stands in** until it is worked out from what the grain is made of. The wave is the one most of the light has
     /// (Wien's). Gas with no grains in it lets all through.
     pub fn opacity(&self, kelvin: f64) -> (f64, bool) {
-        let wave = WIEN / kelvin;
         self.grains.iter().filter(|g| g.mass > 0.0).fold((0.0, true), |(all, law), g| {
-            let takes = 2.0 * PI * g.size / wave;
-            (all + 0.75 * g.mass / (g.density * g.size) * takes.min(1.0), law && takes >= 1.0)
+            let (stops, known) = g.stops(kelvin);
+            (all + stops, law && known)
         })
     }
     /// How it resists sliding, Pa s: Chapman and Enskog's hard spheres, as
@@ -164,6 +173,8 @@ struct Fan {
     edges: Vec<f64>,
     /// Of all a ring has over a square metre, how much a metre of height there has.
     lies: Vec<f64>,
+    /// The same of each size of its grains, where they do not lie as the gas does: by size, then cell.
+    sunk: Vec<Vec<f64>>,
     /// The share of its half of the ring in each cell, and how much of that half lies above.
     share: Vec<f64>,
     above: Vec<f64>,
@@ -197,7 +208,8 @@ impl Fan {
         let n = [of.len(), up.len() - 1];
         let size = Size::wedge(&edges, &up);
         let none = vec![0.0; n[0] * n[1]];
-        let mut fan = Fan { n, size, far, up, of, edges, lies: none.clone(), share: none.clone(), above: none.clone(), kelvin: vec![SKY; n[0] * n[1]] };
+        let sizes = rings.iter().map(|r| r.grains.len()).max().unwrap_or(0);
+        let mut fan = Fan { n, size, far, up, of, edges, sunk: vec![none.clone(); sizes], lies: none.clone(), share: none.clone(), above: none.clone(), kelvin: vec![SKY; n[0] * n[1]] };
         for i in 0..n[0] {
             let Some(r) = fan.of[i].map(|k| &rings[k]) else { continue };
             // Heat above a depth, evenly within each layer.
@@ -235,8 +247,22 @@ impl Fan {
                 (fan.share[k], fan.above[k], fan.kelvin[k]) = (share[j], above[j], t[j] * r.temperature);
                 fan.lies[k] = share[j] * half / fan.size.room[k];
             }
+            // Gas in a pull that is as the height falls off as `exp(-z^2 / 2 h^2)`, and a layer `f` times as thick as that to the power `1/f^2`.
+            // One thinner than a row is spread through it.
+            for (s, g) in r.grains.iter().enumerate() {
+                let thin = 1.0 / (g.settled * g.settled);
+                let deep = fan.lies[i];
+                let part: Vec<f64> = (0..n[1]).map(|j| (fan.lies[j * n[0] + i] / deep).powf(thin) * fan.size.room[j * n[0] + i]).collect();
+                let all: f64 = part.iter().sum();
+                for j in 0..n[1] { fan.sunk[s][j * n[0] + i] = part[j] / all * half / fan.size.room[j * n[0] + i]; }
+            }
         }
         fan
+    }
+
+    /// What stands in the way of light, as a thing at `kelvin` gives off, across a metre of a cell.
+    fn stops(&self, rings: &[Ring], c: usize, kelvin: f64) -> f64 {
+        self.of[c % self.n[0]].map_or(0.0, |k| rings[k].grains.iter().zip(&self.sunk).map(|(g, s)| g.stops(kelvin).0 * s[c]).sum())
     }
 
     /// The star's light stopped in each cell, W for each radian round, on one side of the middle.
@@ -252,7 +278,7 @@ impl Fan {
             return takes;
         }
         let kelvin = sun.kelvin();
-        let stops: Vec<f64> = self.of.iter().map(|k| k.map_or(0.0, |k| rings[k].opacity(kelvin).0)).collect();
+        let stops: Vec<f64> = (0..nr * nz).map(|c| self.stops(rings, c, kelvin)).collect();
         let high = 4.0 / (3.0 * PI) * sun.radius;
         let top = self.up[nz].tan();
         let far = top + high / self.edges[0];
@@ -275,7 +301,7 @@ impl Fan {
                     if j < both.len() {
                         let part = if u > v { (u.min(both[j]) - v.max(both[j - 1])).max(0.0) / (u - v) } else { 1.0 };
                         let k = (if j > nz { j - 1 - nz } else { nz - j }) * nr + c;
-                        let took = -left * (-stops[c] * self.lies[k] * long * part).exp_m1();
+                        let took = -left * (-stops[k] * long * part).exp_m1();
                         takes[k] += took;
                         left -= took;
                     }
@@ -336,7 +362,7 @@ pub fn warm(star: f64, rings: &mut [Ring], sun: Shine, holds: &[f64], dt: f64) -
     let mut own: Vec<f64> = t.iter().map(|t| A * t.powi(4)).collect();
     let heat: Vec<f64> = (0..t.len()).map(|c| fan.of[c % nr].map_or(0.0, |k| 0.5 * holds[k] / rings[k].place.span * fan.share[c])).collect();
     {
-        let way = |c: usize, t: f64| fan.of[c % nr].map_or(0.0, |k| rings[k].opacity(t).0 * fan.lies[c]);
+        let way = |c: usize, t: f64| fan.stops(rings, c, t);
         Lies { n: fan.n, size: &fan.size, far: &fan.far, way: &way, holds: &heat, open: [true, true, false, true], tries: 60 }.settle(&mut own, &mut t, &q, dt);
     }
     let mut done = Warmed::default();
@@ -457,31 +483,202 @@ pub fn headwind(star: f64, rings: &[Ring]) -> Vec<f64> {
     }).collect()
 }
 
+/// How grains and gas go past each other where, for each kilogram of gas, there are these of each size, `(much, stop)`: outward and
+/// around, against a round orbit and what the gas had of its own.
+fn past(headwind: f64, there: impl Iterator<Item = (f64, f64)>) -> (f64, f64) {
+    let (a, b) = there.filter(|(_, s)| s.is_finite()).fold((1.0, 0.0), |(a, b), (much, s)| {
+        let much = much / (1.0 + s * s);
+        (a + much, b + much * s)
+    });
+    (2.0 * headwind * b / (a * a + b * b), -headwind * a / (a * a + b * b))
+}
+
+/// Turns, over `2 pi`, in which gas brings each size to its own speed.
+fn stops(star: f64, ring: &Ring) -> Vec<f64> {
+    let w = turns(star, ring.place.at());
+    ring.grains.iter().map(|g| stopping(star, ring, g).map_or(f64::INFINITY, |t| t * w)).collect()
+}
+
+/// Heights to cut a ring at, over how thick its gas lies, so that the thinnest layer in it is seen.
+fn cuts(ring: &Ring) -> Vec<f64> {
+    let thin = ring.grains.iter().filter(|g| g.mass > 0.0).fold(1.0f64, |a, g| a.min(g.settled));
+    let mut at = vec![0.0, 0.25 * thin];
+    while at[at.len() - 1] < 5.0 {
+        at.push(1.25 * at[at.len() - 1]);
+    }
+    at
+}
+
 /// How the grains in a ring and its gas go past each other, all sizes at once:
 /// each drags the gas and the gas drags each, and none is speeding up. Nakagawa,
 /// Sekiya and Hayashi's (1986) for one size; the same equations for any number.
 /// What the gas gets outward the grains lose inward, to rounding. Added to what
 /// the gas had of its own ([`spread`]).
+///
+/// **At each height by what is there**: grains that have sunk are many in little gas and carry it along with them. The headwind and
+/// the time gas takes to stop a grain are the middle plane's throughout.
 pub fn drift(star: f64, ring: &mut Ring, headwind: f64) {
     let own = ring.inward;
-    let w = turns(star, ring.place.at());
-    let stop: Vec<f64> = ring.grains.iter().map(|g| stopping(star, ring, g).map_or(f64::INFINITY, |t| t * w)).collect();
-    let (mut a, mut b) = (1.0, 0.0);
-    for (g, s) in ring.grains.iter().zip(&stop).filter(|(_, s)| s.is_finite()) {
-        let much = g.mass / ring.gas / (1.0 + s * s);
-        a += much;
-        b += much * s;
+    let stop = stops(star, ring);
+    let share = |f: f64, z: f64| erf(z / (std::f64::consts::SQRT_2 * f));
+    let cuts = if ring.grains.iter().all(|g| g.settled == 1.0) { vec![0.0, f64::INFINITY] } else {
+        let mut c = cuts(ring);
+        c.push(f64::INFINITY);
+        c
+    };
+    let n = ring.grains.len();
+    let (mut gas, mut each) = ((0.0, 0.0), vec![(0.0, 0.0); n]);
+    let mut low = (0.0, vec![0.0; n]);
+    for &z in &cuts[1..] {
+        let high = (share(1.0, z), ring.grains.iter().map(|g| share(g.settled, z)).collect::<Vec<f64>>());
+        let part = high.0 - low.0;
+        let parts: Vec<f64> = high.1.iter().zip(&low.1).map(|(b, a)| b - a).collect();
+        low = high;
+        if !(part > 0.0) { continue; }
+        let (out, around) = past(headwind, (0..n).map(|k| (ring.grains[k].mass / ring.gas * parts[k] / part, stop[k])));
+        let out = out - own;
+        gas = (gas.0 + part * out, gas.1 + part * around);
+        for k in (0..n).filter(|&k| stop[k].is_finite()) {
+            let s = stop[k];
+            each[k].0 += parts[k] * -(out + 2.0 * s * around) / (1.0 + s * s);
+            each[k].1 += parts[k] * (around - 0.5 * s * out) / (1.0 + s * s);
+        }
     }
-    // Against a round orbit, outward and around.
-    let (out, around) = (2.0 * headwind * b / (a * a + b * b) - own, -headwind * a / (a * a + b * b));
-    (ring.inward, ring.around) = (-out, around);
-    for (g, s) in ring.grains.iter_mut().zip(&stop) {
-        (g.inward, g.around) = if s.is_finite() {
-            (-(out + 2.0 * s * around) / (1.0 + s * s), (around - 0.5 * s * out) / (1.0 + s * s))
-        } else {
-            (0.0, 0.0)
+    (ring.inward, ring.around) = (-gas.0, gas.1);
+    for (g, (inward, around)) in ring.grains.iter_mut().zip(each) {
+        (g.inward, g.around) = (inward, around);
+    }
+}
+
+/// How thick a layer of grains lies that began mixed through the gas and has been sinking for `t`, over the gas's thickness, squared;
+/// and back. `t` is twice the time, in turns over `2 pi`, by how much of one a grain in the middle plane takes to stop.
+///
+/// Gas thins upward, so the higher a grain is the faster it falls: `du/dt = -u e^u` with `u` half its height squared. Its answer is
+/// `E1(u) = E1(u at the start) + t`, taken here over all the heights they began at. Late, it is `exp(-t)`.
+struct Sinking {
+    /// Logarithms of the time and of the square.
+    at: Vec<(f64, f64)>,
+}
+
+impl Sinking {
+    fn get() -> &'static Sinking {
+        static S: std::sync::OnceLock<Sinking> = std::sync::OnceLock::new();
+        S.get_or_init(|| {
+            // E1 by summing from the far end, on even steps of the logarithm of u.
+            let (n, lo, hi) = (20_000usize, -40.0f64, 3.7f64);
+            let d = (hi - lo) / n as f64;
+            let mut e = vec![0.0; n + 1];
+            for i in (0..n).rev() {
+                let f = |k: usize| (-(lo + d * k as f64).exp()).exp();
+                e[i] = e[i + 1] + 0.5 * d * (f(i) + f(i + 1));
+            }
+            // u at which E1 is y: below where the steps begin it goes as -ln u - 0.5772.
+            let u = |y: f64| {
+                if y >= e[0] { return (lo - (y - e[0])).exp(); }
+                let i = e.partition_point(|&x| x > y).clamp(1, n);
+                (lo + d * (i as f64 - (y - e[i]) / (e[i - 1] - e[i]))).exp()
+            };
+            let from: Vec<(f64, f64)> = (0..800).map(|k| { let z = (k as f64 + 0.5) * 0.01; (z, (-0.5 * z * z).exp()) }).collect();
+            let all: f64 = from.iter().map(|f| f.1).sum();
+            let start: Vec<f64> = from.iter().map(|&(z, _)| {
+                let x = (((0.5 * z * z).ln() - lo) / d).clamp(0.0, n as f64 - 1.0);
+                let i = x as usize;
+                e[i] + (e[i + 1] - e[i]) * (x - i as f64)
+            }).collect();
+            let at = (0..=300).map(|k| {
+                let t = (-14.0 + 0.06 * k as f64).exp();
+                (t.ln(), (from.iter().zip(&start).map(|(f, e)| 2.0 * u(e + t) * f.1).sum::<f64>() / all).ln())
+            }).collect();
+            Sinking { at }
+        })
+    }
+
+    /// What a layer's square `x` is `t` later.
+    fn on(&self, x: f64, t: f64) -> f64 {
+        let (first, last) = (self.at[0], self.at[self.at.len() - 1]);
+        let l = x.ln();
+        let had = if l >= first.1 { 0.0 } else if l <= last.1 { last.0.exp() + last.1 - l } else {
+            let i = self.at.partition_point(|a| a.1 > l);
+            let (a, b) = (self.at[i - 1], self.at[i]);
+            (a.0 + (b.0 - a.0) * (l - a.1) / (b.1 - a.1)).exp()
         };
+        let now = had + t;
+        let q = now.ln();
+        let l = if q <= first.0 { first.1 * (now / first.0.exp()) } else if q >= last.0 { last.1 - (now - last.0.exp()) } else {
+            let i = self.at.partition_point(|a| a.0 < q).max(1);
+            let (a, b) = (self.at[i - 1], self.at[i]);
+            a.1 + (b.1 - a.1) * (q - a.0) / (b.0 - a.0)
+        };
+        l.exp().min(x)
     }
+}
+
+/// **Grains sink to the middle plane** for `dt`, at the speed at which the drag holds what the star's pull has over the gas's hold; one too large
+/// to be held swings through it, and what it swings by dies away. Two things stop them:
+///
+/// * **Being knocked about by molecules.** Grains then lie as a gas does whose molecules weigh as much as they do.
+/// * **Their own layer turning over.** Gas full of grains goes round faster than the gas above it, which the headwind slows. Such a slide is steady
+///   as long as lifting what is heavy costs four times what it frees (Miles and Howard 1961: Richardson's number over a quarter everywhere).
+///   When the layer would be thinner than that, it is stirred by the least that keeps it so, and the finest grains go highest.
+///   Taken as if it did not go round.
+///
+/// Returns how hard it stirs itself: how fast what is in the gas spreads, over the gas's thickness squared by how fast it goes round. Nought where it lies still.
+pub fn settle(star: f64, ring: &mut Ring, headwind: f64, dt: f64) -> f64 {
+    if !(dt > 0.0 && ring.gas > 0.0) || ring.grains.is_empty() {
+        return 0.0;
+    }
+    let w = turns(star, ring.place.at());
+    let stop = stops(star, ring);
+    for (g, &s) in ring.grains.iter_mut().zip(&stop).filter(|(_, s)| s.is_finite()) {
+        // The slower of the two ways a thing on a damped spring comes to rest.
+        let slow = if s < 1e-4 { s } else if s < 0.5 { (1.0 - (1.0 - 4.0 * s * s).sqrt()) / (2.0 * s) } else { 0.5 / s };
+        let rest = (ring.molecule / (4.0 / 3.0 * PI * g.size.powi(3) * g.density)).min(1.0);
+        let (x, t) = (g.settled * g.settled, 2.0 * slow * w * dt);
+        let x = if x > rest { rest + Sinking::get().on(x - rest, t) } else { rest - (rest - x) * (-t).exp() };
+        g.settled = x.min(1.0).sqrt();
+    }
+    let sunk: Vec<f64> = ring.grains.iter().map(|g| g.settled).collect();
+    let steady = |ring: &Ring| least_richardson(ring, &stop, headwind, w) >= 0.25;
+    if steady(ring) {
+        return 0.0;
+    }
+    let (mut low, mut high) = (-60.0f64, 5.0f64);
+    for _ in 0..40 {
+        let mid = 0.5 * (low + high);
+        for ((g, s), f) in ring.grains.iter_mut().zip(&stop).zip(&sunk) {
+            let d = mid.exp();
+            g.settled = if s.is_finite() { f.max((d / (d + s)).sqrt()) } else { *f };
+        }
+        if steady(ring) { high = mid } else { low = mid }
+    }
+    high.exp()
+}
+
+/// The least, over all heights, of what it costs to lift what is there over what the slide there frees: Richardson's number.
+fn least_richardson(ring: &Ring, stop: &[f64], headwind: f64, w: f64) -> f64 {
+    let h = ring.warmth() / w;
+    // Grains for each kilogram of gas, and how fast that gas goes round.
+    let at = |z: f64| {
+        let there = |k: usize| {
+            let g = &ring.grains[k];
+            g.mass / ring.gas / g.settled * (-0.5 * z * z * (1.0 / (g.settled * g.settled) - 1.0)).exp()
+        };
+        // What does not go with the gas is not lifted by it either.
+        let load: f64 = (0..stop.len()).filter(|&k| stop[k].is_finite()).map(|k| there(k) / (1.0 + stop[k] * stop[k])).sum();
+        (load, past(headwind, (0..stop.len()).map(|k| (there(k), stop[k]))).1)
+    };
+    let mut least = f64::INFINITY;
+    let cuts = cuts(ring);
+    let mut last = at(0.0);
+    for e in cuts.windows(2).take_while(|e| e[0] < 3.0) {
+        let next = at(e[1]);
+        let (dz, mid) = ((e[1] - e[0]) * h, 0.5 * (e[0] + e[1]) * h);
+        let slide = (next.1 - last.1) / dz;
+        let falls = ((1.0 + last.0) / (1.0 + next.0)).ln() / dz;
+        if slide != 0.0 { least = least.min(w * w * mid * falls / (slide * slide)); }
+        last = next;
+    }
+    least
 }
 
 /// Grains carried from ring to ring at the speeds they have, for `dt`: what
@@ -541,7 +738,10 @@ pub fn carry_grains(star: f64, rings: &mut [Ring], dt: f64) -> Left {
                 if m == 0.0 || to >= n || rings[to].grains.len() <= s || !(rings[to].gas * area[to] > much) {
                     continue;
                 }
-                rings[to].grains[s].mass += much / area[to];
+                let (x, y) = (rings[k].grains[s].settled, &mut rings[to].grains[s]);
+                let had = y.mass;
+                y.mass += much / area[to];
+                y.settled = ((had * y.settled * y.settled + much / area[to] * x * x) / y.mass).sqrt();
                 rings[k].grains[s].mass -= much / area[k];
                 rings[to].gas -= much / area[to];
                 rings[k].gas += much / area[k];
@@ -718,7 +918,7 @@ impl Piece {
         }
         w.seq(r.grains.len());
         for g in &r.grains {
-            for x in [g.size, g.density, g.mass, g.inward, g.around] {
+            for x in [g.size, g.density, g.mass, g.inward, g.around, g.settled] {
                 w.f64(x);
             }
         }
@@ -729,8 +929,8 @@ impl Piece {
         let (up, start, star) = (r.vec3()?, r.vec3()?, r.f64()?);
         let place = Sector { inner: r.f64()?, outer: r.f64()?, from: r.f64()?, span: r.f64()? };
         let (gas, temperature, molecule, width, inward, around) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
-        let n = r.seq("grains", 40)?;
-        let grains = (0..n).map(|_| Ok(Grains { size: r.f64()?, density: r.f64()?, mass: r.f64()?, inward: r.f64()?, around: r.f64()? })).collect::<Result<_>>()?;
+        let n = r.seq("grains", 48)?;
+        let grains = (0..n).map(|_| Ok(Grains { size: r.f64()?, density: r.f64()?, mass: r.f64()?, inward: r.f64()?, around: r.f64()?, settled: r.f64()? })).collect::<Result<_>>()?;
         let mut layers = EVEN;
         for x in &mut layers { *x = r.f64()?; }
         Ok(Piece { ring: Ring { place, gas, temperature, molecule, width, inward, around, grains, layers }, up, start, star })
@@ -949,6 +1149,7 @@ impl World {
         let slow = headwind(star.mass, &rings);
         for (r, w) in rings.iter_mut().zip(&slow) {
             r.inward = 0.0;
+            settle(star.mass, r, *w, dt);
             drift(star.mass, r, *w);
         }
         let left = carry_grains(star.mass, &mut rings, dt);
@@ -1011,8 +1212,7 @@ impl World {
             span: r.place.span,
             gas: r.gas,
             thickness,
-            // Mixed through the gas, until how they settle is worked out.
-            grains: r.grains.iter().map(|g| crate::view::GrainsView { size: g.size, mass: g.mass, settled: thickness, of: Vec::new() }).collect(),
+            grains: r.grains.iter().map(|g| crate::view::GrainsView { size: g.size, mass: g.mass, settled: thickness * g.settled, of: Vec::new() }).collect(),
         }
     }
 }
