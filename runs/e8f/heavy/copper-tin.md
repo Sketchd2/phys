@@ -3,7 +3,8 @@
 Started 30 December 2026, branch `claude/copper-tin`. PBE, relativity on (the exact two-component operator, asked for here; the engine's defaults are
 untouched). Cells are solved by `examples/metal_cell.rs`, a cell a block of a text file.
 
-**Next step:** gather copper's cells (section 3; five shares offered to December's helpers on 30 December, `law/shares/`) and teach the law; meanwhile tin's grids of waves, `tin/waves.sh` (goes on where it stopped). No tin curve exists yet.
+**Where it stands** (31 December): tin's two crystals are fitted (section 1). Copper's first law is taught and its crystal searched for (sections 3 and 4); eight cells with close pairs are with helpers, then the law is taught again.
+**Next step:** the electrons' word between copper's two packings (`law/two.sh`), and the last of `tin/cut.sh`.
 
 **Settings used and not yet answered by the owner** (`solver.md`, section 9): 200 radial points at 2 bohr, 24 angles and lmax 16 off the crystal
 (16 and 12 in a perfect one), diffuse primitives cut at 0.1, levels filled over 0.01 hartree with the cold energy.
@@ -36,7 +37,7 @@ What published PBE says, **read through search excerpts only** (arxiv.org cannot
 So nothing about tin's energies may be read from the cheap settings, except how they move with the waves. The two rows differ in basis and in grid, and which
 of them does it is not measured yet (last in `tin/cut.sh`, after the curves). A finer grid of angles moves grey by 2.0 meV an atom, white by 0.02, so the grid to be used is fine
 enough; and with the cut at 0.05 both crystals move by 0.9 meV an atom and the gap by nothing, so 0.1 holds for tin. The 39.1 is at two chosen
-volumes and not at the bottoms of the curves, so its agreement is not yet a result.
+volumes; at the bottoms of the curves it is 40.2, below.
 
 **Waves** (cheap settings, cut 0.2, width 0.01, cold energy; `tin/waves.txt`), what each step moves, meV an atom:
 
@@ -44,6 +45,21 @@ volumes and not at the bottoms of the curves, so its agreement is not yet a resu
 |---|---|---|---|
 | white | 1.4 (12) | 1.7 (8,8,14 to 12,12,20) | -2.2 |
 | grey | 1.1 (18) | 2.2 (6,6,4 to 8,8,6) | not measured |
+
+**The two crystals** (31 December; 17 cells, `tin/curves*.txt`; fitted by `tin/fit.py`, its answers in `tin/fit.txt`). PBE, relativity on without spin-orbit, nuclei at rest at 0 K without their waves:
+
+| | here | moves by, leaving any one cell out | published PBE | measured |
+|---|---|---|---|---|
+| white: a, A | 5.944 | 5.938 to 5.948 | 5.929 to 5.970 | 5.831 |
+| white: c/a | 0.542 | 0.540 to 0.543 | 0.539 to 0.542 | 0.546 |
+| white: room an atom, A^3 | 28.43 | 28.36 to 28.46 | | 27.1 |
+| white: bulk modulus, GPa | 47 | 44 to 47 | | about 55 |
+| grey: a, A | 6.649 | 6.648 to 6.652 | 6.65 (from memory) | 6.489 (from memory) |
+| grey: bulk modulus, GPa | 36.2 | 36.0 to 37.9 | 35.8 | 42.5 |
+| white above grey, meV an atom | 40.2 | 39.8 to 40.9 | 40, 42 | |
+
+So the solver gives PBE's tin as others do. **PBE's own faults are plain:** both crystals 2 to 2.5% too wide a side and too soft. White's points lie up to 0.8 meV off its curve and grey's 0.03: white is a metal and feels its grid of waves.
+What is not here: how each resists being slid or pulled one way (only squeezed all round), the nuclei's waves, and spin-orbit. Which of the two is met at a temperature needs those; grey is the lower at 0 K, as it is in life.
 
 White takes 36 minutes and 5.8 GB a cell at the full settings, grey 22 minutes and 5.3 GB.
 
