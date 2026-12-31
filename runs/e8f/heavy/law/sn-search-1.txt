@@ -1,0 +1,66 @@
+taught 35 cells; room 153.9 to 780.0 bohr^3, no nearer than 5.5 bohr; 5 networks
+seed 1: Way { seed: 1, room: [153.86202667927108, 780.0410432072717], least: 5.5, pressure: 0.0, gentle: 1e-5, energy: 2e-6, share: 0.003 }
+  73 crystals from boxes of up to 4, two sizes running with nothing lower; 2 starts lost; 132 s
+  1 atoms: 12 at rest, unseen 0.67; with symmetry 12, unseen 0.58; the lowest met 0
+  2 atoms: 11 at rest, unseen 0.82; with symmetry 12, unseen 0.75; the lowest met 1
+  3 atoms: 11 at rest, unseen 1.00; with symmetry 12, unseen 1.00; the lowest met 0
+  4 atoms: 12 at rest, unseen 0.83; with symmetry 12, unseen 0.50; the lowest met 0
+seed 2: Way { seed: 2, room: [153.86202667927108, 780.0410432072717], least: 5.5, pressure: 0.0, gentle: 1e-5, energy: 2e-6, share: 0.003 }
+  164 crystals from boxes of up to 8, two sizes running with nothing lower; 9 starts lost; 3102 s
+  1 atoms: 12 at rest, unseen 0.83; with symmetry 12, unseen 0.67; the lowest met 0
+  2 atoms: 12 at rest, unseen 0.83; with symmetry 12, unseen 0.67; the lowest met 0
+  3 atoms: 12 at rest, unseen 1.00; with symmetry 11, unseen 1.00; the lowest met 0
+  4 atoms: 11 at rest, unseen 1.00; with symmetry 12, unseen 0.83; the lowest met 1
+  5 atoms: 11 at rest, unseen 1.00; with symmetry 10, unseen 1.00; the lowest met 0
+  6 atoms: 11 at rest, unseen 1.00; with symmetry 12, unseen 1.00; the lowest met 0
+  7 atoms: 11 at rest, unseen 1.00; with symmetry 12, unseen 1.00; the lowest met 0
+  8 atoms: 12 at rest, unseen 1.00; with symmetry 10, unseen 1.00; the lowest met 0
+number, meV an atom above the lowest, A^3 an atom, atoms, met, met by the other seeds, unlike the taught (bohr), waves' lowest (K), with the waves at 300 K meV above the lowest that holds
+   0      0.0   27.95  2    1    0   0.06      58 1.9
+   1      2.5   28.18  1   17   15   0.12      59 2.0
+   2      4.6   27.43  3    1    1   0.40      42 5.3
+   3      6.4   27.67  2    1    1   0.37      27 0.0
+   4     16.1   27.89  4    2    1   0.24      27 4.3
+  16    393.8  386.73  4    1    1   6.94      -1 does not hold at rest
+  30    393.8  308.15  3    1    0   5.40      -1 does not hold at rest
+  33    393.8  296.20  3    1    0   5.23      -1 does not hold at rest
+  46    393.8  323.59  3    1    1   5.54      -1 does not hold at rest
+  67    528.7  366.65  3    1    0   5.50     -36 does not hold at rest
+cell f00 6.4529620014 5.5889002861 10.4616304075 3.2257608585 0.0049558821 0.0034040039
+50 -0.53637338 3.67890474 5.11559518
+50 5.91396222 -3.77456642 -0.11530993
+cell f01 6.4547845942 5.5905148014 5.2706885354 3.2269689257 3.2273753271 -1.8632549743
+50 2.21090126 -2.97248195 -4.97578040
+cell f02 6.3828707950 5.5284278530 15.7387316985 3.1914106643 0.0075974468 -0.0005030781
+50 -2.02192918 6.47032474 -8.39637445
+50 -2.02073257 0.94231443 -3.14980193
+50 -0.42925696 3.70546730 -13.64249094
+cell f03 6.3026235611 5.6329314044 10.5186902888 2.8283606391 1.7913418472 1.1028441765
+50 -2.72862791 5.39817680 -1.91379434
+50 -2.64167000 1.56673563 -7.19479474
+cell f04 7.3409953991 7.3621029151 13.9282068252 0.0000000000 0.0000000000 -0.0000007741
+50 5.20692631 3.68104326 1.66091098
+50 1.53642578 -0.00001486 12.10696610
+50 5.20692631 3.68102753 8.62472276
+50 1.53642578 0.00004546 5.14293631
+cell f16 21.9482403735 21.4443745514 22.1795745766 5.0428102151 3.4314793595 -0.2483479349
+50 -9.32010881 -8.26221890 -18.44543200
+50 -17.01406044 -8.09796489 -9.71099540
+50 -9.73135949 -18.05833704 -8.04550980
+50 -16.27862491 -20.86143338 0.21744995
+cell f30 17.1079619146 17.5587215929 20.7676170256 4.4353356049 1.0672581461 2.8687722578
+50 8.27345447 13.51875918 8.79122828
+50 16.61281279 -8.57675072 23.27294846
+50 7.80624422 -0.25199658 18.23068285
+cell f33 12.8052596265 21.4374248865 21.8445250010 2.0309496504 0.3949457999 2.2110212850
+50 -2.95253500 -11.36127942 10.51692337
+50 -2.78584198 -2.64186936 18.13136878
+50 -15.91343616 -21.84233190 7.48858274
+cell f46 11.1564717838 21.3235211576 27.5375199830 0.8781296840 3.5194697092 3.3168889181
+50 0.15518418 -1.99772237 -7.58753329
+50 4.61996603 -23.78031304 -18.00783348
+50 8.29512294 -13.54985567 -18.54647954
+cell f67 6.4138826382 31.2022310671 37.0903467369 2.2368536582 0.9519536950 0.2835928073
+50 -0.47242225 13.99871598 -33.16672881
+50 5.94204690 16.68574669 -28.18044219
+50 6.26241693 19.93280087 4.09577555

@@ -1,0 +1,30 @@
+# The rules of tin's search, written before it is run
+
+31 December 2026, before tin's law has been taught. White and grey tin have been solved here by hand (`tin/curves*.txt`), so whoever runs this knows the answer the search ought to give. These rules are committed first so that they cannot be bent towards it; if one has to change, the change and its reason are committed before the run it applies to.
+
+**Taught on:** the 35 cells of `law/sn-1.txt` and nothing else (7 of them kept back as a check, by their numbers). No solve in `tin/` goes in. **White tin's pattern is in none of them, so white is the blind trial. Grey tin's is not blind:** it is the pattern called diamond, one of the five simple ones `cells.py` begins every metal with, and c11 and c12 are that, stretched to 48 and 68 A³ an atom. Finding grey therefore shows less than finding white does, and where grey comes in the order is the electrons' matter. One thing did come from outside the search: the room the cells were made round, 28.5 A³ an atom, the solver's own for white tin. They reach from 0.8 to 2.4 times that.
+
+**The law:** `EVEN=1 metal_teach sn-1.txt 50 5 6800`, the mean of the five networks. The same numbers as copper's.
+
+**The search:** `metal_search sn-1.txt 50 SOLVED 12 8 1,2 NETS`, with 300 K and no pressure, all as for copper.
+- 12 starts with symmetry and 12 without for each number of atoms, for each of seeds 1 and 2.
+- *The same crystal:* energies within 2e-6 hartree an atom and room and distances within 0.003, as `Way` has it.
+- *It ends* when two numbers of atoms running give nothing lower, and not before 4 atoms or twice the lowest crystal's atoms; at 8 it stops whatever has happened, and then says that nothing larger was looked at.
+- *Ranked* by free energy with the waves at 300 K. One whose waves do not hold is kept and marked.
+
+**Then the electrons:** the five lowest and the five least like anything taught are solved, each at the size the law gives it, and taught, and the law is taught and searched again. A crystal of the search's own finding may be taught; that is how it learns.
+
+**It is finished** when a round's electrons put no new crystal lowest, and both seeds have found the lowest. If two are within what the electrons' own settings leave, they are given as undecided.
+
+**What is found is pushed before it is set beside white and grey tin.** "White" and "grey" are not said of any find before that.
+
+**If it fails,** by coming to rest with atoms fallen into one another or by not finding white, that is reported as what the first law gave. Copper's first law fell in for want of cells with close pairs; tin's has none nearer than about 5.4 bohr. If it falls in, close pairs are drawn by copper's rule (`metal_draw`, `CLOSE`), and that is a second round and not a change of rule.
+
+## Changed after the first round's search, before anything was asked of the electrons
+
+What the first round found is in `sn-search-1.txt`, pushed as it came. Two rules did not say what to do with it:
+
+1. **Four of the five "least like anything taught" are the same nothing:** atoms so far apart that the law sees no neighbour (nearest 10.9 bohr and more). They counted as different because their room differs, and room is part of the sameness rule. *Now:* finds whose energy is that of an atom with nothing near it, to 4e-6 hartree, are one find, and it is asked for once, as one atom to a cell. The list of the least like goes on past them.
+2. **The two seeds' lists differ** (the lowest of each was met by neither the other), and only the first seed's were printed. *Now:* the lists are of every seed's finds together.
+
+Neither says anything of white or grey tin or of any energy. The numbers and the seeds are as they were.

@@ -181,19 +181,28 @@ fn a_lattice_vector_changes_nothing_in_the_nonlocal_energy() {
     assert!((a - b).abs() < 1e-12, "{:.2e}", a - b);
 }
 
-/// Points at random in a box of unequal edges, and every image of them within `reach` of it.
-fn scattered(edges: [f64; 3], count: usize, reach: f64) -> (Vec<([f64; 3], [f64; 3])>, Vec<[f64; 3]>) {
+/// A box of unequal edges, and one that leans.
+fn boxes() -> [Cell; 2] {
+    [Cell::of([9.0, 10.5, 12.0]), Cell::leaning([9.0, 10.5, 12.0], [4.0, -3.5, 5.0])]
+}
+
+/// Points at random in a box, and every image of them within `reach` of it.
+fn scattered(cell: &Cell, count: usize, reach: f64) -> (Vec<([f64; 3], [f64; 3])>, Vec<[f64; 3]>) {
     let mut seed = 5u64;
     let mut next = || {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         (seed >> 11) as f64 / (1u64 << 53) as f64
     };
-    let points = (0..count).map(|_| (std::array::from_fn(|k| edges[k] * next()), [next(), next(), next()])).collect();
-    let span = edges.map(|l| (reach / l).ceil() as i64);
+    let points = (0..count).map(|_| ({
+        let [x, y, z] = [next(), next(), next()];
+        let [b, c] = [cell.vector([0, 1, 0]), cell.vector([0, 0, 1])];
+        [cell.lengths[0] * x + b[0] * y + c[0] * z, b[1] * y + c[1] * z, c[2] * z]
+    }, [next(), next(), next()])).collect();
+    let span = cell.apart().map(|l| (reach / l).ceil() as i64);
     let mut shifts = Vec::new();
     for i in -span[0]..=span[0] {
         for j in -span[1]..=span[1] {
-            shifts.extend((-span[2]..=span[2]).map(|k| [i as f64 * edges[0], j as f64 * edges[1], k as f64 * edges[2]]));
+            shifts.extend((-span[2]..=span[2]).map(|k| cell.vector([i, j, k])));
         }
     }
     (points, shifts)
@@ -214,9 +223,13 @@ fn off<R>(a: &[R], b: &[R], of: &[&dyn Fn(&R) -> f64]) -> Vec<(f64, f64)> {
 /// 6 or 8 a bohr; with a table twice as fine `b` is 1.0e-6 off.
 #[test]
 fn the_near_part_and_the_waves_are_every_pair() {
+    boxes().iter().for_each(every_pair);
+}
+
+fn every_pair(cell: &Cell) {
     // No image of a point is at 31.7 from it: a pair just there is on either side.
-    let (edges, cutoff, table) = ([9.0, 10.5, 12.0], 31.7, kernel_table());
-    let (points, shifts) = scattered(edges, 300, cutoff);
+    let (cutoff, table) = (31.7, kernel_table());
+    let (points, shifts) = scattered(cell, 300, cutoff);
     let points: Vec<RowPoint> = points.iter().map(|(r, x)| RowPoint { r: *r, wn: 0.4 * x[0], q: 30f64.powf(x[1] * x[1]) }).collect();
     let mut among = Columns::default();
     for t in &shifts {
@@ -227,7 +240,7 @@ fn the_near_part_and_the_waves_are_every_pair() {
     let spec = FarSpec { cutoff, ..FarSpec::default() };
     let mut parts = CpuRows.near_rows(&points, &among, &spec.fade(), table, true);
     let near = parts.clone();
-    for (p, f) in parts.iter_mut().zip(far_rows(&points, edges, &spec.fade(), table, &spec, true)) {
+    for (p, f) in parts.iter_mut().zip(far_rows(&points, cell, &spec.fade(), table, &spec, true)) {
         p.a += f.a;
         p.b += f.b;
         p.c.iter_mut().zip(f.c).for_each(|(x, y)| *x += y);
@@ -243,8 +256,11 @@ fn the_near_part_and_the_waves_are_every_pair() {
 /// own among them.
 #[test]
 fn the_near_part_and_the_waves_are_the_whole_of_the_kinks_sums() {
-    let edges = [9.0, 10.5, 12.0];
-    let (points, shifts) = scattered(edges, 300, 30.0);
+    boxes().iter().for_each(the_kinks_sums);
+}
+
+fn the_kinks_sums(cell: &Cell) {
+    let (points, shifts) = scattered(cell, 300, 30.0);
     let w: Vec<f64> = points.iter().map(|(_, x)| x[0]).collect();
     // The density a uniform gas of that `q` has, or nothing.
     let points: Vec<OwnPoint> = points.iter().map(|(r, x)| { let q = 0.4 * 75f64.powf(x[1]); OwnPoint { r: *r, q, n2: if x[2] < 0.2 { 0.0 } else { (q.powi(3) / 30.0).powi(2) } } }).collect();
@@ -256,7 +272,7 @@ fn the_near_part_and_the_waves_are_the_whole_of_the_kinks_sums() {
     let spec = FarSpec::default();
     let mut parts = CpuRows.own_near_rows(&points, &among, &spec.fade(), true);
     let near = parts.clone();
-    for (p, f) in parts.iter_mut().zip(far_own_rows(&points, &w, edges, &spec.fade(), &spec, true)) {
+    for (p, f) in parts.iter_mut().zip(far_own_rows(&points, &w, cell, &spec.fade(), &spec, true)) {
         p.s += f.s;
         p.s1 += f.s1;
         p.t += f.t;

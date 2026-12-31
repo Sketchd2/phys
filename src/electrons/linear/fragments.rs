@@ -55,10 +55,8 @@ pub fn molecules(problem: &Problem, periodic: Option<Periodic>) -> Vec<Vec<(usiz
     let n = at.len();
     // From `a` to the nearest image of `b`.
     let to = |a: usize, b: usize| -> [f64; 3] {
-        std::array::from_fn(|k| {
-            let d = at[b][k] - at[a][k];
-            periodic.map_or(d, |p| d - p.cell.lengths[k] * (d / p.cell.lengths[k]).round())
-        })
+        let d = std::array::from_fn(|k| at[b][k] - at[a][k]);
+        periodic.map_or(d, |p| p.cell.shortest(d))
     };
     let far = |d: [f64; 3]| (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
     let mut piece: Vec<usize> = (0..n).collect();

@@ -31,29 +31,43 @@ pub struct Denser {
     pub levels: Vec<Vec<f64>>,
 }
 
-/// The grid `(n + by) / times` of waves over the crystal of `atoms` (element, place) in a box of `sides`, each with how many it stands for: those that are
+/// The grid `(n + by) / times` of waves over the crystal of `atoms` (element, place) in `cell`, each with how many it stands for: those that are
 /// one another's by the crystal's symmetry, or by running backwards, once.
 ///
-/// The symmetries are looked for among the ways of exchanging and turning about the three axes, which are all a box with
-/// square corners can have, each with whatever shift brings every atom onto one of its element. A grid that one of them does not bring onto itself is not made
+/// The symmetries are looked for among the ways of putting lattice vectors in the sides' places that leave their lengths and the
+/// corners between them what they were, each with whatever shift brings every atom onto one of its element. The vectors are
+/// those of at most one of each side: every one there is where the sides are the lattice's shortest, and of a longer cell
+/// some, so that waves are only asked for twice. A grid that one of them does not bring onto itself is not made
 /// smaller by it.
-pub fn standing(times: [usize; 3], by: f64, sides: [f64; 3], atoms: &[(f64, [f64; 3])]) -> Vec<([f64; 3], f64)> {
+pub fn standing(times: [usize; 3], by: f64, cell: &Cell, atoms: &[(f64, [f64; 3])]) -> Vec<([f64; 3], f64)> {
     let near = |a: f64, b: f64| (a - b - (a - b).round()).abs() < 1e-6;
-    let places: Vec<(f64, [f64; 3])> = atoms.iter().map(|(z, x)| (*z, std::array::from_fn(|k| x[k] / sides[k]))).collect();
-    let orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-    let turned = |(order, signs): ([usize; 3], usize), x: &[f64; 3]| -> [f64; 3] { std::array::from_fn(|k| if signs >> k & 1 > 0 { -x[order[k]] } else { x[order[k]] }) };
-    let mut ways: Vec<([usize; 3], usize)> = Vec::new();
-    for order in orders.into_iter().filter(|o| (0..3).all(|k| (sides[k] - sides[o[k]]).abs() < 1e-9 * sides[k])) {
-        for signs in 0..8 {
-            let all: Vec<(f64, [f64; 3])> = places.iter().map(|(z, x)| (*z, turned((order, signs), x))).collect();
-            let kept = places.iter().filter(|p| p.0 == all[0].0).any(|to| {
-                let shift: [f64; 3] = std::array::from_fn(|k| to.1[k] - all[0].1[k]);
-                all.iter().all(|(z, x)| places.iter().any(|(w, y)| z == w && (0..3).all(|k| near(x[k] + shift[k], y[k]))))
-            });
-            if kept {
-                // Backwards as well, which every crystal allows.
-                ways.push((order, signs));
-                ways.push((order, 7 - signs));
+    let places: Vec<(f64, [f64; 3])> = atoms.iter().map(|(z, x)| { let x = cell.upright(*x); (*z, std::array::from_fn(|k| x[k] / cell.lengths[k])) }).collect();
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let sides = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(|n| cell.vector(n));
+    let few: Vec<[i64; 3]> = (0..27).map(|i| [i / 9 - 1, i / 3 % 3 - 1, i % 3 - 1]).collect();
+    // What the sides become: each row a side's, in sides.
+    let same = |a: f64, b: f64, k: usize, l: usize| (a - b).abs() < 2e-9 * (dot(sides[k], sides[k]) * dot(sides[l], sides[l])).sqrt();
+    let as_long: [Vec<[i64; 3]>; 3] = std::array::from_fn(|k| few.iter().copied().filter(|n| same(dot(cell.vector(*n), cell.vector(*n)), dot(sides[k], sides[k]), k, k)).collect());
+    let mut ways: Vec<[[f64; 3]; 3]> = Vec::new();
+    for a in &as_long[0] {
+        for b in &as_long[1] {
+            for c in &as_long[2] {
+                let to = [cell.vector(*a), cell.vector(*b), cell.vector(*c)];
+                if ![(0, 1), (0, 2), (1, 2)].into_iter().all(|(k, l)| same(dot(to[k], to[l]), dot(sides[k], sides[l]), k, l)) {
+                    continue;
+                }
+                let way = [a, b, c].map(|n| n.map(|n| n as f64));
+                // A place goes with the sides it is so far along.
+                let all: Vec<(f64, [f64; 3])> = places.iter().map(|(z, x)| (*z, std::array::from_fn(|k| (0..3).map(|l| x[l] * way[l][k]).sum()))).collect();
+                let kept = places.iter().filter(|p| p.0 == all[0].0).any(|to| {
+                    let shift: [f64; 3] = std::array::from_fn(|k| to.1[k] - all[0].1[k]);
+                    all.iter().all(|(z, x)| places.iter().any(|(w, y)| z == w && (0..3).all(|k| near(x[k] + shift[k], y[k]))))
+                });
+                if kept {
+                    // Backwards as well, which every crystal allows.
+                    ways.push(way);
+                    ways.push(way.map(|n| n.map(|n| -n)));
+                }
             }
         }
     }
@@ -66,7 +80,8 @@ pub fn standing(times: [usize; 3], by: f64, sides: [f64; 3], atoms: &[(f64, [f64
         }
         let mut many = 0.0;
         for way in &ways {
-            let to = turned(*way, &grid[i]);
+            // A wave turns along what a side became as it did along the sides that is made of.
+            let to: [f64; 3] = way.map(|n| dot(n, grid[i]));
             if let Some(j) = grid.iter().position(|q| (0..3).all(|k| near(q[k], to[k]))) {
                 many += if counted[j] { 0.0 } else { 1.0 };
                 counted[j] = true;
