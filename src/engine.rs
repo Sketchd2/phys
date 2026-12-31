@@ -704,6 +704,7 @@ impl World {
             time_throttle: self.time_throttle,
             paced_to: self.paced_to,
             pace_mode: self.pace_mode,
+            stated_us: self.budget.stated_us,
             labour_rate: self.labour_rate,
             rejected_growth_steps: self.rejected_growth_steps,
             environments: &self.environments,
@@ -760,6 +761,7 @@ impl World {
         w.time_throttle = s.time_throttle;
         w.paced_to = s.paced_to;
         w.pace_mode = s.pace_mode;
+        w.budget.stated_us = s.stated_us;
         w.labour_rate = s.labour_rate;
         w.rejected_growth_steps = s.rejected_growth_steps;
         w.environments = s.environments;
@@ -1704,7 +1706,7 @@ impl World {
     /// own, because a node represented more finely comes due more often.
     pub fn step_frame(&mut self, wall_us: f64) -> Plan {
         let t0 = std::time::Instant::now();
-        self.budget.target_us = wall_us;
+        self.budget.target_us = self.budget.stated_us.unwrap_or(wall_us);
         self.refresh_pace();
 
         let horizon = self.time + self.frame_dt();
@@ -1716,7 +1718,7 @@ impl World {
         let tasks = self.survey(horizon);
         let bytes = self.tree.detail_bytes();
         let plan = self.budget.plan(tasks, bytes);
-        let achieved = self.execute(&plan, horizon);
+        let (achieved, tasks_us) = self.execute(&plan, horizon);
         let coasted = self.coast_to(horizon);
         // Everything has moved by now — solved nodes in `execute`, everything
         // else in `coast_to` — so this is the first moment at which "where is
@@ -1767,7 +1769,7 @@ impl World {
         self.retime(achieved);
         let (worst_lateness, overdue) = self.lateness_report();
         let actual = t0.elapsed().as_secs_f64() * 1e6;
-        self.budget.observe_frame(plan.planned_us, actual);
+        self.budget.observe_frame(actual, tasks_us);
         self.stats.frames += 1;
         self.stats.sim_time = self.time;
         self.stats.tasks_run += plan.accepted.len() as u64;
@@ -1906,6 +1908,23 @@ impl World {
         self.pace_mode = PaceMode::Fixed;
         let span = self.budget.target_us * 1e-6;
         self.pace = if span > 0.0 && span.is_finite() { span } else { 1.0 };
+    }
+
+    /// An experiment: the same work each frame on any machine, however long it takes, so that a run can be repeated.
+    ///
+    /// *The owner, 2026-12-31.* A world with more to do than a frame holds is told by how long its work takes what to
+    /// leave for later, so one world from one seed took one course on a machine by itself and another on
+    /// the same machine with other work on it. Here a frame is planned for a stated machine, `frame_us` long on
+    /// it, and what [`World::step_frame`] is given is not looked at. `None` is the frame that keeps its time again.
+    ///
+    /// It is the world's and is saved with it. The clock's pace is another matter and is left alone. Returns
+    /// whether it was taken: a frame has to have a length.
+    pub fn experiment(&mut self, frame_us: Option<f64>) -> bool {
+        if frame_us.is_some_and(|us| !(us > 0.0) || !us.is_finite()) {
+            return false;
+        }
+        self.budget.stated_us = frame_us;
+        true
     }
 
     /// Drive the clock by hand: `span` seconds of world time per frame,
@@ -2608,6 +2627,7 @@ impl World {
                 tasks.push(Task {
                     node: idx,
                     kind: TaskKind::Materialise,
+                    solver: None,
                     cost_us: cost::materialise_us(n_children),
                     lateness: acuity,
                     urgency: urgency.max(0.01),
@@ -2631,6 +2651,7 @@ impl World {
                 tasks.push(Task {
                     node: idx,
                     kind: TaskKind::Coarsen,
+                    solver: None,
                     cost_us: cost::COARSEN_US * count as f64,
                     lateness: 1.0,
                     urgency: 1.0,
@@ -2648,6 +2669,7 @@ impl World {
                 tasks.push(Task {
                     node: idx,
                     kind: TaskKind::Grow,
+                    solver: None,
                     cost_us: cost::GROW_US,
                     lateness: 1.0,
                     urgency: 1.0,
@@ -2662,6 +2684,7 @@ impl World {
                 tasks.push(Task {
                     node: idx,
                     kind: TaskKind::Step,
+                    solver: Some(kind),
                     // One solver pass. How many passes the node gets is
                     // decided at execution time, out of whatever the frame has
                     // left — see `World::execute`. Quoting the whole crossing
@@ -2703,7 +2726,7 @@ impl World {
 
     /// Run the plan, and report the worst fraction of the frame any solved node
     /// actually got across. One means everything that ran arrived.
-    fn execute(&mut self, plan: &Plan, horizon: f64) -> f64 {
+    fn execute(&mut self, plan: &Plan, horizon: f64) -> (f64, f64) {
         // How many sub-steps each solved node may take.
         //
         // The plan decided *which* nodes run; this decides *how far* each one
@@ -2715,7 +2738,7 @@ impl World {
             .accepted
             .iter()
             .filter(|t| t.kind == TaskKind::Step)
-            .map(|t| self.budget.adjust(t.cost_us))
+            .map(|t| self.budget.adjust(t))
             .sum();
         let allowance = if per_pass > 0.0 {
             ((self.budget.sim_budget_us() / per_pass).floor()).clamp(1.0, MAX_SUBSTEPS as f64) as u32
@@ -2723,11 +2746,15 @@ impl World {
             1
         };
         let mut achieved = 1.0f64;
+        let mut tasks_us = 0.0;
         for task in &plan.accepted {
             if !self.tree.nodes[task.node.get()].alive {
                 continue;
             }
             let started_at = self.tree.nodes[task.node.get()].time;
+            let clock = std::time::Instant::now();
+            // A step is priced by the pass and gets as many as there is room for.
+            let mut passes = 1;
             match task.kind {
                 TaskKind::Materialise => {
                     self.tree.refine(task.node);
@@ -2738,7 +2765,7 @@ impl World {
                 }
                 TaskKind::Promote => {}
                 TaskKind::Step => {
-                    self.advance_to(task.node, horizon, allowance);
+                    passes = self.advance_to(task.node, horizon, allowance);
                     let asked = horizon - started_at;
                     if asked > 0.0 {
                         let got = self.tree.nodes[task.node.get()].time - started_at;
@@ -2762,8 +2789,13 @@ impl World {
                 }
                 TaskKind::Observe => {}
             }
+            let took = clock.elapsed().as_secs_f64() * 1e6;
+            tasks_us += took;
+            if passes > 0 {
+                self.budget.observe_task(task, took / passes as f64);
+            }
         }
-        achieved
+        (achieved, tasks_us)
     }
 
     /// Bring a node toward the world instant by integrating it.
@@ -2784,13 +2816,16 @@ impl World {
     ///   lateness says exactly how far behind it is. `coast_to` then carries
     ///   its frame the rest of the way in closed form: the node moves, its
     ///   insides do not, and nobody is told a story about either.
-    pub fn advance_to(&mut self, idx: NodeIdx, horizon: f64, allowance: u32) {
+    ///
+    /// Returns how many passes it took to where it got; none where it was not integrated or
+    /// was crossed by its ensemble.
+    pub fn advance_to(&mut self, idx: NodeIdx, horizon: f64, allowance: u32) -> u32 {
         if idx.is_none() || !self.tree.nodes[idx.get()].alive {
-            return;
+            return 0;
         }
         let span = horizon - self.tree.nodes[idx.get()].time;
         if !(span > 0.0) {
-            return;
+            return 0;
         }
         // `node_dt` is what the node's own physics needs, measured on the
         // node's own clock. The loop below walks *coordinate* time toward the
@@ -2815,7 +2850,7 @@ impl World {
         if h0 > 0.0 && h0.is_finite() && span / h0 > MAX_SUBSTEPS as f64 && self.forgettable(idx) {
             self.stats.ensembled += 1;
             self.thermalise(idx, horizon);
-            return;
+            return 0;
         }
         let started_at = self.tree.nodes[idx.get()].time;
         let mut steps = 0u32;
@@ -2851,7 +2886,7 @@ impl World {
                 if self.forgettable(idx) {
                     self.stats.ensembled += 1;
                     self.thermalise(idx, horizon);
-                    return;
+                    return 0;
                 }
                 // Not forgettable — pinned, edited, bubbled, or with something
                 // built on it. Somebody is deliberately watching this node run, so the
@@ -2871,6 +2906,7 @@ impl World {
             n.time = horizon;
         }
         n.last_solved = n.time;
+        steps
     }
 
     /// How far a node's contents must be carried forward to be *drawn* at the

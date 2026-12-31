@@ -5744,7 +5744,9 @@ the start of the phase, ahead of the renderer**. In order:
      hand), and a run repeated with the same moves at the same moments comes out the
      same. It says beforehand what would change and by how much, since what the
      people of a world have learned (at what heat bronze pours) is true only of the
-     version they learned it in. *To be settled when it is built:* what becomes of
+     version they learned it in. *Built the same day, for what "repeatable" asks of
+     the engine itself:* an experiment (`World::experiment`; "Yes, add the
+     experiment mode"), which does the same work each frame on any machine. *To be settled when it is built:* what becomes of
      the energy in a substance whose rule changes under it, which has to stay in the
      books.
      **Where two grains meet is part of the metals' strength** (*the owner to Bell,
@@ -6233,6 +6235,15 @@ so later plans stay inflated; and the test compares a median of plans with a
 median of actuals, each sorted on its own, which can come from different kinds
 of frame. Fixing the cost model, and the comparison if it is wrong, is this
 phase's.
+**Done in Phase 6** (*the owner, 2026-12-31: "You guys can review the [frame]
+timing if you have downtime"*). What each sort of work costs is learned from that
+work and not from whole frames, what a frame does beside its tasks is learned
+apart, one slow time is believed no further than twofold, and the test holds each
+frame to its own plan. The spike was a crossing that had to draw the node it came
+into, 88 ms for 4,000 bodies, which no plan had in it. A frame is off its plan by
+3 to 12% as a rule, where 124 ms was planned of 75. *Left as found:* that drawing
+is up to 24 rounds of pushing overlapping bodies apart (`push_apart`), 3.5 ms
+each, where the cost model prices the whole at 1.4 ms.
 
 **Phase 9 — Bodies.** *Was Phase 8, Phase 7 before that, and Phase 6 before
 that.* D11's habit refactor; substructuring (D5);

@@ -501,6 +501,9 @@ frame  wall (ms)  accepted  deferred   bodies     sim step       debt
 cost-model calibration after 8 frames: 0.905x (learned from measurement)
 ```
 
+(That one number for all work is no more: what each sort of work costs here is learned from that work, and
+what a frame does beside its tasks is learned apart. `budget::FrameBudget`.)
+
 The first frame pays materialisation costs the model has not yet calibrated for;
 it then settles. Sixteen tasks are deferred every frame and reported as detail
 debt. That is the design working: an observer demanding femtometre resolution

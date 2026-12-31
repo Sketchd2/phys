@@ -642,6 +642,14 @@ engine depends on.
   depend on how fast the machine happened to be that frame, and replay would
   diverge. A node that needs more passes than its share falls behind and says so
   through its lateness.
+  *That is half of it.* What the plan takes on, and how many passes there is room
+  for, are reckoned with costs learned from the clock, so a world with more to
+  do than a frame holds does take another course on a busier machine: measured,
+  one seed, the same machine with and without other work on it. An **experiment**
+  (`World::experiment`, or `Admin::Experiment`) plans every frame for a stated
+  machine and learns nothing, and comes out the same to the bit on one, two and
+  four processors, idle and overloaded; it keeps no time. Between kinds of
+  processor and systems the last digits of a logarithm may still differ.
 - **Nothing builds the buildings.** Planned construction advances at a supplied
   labour rate; there are no agents with goals, plans or logistics behind it.
 - **The conservation guarantee is about the conserved tuple, not about
