@@ -475,6 +475,8 @@ pub extern "C" fn set_dynamic(on: u32) {
     let s = session();
     s.dynamic = on != 0;
     if !s.dynamic {
+        // What is in the air comes down first: it is wood like any other.
+        land(&mut s.world, &[], false);
         s.world.stop_dynamics();
         s.dirty = true;
         refresh(s);
@@ -745,6 +747,7 @@ pub extern "C" fn set_forest_dynamic(on: u32) {
     let f = forest();
     f.dynamic = on != 0;
     if !f.dynamic {
+        land(&mut f.world, &[], false);
         f.world.stop_dynamics();
         refresh_forest(f);
     }

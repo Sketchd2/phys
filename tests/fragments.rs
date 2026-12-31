@@ -574,6 +574,14 @@ fn a_tree_that_snaps_at_the_foot_goes_over() {
 
     let (n_at, n_mass) = (n.motion.offset, n.matter.mass);
 
+    // What it fell from does not take it back when it is let go of, nor is it any warmer for it.
+    let (had, warm) = (w.tree.nodes[t.get()].matter.mass, w.tree.nodes[t.get()].matter.temperature);
+    w.tree.refine(t);
+    w.tree.coarsen(t);
+    let m = &w.tree.nodes[t.get()].matter;
+    assert!((m.mass - had).abs() < 1e-9 * had, "{had} kg became {} by being looked away from", m.mass);
+    assert!((m.temperature - warm).abs() < 0.5, "{warm} K became {}", m.temperature);
+
     // And it is there when the world is saved and read back, where it was, to the last bit.
     let bytes = phys::persist::encode(w.view());
     let back = World::from_snapshot(phys::persist::decode(&bytes).unwrap(), 20.0);
@@ -624,4 +632,40 @@ fn what_breaks_nothing_changes_nothing() {
     let n = &w.tree.nodes[t.get()];
     assert!(n.is_materialised() && n.topology.is_some(), "it was thrown away for a breeze");
     assert_eq!(n.contains_edit, edited);
+}
+
+/// A tree struck three times, whose pieces have come down, is let go of and drawn again: the same tree, as heavy and as warm.
+///
+/// It came back with 28 kg of the wood that lay beside it, and at 1352 K: its drawing still held what had fallen, and it had kept
+/// all the heat of thirty years' growing.
+#[test]
+fn a_struck_tree_is_let_go_of_and_is_the_same() {
+    let (mut w, t) = on_an_earth(0x5EED, 60000.0, 6.0, 2000);
+    w.plant(t, Program::Tree, Some(Environment::default()));
+    for _ in 0..30 {
+        w.grow_node(t, YEAR);
+    }
+    let m = &w.tree.nodes[t.get()].matter;
+    println!("  thirty years on it holds {:.6} of the heat it has at its {:.0} K", m.internal_energy / m.thermal_energy(), m.temperature);
+    assert!((m.internal_energy / m.thermal_energy() - 1.0).abs() < 1e-3);
+    for _ in 0..3 {
+        w.tree.refine(t);
+        let wood = w.tree.nodes[t.get()].topology.as_ref().unwrap().joints.iter().filter(|j| j.radius > 0.0).count();
+        w.damage(t, &[weather::lightning(2.0e9, (0.45 * wood as f64) as u32)]);
+    }
+    let mut n = 0;
+    while !w.falling().is_empty() {
+        w.drop_fragments(1.0 / 30.0);
+        n += 1;
+        assert!(n < 30 * 60, "it never came down");
+    }
+    let bits = |b: &[phys::state::Body]| -> Vec<u64> { b.iter().flat_map(|b| [b.pos.x, b.pos.y, b.pos.z, b.mass, b.radius]).map(f64::to_bits).collect() };
+    let drawn = bits(w.tree.refine(t));
+    let was = w.tree.nodes[t.get()].matter;
+    w.tree.coarsen(t);
+    let is = w.tree.nodes[t.get()].matter;
+    println!("  {:.3} kg at {:.3} K was {:.3} kg at {:.3} K", is.mass, is.temperature, was.mass, was.temperature);
+    assert!((is.mass - was.mass).abs() < 1e-9 * was.mass && (is.temperature - was.temperature).abs() < 0.5);
+    let again = bits(w.tree.refine(t));
+    assert_eq!(again.iter().zip(&drawn).filter(|(a, b)| a != b).count(), 0, "and it is drawn as it was, to the last bit");
 }
