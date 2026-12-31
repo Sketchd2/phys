@@ -14,3 +14,4 @@ cell l25 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 8 ways 9 
   -0.02366405 -0.00038338 0.05370207
   0.01588117 -0.00193101 0.01204217
   0.02954063 -0.00052256 0.01907512
+cell c11 | 1e-4 0.1 0.01 200,24,16 apart:0.35@half relativistic denser apart:0.15@0.5 | atoms 4 ways 9 free -6621.76926709 cold -6621.76024038 heat 0.018053 fermi 0.28332 settled true full 3 coarse 15 left 7.9e-8 functions 560 kept 560 836 s 3.9 GB | denser waves 18 free -6621.76733799 cold -6621.75743054 heat 0.019815 fermi 0.27927
