@@ -1,0 +1,4 @@
+group p302 molecules 2 basis top3 functions 292
+part 01 converged true hf -152.1146830921 mp2 -0.5334188235 same-spin -0.1309081245 seconds 26.7 1.3
+part 1 converged true hf -76.0545629160 mp2 -0.2667531558 same-spin -0.0654938470 seconds 11.5 1.0
+part 0 converged true hf -76.0598410857 mp2 -0.2666824185 same-spin -0.0654144504 seconds 11.1 0.7

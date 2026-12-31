@@ -1,8 +1,9 @@
-"""The first cells a metal's law is taught by, from nothing but how much room an atom has at rest: python3 cells.py Z V0 SEED > cells.txt
+"""The first cells a metal's law is taught by, from nothing but how much room an atom has at rest: python3 cells.py Z V0 SEED [MOST] > cells.txt
 V0 is the solver's own volume an atom at rest, A^3. Every cell has square corners, which is what the solver has.
   c..  crystals: close-packed cubic and hexagonal, body-centred, simple cubic, diamond, over a range of density
   m..  the same with atoms moved at random by some share of the nearest distance, sides stretched unlike each other
   l..  eight atoms moved so far that nothing of the crystal is left: a liquid's crowding, over its densities
+       (MOST atoms, if 4 is said: a heavy element's eight are more than a machine of four cores solves in two hours)
   s..  slabs with nothing on both sides: atoms with few neighbours
 One in five, spread over all kinds, is kept back (named in kept.txt by whoever teaches): those whose number is 4 more than a multiple of five."""
 import sys, random
@@ -65,7 +66,8 @@ if __name__ == "__main__":
     for kind, v, st, mv in (("fcc", 1.0, (1.05, 1, 1), .04), ("fcc", 1.05, (1, .95, 1.04), .07), ("hcp", 1.0, (1, 1, 1.04), .05), ("bcc", 1.0, (1, 1.05, .97), .05), ("fcc", .85, (1, 1, 1), .06), ("fcc", 1.2, (1, 1.06, 1), .1), ("bcc", 1.2, (1, 1, 1), .1), ("sc", 1.4, (1, 1, 1), .1)):
         out.append(("m", made(kind, v * v0, st, mv, rng)))
     for v in (.9, 1.0, 1.05, 1.1, 1.15, 1.2, 1.3, 1.45, 1.7, 2.2):
-        out.append(("l", made("fcc8", v * v0, (.82, 1.1, 1.1), .3, rng)))
+        few = len(sys.argv) > 4 and sys.argv[4] == "4"
+        out.append(("l", made("fcc", v * v0, (.95, 1.025, 1.025), .3, rng) if few else made("fcc8", v * v0, (.82, 1.1, 1.1), .3, rng)))
     for layers, gap in ((1, 14 * B), (2, 14 * B), (3, 14 * B), (4, 14 * B)):
         out.append(("s", slab(v0, layers, gap)))
     print(f"# made by cells.py {' '.join(sys.argv[1:])}; bohr")

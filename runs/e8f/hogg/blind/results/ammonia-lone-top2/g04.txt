@@ -1,0 +1,2 @@
+group g04 molecules 1 basis top2 functions 103
+part 0 converged true hf -56.2209831600 mp2 -0.2139446200 same-spin -0.0493895064 seconds 3.2 0.1

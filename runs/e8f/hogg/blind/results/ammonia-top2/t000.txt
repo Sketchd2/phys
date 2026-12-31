@@ -1,0 +1,8 @@
+group t000 molecules 3 basis top2 functions 309
+part 012 converged true hf -168.6303726816 mp2 -0.6748365513 same-spin -0.1556484089 seconds 156.9 6.7
+part 12 converged true hf -112.4187367819 mp2 -0.4487908526 same-spin -0.1028509028 seconds 56.0 4.8
+part 02 converged true hf -112.4179244300 mp2 -0.4495830570 same-spin -0.1034934192 seconds 52.2 4.2
+part 2 converged true hf -56.2033927759 mp2 -0.2251985891 same-spin -0.0514612321 seconds 28.9 2.4
+part 01 converged true hf -112.4275455094 mp2 -0.4469375591 same-spin -0.1028319813 seconds 53.5 4.2
+part 1 converged true hf -56.2155145314 mp2 -0.2228171488 same-spin -0.0510311923 seconds 31.7 2.6
+part 0 converged true hf -56.2150463593 mp2 -0.2224268936 same-spin -0.0510245211 seconds 30.8 2.3

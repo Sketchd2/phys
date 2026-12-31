@@ -51,6 +51,9 @@ pub(super) struct Pair {
 
 /// Every pair of images nearer than `reach`, each once.
 pub(super) fn pairs(a: &Arrangement, reach: f64) -> Vec<Pair> {
+    if !a.square() {
+        return pairs_leaning(a, reach);
+    }
     let (n, sides) = (a.at.len(), a.box_of());
     let mut out = Vec::with_capacity(n * 32);
     // One axis at a time: the images of this separation that could be near enough.
@@ -82,6 +85,40 @@ pub(super) fn pairs(a: &Arrangement, reach: f64) -> Vec<Pair> {
                         }
                         // An atom and its own images: half of them, for the other half is the same pairs.
                         if i == j && !(x > 1e-9 || (x.abs() <= 1e-9 && (y > 1e-9 || (y.abs() <= 1e-9 && z > 1e-9)))) {
+                            continue;
+                        }
+                        out.push(Pair { i, j, d: [x, y, z] });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The same in a box that leans: a step along its third side is one along the other axes too, and one along its second is one along x.
+pub(super) fn pairs_leaning(a: &Arrangement, reach: f64) -> Vec<Pair> {
+    let ([lx, ly, lz], [xy, xz, yz]) = (a.box_of(), a.lean_of());
+    // The whole steps that leave this separation within reach along one axis.
+    let steps = |d: f64, l: f64| ((-reach - d) / l).ceil() as i32..=((reach - d) / l).floor() as i32;
+    let mut out = Vec::with_capacity(a.at.len() * 32);
+    for i in 0..a.at.len() {
+        for j in i..a.at.len() {
+            let d: [f64; 3] = std::array::from_fn(|x| a.at[j][x] - a.at[i][x]);
+            for k in steps(d[2], lz) {
+                let k = k as f64;
+                let (z, dy, dx) = (d[2] + k * lz, d[1] + k * yz, d[0] + k * xz);
+                for m in steps(dy, ly) {
+                    let m = m as f64;
+                    let (y, dx) = (dy + m * ly, dx + m * xy);
+                    let left = reach * reach - z * z - y * y;
+                    if left <= 0.0 {
+                        continue;
+                    }
+                    for n in steps(dx, lx) {
+                        let x = dx + n as f64 * lx;
+                        // Half of an atom's own images, as above; which half goes by the steps, that are whole.
+                        if x * x >= left || i == j && (k, m, n) <= (0.0, 0.0, 0) {
                             continue;
                         }
                         out.push(Pair { i, j, d: [x, y, z] });
