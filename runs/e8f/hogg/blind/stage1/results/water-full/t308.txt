@@ -1,0 +1,8 @@
+group t308 molecules 3 basis top2 functions 252
+part 012 converged true hf -228.1608574621 mp2 -0.7117225224 ccsd -0.7301281464 triples -0.0209808076 settled true in 14 seconds 51.5 1862.3
+part 12 converged true hf -152.1172084719 mp2 -0.4709973856 ccsd -0.4836175869 triples -0.0135186242 settled true in 14 seconds 23.9 984.1
+part 02 converged true hf -152.1006604203 mp2 -0.4754341219 ccsd -0.4874411252 triples -0.0141814097 settled true in 14 seconds 25.5 966.6
+part 2 converged true hf -76.0543353386 mp2 -0.2360301646 ccsd -0.2422058855 triples -0.0069363246 settled true in 13 seconds 13.9 619.1
+part 01 converged true hf -152.1061668130 mp2 -0.4751232167 ccsd -0.4874189181 triples -0.0139543917 settled true in 14 seconds 23.6 1007.7
+part 1 converged true hf -76.0621574664 mp2 -0.2344722413 ccsd -0.2409759178 triples -0.0065023915 settled true in 13 seconds 12.8 606.8
+part 0 converged true hf -76.0467486329 mp2 -0.2393247892 ccsd -0.2451599761 triples -0.0072335838 settled true in 13 seconds 13.7 603.0
