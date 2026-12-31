@@ -30,7 +30,7 @@ Under way:
 - **The star's light on the ground and what the air scatters** (PLAY.md item 18) are merged (31 December, 14:22 AEST; 831 passed, the whole suite but for the two known failures). Six gases are in `runs/substances/gases.txt`; oxygen's electrons are not all paired and wait for a way.
 - **The first goal is the videos** (`docs/VIDEOS.md`, 31 December): the disc and its gas go first where machines are short.
 - **Reel's four finds in the trees** (20:28 AEST), December's after item 21: (1) the browser pages' trees weigh nothing for having no planet under them (`videos/ground.patch` on `claude/videos`, to be read and merged); (2) a tree that snaps at the foot vanishes in a frame and does not topple; (3) radii up to 2.7 mm out the first time a grown tree is drawn again, against "bit-identically"; (4) a coarsened tree is saved with 432 kB of joints nothing reads. Video 3 waits for 1 and 2.
-- **Share 4 of stage 1 stands** since 20:33 AEST (64 left, three of its long one's parts kept in /tmp/stage1-parts), for this machine's sake: go on when the suite is done, or give it to helper 1 after tin.
+- **Share 4 of stage 1** (17 of 81 done, two parts of its long one kept in `blind/stage1/parts`) goes to helper 1 after tin's last cells, told at 21:58 AEST; Plumb takes it from the bottom when its own is done.
 - **Reel** (session_016vymdyFw1Guid4xAuxhzvg, `claude/videos`) has the videos since 20:17 AEST on 31 December, at the owner's word.
 - **One gas law at every size** (item 21): built on the local branch `one-gas` (scratchpad's `gas`), the whole suite running since 20:37 (`suite9`), its first round's faults mended.
 - **Tin: 30 of 35 cells gathered** (Bell); helper 1 on the last (share 4).
