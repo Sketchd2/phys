@@ -15,8 +15,10 @@ for k in count.KINDS:
         write('top2',i,lambda whole:'hf %.12f mp2 %.12f'%((h,c2) if whole else (0,0)));
         if pair:write('top3',i,lambda whole:'hf %.12f mp2 %.12f'%((h,c3) if whole else (0,0)))
         write('few',i,lambda whole:'hf %.12f mp2 %.12f ccsd %.12f triples %.12f'%((h,c2,c2+step/K,0) if whole else (0,)*4))
+        if pair:write('few3',i,lambda whole:'hf %.12f mp2 %.12f ccsd %.12f triples %.12f'%((h,c3,c3+(step+.003)/K,0) if whole else (0,)*4))
         write('partners',i,lambda whole:' '.join('%s %.12f'%(f,ref+x/K if whole else 0) for f,x in zip(F,share[k])))
 if os.environ.get('BREAK'):count.KINDS.remove('t2')
 D,C,rows,done,*_,O=count.ledger('water',w);a,b=EDGE['water'];t=b**-3/(a**-3-b**-3);o={k:np.mean(O[k]) for k in 'pt'}
 want=sum(m[k]*(np.array(share[k])-step+o[k[0]])*(1+(t if k=='p3' else 0)) for k in m)
 print('found',np.round(D,5));print('wanted',np.round(want,5));assert abs(D-want).max()<1e-5 and abs(C).max()<1e-12;print('right')
+up=count.larger('water',w);assert sorted(up)==['p0','p1','p2','p3'] and all(abs(x-(.004 if os.environ.get('BREAK3') else .003))<1e-6 for v in up.values() for x in v);print('right')

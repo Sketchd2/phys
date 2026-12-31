@@ -1,0 +1,4 @@
+group p111 molecules 2 basis top2 functions 168
+part 01 converged true hf -152.0991721114 mp2 -0.4752603433 same-spin -0.1202051571 seconds 14.2 0.5
+part 1 converged true hf -76.0529865891 mp2 -0.2359948224 same-spin -0.0596184154 seconds 4.0 0.3
+part 0 converged true hf -76.0458097786 mp2 -0.2387310025 same-spin -0.0603371927 seconds 4.1 0.3

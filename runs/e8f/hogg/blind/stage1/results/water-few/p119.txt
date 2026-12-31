@@ -1,0 +1,4 @@
+group p119 molecules 2 basis top2 functions 168
+part 01 converged true hf -152.1156096260 mp2 -0.4658028449 ccsd -0.4784963225 triples -0.0132118893 settled true in 11 among 77 seconds 11.2 16.5
+part 1 converged true hf -76.0560686458 mp2 -0.2312146706 ccsd -0.2376407580 triples -0.0064962826 settled true in 12 among 39 seconds 4.4 4.4
+part 0 converged true hf -76.0600421257 mp2 -0.2342657728 ccsd -0.2405408647 triples -0.0066573923 settled true in 7 among 38 seconds 4.2 4.0

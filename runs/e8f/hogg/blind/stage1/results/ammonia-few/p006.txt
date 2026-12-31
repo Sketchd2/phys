@@ -1,0 +1,4 @@
+group p006 molecules 2 basis top2 functions 206
+part 01 converged true hf -112.4055428516 mp2 -0.4488057044 ccsd -0.4757879115 triples -0.0163175536 settled true in 13 among 97 seconds 29.3 49.0
+part 1 converged true hf -56.2096286945 mp2 -0.2212550540 ccsd -0.2350006011 triples -0.0077413777 settled true in 12 among 49 seconds 9.3 12.2
+part 0 converged true hf -56.1963228482 mp2 -0.2254861810 ccsd -0.2390348028 triples -0.0082354988 settled true in 12 among 47 seconds 10.5 10.2
