@@ -213,8 +213,8 @@ fn main() {
     println!("  exact, one add each, and nearly the whole world nearly every frame.");
     println!("  Lateness is how many of its own characteristic times the stalest");
     println!("  node has gone unsolved - one number for a nucleus and a galaxy.");
-    println!("\n  cost-model calibration after 8 frames: {:.3}x (learned from measurement)",
-        w.budget.calibration());
+    println!("\n  a frame beside its tasks, after 8 frames: {:.1} ms (learned from measurement)",
+        w.budget.aside_us() / 1e3);
     println!("  measured frame time (EMA):            {:.1} ms", w.budget.measured_us / 1e3);
     println!("  same work on the GPU path (x{:.0}):      {:.1} ms",
         phys::budget::cost::GPU_SPEEDUP,

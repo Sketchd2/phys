@@ -3,6 +3,7 @@
 //! ```sh
 //! metal_teach CELLS.txt ELEMENTS STARTS STEPS OUT SOLVED.txt.. ; as: metal_teach cu-1.txt 29 5 6800 copper solved/*.txt
 //! ```
+//! `EVEN=1` counts each cell by the size of its own forces.
 //!
 //! Kept back is every cell whose number is 4 more than a multiple of five. STARTS networks are begun apart, one after another, each
 //! written to `OUT-SEED.large`; the score is printed for each and for their mean, all together and by kind of cell (its name's first letter).
@@ -23,7 +24,7 @@ fn main() {
     println!("taught {} cells, kept back {}, without an answer {}", shown.len(), kept.iter().map(|b| b.name.as_str()).collect::<Vec<_>>().join(" "), without.join(" "));
     let nets: Vec<Large> = (first..first + starts).map(|seed| {
         let began = std::time::Instant::now();
-        let course = Course { steps, seed, alone: 0, sizes: 0, ..Course::usual(elements.len()) };
+        let course = Course { steps, seed, alone: 0, sizes: 0, even: std::env::var_os("EVEN").is_some(), ..Course::usual(elements.len()) };
         let net = atoms::teach(&shown, false, &course, &mut |_, _| {});
         std::fs::write(format!("{}-{seed}.large", a[4]), net.written()).expect("written");
         println!("start {seed}, {:.0} s", began.elapsed().as_secs_f64());

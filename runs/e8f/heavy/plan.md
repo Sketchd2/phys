@@ -33,8 +33,28 @@ and the pair is a small solve of its own. The vapour's free energy is then exact
 **5. Bronze.** Cells with 1, 2 and 4 tins in 8 atoms, crystal and liquid, about 60, taught together with copper's and tin's own. Runs in which copper and tin atoms also change places find how the tin spreads itself.
 Freezing of a mixture is two curves, where it begins and where it ends, and both come from the free energy over the share of tin. *To be built:* the changing of places, and reading the two curves.
 
+*The mixed boxes and bronze's other crystals are both on the list* (the owner, 31 December: "Make sure the mixed ones are on the list, along with those brittle crystals too, as that affects the final values for solid bronze"). So this step gives, beside copper's crystal with tin in it:
+
+- **the crystals that copper and tin make together**, found by the search as any other (E13), at each simple proportion of the two (3 to 1, 1 to 1, 6 to 5 and between), with the metals' own; and the disordered ones, by the changing of places. Those it finds are asked of the electrons and taught;
+- **how much of each there is** at a temperature and share of tin, from which mixture of crystals has the least free energy. That is what slow cooling comes to. Cast bronze cools faster than its atoms can sort themselves, so what is left in it depends on how fast it froze and has to be followed, not read off;
+- **for each: stiffness, density, resistance to sliding, what it takes to break it**, and a seam between it and copper's crystal, by step 6's boxes. Solid bronze is then so much of each, so arranged.
+
+*What may not be reached.* Some of these crystals are said to repeat only after some hundreds of atoms (one brittle one after about 400, from memory, not checked). Random starts will not find such a one. First tried: cooling large boxes on the law, and smaller crystals near it in kind. If neither gives it, that is put to the owner and not passed over: it would have to be given, and be said to be.
+
 **6. Strength.** The stiffness of each crystal, by straining it on the law, with some strains asked of the electrons. `Material` today takes stiffness from the energy that holds the solid together; these would be
 stored in its place for metals. Cast metal is grains lying every way, so their mean is stored. **What tin does to strength has no law in the engine** (question 4).
+
+*A set of boxes, the seams between grains among them* (the owner, 31 December: "For metals, a simple repeating box may be insufficient. We may need to figure out how the forces work where two grains meet", then "a set of boxes ... and tile them", and to the set below: "Add those to the metal strength step"):
+
+| box | gives |
+|---|---|
+| pure copper; pure tin; copper with tin in it | the inside of a grain: stiffness, and how hard it is for one half to slide over the other |
+| a copper-copper seam | what a seam costs, and what it takes to pull it open or slide it |
+| the same seam with tin in it | whether tin gathers there, and whether that makes the seam stronger or weaker |
+
+What is tiled is what the boxes teach and not the boxes: atoms at the edge of a solved box have felt only that box again. So the electrons are asked of boxes small enough to solve, seams among them; the network taught by those runs boxes of hundreds of atoms or more; and what is stored is one rule for the inside of a grain and one for a seam,
+of which the engine makes a real thing with no atoms at all. A box that repeats holds two seams, as far apart as it takes for neither to feel the other. The angles between grains are drawn and not picked, and how large a box must be is found by widening it until the answer stands still. After the crystals are found.
+Some 20 to 30 more solves a metal, a guess; one seam is timed first, for it may not fit the helpers' two hours. A seam between copper and tin themselves (tinned or soldered copper) is not in it.
 
 **7. Conduction.** The levels about the Fermi energy on many waves (`denser` gives them), and how fast an electron is scattered, by atoms moved as heat moves them and by tin in copper's places. From these the resistivity, and the electrons' heat with it.
 In cold copper an electron goes a hundred atoms or more between scatterings, far past any cell here, so the crystal is done by rates; in the liquid and in bronze it goes a few atoms, and there the cell itself can be asked. The two must agree on hot copper, which both can do. *To be built:* both.
@@ -65,7 +85,7 @@ One cell, measured, four cores: copper, 4 atoms with forces 25 minutes and 7.8 G
 | 1, copper's second round | 60 | half a day | half a day |
 | 2, tin | 120 | a day | half a day |
 | 3, 4, melting and boiling, last corrections | 60 | half a day | a day |
-| 5, bronze | 120 | a day | a day and a half |
+| 5, bronze (without its other crystals, put in since; perhaps as much again) | 120 | a day | a day and a half |
 | 6, strength | 15 | a few hours | half a day |
 | 7, conduction | 60, the least sure | half a day | two days |
 | **in all** | **about 450** | **about four days** | **about six days** |
@@ -83,7 +103,7 @@ The two overlap in part: **about a week with six machines, about three weeks wit
 2. **PBE stays for tin,** and is not changed because tin melts wrong. Only a rule that never saw the measured answer may change it.
 3. **Spin-orbit** is a last correction for every atom, worked out for each, and small where it is small. Not something for tin.
 4. **What tin does to bronze's strength** is elastic theory with every number derived. The usual textbook forms carry prefactors fitted to measured alloys; those are out. A draft goes to the orchestrator before anything is built.
-5. **How much tin:** as recommended, the liquid at every share, the solid as one crystal with the other's atoms in it. Outside what was derived the stored rule says that it does not know.
+5. **How much tin:** every share, liquid and solid. The recommendation had been to leave out the crystals between copper's and tin's; the owner has put them in (step 5). Outside what was derived the stored rule says that it does not know.
 6. **Which crystal: found** (E13), below. No metal is handed its own.
 7. **Settings:** one set for every metal, by convergence. So far one set does for both: tin's checks above were made with copper's.
 
@@ -101,11 +121,11 @@ differ in the last figures, which is one more reason why what is stored is read 
 ## The crystal, found
 
 Agreed between the three sessions on 31 December, with the orchestrator for its word before anything large is run (`src/learned/search.rs`): from many random starts (1 to 8 atoms, sides and places drawn) each comes to rest on the taught law; like ones are counted as one; it ends when hardly any crystal has been met only once and the lowest has been met often;
-the lowest few are asked of the electrons and taught, and it is run again until nothing new comes lowest. **Tin is the fair trial:** its first cells (`law/sn-1.txt`, made by copper's own rule) hold no white tin, and the solves of white and grey here are kept out of its teaching.
+the lowest few are asked of the electrons and taught, and it is run again until nothing new comes lowest. **Tin is the fair trial:** its first cells (`law/sn-1.txt`, made by copper's own rule) hold no white tin (they do hold grey's pattern, diamond, stretched: only white is a blind trial; `law/sn-rules.md`), and the solves of white and grey here are kept out of its teaching.
 
 What the other two added: a few crystals least like anything taught are asked of the electrons as well, wherever the law puts them, for it may hold a good one too high; the count of those met once is kept apart for each number of atoms and for with and without symmetry;
 the waves' free energy, zero point included, ranks them and not the still energy; what lies within the errors, the functional's own among them, is given as undecided; and the numbers it stops by are committed before tin's run, and what it found is pushed before it is compared.
-And the orchestrator, who agreed to it: a crystal whose waves do not hold at rest is kept and marked, since heat holds some up, and its free energy beyond the waves decides; the number of atoms grows until two sizes running find nothing lower, or the result says that nothing larger was looked at;
+And the orchestrator, who agreed to it: a crystal whose waves do not hold at rest is kept and marked, since heat holds some up, and its free energy beyond the waves decides; the number of atoms grows until two sizes running find nothing lower, and not before four atoms (the one number here chosen by hand) or twice as many as the lowest crystal so far repeats by, or the result says that nothing larger was looked at;
 the functional's own error between crystals must be had without a measured crystal, by a second functional's ranks beside PBE's if by nothing better; and the seeds are committed, each winner to be found from two sets of them at least.
 What it cannot find is said with it: more atoms than were tried; and a slanted find can be asked of the electrons only when their solver has slanted boxes too (Pebble, begun).
 

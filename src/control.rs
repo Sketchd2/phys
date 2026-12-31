@@ -166,6 +166,9 @@ pub enum Admin {
     Author { target: NodeIdx, property: Property, value: f64 },
     /// Keep a node's detail even when nobody is looking.
     Pin { target: NodeIdx },
+    /// Do the same work each frame on any machine, so that the run can be repeated, a frame being so many microseconds of
+    /// a stated machine's; nothing at zero is the ordinary way. The whole world's and no node's. `World::experiment`.
+    Experiment { frame_us: f64 },
 }
 
 impl Admin {
@@ -174,6 +177,7 @@ impl Admin {
             Admin::Dilate { target, .. }
             | Admin::Author { target, .. }
             | Admin::Pin { target } => target,
+            Admin::Experiment { .. } => NodeIdx::NONE,
         }
     }
 }
@@ -334,10 +338,15 @@ impl Roster {
     }
 
     fn apply_admin(&mut self, world: &mut crate::engine::World, a: Admin) -> Outcome {
+        if let Admin::Experiment { frame_us } = a {
+            let taken = world.experiment((frame_us != 0.0).then_some(frame_us));
+            return if taken { Outcome::Accepted } else { Outcome::Refused(Refusal::ImpossibleRate) };
+        }
         if !Self::alive(world, a.target()) {
             return Outcome::Refused(Refusal::NoSuchTarget);
         }
         match a {
+            Admin::Experiment { .. } => unreachable!("answered above, for it has no target"),
             Admin::Dilate { target, rate } => match world.dilate(target, rate) {
                 Some(applied) => {
                     if applied == rate {
@@ -552,6 +561,10 @@ pub fn encode(c: &Command) -> Vec<u8> {
                     w.u8(2);
                     w.u32(target.0);
                 }
+                Admin::Experiment { frame_us } => {
+                    w.u8(3);
+                    w.f64(*frame_us);
+                }
             }
         }
     }
@@ -599,14 +612,15 @@ pub fn decode(bytes: &[u8]) -> Result<Command> {
             };
             Command::Act { actor, act }
         }
-        _ => Command::Admin(match r.tag("admin", 3)? {
+        _ => Command::Admin(match r.tag("admin", 4)? {
             0 => Admin::Dilate { target: NodeIdx(r.u32()?), rate: r.f64()? },
             1 => Admin::Author {
                 target: NodeIdx(r.u32()?),
                 property: PROPERTIES[r.tag("property", 6)? as usize],
                 value: r.f64()?,
             },
-            _ => Admin::Pin { target: NodeIdx(r.u32()?) },
+            2 => Admin::Pin { target: NodeIdx(r.u32()?) },
+            _ => Admin::Experiment { frame_us: r.f64()? },
         }),
     };
     r.finish()?;
