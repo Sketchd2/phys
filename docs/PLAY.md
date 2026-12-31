@@ -2609,6 +2609,12 @@ discovered:
 
 ## 7. The order of work
 
+**The first goal is a published set of videos** about how this was made, ending on a
+world the engine formed (*the owner, 2026-12-31; it "does not have to be cooled
+fully"*). `docs/VIDEOS.md` says what that takes, which is Phase 6's items 14 to 16
+and 20 and something to film them with, and what can wait. Where machines or
+hands are short, that goes first.
+
 Each phase ends with a test that fails today. A phase is not done because its
 code exists.
 
