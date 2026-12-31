@@ -32,7 +32,7 @@ fn world(n: usize, gas: f64, frame: f64) -> (World, NodeIdx, NodeIdx, Vec<NodeId
         let r = Sector::ring(a, b).at() / AU;
         let gas = gas / r;
         let grains = [1e-6, 1e-3, 1e-2].map(|size| Grains { size, density: 1600.0, mass: 0.003 * gas, inward: 0.0, around: 0.0 }).to_vec();
-        Ring { place: Sector::ring(a, b), gas, temperature: 138.0 * r.powf(-3.0 / 7.0), molecule: H2, width: 2.7e-10, inward: 0.0, around: 0.0, grains }
+        Ring { place: Sector::ring(a, b), gas, temperature: 138.0 * r.powf(-3.0 / 7.0), molecule: H2, width: 2.7e-10, inward: 0.0, around: 0.0, grains, layers: phys::disc::EVEN }
     }).collect();
     let rings = w.lay_disc(s, rings, v3(0.0, 0.0, 1.0), Composition::solar());
     assert_eq!(rings.len(), n);

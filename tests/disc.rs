@@ -10,7 +10,7 @@ const YEAR: f64 = 3.15576e7;
 const H2: f64 = 2.34 * 1.6605e-27;
 
 fn ring(inner: f64, outer: f64, gas: f64, temperature: f64) -> Ring {
-    Ring { place: Sector::ring(inner, outer), gas, temperature, molecule: H2, width: 2.7e-10, inward: 0.0, around: 0.0, grains: Vec::new() }
+    Ring { place: Sector::ring(inner, outer), gas, temperature, molecule: H2, width: 2.7e-10, inward: 0.0, around: 0.0, grains: Vec::new(), layers: phys::disc::EVEN }
 }
 
 /// Gas as 1/r, 17,000 kg/m^2 and 138 K at the Earth's distance.
@@ -229,9 +229,6 @@ fn a_flat_disc_is_lit_by_a_wide_star() {
 
 /// Left long enough a disc gives off all it takes, takes no more than there is, and its inner edge, which faces the star,
 /// stands high and shades what is behind it.
-///
-/// **What is farther out does not come to rest**: humps rise into the light, shade what is behind them, and walk in
-/// (`examples/disc_shade.rs`, and see [`warm`]).
 #[test]
 fn a_disc_gives_off_what_it_takes() {
     let sun = Shine { light: LIGHT, radius: WIDE };
@@ -240,8 +237,8 @@ fn a_disc_gives_off_what_it_takes() {
     let (mut took, mut sent) = (0.0, 0.0);
     let heat = |r: &[Ring]| r.iter().zip(&c).map(|(r, c)| r.temperature * c).sum::<f64>();
     let was = heat(&rings);
-    for _ in 0..400 {
-        let w = warm(SUN, &mut rings, sun, &c, YEAR);
+    for _ in 0..80 {
+        let w = warm(SUN, &mut rings, sun, &c, 5.0 * YEAR);
         (took, sent) = (took + w.took, sent + w.sent);
     }
     println!("takes {:.4} of the light, gives off {:.5} of that; {:.1} K at the edge, {:.1} K at {:.2} AU", took / (LIGHT * 400.0 * YEAR), sent / took, rings[0].temperature, rings[4].temperature, rings[4].place.at() / AU);
@@ -257,4 +254,28 @@ fn a_wisp_is_as_warm_as_a_ball_there() {
     for _ in 0..50 { warm(SUN, &mut r, Shine { light: LIGHT, radius: WIDE }, &c, 1e6 * YEAR); }
     println!("{:.2} K", r[0].temperature);
     assert!((r[0].temperature / 278.3 - 1.0).abs() < 0.01);
+}
+
+/// Reckoned with light going only up and down, a disc falls into humps that shade what is behind them and walk inward for as long as one looks.
+/// With light going every way it comes to rest, smooth, and the length of the steps makes no odds.
+#[test]
+fn no_shadows_walk_through_a_disc() {
+    let sun = Shine { light: LIGHT, radius: WIDE };
+    let go = |steps: usize, dt: f64| {
+        let mut rings = dusty(24, 1.0, 12.0, 1e-6, 0.01);
+        let c = holds(&rings);
+        let mut was = Vec::new();
+        for k in 0..steps {
+            if k == steps / 2 { was = rings.iter().map(|r| r.temperature).collect(); }
+            warm(SUN, &mut rings, sun, &c, dt * YEAR);
+        }
+        (was, rings.iter().map(|r| r.temperature).collect::<Vec<f64>>())
+    };
+    let ((was, now), (_, other)) = (go(60, 1000.0), go(150, 400.0));
+    println!("{:?}", now.iter().map(|t| t.round()).collect::<Vec<_>>());
+    let most = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| (a / b - 1.0).abs()).fold(0.0, f64::max);
+    println!("moved by {:.1e} in its second half; by {:.1e} with other steps", most(&was, &now), most(&other, &now));
+    assert!(most(&was, &now) < 0.01 && most(&other, &now) < 0.01);
+    // The ends face nothing.
+    for k in 2..22 { assert!((now[k] / (now[k - 1] * now[k + 1]).sqrt() - 1.0).abs() < 0.1, "a stair at {k}"); }
 }

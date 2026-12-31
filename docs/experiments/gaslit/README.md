@@ -14,3 +14,22 @@ hump near 2 AU that stands still, behind the shadow of the inner edge. Since it 
 
 **Not to be read from these:** the inmost six columns, which lie behind what is taken to be nearer in; and, where the gas moves, the outer few, where it piles
 against the wall. The stretch is short: a wave as long as the disc would not fit.
+
+## A longer stretch, and columns always at rest
+
+`examples/gasrest.rs` is the same light with every column always lying as its warmth holds it. All of 1,000 kg/m^2, 1 to 12 AU, 0.28 radians.
+
+| file | what | years | took |
+|---|---|---|---|
+| wide_still | gas may move up and down, slowly; 160 x 112 | 100 | 4053 s |
+| rest_1, rest_0.1 | at rest, steps of 1 and 0.1 yr | 100 | 31 s, 218 s |
+| rest_10_long, rest_100_long | steps of 10 and 100 yr | 2,000, 20,000 | 30 s, 25 s |
+| rest_100_coarse, rest_100_coarser | 80 x 112, 40 x 56, steps of 100 yr | 20,000 | 7 s, 2.4 s |
+
+**No shadow walks here either.** Each comes to one broad hump near 2.5 AU and stays there; steps a thousand times longer and cells eight times fewer change it by 1 or 2 K.
+The slow-moving one's hump is higher (126 K for 108): its near-empty cells are held up at a hundredth of their first weight, and stand in the light.
+
+`wide_moving` (gas free to move, the same stretch) **did not finish**: at 3.5 years one held-up cell at the inner edge, high up, with next to nothing in it, ran away to 3e8 K and the steps shrank
+to nothing. So over the longer stretch only gas that does not flow has been tried.
+
+`disc::warm` works this way since. By it (`examples/disc_shade.rs`) a disc of 17,000 kg/m^2 at 1 AU, from 0.1 to 60 AU, is at rest within some 75,000 years and has not stirred by 200,000.

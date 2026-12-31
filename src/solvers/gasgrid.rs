@@ -98,7 +98,7 @@ impl Shape {
 
 /// What a grid's cells measure, for each radian round.
 #[derive(Debug, Clone)]
-pub(super) struct Size {
+pub(crate) struct Size {
     /// Room in each.
     pub room: Vec<f64>,
     /// Of the faces across each way; `n + 1` of them along it.
@@ -107,6 +107,28 @@ pub(super) struct Size {
     pub across: [Vec<f64>; 2],
     /// The way out from the axis, in the grid's own two ways there.
     out: Vec<[f64; 2]>,
+}
+
+impl Size {
+    /// A wedge cut at these distances and these angles up.
+    pub fn wedge(far: &[f64], up: &[f64]) -> Size {
+        let n = [far.len() - 1, up.len() - 1];
+        let over = |a: usize, b: usize| (0..b).flat_map(move |j| (0..a).map(move |i| (i, j)));
+        let turn = |j: usize| up[j + 1].sin() - up[j].sin();
+        let mid = |i: usize| (far[i] * far[i + 1]).sqrt();
+        Size {
+            room: over(n[0], n[1]).map(|(i, j)| (far[i + 1].powi(3) - far[i].powi(3)) / 3.0 * turn(j)).collect(),
+            face: [
+                over(n[0] + 1, n[1]).map(|(i, j)| far[i].powi(2) * turn(j)).collect(),
+                over(n[0], n[1] + 1).map(|(i, j)| 0.5 * (far[i + 1].powi(2) - far[i].powi(2)) * up[j].cos()).collect(),
+            ],
+            across: [
+                over(n[0], n[1]).map(|(i, _)| far[i + 1] - far[i]).collect(),
+                over(n[0], n[1]).map(|(i, j)| mid(i) * (up[j + 1] - up[j])).collect(),
+            ],
+            out: over(n[0], n[1]).map(|(_, j)| { let a = 0.5 * (up[j] + up[j + 1]); [a.cos(), -a.sin()] }).collect(),
+        }
+    }
 }
 
 /// The grid, and what is in it.
@@ -178,22 +200,18 @@ impl Slice {
         let middles: Vec<Still> = over(n[0], n[1]).map(|(i, j)| there(mid(0, i), mid(1, j))).collect();
         let out = over(n[0] + 1, n[1]).map(|(i, j)| there(end(0, i), mid(1, j))).collect();
         let up = over(n[0], n[1] + 1).map(|(i, j)| there(mid(0, i), end(1, j))).collect();
-        let size = {
-            let far = |i: usize| end(0, i).exp();
-            let turn = |j: usize| end(1, j).sin();
+        let size = if shape == Shape::Wedge {
+            Size::wedge(&(0..=n[0]).map(|i| end(0, i).exp()).collect::<Vec<_>>(), &(0..=n[1]).map(|j| end(1, j)).collect::<Vec<_>>())
+        } else {
             let wide = |x: f64| if shape == Shape::Round { x } else { 1.0 };
-            let wedge = shape == Shape::Wedge;
             Size {
-                room: over(n[0], n[1]).map(|(i, j)| if wedge { (far(i + 1).powi(3) - far(i).powi(3)) / 3.0 * (turn(j + 1) - turn(j)) } else { wide(mid(0, i)) * step[0] * step[1] }).collect(),
+                room: over(n[0], n[1]).map(|(i, _)| wide(mid(0, i)) * step[0] * step[1]).collect(),
                 face: [
-                    over(n[0] + 1, n[1]).map(|(i, j)| if wedge { far(i).powi(2) * (turn(j + 1) - turn(j)) } else { wide(end(0, i)) * step[1] }).collect(),
-                    over(n[0], n[1] + 1).map(|(i, j)| if wedge { 0.5 * (far(i + 1).powi(2) - far(i).powi(2)) * end(1, j).cos() } else { wide(mid(0, i)) * step[0] }).collect(),
+                    over(n[0] + 1, n[1]).map(|(i, _)| wide(end(0, i)) * step[1]).collect(),
+                    over(n[0], n[1] + 1).map(|(i, _)| wide(mid(0, i)) * step[0]).collect(),
                 ],
-                across: [
-                    over(n[0], n[1]).map(|(i, _)| if wedge { far(i + 1) - far(i) } else { step[0] }).collect(),
-                    over(n[0], n[1]).map(|(i, _)| if wedge { mid(0, i).exp() * step[1] } else { step[1] }).collect(),
-                ],
-                out: over(n[0], n[1]).map(|(_, j)| if wedge { [mid(1, j).cos(), -mid(1, j).sin()] } else { [1.0, 0.0] }).collect(),
+                across: [vec![step[0]; n[0] * n[1]], vec![step[1]; n[0] * n[1]]],
+                out: vec![[1.0, 0.0]; n[0] * n[1]],
             }
         };
         let cells = middles.iter().map(|s| [s.density, 0.0, 0.0, s.density * s.turning, s.pressure / (gamma - 1.0)]).collect();

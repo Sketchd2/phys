@@ -11,7 +11,7 @@ fn main() {
         let place = Sector::ring(inner * au * q.powi(k as i32), inner * au * q.powi(k as i32 + 1));
         let r = place.at() / au;
         let gas = 17_000.0 / r;
-        Ring { place, gas, temperature: 138.0 * r.powf(-3.0 / 7.0), molecule: m, width: 2.7e-10, inward: 0.0, around: 0.0, grains: vec![Grains { size: 1e-6, density: 2600.0, mass: 0.01 * gas, inward: 0.0, around: 0.0 }] }
+        Ring { place, gas, temperature: 138.0 * r.powf(-3.0 / 7.0), molecule: m, width: 2.7e-10, inward: 0.0, around: 0.0, grains: vec![Grains { size: 1e-6, density: 2600.0, mass: 0.01 * gas, inward: 0.0, around: 0.0 }], layers: phys::disc::EVEN }
     }).collect();
     let holds: Vec<f64> = rings.iter().map(|r| 1.5 * K_B * r.mass() / m).collect();
     let steps = (years / dt).round() as usize;

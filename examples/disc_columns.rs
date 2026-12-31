@@ -5,8 +5,8 @@
 //! what grains take up going as `min(1, 2 pi a / wave)`.
 //!
 //! **Seen, 2026-12-31, 17,000 kg/m^2 at 1 AU with a hundredth of it in micrometre grains:** the faces follow the light within decades, and the
-//! middle within some ten thousand years, for its warmth has to work its way out through the grains. `disc::warm` lets the
-//! whole ring follow at once, which is hundreds of times too fast while the grains are this fine.
+//! middle within some ten thousand years, for its warmth has to work its way out through the grains. `disc::warm` once let the
+//! whole ring follow at once, hundreds of times too fast while the grains are this fine; it keeps each depth's warmth now.
 //! **Not to be believed:** that the whole disc then goes dark for good behind its innermost ring. Nothing here goes sideways, the gas cannot
 //! move, and the innermost ring stands higher than those behind because the disc is cut off there.
 use phys::units::{G, K_B, SIGMA_SB};

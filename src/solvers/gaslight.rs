@@ -6,13 +6,13 @@
 //! and Pomraning 1981). Both of them and the gas's warmth are taken at the step's end, for light settles in minutes and a step
 //! is days. SI throughout; gas and grains are as warm as each other.
 
-use super::gasgrid::Slice;
+use super::gasgrid::{Size, Slice};
 use crate::units::{C, K_B, SIGMA_SB};
 use std::f64::consts::PI;
 
-const A: f64 = 4.0 * SIGMA_SB / C;
+pub(crate) const A: f64 = 4.0 * SIGMA_SB / C;
 /// The sky's own warmth, K.
-const SKY: f64 = 2.725;
+pub(crate) const SKY: f64 = 2.725;
 
 /// What the light is, and what stands in its way.
 pub struct Light {
@@ -73,72 +73,103 @@ impl Light {
 
     /// `dt` on: the gas warmed and cooled where it is.
     pub fn go(&mut self, s: &mut Slice, dt: f64) -> Went {
-        let [nr, nz] = s.n;
-        let n = nr * nz;
+        let n = s.cells.len();
         let q = self.falls(s);
-        let mut went = Went { took: q.iter().sum::<f64>() * dt, ..Went::default() };
         let cv = K_B / self.molecule / (s.gamma - 1.0);
         let had: Vec<f64> = (0..n).map(|k| self.kelvin(s, k)).collect();
         let mut t = had.clone();
-        let own = self.own.clone();
+        let holds: Vec<f64> = (0..n).map(|k| s.cells[k][0] * cv * s.size.room[k]).collect();
+        let far: Vec<f64> = (0..s.n[0]).map(|i| s.place(i, s.n[1] / 2)[0]).collect();
+        let way = |k: usize, t: f64| s.cells[k][0] * (self.stops_at)(t);
+        let lies = Lies { n: s.n, size: &s.size, far: &far, way: &way, holds: &holds, open: [false, false, true, true], tries: 8 };
+        let went = lies.settle(&mut self.own, &mut t, &q, dt);
+        for k in 0..n {
+            s.cells[k][4] += s.cells[k][0] * cv * (t[k] - had[k]);
+        }
+        went
+    }
+}
+
+/// What light goes about in: cells, what stands in its way there, and what warms them.
+pub(crate) struct Lies<'a> {
+    pub n: [usize; 2],
+    pub size: &'a Size,
+    /// Of each column, how far from the star.
+    pub far: &'a [f64],
+    /// What a cell has in the way of light such as a thing at this many K gives off, for each metre.
+    pub way: &'a dyn Fn(usize, f64) -> f64,
+    /// J to warm each by a degree.
+    pub holds: &'a [f64],
+    /// Whether light gets out inward, outward, below and above.
+    pub open: [bool; 4],
+    pub tries: usize,
+}
+
+impl Lies<'_> {
+    /// Each cell's light `own` and warmth `t`, `dt` on, where `q` W falls on it.
+    pub fn settle(&self, light: &mut Vec<f64>, t: &mut [f64], q: &[f64], dt: f64) -> Went {
+        let ([nr, nz], size) = (self.n, self.size);
+        let n = nr * nz;
+        let mut went = Went { took: q.iter().sum::<f64>() * dt, ..Went::default() };
+        let (had, own) = (t.to_vec(), light.clone());
         let sky = A * SKY.powi(4);
-        let far: Vec<f64> = (0..nr).map(|i| s.place(i, nz / 2)[0]).collect();
-        let mut out = (vec![0.0; nr], vec![0.0; nr]);
-        for _ in 0..8 {
-            let way: Vec<f64> = (0..n).map(|k| s.cells[k][0] * (self.stops_at)(t[k])).collect();
-            // How readily it goes through each face; the ends inward and outward let none by.
+        // Out of an end it goes one way, at half its speed on the whole.
+        let mut out = vec![0.0; n];
+        for (e, _) in self.open.iter().enumerate().filter(|(_, o)| **o) {
+            for x in 0..if e < 2 { nz } else { nr } {
+                let (k, face) = match e {
+                    0 => (x * nr, size.face[0][x * (nr + 1)]),
+                    1 => (x * nr + nr - 1, size.face[0][x * (nr + 1) + nr]),
+                    2 => (x, size.face[1][x]),
+                    _ => (n - nr + x, size.face[1][n + x]),
+                };
+                out[k] += 0.5 * C * face;
+            }
+        }
+        for _ in 0..self.tries {
+            let way: Vec<f64> = (0..n).map(|k| (self.way)(k, t[k])).collect();
+            // How readily it goes through each face.
             let through = |a: usize, b: usize, v: usize, face: f64| {
-                let d = 0.5 * (s.size.across[v][a] + s.size.across[v][b]);
+                let d = 0.5 * (size.across[v][a] + size.across[v][b]);
                 // Where next to nothing is in its way it still goes no farther than about its distance from the star before the way is another.
-                let w = 0.5 * (way[a] + way[b]) + 1.0 / far[a % nr];
-                let e = 0.5 * (self.own[a] + self.own[b]);
-                let x = (self.own[a] - self.own[b]).abs() / (d * w * e);
+                let w = 0.5 * (way[a] + way[b]) + 1.0 / self.far[a % nr];
+                let e = 0.5 * (light[a] + light[b]);
+                let x = (light[a] - light[b]).abs() / (d * w * e);
                 face * C * (2.0 + x) / (6.0 + 3.0 * x + x * x) / (w * d)
             };
             let mut right = vec![0.0; n];
             let mut above = vec![0.0; n];
             for k in 0..n {
                 let (i, j) = (k % nr, k / nr);
-                if i + 1 < nr { right[k] = through(k, k + 1, 0, s.size.face[0][j * (nr + 1) + i + 1]); }
-                if j + 1 < nz { above[k] = through(k, k + nr, 1, s.size.face[1][k + nr]); }
-            }
-            // Out of the top and the bottom it goes one way, at half its speed on the whole.
-            for i in 0..nr {
-                out.0[i] = 0.5 * C * s.size.face[1][i];
-                out.1[i] = 0.5 * C * s.size.face[1][n + i];
+                if i + 1 < nr { right[k] = through(k, k + 1, 0, size.face[0][j * (nr + 1) + i + 1]); }
+                if j + 1 < nz { above[k] = through(k, k + nr, 1, size.face[1][k + nr]); }
             }
             let (mut diag, mut rhs) = (vec![0.0; n], vec![0.0; n]);
             // T' = give + take E, the fourth power being taken along its slope at the last guess.
             let (mut give, mut take) = (vec![0.0; n], vec![0.0; n]);
             for k in 0..n {
-                let (i, j, v) = (k % nr, k / nr, s.size.room[k]);
-                let hold = s.cells[k][0] * cv * v / dt;
+                let (i, j, v) = (k % nr, k / nr, size.room[k]);
+                let hold = self.holds[k] / dt;
                 let c = way[k] * C * v;
                 let steep = 4.0 * A * t[k].powi(3);
                 let under = hold + c * steep;
-                give[k] = (hold * had[k] + q[k] + 0.75 * c * steep * t[k]) / under;
-                take[k] = c / under;
-                diag[k] = v / dt + c * hold / under + right[k] + above[k];
-                rhs[k] = v / dt * own[k] + c * steep * (give[k] - 0.75 * t[k]);
+                // Where nothing is, nothing is warmed.
+                (give[k], take[k]) = if under > 0.0 { ((hold * had[k] + q[k] + 0.75 * c * steep * t[k]) / under, c / under) } else { (t[k], 0.0) };
+                diag[k] = v / dt + if under > 0.0 { c * hold / under } else { 0.0 } + right[k] + above[k] + out[k];
+                rhs[k] = v / dt * own[k] + c * steep * (give[k] - 0.75 * t[k]) + out[k] * sky;
                 if i > 0 { diag[k] += right[k - 1]; }
-                if j > 0 { diag[k] += above[k - nr]; } else { diag[k] += out.0[i]; rhs[k] += out.0[i] * sky; }
-                if j + 1 == nz { diag[k] += out.1[i]; rhs[k] += out.1[i] * sky; }
+                if j > 0 { diag[k] += above[k - nr]; }
             }
-            went.rounds = went.rounds.max(solve(&diag, &right, &above, &rhs, &mut self.own, nr, nz));
+            went.rounds = went.rounds.max(solve(&diag, &right, &above, &rhs, light, nr, nz));
             let mut moved = 0.0f64;
             for k in 0..n {
-                let to = (give[k] + take[k] * self.own[k]).clamp(0.5 * t[k], 2.0 * t[k]).max(SKY);
+                let to = (give[k] + take[k] * light[k]).clamp(0.5 * t[k], 2.0 * t[k]).max(SKY);
                 moved = moved.max((to / t[k] - 1.0).abs());
                 t[k] = to;
             }
             if moved < 1e-5 { break; }
         }
-        for i in 0..nr {
-            went.out += dt * (out.0[i] * (self.own[i] - sky) + out.1[i] * (self.own[n - nr + i] - sky));
-        }
-        for k in 0..n {
-            s.cells[k][4] += s.cells[k][0] * cv * (t[k] - had[k]);
-        }
+        went.out = dt * (0..n).map(|k| out[k] * (light[k] - sky)).sum::<f64>();
         went
     }
 }
