@@ -4,7 +4,7 @@ Started 30 December 2026, branch `claude/copper-tin`. PBE, relativity on (the ex
 untouched). Cells are solved by `examples/metal_cell.rs`, a cell a block of a text file.
 
 **Where it stands** (31 December): tin's two crystals are fitted (section 1). Copper's law is taught twice and its crystal searched for (sections 3 and 4), and the electrons put the same packing lowest at all three sizes asked.
-**Next step:** tin's first law when its last cells are in, the hot cells for copper's next law, and the last of `tin/cut.sh`.
+**Next step:** tin's search on its first law (running, by `law/sn-rules.md`), its finds to the electrons, and the hot cells for copper's next law.
 
 **Settings used and not yet answered by the owner** (`solver.md`, section 9): 200 radial points at 2 bohr, 24 angles and lmax 16 off the crystal
 (16 and 12 in a perfect one), diffuse primitives cut at 0.1, levels filled over 0.01 hartree with the cold energy.
@@ -32,10 +32,11 @@ What published PBE says, **read through search excerpts only** (arxiv.org cannot
 | 1e-4, 0.1, 200 radial 16 angular lmax 12 (to be used) | **+39.1** |
 | 1e-4, 0.1, 200 radial 24 angular lmax 16 | **+37.2** |
 | 1e-4, 0.05, 200 radial 16 angular lmax 12 | **+39.2** |
+| 1e-3, 0.1, 200 radial 16 angular lmax 12 | **+38.5** |
 | published PBE, each at its own best volume | +40, +42 |
 
-So nothing about tin's energies may be read from the cheap settings, except how they move with the waves. The two rows differ in basis and in grid, and which
-of them does it is not measured yet (last in `tin/cut.sh`, after the curves). A finer grid of angles moves grey by 2.0 meV an atom, white by 0.02, so the grid to be used is fine
+So nothing about tin's energies may be read from the cheap settings, except how they move with the waves. **It is the grid that was at fault and not the basis:** the cheap basis
+on the better grid gives 38.5, within 0.6 of the good one. A finer grid of angles moves grey by 2.0 meV an atom, white by 0.02, so the grid to be used is fine
 enough; and with the cut at 0.05 both crystals move by 0.9 meV an atom and the gap by nothing, so 0.1 holds for tin. The 39.1 is at two chosen
 volumes; at the bottoms of the curves it is 40.2, below.
 
@@ -220,3 +221,15 @@ So cubic is the lower at all three sizes, which is copper's own crystal and the 
 
 **How far to trust it.** With the coarser waves the cells settle in, the difference is 5.3 and not 9.2 (5.6 and not 8.7 at the smaller size, 3.0 and not 6.1 at the larger), so it still moves by 4 meV with the waves; whether it moves again with finer ones has not been measured. The sign is the same in all six. The drop from 9.2 to 6.1 at the largest size is of the size the waves move it by, so nothing is read into it: **6 to 9 meV an atom** is what can be said. Through the three sizes the cubic crystal is lowest at 11.94 A³ an atom, a side of 3.63 A. As a check of the solver on slanted boxes, the cubic crystal at 11.37 A³ was solved in this box and in a plain square one: they differ by 0.27 meV an atom, on different waves. The hexagonal box keeps the shape of ideally packed balls; letting it relax can only lower it, and that has not been done.
 
+### Tin's first law (31 December, `law/sn-teach-1.txt`)
+
+The rules of its search were written first (`law/sn-rules.md`). 28 cells taught, 7 kept back, the mean of five networks. Errors on those kept back, meV an atom:
+
+| kind | tin | copper's first law |
+|---|---|---|
+| crystals moved about | 24 | 16 |
+| jumbled | 29 | 7.5 |
+| slab | 50 | 1 |
+| unlike crystals | **387** | 111 |
+
+It is a weaker law than copper's was, and worst where a search needs it: the two crystals kept back are off by -479 (packed cubic at twice its room, which it thinks far too low) and +263 (simple cubic). The cells it was taught it holds to 1.5. So its search is a first round, whose finds teach it, and its order of crystals is not to be believed.

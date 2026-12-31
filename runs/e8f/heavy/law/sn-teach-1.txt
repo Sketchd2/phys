@@ -1,1 +1,74 @@
 taught 28 cells, kept back c04 c09 m14 m19 l24 l29 s34, without an answer 
+start 1, 109 s
+  taught all: 28 cells, energy 1.8 meV an atom, forces 13 of 411 meV/A
+  taught c: 11 cells, energy 1.7 meV an atom, forces 0 of 0 meV/A
+  taught m: 6 cells, energy 2.3 meV an atom, forces 20 of 470 meV/A
+  taught l: 8 cells, energy 1.8 meV an atom, forces 16 of 627 meV/A
+  taught s: 3 cells, energy 1.3 meV an atom, forces 3 of 120 meV/A
+  kept back all: 7 cells, energy 159.7 meV an atom, forces 159 of 477 meV/A
+  kept back c: 2 cells, energy 293.6 meV an atom, forces 0 of 0 meV/A
+  kept back m: 2 cells, energy 20.5 meV an atom, forces 151 of 708 meV/A
+  kept back l: 2 cells, energy 33.9 meV an atom, forces 238 of 532 meV/A
+  kept back s: 1 cells, energy 54.1 meV an atom, forces 138 of 149 meV/A
+start 2, 101 s
+  taught all: 28 cells, energy 2.9 meV an atom, forces 7 of 411 meV/A
+  taught c: 11 cells, energy 3.2 meV an atom, forces 0 of 0 meV/A
+  taught m: 6 cells, energy 2.6 meV an atom, forces 13 of 470 meV/A
+  taught l: 8 cells, energy 2.8 meV an atom, forces 7 of 627 meV/A
+  taught s: 3 cells, energy 3.0 meV an atom, forces 1 of 120 meV/A
+  kept back all: 7 cells, energy 197.1 meV an atom, forces 236 of 477 meV/A
+  kept back c: 2 cells, energy 364.3 meV an atom, forces 0 of 0 meV/A
+  kept back m: 2 cells, energy 24.5 meV an atom, forces 273 of 708 meV/A
+  kept back l: 2 cells, energy 29.8 meV an atom, forces 289 of 532 meV/A
+  kept back s: 1 cells, energy 58.1 meV an atom, forces 268 of 149 meV/A
+start 3, 98 s
+  taught all: 28 cells, energy 1.9 meV an atom, forces 12 of 411 meV/A
+  taught c: 11 cells, energy 1.5 meV an atom, forces 0 of 0 meV/A
+  taught m: 6 cells, energy 2.7 meV an atom, forces 21 of 470 meV/A
+  taught l: 8 cells, energy 1.8 meV an atom, forces 13 of 627 meV/A
+  taught s: 3 cells, energy 1.7 meV an atom, forces 1 of 120 meV/A
+  kept back all: 7 cells, energy 278.1 meV an atom, forces 170 of 477 meV/A
+  kept back c: 2 cells, energy 515.2 meV an atom, forces 0 of 0 meV/A
+  kept back m: 2 cells, energy 32.9 meV an atom, forces 146 of 708 meV/A
+  kept back l: 2 cells, energy 59.1 meV an atom, forces 248 of 532 meV/A
+  kept back s: 1 cells, energy 33.4 meV an atom, forces 191 of 149 meV/A
+start 4, 100 s
+  taught all: 28 cells, energy 7.4 meV an atom, forces 12 of 411 meV/A
+  taught c: 11 cells, energy 8.0 meV an atom, forces 0 of 0 meV/A
+  taught m: 6 cells, energy 6.9 meV an atom, forces 20 of 470 meV/A
+  taught l: 8 cells, energy 7.1 meV an atom, forces 14 of 627 meV/A
+  taught s: 3 cells, energy 7.5 meV an atom, forces 2 of 120 meV/A
+  kept back all: 7 cells, energy 188.8 meV an atom, forces 186 of 477 meV/A
+  kept back c: 2 cells, energy 348.9 meV an atom, forces 0 of 0 meV/A
+  kept back m: 2 cells, energy 26.1 meV an atom, forces 227 of 708 meV/A
+  kept back l: 2 cells, energy 25.8 meV an atom, forces 258 of 532 meV/A
+  kept back s: 1 cells, energy 57.3 meV an atom, forces 71 of 149 meV/A
+start 5, 109 s
+  taught all: 28 cells, energy 5.6 meV an atom, forces 28 of 411 meV/A
+  taught c: 11 cells, energy 5.0 meV an atom, forces 0 of 0 meV/A
+  taught m: 6 cells, energy 8.0 meV an atom, forces 53 of 470 meV/A
+  taught l: 8 cells, energy 4.6 meV an atom, forces 22 of 627 meV/A
+  taught s: 3 cells, energy 3.8 meV an atom, forces 7 of 120 meV/A
+  kept back all: 7 cells, energy 225.4 meV an atom, forces 192 of 477 meV/A
+  kept back c: 2 cells, energy 418.4 meV an atom, forces 0 of 0 meV/A
+  kept back m: 2 cells, energy 31.1 meV an atom, forces 249 of 708 meV/A
+  kept back l: 2 cells, energy 25.8 meV an atom, forces 257 of 532 meV/A
+  kept back s: 1 cells, energy 49.6 meV an atom, forces 50 of 149 meV/A
+the mean of 5
+  taught all: 28 cells, energy 1.5 meV an atom, forces 9 of 411 meV/A
+  taught c: 11 cells, energy 1.7 meV an atom, forces 0 of 0 meV/A
+  taught m: 6 cells, energy 1.7 meV an atom, forces 17 of 470 meV/A
+  taught l: 8 cells, energy 1.0 meV an atom, forces 8 of 627 meV/A
+  taught s: 3 cells, energy 0.9 meV an atom, forces 2 of 120 meV/A
+    c04 energy -479.4, forces 0 of 0
+    c09 energy +262.6, forces 0 of 0
+    m14 energy -30.5, forces 156 of 789
+    m19 energy +14.0, forces 177 of 616
+    l24 energy +34.4, forces 107 of 649
+    l29 energy +23.2, forces 280 of 381
+    s34 energy +50.5, forces 136 of 149
+  kept back all: 7 cells, energy 208.5 meV an atom, forces 153 of 477 meV/A
+  kept back c: 2 cells, energy 386.5 meV an atom, forces 0 of 0 meV/A
+  kept back m: 2 cells, energy 23.7 meV an atom, forces 167 of 708 meV/A
+  kept back l: 2 cells, energy 29.4 meV an atom, forces 212 of 532 meV/A
+  kept back s: 1 cells, energy 50.5 meV an atom, forces 136 of 149 meV/A
