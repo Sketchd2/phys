@@ -43,7 +43,7 @@ lines = [
 def corner(n):
     s = said[plan[n]]
     left = 'slowed down' if s['k'] < 1 else f"year {s['years']:.0f} · {s['height']:.1f} m tall"
-    return left, f'{NAME} · real engine output\nleaves drawn on' + ('\nmade with AI help' if n > (h + 36.7) * F else '')
+    return left, f'{NAME} · real engine output\nleaves drawn on' + ('\ndirected by me, coded by AI' if n > (h + 36.7) * F else '')
 
 
 def number(n):

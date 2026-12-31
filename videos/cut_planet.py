@@ -83,7 +83,7 @@ def corner(n):
     # The viewer's lamp is never put out: the camera shuts down as the rocks brighten, and by here the lamp no longer shows.
     # Version 1's rocks do not glow; the ball put in their place does, a little, beside the lamp.
     lit = ('lit by an added lamp' + (' and its own heat' if s > SWAP else '')) if v == 1 else 'lit by an added lamp' if s < 4720 else 'lit by their own heat'
-    return left, f'{NAME} · real engine output\n{lit}' + ('\nmade with AI help' if n / F > credit else '')
+    return left, f'{NAME} · real engine output\n{lit}' + ('\ndirected by me, coded by AI' if n / F > credit else '')
 
 
 write(OUT, look, F, len(plan), lambda n: picture(P if plan[n][0] == 1 else H, *plan[n][1:]), lines, corner)

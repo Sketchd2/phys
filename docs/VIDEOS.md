@@ -16,6 +16,8 @@ run and filmed again.
 tree folds up into its recipe and unfolds again, slowed down and marked so, in the order the engine lays it down. That plants the idea the engine saves its room by, before any video
 names it. The words are in IBM Plex Serif and what was measured is in IBM Plex Mono (`videos/fonts`). The tree has leaves, drawn on by the film for drafts only: the first short is not made until they are in the engine's own rules, to grow and to break and no more for now (*the owner, the same day*).
 
+Every video says who does what as "directed by me, coded by AI" on the picture, and in full in its description (*the owner, 2026-12-31*).
+
 The videos do not link to the code for now (*the owner, 2026-12-31*).
 
 ## What the last one needs
