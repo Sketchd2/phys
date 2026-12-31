@@ -275,3 +275,17 @@ every subsystem. The GPU compute path described in `docs/GPU.md` is designed but
 not written; the cost model carries an explicit, stated assumption for it rather
 than pretending to have measured it. `docs/PERFORMANCE.md` is careful about
 which numbers are measurements and which are projections.
+
+## Licence
+
+Copyright (C) 2026 James Hogg
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. It is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. The whole of it is in `LICENSE`.
+
+In short: use it, change it and sell it, and whoever gets your version, or uses
+it over a network, gets its source under the same terms.
