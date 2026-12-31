@@ -93,6 +93,12 @@ fn ask(solver: &str, p: &Moving, q: &Moving, floor: f64) -> Option<(Vec<(f64, Ve
     Some((got, free, melt))
 }
 
+/// Whether the smaller rock is too small beside the other for the rock solver:
+/// under four of the bits that can be paid for. **Not worked out, then:** one that
+/// hits is taken in whole, one that passes flies on as it was. Written down
+/// with no number for what gets away or melts.
+fn crumb(p: &Moving, q: &Moving) -> bool { 3000.0 * p.mass.min(q.mass) < 4.0 * (p.mass + q.mass) }
+
 type Log = Option<std::io::BufWriter<std::fs::File>>;
 
 /// What a meeting does, and the record of it.
@@ -108,7 +114,7 @@ impl Meetings for Hits {
         let one = |got: &[(f64, Vec3, Vec3)], k: usize| got.get(k).map_or(0.0, |g| g.0 / EARTH);
         if x.touching {
             self.hits += 1;
-            let (got, free, melt) = match &self.solver { Some(s) => ask(s, p, q, self.floor).expect("no answer from the rock solver"), None => (vec![(m, Vec3::ZERO, Vec3::ZERO)], 0.0, 0.0) };
+            let (got, free, melt) = match &self.solver { Some(_) if crumb(p, q) => (vec![(m, Vec3::ZERO, Vec3::ZERO)], f64::NAN, f64::NAN), Some(s) => ask(s, p, q, self.floor).expect("no answer from the rock solver"), None => (vec![(m, Vec3::ZERO, Vec3::ZERO)], 0.0, 0.0) };
             let (escape, angle) = ((2.0 * G * m / touch).sqrt(), (d.cross(v).norm() / (d.norm() * v.norm())).min(1.0).asin().to_degrees());
             if let Some(f) = self.log.as_mut() { writeln!(f, "{year:.1},{big:.5},{small:.5},{:.0},{escape:.0},{angle:.1},{},{:.5},{:.5},{free:.4},{melt:.4}", v.norm(), got.len(), one(&got, 0), one(&got, 1)).unwrap(); f.flush().unwrap(); }
             return made(&got);
@@ -118,6 +124,10 @@ impl Meetings for Hits {
         self.passes += 1;
         let fast = 0.5 * v.norm2();
         let was = fast - G * m / d.norm();
+        if crumb(p, q) {
+            if let Some(f) = self.near_log.as_mut() { writeln!(f, "{year:.1},{big:.5},{small:.5},{:.0},{:.3},{:.4},{:.4},2,{big:.5},{small:.5},NaN,NaN", v.norm(), d.norm() / touch, was / fast, was / fast).unwrap(); f.flush().unwrap(); }
+            return None;
+        }
         let (got, free, melt) = ask(self.solver.as_ref()?, p, q, self.floor).expect("no answer from the rock solver");
         let now = if got.len() == 2 { 0.5 * (got[1].2 - got[0].2).norm2() - G * m / (got[1].1 - got[0].1).norm() } else { f64::NAN };
         if let Some(f) = self.near_log.as_mut() { writeln!(f, "{year:.1},{big:.5},{small:.5},{:.0},{:.3},{:.4},{:.4},{},{:.5},{:.5},{free:.4},{melt:.4}", v.norm(), d.norm() / touch, was / fast, now / fast, got.len(), one(&got, 0), one(&got, 1)).unwrap(); f.flush().unwrap(); }
