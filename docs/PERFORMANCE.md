@@ -39,14 +39,15 @@ right asymmetry: the engine coarsens far more often than it refines.
 | monopole, θ = 0.7 | 13.8 µs | 0.41× |
 | θ = 0.5 (baseline) | 34.0 µs | 1.00× |
 | θ = 0.5 + quadrupole | 51.3 µs | 1.51× |
-| θ = 0.5 + retardation | 55.8 µs | 1.64× |
-| θ = 0.5 + retardation + 1PN | 62.7 µs | 1.84× |
+| θ = 0.5 + relativity | | 1.5 – 2.1× |
+| θ = 0.5 + quadrupole + relativity | | 2.1 – 2.9× |
 | θ = 0.3 | 121.4 µs | 3.57× |
 
-Retardation — the term that makes gravity causal, and the whole reason the
-scheduler's lookahead is physically justified — costs **64%**. That is the
-single most important number in this table, because it is the price of the
-engine's central premise, and it is affordable.
+Relativity's first order, which is what is left of a pull being late, is asked
+for at the Planetary tier alone. Its two rows were measured on 2026-12-31 on another,
+busy machine, three times over, so only as parts of the baseline there. The
+retardation that every tier paid 64% for until then was wrong and is gone
+(`docs/PHYSICS.md` §3).
 
 ### Short-range solvers, constant density
 
@@ -462,7 +463,7 @@ In 35 ms that is:
 
 | Solver | Interactions/body | Projected bodies per frame at 20 UPS |
 |---|---:|---:|
-| Gravity (Barnes-Hut, θ=0.5, retarded) | ~1,000 | **0.2 – 1 M** |
+| Gravity (Barnes-Hut, θ=0.5) | ~1,000 | **0.2 – 1 M** |
 | SPH / hydrodynamics | ~50 | **2 – 6 M** |
 | Molecular dynamics | ~100 | **1 – 4 M** |
 | Statistical (nuclear tier) | ~1 | **50 – 200 M** |

@@ -3425,7 +3425,6 @@ impl World {
                 let params = solvers::gravity::GravityParams {
                     theta: 0.5,
                     softening: radius / (count as f64).cbrt() * 0.3,
-                    retarded: true,
                     post_newtonian: tier == Tier::Planetary,
                     // The quadrupole is worth its cache line only where an
                     // observer could resolve the difference.
@@ -6718,7 +6717,6 @@ impl World {
                 // under air, and its pieces slipped at 27 m/s by the end.
                 theta: 0.0,
                 softening: n.matter.radius / count.cbrt() * 0.3,
-                retarded: false,
                 post_newtonian: false,
                 quadrupole: false,
             }
