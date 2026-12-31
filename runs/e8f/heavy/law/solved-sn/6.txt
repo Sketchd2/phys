@@ -23,3 +23,5 @@ cell f44 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 4 
   0.00026205 0.00516507 0.00127313
   -0.00302085 0.00479684 0.01952413
   0.00279485 0.01308210 -0.01500628
+cell f41 | 1e-4 0.1 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -6180.86174719 cold -6180.84785893 heat 0.027777 fermi -0.01494 settled true full 3 coarse 10 left 4.3e-7 functions 264 kept 264 33 s 0.6 GB forces
+  -0.00000000 -0.00000000 0.00000000
