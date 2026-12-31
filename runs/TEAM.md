@@ -18,7 +18,8 @@ December also has helpers (spread 1 to 7) that only solve boxes of water; they a
 
 **The AGPL, version 3 or later, since 31 December 2026** (the owner's; it was declared MIT before). `LICENSE`, `README.md` and the three `Cargo.toml` say so, and every live branch is to
 have it: two commits, `99db199f` and `0dd1c59d`, cherry-picked where the whole of the main branch is not wanted. Nothing comes in from elsewhere under terms that do not go with it, and what does come
-in is told to December, with its licence.
+in is told to December, with its licence. Known so far: `src/electrons/coupled.rs` (Plumb) follows published equations and, it may be, the layout of PySCF's code for them (Apache-2.0), and says so; the videos use the
+Inter font (SIL Open Font License 1.1).
 
 ## What it is all for, first
 
