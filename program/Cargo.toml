@@ -3,7 +3,7 @@ name = "phys-program"
 version = "0.1.0"
 edition = "2021"
 description = "The native program: the world simulated on the CPU and drawn on the GPU"
-license = "MIT"
+license = "AGPL-3.0-or-later"
 
 [lib]
 name = "phys_program"
