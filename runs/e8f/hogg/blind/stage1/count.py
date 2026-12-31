@@ -12,10 +12,10 @@ def near(d):
     # The covariance of a mean, by neighbours in the draw's order.
     d=np.atleast_2d(np.asarray(d,float));n=len(d);s=d[1:]-d[:-1];return s.T@s/(2*(n-1)*n)
 def larger(name,where):
-    # What more functions change of coupled clusters less MP2, both with few orbitals, by kind: `few3` less `few`.
-    got={}
-    for p in sorted(glob.glob('%s/%s-few3/*.txt'%(where,name))):
-        q=p.replace('-few3/','-few/')
+    # What more functions change of coupled clusters less MP2, by kind: `fine3`, nearly all orbitals, less `full`. (`OLD=1`: `few3` less `few`, which jumps.)
+    got={};big,small=('few3','few') if os.environ.get('OLD') else ('fine3','full')
+    for p in sorted(glob.glob('%s/%s-%s/*.txt'%(where,name,big))):
+        q=p.replace('-%s/'%big,'-%s/'%small)
         if os.path.exists(q):got.setdefault(os.path.basename(p)[:2],[]).append(changed(p)-changed(q))
     return got
 def counts(name):return {l.split()[0]:float(l.split()[1]) for l in open('%s/%s-counts.txt'%(H,name)) if l[0]!='#'}

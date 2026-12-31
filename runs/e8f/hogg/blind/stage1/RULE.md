@@ -42,3 +42,7 @@ Everything else stays.
 
 **And looked into, not a rule:** `few3` jumps by 0.03 to 0.07 on two ammonia pairs, one of them 7 A apart where nothing can change so much: an orbital at the edge of what is kept, in for the pair and out for a molecule or the other way.
 The same pairs with three times as many kept (`LEAST=1e-5`) say how much of that row is this.
+
+**What came of the looking into (18:52 UTC), and what follows from it.** With `LEAST=1e-5` the two jumps are gone: ammonia p001 +0.071 becomes +0.006 (top2 -0.002), p302 +0.026 becomes -0.002 (-0.001). One orbital more or
+less in the pair than in its two molecules made them. So the row "functions too few" is taken from `fine3` (top3, 1e-5) less `full` (top2, all orbitals), on the same sixteen pairs, instead of from `few3` less `few`:
+`shares/13.jobs` are the twelve not done yet. Four of the sixteen had been seen when this was written. It stays an error and is not used to move the answer.

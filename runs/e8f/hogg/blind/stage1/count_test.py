@@ -23,7 +23,7 @@ for k in count.KINDS:
         write('top2',i,lambda whole:'hf %.12f mp2 %.12f'%((h,c2) if whole else (0,0)));
         if pair:write('top3',i,lambda whole:'hf %.12f mp2 %.12f'%((h,c3) if whole else (0,0)))
         write('few',i,lambda whole:'hf %.12f mp2 %.12f ccsd %.12f triples %.12f'%((h,c2,c2+(step+fault)/K,0) if whole else (0,)*4))
-        if pair:write('few3',i,lambda whole:'hf %.12f mp2 %.12f ccsd %.12f triples %.12f'%((h,c3,c3+(step+fault+.003)/K,0) if whole else (0,)*4))
+        if pair:write('fine3',i,lambda whole:'hf %.12f mp2 %.12f ccsd %.12f triples %.12f'%((h,c3,c3+(step+.003)/K,0) if whole else (0,)*4))
         if FULL and q<3:write('full',i,lambda whole:'hf %.12f mp2 %.12f ccsd %.12f triples %.12f'%((h,c2,c2+step/K,0) if whole else (0,)*4))
         write('partners',i,lambda whole:' '.join('%s %.12f'%(f,ref+x/K if whole else 0) for f,x in zip(F,share[k])))
 if os.environ.get('BREAK'):count.KINDS.remove('t3')
