@@ -26,12 +26,13 @@ const strikes = [20.5, 22.5, 24.5];
 // Height of the middle of the picture, and half of how much is in it, in metres.
 function camera(t) {
   const near = ease((t - 17.5) / 2.5) * (1 - ease((t - 32) / 3));
-  const z = -0.7 + 2.6 * near, r = 5.3 - 0.9 * near;
-  return { fix: { centre: [0, 0, z], extent: r * (tall ? 1.5 : 1) }, cam: { az: 0.75 + 0.035 * t, el: 0.08, dist: 0.8 } };
+  const z = (tall ? -1.6 : -1.9) + (tall ? 0.6 : 1.7) * near, r = 5.9 - (tall ? 0.2 : 1.1) * near;
+  return { fix: { centre: [0, 0, z], extent: r * (tall ? 1.6 : 1) }, cam: { az: 0.75 + 0.035 * t, el: 0.08, dist: 0.8 } };
 }
 
 (async () => {
-  const { browser, page } = await open(file, { width: +width, height: +height, scale: +scale });
+  const { browser, page } = await open(file, { width: +width, height: +height, scale: +scale,
+    css: ':root{--member:#c49a6c!important;--crit:#ff5a45!important}' }); // the page's brown is too dark on a phone
   fs.mkdirSync(out, { recursive: true });
   const said = [];
   for (let n = 0; n < END * F; n++) {

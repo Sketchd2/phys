@@ -15,14 +15,32 @@ class Look:
         self.big = ImageFont.truetype(INTER + 'Inter-SemiBold.otf', round(21 * self.u))
         self.small = ImageFont.truetype(INTER + 'Inter-Medium.otf', round((12 if self.tall else 11) * self.u))
 
+    def fit(self, words):
+        """The lines as they were written if they fit, or else the same words over the fewest lines that do, as even as they go."""
+        room = self.w - 28 * self.u
+        size = self.big.getlength
+        if all(size(line) <= room for line in words.split('\n')):
+            return words
+        every = words.split()
+        for n in range(2, 6):
+            for tight in range(40, 101):
+                lines = ['']
+                for w in every:
+                    more = (lines[-1] + ' ' + w).strip()
+                    if lines[-1] and size(more) > room * tight / 100:
+                        lines.append(w)
+                    else:
+                        lines[-1] = more
+                if len(lines) <= n and all(size(line) <= room for line in lines):
+                    return '\n'.join(lines)
+        raise SystemExit(f'does not fit {self.w} by {self.h}: {words!r}')
+
     def layer(self, words):
         """A caption, once. A phone puts its own words over the bottom fifth of a tall video, so ours stand above that."""
         o = Image.new('RGBA', (self.w, self.h))
         d = ImageDraw.Draw(o)
+        words = self.fit(words)
         foot = self.h * (0.77 if self.tall else 0.945)
-        box = d.multiline_textbbox((self.w / 2, foot), words, font=self.big, anchor='md', align='center', spacing=5 * self.u)
-        if box[0] < 12 * self.u or box[2] > self.w - 12 * self.u:
-            raise SystemExit(f'does not fit {self.w} by {self.h}: {words!r}')
         d.multiline_text((self.w / 2, foot), words, font=self.big, fill='white', anchor='md', align='center',
                          spacing=5 * self.u, stroke_width=round(3 * self.u), stroke_fill=(0, 0, 0, 230))
         return o
