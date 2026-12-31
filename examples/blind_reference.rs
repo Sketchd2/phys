@@ -6,8 +6,9 @@
 //! ```
 //! `GROUPS.txt` as for `surface_box`, isolated, every molecule `ATOMS=n` atoms. Every subset of the molecules is solved among
 //! the whole group's functions (counterpoise), so what two or three hold beyond their parts follows by subtraction.
-//! `BASIS=name` is one of [`functions`]; `UP=mp2|cc`. `DUMP=file` writes the basis out and stops.
-use phys::electrons::coupled::coupled;
+//! `BASIS=name` is one of [`functions`]; `UP=mp2|cc`. `LEAST=x` has the coupled clusters among the empty orbitals that hold more than `x`
+//! of an electron by MP2, `mp2` then being that of the same few. `DUMP=file` writes the basis out and stops.
+use phys::electrons::coupled::{coupled, trimmed};
 use phys::electrons::functional::Functional;
 use phys::electrons::hf::{frozen_core, hartree_fock, mp2};
 use phys::electrons::molecule::Molecule;
@@ -57,6 +58,7 @@ fn main() {
     let set = |name: &str, or: &str| std::env::var(name).unwrap_or(or.into());
     let each: usize = set("ATOMS", "3").parse().expect("a count");
     let (basis, up) = (set("BASIS", "engine"), set("UP", "mp2"));
+    let least: Option<f64> = std::env::var("LEAST").ok().map(|x| x.parse().expect("a number"));
     let mut lines = text.lines();
     while let Some(head) = lines.next() {
         let h: Vec<&str> = head.split_whitespace().collect();
@@ -84,8 +86,10 @@ fn main() {
             let name: String = (0..many).filter(|i| part >> i & 1 == 1).map(|i| i.to_string()).collect();
             write!(out, "part {name} converged {} hf {:.10}", hf.converged, hf.energy).expect("a string");
             if up == "cc" {
-                let c = coupled(&p, &hf, cores, 1e-8);
+                let few = least.map(|x| trimmed(&p, &hf, cores, x));
+                let c = coupled(&p, few.as_ref().unwrap_or(&hf), cores, 1e-8);
                 write!(out, " mp2 {:.10} ccsd {:.10} triples {:.10} settled {} in {}", c.mp2, c.ccsd, c.triples, c.converged, c.iterations).expect("a string");
+                few.iter().for_each(|f| write!(out, " among {}", f.m - f.occupied).expect("a string"));
             } else {
                 let m = mp2(&p, &hf, cores);
                 write!(out, " mp2 {:.10} same-spin {:.10}", m.correlation, m.same_spin).expect("a string");

@@ -90,3 +90,23 @@ fn a_water_is_what_another_program_finds() {
     println!("CCSD {:.10}, triples {:.10}", c.ccsd, c.triples);
     assert!((c.ccsd + 0.2323253557).abs() < 5e-7 && (c.triples + 0.0065915326).abs() < 1e-7);
 }
+
+/// Leaving out nothing changes nothing; leaving out what MP2 hardly uses changes little, and less the less is left out.
+#[test]
+fn few_empty_orbitals_say_what_all_do() {
+    use phys::electrons::coupled::trimmed;
+    let p = problem(&[8, 1, 1], &[[0.0; 3], [1.81, 0.0, 0.0], [-0.45, 1.75, 0.0]], few);
+    let hf = hartree_fock(&p, 100, 1e-11);
+    let past = |x: f64| {
+        let t = trimmed(&p, &hf, 1, x);
+        let c = coupled(&p, &t, 1, 1e-9);
+        (t.m, c.ccsd + c.triples - c.mp2)
+    };
+    let (all, nothing, some, more) = (coupled(&p, &hf, 1, 1e-9), past(-1.0), past(1e-4), past(1e-3));
+    let whole = all.ccsd + all.triples - all.mp2;
+    println!("whole {whole:.8} of {}; {nothing:?} {some:?} {more:?}", hf.m);
+    assert_eq!(nothing.0, hf.m);
+    assert!((nothing.1 - whole).abs() < 1e-8);
+    assert!(more.0 < some.0 && some.0 < hf.m);
+    assert!((some.1 - whole).abs() < 3e-4 && (some.1 - whole).abs() < (more.1 - whole).abs());
+}
