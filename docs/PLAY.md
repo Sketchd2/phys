@@ -6076,16 +6076,19 @@ the start of the phase, ahead of the renderer**. In order:
    0.31 AU, 447 at 0.39, 327 at 0.72, 278 at 1 and 122 at 5.2, as `T sqrt(R / 2d)` has
    it to a tenth of a kelvin (`tests/light.rs`); and the heat balance ends a frame at
    the temperature it radiates at, for in strong light it overshot thirtyfold.
-   *What is to do:* **the star's light on a planet's ground.** A node is lit by its
-   parent, so a patch of ground is lit by its planet's own glow and not by the star.
-   Every star the thing can see is to count, by how high it stands over the ground:
-   that is day and night, and the seasons.
+   *Done the same day too* (`World::starlight`, `src/air.rs`, `tests/light.rs`): **the star's
+   light on a planet's ground.** A node was lit by its parent, so a patch of ground had
+   its planet's own glow and not the star. Every star further up counts now, by how
+   high it stands over the ground: that is day and night, and the seasons (at 50
+   degrees north 17 hours of light in summer and 7 in winter).
    **What the air takes from it.** Each gas scatters as Rayleigh's law has it, from
    the polarisability of its molecules, which the electrons say (`electrons::hf`'s
    finite fields; derived once for each gas and stored), by how many of them stand
    over the ground (`World::atmosphere_of`) and the star's own spectrum; what is
    scattered goes half back out and half on down, as light from the whole sky. No
-   constant fitted. A sky's colour comes out of the same numbers for Phase 7.
+   constant fitted. Nitrogen, hydrogen, water, ammonia, carbon dioxide and methane are
+   there; oxygen is not, whose electrons are not all paired, and is counted as not
+   known. A sky's colour comes out of the same numbers for Phase 7.
    *Not in it, and part of the optics law (Phase 7):* what a gas takes up, which is
    what keeps the Earth some 30 K warmer than its light alone would; clouds and
    dust; and what the ground sends back.
