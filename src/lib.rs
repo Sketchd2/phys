@@ -80,6 +80,7 @@ pub mod shape;
 pub mod film;
 pub mod recipe;
 pub mod render;
+pub mod rounds;
 pub mod scenario;
 pub mod rng;
 pub mod solvers;

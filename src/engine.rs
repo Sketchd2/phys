@@ -568,6 +568,9 @@ pub struct World {
     /// The same, for the same reason: a clock is something the budget made,
     /// not something that happened.
     pub clocks: HashMap<PathKey, Clock>,
+    /// Nodes all of whose contents go round one body, and the step that asks.
+    /// Found afresh each frame. See `rounds.rs`.
+    pub(crate) whole: HashMap<NodeIdx, f64>,
     /// Address to identity. The one index a move has to migrate.
     ///
     /// Every other side table is keyed by [`EntityId`], so `reparent` leaves
@@ -642,6 +645,7 @@ impl World {
             paced_to: NodeIdx::NONE,
             histories: HashMap::new(),
             clocks: HashMap::new(),
+            whole: HashMap::new(),
             identities: HashMap::new(),
             next_entity: 1,
             stats: EngineStats::default(),
@@ -1715,6 +1719,7 @@ impl World {
         self.derive_layouts();
         self.approach();
         self.hold();
+        self.look_round();
         let tasks = self.survey(horizon);
         let bytes = self.tree.detail_bytes();
         let plan = self.budget.plan(tasks, bytes);
@@ -2856,7 +2861,16 @@ impl World {
         let mut steps = 0u32;
         while self.tree.nodes[idx.get()].time < horizon && steps < allowance {
             let remaining = horizon - self.tree.nodes[idx.get()].time;
-            let h = if self.tree.nodes[idx.get()].unrest == 0.0 && self.at_rest(idx, remaining) { remaining } else { (self.node_dt(idx) / rate).min(remaining) };
+            let h = if self.tree.nodes[idx.get()].unrest == 0.0 && self.at_rest(idx, remaining) {
+                remaining
+            } else if let Some(step) = self.whole.get(&idx) {
+                // Taken up once for as many of its steps as are allowed.
+                let many = (remaining * rate / step).ceil().clamp(1.0, (allowance - steps) as f64);
+                steps += many as u32 - 1;
+                (many * step / rate).min(remaining)
+            } else {
+                (self.node_dt(idx) / rate).min(remaining)
+            };
             if !(h > 0.0) {
                 break;
             }
@@ -3081,6 +3095,7 @@ impl World {
     /// when it runs it covers all of it. See `Node::carried`.
     fn coast_to(&mut self, horizon: f64) -> usize {
         let mut coasted = 0;
+        self.go_round(horizon);
         for i in 0..self.tree.nodes.len() {
             if !self.tree.nodes[i].alive {
                 continue;
@@ -3146,6 +3161,10 @@ impl World {
     /// the conservation check reported no drift at all, because every
     /// individual step was conserving the energy the previous one had invented.
     pub fn node_dt(&self, idx: NodeIdx) -> f64 {
+        // All of it round one body: what the shortest orbit asks.
+        if let Some(dt) = self.whole.get(&idx) {
+            return *dt;
+        }
         let n = &self.tree.nodes[idx.get()];
         let parts = if n.bodies.is_empty() { n.spec.count } else { n.bodies.len() };
         let flow = n.bodies.iter().map(|b| b.vel.norm()).fold(0.0f64, f64::max);
@@ -3241,7 +3260,11 @@ impl World {
         for &(k, _) in &fluid_slots {
             self.tree.nodes[idx.get()].bodies[k].mass = 0.0;
         }
-        let promoted: Vec<usize> = promoted.into_iter().filter(|k| !fluid_slots.iter().any(|(f, _)| f == k)).collect();
+        // What goes round the rest is carried by its orbit, and this solve is
+        // the rest's: it feels them, and gives them nothing (`rounds.rs`).
+        let goers = self.goers_in(idx);
+        let whole = self.whole.contains_key(&idx);
+        let promoted: Vec<usize> = promoted.into_iter().filter(|k| !fluid_slots.iter().any(|(f, _)| f == k) && !goers.contains(k)).collect();
         // **Solved as it is in space.** A node's contents are kept in its own
         // turning axes — the owner's decision in Phase 5, that a child's place
         // is in its parent's — and every solver is written for things as they
@@ -3466,7 +3489,26 @@ impl World {
                     // observer could resolve the difference.
                     quadrupole: tier >= Tier::Planetary,
                 };
-                solvers::gravity::step_leapfrog(bodies, dt, params)
+                if whole {
+                    crate::rounds::whole(bodies, dt)
+                } else {
+                    let was = crate::rounds::rest(bodies, &goers);
+                    let report = solvers::gravity::step_leapfrog(bodies, dt, params);
+                    // The even part of what the goers did to the rest is given
+                    // with their orbits: here is left what is uneven.
+                    if !goers.is_empty() && was.0 > 0.0 {
+                        let took = if report.dt_used > 0.0 { report.dt_used.min(dt) } else { dt };
+                        let now = crate::rounds::rest(bodies, &goers);
+                        let (dv, by) = (was.1 - now.1, was.2 + was.1.scale(took) - now.2);
+                        for (k, b) in bodies.iter_mut().enumerate() {
+                            if !goers.contains(&k) {
+                                b.vel += dv;
+                                b.pos += by;
+                            }
+                        }
+                    }
+                    report
+                }
             }
             SolverKind::Hydro => {
                 // **The equation of state, applied outside its validity, says
@@ -3851,6 +3893,10 @@ impl World {
                         self.add_heat_to(anc, -(gained + taken));
                     }
                 }
+            } else if whole {
+                // The solve is the account of how they went.
+                let reached = self.tree.nodes[idx.get()].time + report.dt_used.min(dt) / rate;
+                self.tree.hand_back(idx, &before, Some(reached));
             } else {
                 self.tree.apply_body_forces(idx, &before);
                 self.buoy_children(idx, &pulls, &ambient, None);
@@ -3962,6 +4008,9 @@ impl World {
         let physical = self.time_rate_of(idx).physical();
         if let Some(c) = self.clocks.get_mut(&key) {
             c.proper_time += coordinate * physical;
+        }
+        if whole {
+            self.look_round_in(idx);
         }
         report
     }

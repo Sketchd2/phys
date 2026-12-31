@@ -206,6 +206,9 @@ pub struct Node {
     /// measured, a moon advanced 300 km per 3.6-day solve instead of 313,000.
     /// See `Tree::carry` and `Tree::position_at`.
     pub carried: f64,
+    /// What it goes round, if it goes round anything: found afresh each frame
+    /// and never saved. See `rounds.rs`.
+    pub round: Option<crate::rounds::Round>,
     /// The angular velocity of the frame this node is carried in between its
     /// parent's solves, rad/s, root-aligned: its parent's spin where the parent
     /// *holds* it, and zero where it does not.
@@ -573,6 +576,7 @@ impl Tree {
             sheet: None,
             atmosphere: None,
             carried: 0.0,
+            round: None,
             turning: Vec3::ZERO,
             ground: None,
             bubble: 1.0,
@@ -1149,6 +1153,7 @@ impl Tree {
             sheet: None,
             atmosphere: None,
             carried: self.nodes[i.get()].time,
+            round: None,
             turning: Vec3::ZERO,
             ground: None,
             bubble: 1.0,
@@ -1584,7 +1589,7 @@ impl Tree {
     }
 
     /// Carry a node's motion to a world instant: where it is, in closed form,
-    /// at constant velocity and spin. The only thing that moves a node's
+    /// at constant velocity and spin, or along its orbit where it goes round something. The only thing that moves a node's
     /// motion forward. See `Node::carried`.
     pub fn carry(&mut self, i: NodeIdx, instant: f64) {
         let w = self.own_turning(self.nodes[i.get()].parent);
@@ -1593,7 +1598,8 @@ impl Tree {
         if dt > 0.0 && dt.is_finite() {
             let (offset, velocity) = (n.motion.offset, n.motion.velocity);
             n.motion.advance(dt);
-            let (at, v) = carry_in(offset, velocity, w, dt, n.turning != Vec3::ZERO);
+            let (at, v) = carry_on(offset, velocity, w, dt, n.turning != Vec3::ZERO, n.round);
+            n.round = n.round.map(|r| r.after(w, dt));
             n.motion.offset = at;
             n.motion.velocity = v;
             n.carried = instant;
@@ -1681,7 +1687,7 @@ impl Tree {
         if !dt.is_finite() {
             return n.motion.offset;
         }
-        carry_in(n.motion.offset, n.motion.velocity, self.own_turning(n.parent), dt, n.turning != Vec3::ZERO).0
+        carry_on(n.motion.offset, n.motion.velocity, self.own_turning(n.parent), dt, n.turning != Vec3::ZERO, n.round).0
     }
 
     /// Where a node is at an instant relative to an ancestor, root-aligned:
@@ -1707,7 +1713,7 @@ impl Tree {
         if !dt.is_finite() {
             return n.motion.velocity;
         }
-        carry_in(n.motion.offset, n.motion.velocity, self.own_turning(n.parent), dt, n.turning != Vec3::ZERO).1
+        carry_on(n.motion.offset, n.motion.velocity, self.own_turning(n.parent), dt, n.turning != Vec3::ZERO, n.round).1
     }
 
     /// Where a node is at an instant from its parent's centre, root-aligned.
@@ -1745,7 +1751,8 @@ impl Tree {
         let (at, v) = (self.position_at(i, instant), self.velocity_at(i, instant));
         let w = self.own_turning(self.nodes[i.get()].parent);
         let held = self.nodes[i.get()].turning != Vec3::ZERO;
-        let (at, v) = carry_in(at, v + dv, w, since, held);
+        let round = self.nodes[i.get()].round.map(|r| r.after(w, -since));
+        let (at, v) = carry_on(at, v + dv, w, since, held, round);
         let n = &mut self.nodes[i.get()];
         n.motion.offset = at;
         n.motion.velocity = v;
@@ -1961,7 +1968,7 @@ impl Tree {
             n.carried = n.carried.max(instant);
             return;
         }
-        let (at, v) = carry_in(pos, vel, w, since, n.turning != Vec3::ZERO);
+        let (at, v) = carry_on(pos, vel, w, since, n.turning != Vec3::ZERO, n.round.map(|r| r.after(w, -since)));
         n.motion.offset = at;
         n.motion.velocity = v;
     }
@@ -3292,6 +3299,7 @@ impl Tree {
             sheet: None,
             atmosphere: None,
             carried: time,
+            round: None,
             turning: Vec3::ZERO,
             ground: None,
             bubble: self.nodes[i.get()].bubble,
@@ -3738,6 +3746,7 @@ impl Tree {
         {
             let n = &mut self.nodes[node.get()];
             n.parent = new_parent;
+            n.round = None;
             n.slot = new_slot as u32;
             n.motion.offset = offset;
             n.motion.velocity = velocity;
@@ -3863,6 +3872,7 @@ impl Tree {
             sheet: None,
             atmosphere: None,
             carried: n.carried,
+            round: None,
             turning: Vec3::ZERO,
             ground: None,
             bubble: n.bubble,
@@ -3882,6 +3892,7 @@ impl Tree {
         {
             let n = &mut self.nodes[node.get()];
             n.parent = new;
+            n.round = None;
             n.slot = 0;
             n.motion.offset = Vec3::ZERO;
             n.motion.velocity = Vec3::ZERO;
@@ -3943,6 +3954,7 @@ impl Tree {
         {
             let n = &mut self.nodes[only.get()];
             n.parent = parent;
+            n.round = None;
             n.slot = slot;
             n.motion.offset = offset;
             n.motion.velocity = velocity;
@@ -4332,6 +4344,15 @@ pub fn turning_carry(w: Vec3, r: Vec3, v: Vec3, dt: f64) -> (Vec3, Vec3) {
     let turn = crate::math::Quat::from_rate(w, dt);
     let at = turn.rotate(at);
     (at, w.cross(at) + turn.rotate(rel))
+}
+
+/// [`carry_in`], or along an orbit for a loose thing that goes round something
+/// (`round` as it is at the start).
+fn carry_on(x: Vec3, v: Vec3, w: Vec3, dt: f64, held: bool, round: Option<crate::rounds::Round>) -> (Vec3, Vec3) {
+    match round {
+        Some(r) if !held && dt != 0.0 => r.carry(x, v, w, dt),
+        _ => carry_in(x, v, w, dt, held),
+    }
 }
 
 /// Carry a place and a velocity in a frame turning at `w` (in its own axes)
