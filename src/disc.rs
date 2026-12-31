@@ -17,14 +17,14 @@
 //! **In a world** each ring is a node ([`Piece`]), as a sea or an air is: a child of
 //! what holds the star, centred on it and going where it goes.
 
-use crate::induction::erf;
+use crate::induction::{erf, erf_fast};
 use crate::engine::World;
 use crate::ids::NodeIdx;
 use crate::math::Vec3;
 use crate::state::{Body, Composition, Matter};
 use crate::units::{C, G, H_PLANCK, K_B, SIGMA_SB};
 use crate::wire::{Reader, Result, Writer};
-use std::f64::consts::PI;
+use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 /// Where a node lies when it is a piece of a disc. It goes round with its ring.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -171,12 +171,20 @@ pub fn lit(star: f64, rings: &[Ring], sun: Shine) -> Vec<f64> {
     }
     let kelvin = sun.kelvin();
     let high = 4.0 / (3.0 * PI) * sun.radius;
-    // Its thickness over its distance; and what stands along a level line through its middle.
-    let slabs: Vec<(f64, f64, f64)> = rings.iter().map(|r| {
-        let (at, h) = (r.place.at(), r.thickness(star));
-        (at, h, r.opacity(kelvin).0 / ((2.0 * PI).sqrt() * h) * (r.place.outer - r.place.inner))
+    // How thick it lies at its edges, evenly between one ring and the next, or each would be a stair with its face to the star.
+    let lies: Vec<(f64, f64)> = rings.iter().map(|r| (r.place.at(), r.thickness(star) / r.place.at())).collect();
+    let edge = |k: usize, r: f64| {
+        let ((a, x), (b, y)) = (lies[k - 1], lies[k]);
+        r * x * (y / x).powf((r / a).ln() / (b / a).ln())
+    };
+    // Where it begins and ends, how thick it is at each, and what stands along a level line through its middle.
+    let slabs: Vec<(f64, f64, f64, f64, f64)> = rings.iter().enumerate().map(|(k, r)| {
+        let (a, b) = (r.place.inner, r.place.outer);
+        let from = if k > 0 { edge(k, a) } else { a * lies[k].1 };
+        let to = if k + 1 < rings.len() { edge(k + 1, b) } else { b * lies[k].1 };
+        (a, b, from, to, r.opacity(kelvin).0 / ((2.0 * PI).sqrt() * lies[k].0 * lies[k].1) * (b - a))
     }).collect();
-    let (thin, fat) = slabs.iter().fold((f64::INFINITY, 0.0f64), |(a, b), s| (a.min(s.1 / s.0), b.max(s.1 / s.0)));
+    let (thin, fat) = lies.iter().fold((f64::INFINITY, 0.0f64), |(a, b), s| (a.min(s.1), b.max(s.1)));
     let far = 8.0 * fat + high / slabs[0].0;
     // What a ring takes changes with the angle over a fair part of its thickness, never faster: even steps do.
     let n = (2.0 * far / (0.1 * thin)).ceil().clamp(64.0, 20_000.0) as usize;
@@ -185,9 +193,15 @@ pub fn lit(star: f64, rings: &[Ring], sun: Shine) -> Vec<f64> {
         let rise = -far + (i as f64 + 0.5) * step;
         // A half of the cosine is the share of all ways out that lie at this angle.
         let mut left = sun.light * 0.5 * step / (1.0 + rise * rise).powf(1.5);
-        for (k, (at, h, level)) in slabs.iter().enumerate() {
-            let up = (high + rise * at) / h;
-            let stops = level * (-0.5 * up * up).exp() * (1.0 + rise * rise).sqrt();
+        for (k, (a, b, from, to, level)) in slabs.iter().enumerate() {
+            // In thicknesses up, where the line comes in and where it leaves; and the layer's bell between, evenly.
+            let (u, v) = ((high + rise * a) / from, (high + rise * b) / to);
+            let bell = if (v - u).abs() < 1e-3 {
+                (-0.125 * (u + v) * (u + v)).exp()
+            } else {
+                (0.5 * PI).sqrt() * (erf_fast(v * FRAC_1_SQRT_2) - erf_fast(u * FRAC_1_SQRT_2)) / (v - u)
+            };
+            let stops = level * bell * (1.0 + rise * rise).sqrt();
             let took = -left * (-stops).exp_m1() * (rings[k].place.span / (2.0 * PI));
             takes[k] += took;
             left -= took;
@@ -197,6 +211,50 @@ pub fn lit(star: f64, rings: &[Ring], sun: Shine) -> Vec<f64> {
         }
     }
     takes
+}
+
+/// What goes sideways from ring to ring, and out of the face at each end, through the thick of the disc: W for a difference of one in `T^4`,
+/// for each edge from the innermost to the outermost.
+///
+/// Light goes from grain to grain, and so down the way warmth falls, a third of the way it gets between two for each
+/// share of a difference, but never faster than light (Levermore and Pomraning's limit). Most of it goes near the faces,
+/// where it gets far; past where two thirds of a grain's worth is left above, it is gone. Of a layer that thin all through, nothing goes.
+/// It is a hundredth of what the faces give off, and all the warmth there is in a shadow.
+fn sideways(star: f64, rings: &[Ring]) -> Vec<f64> {
+    let n = rings.len();
+    let lies: Vec<f64> = rings.iter().map(|r| r.thickness(star)).collect();
+    (0..=n).map(|e| {
+        let (a, b) = (e.saturating_sub(1), e.min(n - 1));
+        let (r, s) = (&rings[a], &rings[b]);
+        let (hot, cold) = (r.temperature.max(s.temperature).powi(4), r.temperature.min(s.temperature).powi(4));
+        let light = (0.5 * (hot + cold)).powf(0.25);
+        let (h, t) = (0.5 * (lies[a] + lies[b]), 0.5 * (r.opacity(light).0 + s.opacity(light).0));
+        // Half of it is above the middle: up to where 2/3 are left.
+        let above = |x: f64| 0.5 * t * (1.0 - erf(x * FRAC_1_SQRT_2));
+        if !(above(0.0) > 2.0 / 3.0) {
+            return 0.0;
+        }
+        let (mut lo, mut hi) = (0.0, 8.0);
+        for _ in 0..40 {
+            let mid = 0.5 * (lo + hi);
+            if above(mid) > 2.0 / 3.0 { lo = mid } else { hi = mid }
+        }
+        let edge = if e == 0 { r.place.inner } else { r.place.outer };
+        let wide = edge * r.place.span;
+        if a == b {
+            // The face at an end: it shines as any does.
+            return SIGMA_SB * wide * 2.0 * lo * h;
+        }
+        let apart = s.place.at() - r.place.at();
+        let steep = 2.0 * (hot - cold) / (hot + cold) / apart;
+        let m = 64;
+        let gets: f64 = (0..m).map(|i| {
+            let x = lo * (i as f64 + 0.5) / m as f64;
+            1.0 / (3.0 * t / ((2.0 * PI).sqrt() * h) * (-0.5 * x * x).exp() + steep)
+        }).sum::<f64>() * 2.0 * lo * h / m as f64;
+        // What light holds is 4 sigma T^4 / c, and it goes at c.
+        4.0 * SIGMA_SB * wide * gets / apart
+    }).collect()
 }
 
 /// What the light did in a [`warm`].
@@ -212,37 +270,56 @@ pub struct Warmed {
 /// At the warmth it comes to and not the one it had, as all that shines here is (`World::evolve_matter`): a thin ring
 /// far out comes to its balance in days, and a step may be years.
 ///
-/// Not counted: the light one ring gives another, and what lifting the gas costs as it swells.
+/// Not counted: the light one ring's face throws on another's, and what lifting the gas costs as it swells.
+///
+/// **Whether the shadows are real is not settled.** Each ring here is as high as its warmth holds it, at once. Discs reckoned so fall
+/// into humps that shade what is behind them and walk inward (Watanabe and Lin 2008; Wu and Lithwick 2021), and so does this.
+/// Where the gas is let move, in slices through the disc, some find that it carries the warmth off and the humps die (Melon Fuksman and
+/// Klahr 2022), and some do not. Our own slice ([`crate::solvers::gasgrid`]) with light in it is to say.
 pub fn warm(star: f64, rings: &mut [Ring], sun: Shine, holds: &[f64], dt: f64) -> Warmed {
-    let mut all = Warmed::default();
-    if !(dt > 0.0) {
-        return all;
+    let n = rings.len();
+    if !(dt > 0.0) || n == 0 {
+        return Warmed::default();
     }
     let takes = lit(star, rings, sun);
-    for ((r, light), holds) in rings.iter_mut().zip(takes).zip(holds) {
-        let area = r.place.area();
-        // Warms to `t` in the time, less what the light had left to do it with.
-        let over = |t: f64| {
-            let (sends, keeps) = r.sends(t);
-            holds * (t - r.temperature) + dt * (sends * area - keeps * light)
-        };
-        if !(*holds > 0.0) || over(r.temperature) == 0.0 {
-            continue;
+    let had: Vec<f64> = rings.iter().map(|r| r.temperature).collect();
+    // Each at its own balance with those beside it as they are, and again until none moves: what goes between them is
+    // little beside what each gives off.
+    for _ in 0..200 {
+        let side = sideways(star, rings);
+        let mut moved = 0.0f64;
+        for k in 0..n {
+            let r = &rings[k];
+            if !(holds[k] > 0.0) {
+                continue;
+            }
+            let area = r.place.area();
+            let beside = |e: usize, to: Option<usize>| (side[e], to.map_or(SKY, |j| rings[j].temperature).powi(4));
+            let (inner, outer) = (beside(k, k.checked_sub(1)), beside(k + 1, (k + 1 < n).then_some(k + 1)));
+            // What it takes to be at `t` by the end, less what there was to do it with.
+            let over = |t: f64| {
+                let (sends, keeps) = r.sends(t);
+                let goes = inner.0 * (t.powi(4) - inner.1) + outer.0 * (t.powi(4) - outer.1);
+                holds[k] * (t - had[k]) + dt * (sends * area + goes - keeps * takes[k])
+            };
+            let (mut a, mut b) = (SKY.min(had[k]), r.temperature.max(SKY));
+            while over(b) < 0.0 && b < 1e6 {
+                (a, b) = (b, 2.0 * b);
+            }
+            for _ in 0..50 {
+                let mid = (a * b).sqrt();
+                if over(mid) < 0.0 { a = mid } else { b = mid }
+            }
+            let t = (a * b).sqrt();
+            moved = moved.max((t / r.temperature - 1.0).abs());
+            rings[k].temperature = t;
         }
-        let (mut a, mut b) = (SKY.min(r.temperature), r.temperature.max(SKY));
-        while over(b) < 0.0 && b < 1e6 {
-            (a, b) = (b, 2.0 * b);
+        if moved < 1e-10 {
+            break;
         }
-        for _ in 0..60 {
-            let mid = (a * b).sqrt();
-            if over(mid) < 0.0 { a = mid } else { b = mid }
-        }
-        let t = (a * b).sqrt();
-        all.took += light * dt;
-        all.sent += light * dt - holds * (t - r.temperature);
-        r.temperature = t;
     }
-    all
+    let took = (0..n).filter(|&k| holds[k] > 0.0).map(|k| takes[k] * dt).sum::<f64>();
+    Warmed { took, sent: took - (0..n).map(|k| holds[k] * (rings[k].temperature - had[k])).sum::<f64>() }
 }
 
 /// Radians a second of a round orbit.

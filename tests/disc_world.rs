@@ -145,6 +145,10 @@ fn a_disc_is_told_to_who_looks() {
 fn a_rock_is_dragged_in() {
     let go = |radius: f64, years: f64, lean: f64| {
         let (mut w, star, e, rings) = world(40, 17_000.0, 5.0 * DAY);
+        // With no grains the light goes through and the gas stays as warm as it was: the drag alone is looked at.
+        for c in &rings {
+            w.tree.nodes[c.get()].disc.as_mut().unwrap().ring.grains.clear();
+        }
         let mass = 4.0 / 3.0 * std::f64::consts::PI * radius.powi(3) * 3000.0;
         let ring = rings.iter().map(|c| w.tree.nodes[c.get()].disc.as_ref().unwrap().ring.clone()).find(|r| r.place.inner < AU && r.place.outer > AU).unwrap();
         // The gas within its orbit holds it as well.
