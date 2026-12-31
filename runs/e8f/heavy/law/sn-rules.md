@@ -36,3 +36,16 @@ Neither says anything of white or grey tin or of any energy. The numbers and the
 - Taught on the 35 cells and the eleven of `sn-2.txt` (f35 to f45); kept back by the same rule, their numbers, which now takes f39 and f44 too.
 - **One change:** the starts' room stays the first round's, 153.862 to 780.041 bohr³ an atom (`ROOM=`). It was to be what the taught cells have, and the lone atoms would carry it to 4124, so that most starts would be scattered atoms and not crystals.
 - All else as before, seeds 1 and 2 among it. Both seeds' finds are listed together, as said above.
+
+**A second change, before any find of this round was seen** (a search was begun on the law as it was, and stopped unread): the law's lessons now begin from what a lone atom has (f45), and not from the cells' mean: `LONE=f45 EVEN=1 metal_teach`. Begun from the mean the law can hardly learn that atoms hold together, and was 2.8 eV off the lone atom though it had been shown it.
+It is chosen by the cells kept back, meV an atom off:
+
+| kept back | from the mean (`sn-teach-2-mean.txt`) | from the lone atom (two starts) |
+|---|---|---|
+| crystals unlike the taught | 305 | 122 |
+| the search's finds | 206 | 66 |
+| crystals moved about | 27 | 34 |
+| jumbled | 25 | 41 |
+| slab | 67 | 42 |
+
+Neither column says anything of white tin.

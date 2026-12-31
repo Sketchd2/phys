@@ -83,6 +83,9 @@ pub struct Course {
     /// Whether a box's misses are counted by the size of its own forces ([`evened`]). Atoms pushed together have forces ten times a liquid's, and
     /// counted as they are they are all that is learned: copper's 28 cells went from 2 to 29 meV an atom off when 7 such were taught beside them.
     pub even: bool,
+    /// What an atom has before anything is seen of its neighbours, where the lessons begin: the boxes' mean, if nothing is said. The lessons hardly move it,
+    /// so a law that is to know what an atom by itself has must begin there: tin's, begun at the mean, had a lone atom 0.4 eV above the crystal for 3.3.
+    pub rest: Option<f64>,
 }
 
 impl Course {
@@ -101,6 +104,7 @@ impl Course {
             crowd: None,
             seed: 1,
             even: false,
+            rest: None,
         }
     }
 }
@@ -231,7 +235,7 @@ pub(super) fn lessons(boxes: &[Box], beside: &[Box], alone: &[Solved], two: &[(u
     let count = boxes.iter().map(|b| b.solved.a.at.len()).sum::<usize>() as f64;
     let rest = boxes.iter().map(|b| b.solved.energy).sum::<f64>() / count;
     let near = boxes.iter().map(|b| 2 * pairs(&b.solved.a, course.reach).len()).sum::<usize>() as f64 / count;
-    let mut net = Large::new(course.shape, course.reach, unit, course.crowd.unwrap_or(near), rest, course.seed);
+    let mut net = Large::new(course.shape, course.reach, unit, course.crowd.unwrap_or(near), course.rest.unwrap_or(rest), course.seed);
     let mut stream = Stream::at(course.seed, 1, 0, Purpose::Teaching);
     let mut kept = net.clone();
     let mut way = Descent::new(&net.numbers, course.steps, course.pace);
