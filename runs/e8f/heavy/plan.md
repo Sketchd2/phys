@@ -107,9 +107,10 @@ What the other two added: a few crystals least like anything taught are asked of
 the waves' free energy, zero point included, ranks them and not the still energy; what lies within the errors, the functional's own among them, is given as undecided; and the numbers it stops by are committed before tin's run, and what it found is pushed before it is compared.
 And the orchestrator, who agreed to it: a crystal whose waves do not hold at rest is kept and marked, since heat holds some up, and its free energy beyond the waves decides; the number of atoms grows until two sizes running find nothing lower, or the result says that nothing larger was looked at;
 the functional's own error between crystals must be had without a measured crystal, by a second functional's ranks beside PBE's if by nothing better; and the seeds are committed, each winner to be found from two sets of them at least.
-What it cannot find is said with it: corners that are not square until slanted boxes are there (Pebble), more atoms than were tried.
+What it cannot find is said with it: more atoms than were tried; and a slanted find can be asked of the electrons only when their solver has slanted boxes too (Pebble, begun).
 
-*Built and tried on a made-up law* of atoms that only want to be near one another: from 144 starts of 1, 2 and 4 atoms both closest packings came out lowest, met 73 and 12 times.
+*Built and tried on a made-up law* of atoms that only want to be near one another. With slanted boxes (Pebble's, 31 December) it ended by itself after 1, 2, 3 and 4 atoms, 192 starts in all: both closest packings lowest, the cubic in one atom, met 138 times, the hexagonal in two, met 18.
+Still to do before copper: the crystals least like what was taught, the waves of each, and two sets of seeds, all in the program that runs it.
 
 **Until then one list for every element:** packed cubic, packed hexagonal, body-centred, simple cubic, diamond, and the square post that lies between diamond and body-centred, all free to change their sides. The first five are in every metal's first cells already, so the list
 costs one more kind: some 4 cells, about 2 hours of one machine a metal, and nothing on the law. It is a stand-in and will be said to be one: the last of the six is on it because tin is known to take it.

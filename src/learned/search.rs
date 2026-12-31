@@ -1,19 +1,23 @@
 //! Which crystals a substance takes, found and not given: many arrangements begun at random, each let come to rest on a
 //! law, and like ones counted as one.
 //!
-//! **Nothing is said of any crystal.** A start is so many atoms in a box of three square corners, its room, its sides and the atoms' places
-//! drawn. A share of the starts carry a turning or mirroring drawn at random, by which each atom has a like one: real crystals have
-//! such, and a start that has one keeps it on the way down.
+//! **Nothing is said of any crystal.** A start is so many atoms in a box, its room, its sides, its corners and the atoms' places
+//! drawn. Half the starts carry a turning or mirroring drawn at random, by which each atom has a like one: real crystals have
+//! such, and a start that has one keeps it on the way down. Those are drawn with square corners, which the turnings are of; the rest lean,
+//! for a box with square corners seldom finds out by itself that it should.
 //!
 //! **When to stop is counted.** If one in so many starts ended in a crystal that no other start came to, about that share of
 //! further starts would find one never seen (Good and Turing's estimate). It speaks only for starts drawn in the same way, so it is
 //! kept apart for each number of atoms, with symmetry and without ([`Found::unseen`]).
 //!
-//! **What cannot be found** is what does not fit: more atoms than were tried, or corners that are not square. And what is lowest
+//! **How many atoms** is not said either: one more at a time, until two sizes running find nothing lower ([`grow`]).
+//!
+//! **What cannot be found** is what does not fit: more atoms than were tried. And what is lowest
 //! is lowest *by the law asked*: whether the electrons say so is asked of them after, of the lowest and of the least like what was taught.
 
-use super::crystal::still;
-use super::{shared, sides, Answer, Arrangement};
+use super::crystal::still_leaning;
+use super::network::pairs;
+use super::{leaning, shared, Answer, Arrangement};
 use crate::rng::{Purpose, Stream};
 
 /// How starts are drawn and what counts as one crystal. Every length in bohr, every energy in hartree.
@@ -70,7 +74,7 @@ impl Found {
 pub fn start(way: &Way, kinds: &[usize], alike: bool, number: usize) -> Option<Arrangement> {
     let n = kinds.len();
     let mut s = Stream::at(way.seed, ((n as u128) << 64) | number as u128, alike as u32, Purpose::Structure);
-    'again: for _ in 0..1000 {
+    for _ in 0..1000 {
         let room = s.range(way.room[0], way.room[1]) * n as f64;
         // Sides up to three times one another, all shapes between alike.
         let long: [f64; 3] = std::array::from_fn(|_| s.range(0.0, 3f64.ln()));
@@ -84,6 +88,8 @@ pub fn start(way: &Way, kinds: &[usize], alike: bool, number: usize) -> Option<A
         }
         let by = (room / (long[0] * long[1] * long[2])).cbrt();
         let of = long.map(|x| x * by);
+        // Half a side either way is every way a box can lean: further is the same box again.
+        let lean = if alike { [0.0; 3] } else { [of[0], of[0], of[1]].map(|x| x * s.range(-0.5, 0.5)) };
         let mut at: Vec<[f64; 3]> = Vec::new();
         while at.len() < n {
             let x: [f64; 3] = std::array::from_fn(|_| s.uniform());
@@ -104,28 +110,17 @@ pub fn start(way: &Way, kinds: &[usize], alike: bool, number: usize) -> Option<A
                 orbit.truncate(1);
             }
             for x in orbit {
-                at.push(std::array::from_fn(|k| x[k].rem_euclid(1.0) * of[k]));
+                let x = x.map(|x| x.rem_euclid(1.0));
+                at.push([x[0] * of[0] + x[1] * lean[0] + x[2] * lean[1], x[1] * of[1] + x[2] * lean[2], x[2] * of[2]]);
             }
         }
-        for i in 0..n {
-            for j in 0..=i {
-                if nearest(&at[i], &at[j], &of, i == j) < way.least {
-                    continue 'again;
-                }
-            }
+        let (edge, sides, lean) = leaning(of, lean);
+        let a = Arrangement { edge, sides, lean, kinds: kinds.into(), at };
+        if pairs(&a, way.least).is_empty() {
+            return Some(a);
         }
-        let (edge, sides) = sides(of);
-        return Some(Arrangement { edge, sides, kinds: kinds.into(), at });
     }
     None
-}
-
-/// The nearest that two atoms, or an atom and its own images, come.
-fn nearest(a: &[f64; 3], b: &[f64; 3], of: &[f64; 3], same: bool) -> f64 {
-    if same {
-        return of.iter().fold(f64::INFINITY, |m, x| m.min(*x));
-    }
-    (0..3).map(|k| { let d = a[k] - b[k]; (d - of[k] * (d / of[k]).round()).powi(2) }).sum::<f64>().sqrt()
 }
 
 /// Axes put in each other's place, turned about, and moved by quarters of the box.
@@ -157,7 +152,7 @@ const LOOKED: usize = 32;
 fn near(a: &Arrangement, room: f64) -> Vec<f64> {
     let reach = 1.6 * (LOOKED as f64 * room * 3.0 / (4.0 * std::f64::consts::PI)).cbrt();
     let mut about: Vec<Vec<f64>> = vec![Vec::new(); a.at.len()];
-    for p in super::network::pairs(a, reach) {
+    for p in pairs(a, reach) {
         let r = p.d.iter().map(|x| x * x).sum::<f64>().sqrt();
         about[p.i].push(r);
         about[p.j].push(r);
@@ -166,9 +161,9 @@ fn near(a: &Arrangement, room: f64) -> Vec<f64> {
     (0..LOOKED).map(|i| about.iter().map(|x| x.get(i).copied().unwrap_or(reach)).sum::<f64>() / a.at.len() as f64).collect()
 }
 
-/// `starts` starts for each of `cells` (the kinds of a box's atoms), with symmetry and as many without, each brought to rest on `of`.
+/// `starts` starts with `kinds` in a box, with symmetry and as many without, each brought to rest on `of`, joined to what was `found` before.
 /// The same whatever number of processors does it, if `of` is.
-pub fn search(of: &(dyn Fn(&Arrangement) -> Answer + Sync), way: &Way, cells: &[Vec<usize>], starts: usize) -> Found {
+pub fn search(of: &(dyn Fn(&Arrangement) -> Answer + Sync), way: &Way, kinds: &[usize], starts: usize, found: &mut Found) {
     let pressed = |a: &Arrangement| -> Answer {
         let mut e = of(a);
         let work = way.pressure * a.edge.powi(3);
@@ -176,39 +171,53 @@ pub fn search(of: &(dyn Fn(&Arrangement) -> Answer + Sync), way: &Way, cells: &[
         e.stretch += 3.0 * work;
         e
     };
-    let all: Vec<(usize, bool, usize)> = (0..cells.len()).flat_map(|c| [false, true].into_iter().flat_map(move |alike| (0..starts).map(move |i| (c, alike, i)))).collect();
-    let rested = shared(&all, |&(c, alike, i)| {
-        let begun = start(way, &cells[c], alike, i)?;
-        let n = begun.at.len() as f64;
-        let (a, energy, push) = still(&pressed, &begun, false, way.gentle);
-        let room = a.edge.powi(3) / n;
+    let n = kinds.len();
+    let all: Vec<(usize, bool, usize)> = [false, true].into_iter().flat_map(|alike| (0..starts).map(move |i| (n, alike, i))).collect();
+    let rested = shared(&all, |&(_, alike, i)| {
+        let begun = start(way, kinds, alike, i)?;
+        let (a, energy, push) = still_leaning(&pressed, &begun, false, way.gentle);
+        let room = a.edge.powi(3) / n as f64;
         // Come to rest, and neither flown apart nor fallen into one another.
         let whole = push < way.gentle && energy.is_finite() && room < 4.0 * way.room[1] && room > 0.25 * way.room[0];
-        whole.then(|| (near(&a, room), a, energy / n, room))
+        whole.then(|| (near(&a, room), a, energy / n as f64, room))
     });
-    let mut out = Found::default();
-    for (&(c, alike, i), got) in all.iter().zip(rested) {
-        let who = (cells[c].len(), alike, i);
+    for (who, got) in all.into_iter().zip(rested) {
         let Some((near, at, energy, room)) = got else {
-            out.lost.push(who);
+            found.lost.push(who);
             continue;
         };
         let same = |x: &Crystal| {
             (x.energy - energy).abs() < way.energy && (x.room / room - 1.0).abs() < 3.0 * way.share && share(&x.at) == share(&at)
                 && x.near.iter().zip(&near).all(|(p, q)| (p / q - 1.0).abs() < way.share)
         };
-        match out.crystals.iter_mut().find(|x| same(x)) {
+        match found.crystals.iter_mut().find(|x| same(x)) {
             Some(x) => {
                 x.met.push(who);
                 if at.at.len() < x.at.at.len() {
                     x.at = at;
                 }
             }
-            None => out.crystals.push(Crystal { at, energy, room, met: vec![who], near }),
+            None => found.crystals.push(Crystal { at, energy, room, met: vec![who], near }),
         }
     }
-    out.crystals.sort_by(|a, b| a.energy.total_cmp(&b.energy));
-    out
+    found.crystals.sort_by(|a, b| a.energy.total_cmp(&b.energy));
+}
+
+/// [`search`] with one `unit` of atoms in a box, then two, and on until two sizes running have found nothing lower or `most` are in it. Beside what was found, how
+/// many units were looked at last and whether it ended by itself.
+pub fn grow(of: &(dyn Fn(&Arrangement) -> Answer + Sync), way: &Way, unit: &[usize], starts: usize, most: usize) -> (Found, usize, bool) {
+    let mut found = Found::default();
+    let mut idle = 0;
+    for many in 1..=most {
+        let before = found.crystals.first().map_or(f64::INFINITY, |c| c.energy);
+        search(of, way, &unit.repeat(many), starts, &mut found);
+        let now = found.crystals.first().map_or(f64::INFINITY, |c| c.energy);
+        idle = if now < before - way.energy { 0 } else { idle + 1 };
+        if idle == 2 && now.is_finite() {
+            return (found, many, true);
+        }
+    }
+    (found, most, false)
 }
 
 /// How much of each kind, as whole numbers with nothing common to them.
@@ -221,7 +230,8 @@ fn share(a: &Arrangement) -> Vec<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::network::pairs;
+    use super::super::crystal::still;
+    use super::super::{sides, SQUARE};
     use super::*;
 
     const REACH: f64 = 9.0;
@@ -259,7 +269,7 @@ mod tests {
         };
         let of = of.map(|x| x * d);
         let (edge, sides) = sides(of);
-        Arrangement { edge, sides, kinds: vec![0; at.len()].into(), at: at.iter().map(|x| std::array::from_fn(|k| x[k] * of[k])).collect() }
+        Arrangement { edge, sides, lean: SQUARE, kinds: vec![0; at.len()].into(), at: at.iter().map(|x| std::array::from_fn(|k| x[k] * of[k])).collect() }
     }
 
     #[test]
@@ -278,12 +288,14 @@ mod tests {
         let h = 1e-4;
         let grown = |by: f64| { let mut b = a.clone(); b.edge *= 1.0 + by; b.at.iter_mut().flatten().for_each(|x| *x *= 1.0 + by); pulled(&b).energy };
         assert!(((grown(h) - grown(-h)) / (2.0 * h) - pulled(&a).stretch).abs() < 1e-6);
-        let cells: Vec<Vec<usize>> = [1, 2, 4].map(|n| vec![0; n]).to_vec();
-        let found = search(&pulled, &way(), &cells, 24);
+        let (found, size, ended) = grow(&pulled, &way(), &[0], 24, 6);
+        // One atom makes the one packing, two the other, and three and four nothing lower than either.
+        assert!((3..6).contains(&size) && ended, "{size} {ended}");
         for c in found.crystals.iter().take(6) {
             println!("{:.7} room {:.2} met {} with {} atoms", c.energy, c.room, c.met.len(), c.at.at.len());
         }
         println!("lost {}; unseen {:?}", found.lost.len(), [1, 2, 4].map(|n| (found.unseen(n, false), found.unseen(n, true))));
+        assert_eq!(found.crystals.iter().map(|c| c.at.at.len()).take(2).sum::<usize>(), 3);
         for kind in ["cubic", "hexagonal"] {
             let (b, e, _) = still(&pulled, &laid(kind, 5.0), false, 1e-6);
             let n = b.at.len() as f64;
@@ -293,8 +305,8 @@ mod tests {
             assert!((found.crystals[i].energy - e / n).abs() < 1e-7 && found.crystals[i].met.len() > 1);
         }
         // The same again from the same seed, and other starts from another.
-        let again = search(&pulled, &way(), &cells[1..2], 6);
-        let once = search(&pulled, &way(), &cells[1..2], 6);
+        let some = |atoms: usize| { let mut f = Found::default(); search(&pulled, &way(), &vec![0; atoms], 6, &mut f); f };
+        let (again, once) = (some(2), some(2));
         assert_eq!(again.crystals.iter().map(|c| (c.energy.to_bits(), c.met.clone())).collect::<Vec<_>>(), once.crystals.iter().map(|c| (c.energy.to_bits(), c.met.clone())).collect::<Vec<_>>());
         assert_ne!(start(&way(), &[0, 0], false, 3), start(&Way { seed: 2, ..way() }, &[0, 0], false, 3));
     }
@@ -303,14 +315,15 @@ mod tests {
     #[test]
     fn a_pressure_is_met() {
         let p = 1e-4;
-        let found = search(&pulled, &Way { pressure: p, ..way() }, &[vec![0; 2]], 6);
+        let some = |pressure: f64| { let mut f = Found::default(); search(&pulled, &Way { pressure, ..way() }, &[0; 2], 6, &mut f); f };
+        let found = some(p);
         let c = &found.crystals[0];
         let (n, all) = (c.at.at.len() as f64, c.at.edge.powi(3));
         let bare = pulled(&c.at);
         assert!((-bare.stretch / (3.0 * all) / p - 1.0).abs() < 1e-3, "pushes {:.3e}", -bare.stretch / (3.0 * all));
         assert!((c.energy - (bare.energy + p * all) / n).abs() < 1e-12);
         // It gives by the pressure over its stiffness, had from the law about its rest: its energy for a room a little less and a little more.
-        let free = &search(&pulled, &way(), &[vec![0; 2]], 6).crystals[0];
+        let free = &some(0.0).crystals[0];
         let h = 1e-3;
         let at = |by: f64| { let mut b = free.at.clone(); b.edge *= 1.0 + by; b.at.iter_mut().flatten().for_each(|x| *x *= 1.0 + by); pulled(&b).energy };
         let stiff = (at(h) + at(-h) - 2.0 * at(0.0)) / (h * h) / (9.0 * free.at.edge.powi(3));
