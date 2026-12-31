@@ -1,7 +1,9 @@
 """Video 2, a planet falling together: the third cut (docs/experiments/planet-collapse-edit.py on
 claude/planet-collapse-experiment) again, wide or tall and at the size it was filmed.
 
-    python3 videos/cut_planet.py VERSION1 VERSION2 OUT.mp4 WIDTH HEIGHT
+    python3 videos/cut_planet.py VERSION1 VERSION2 OUT.mp4 WIDTH HEIGHT [PART]
+
+PART is 1 or 2 for one of the two shorts it makes, the first try and the second; without it, both in one.
 
 VERSION1 and VERSION2 are folders of pictures 1280 by 720 named by simulated second. Whole pictures only, taken one, two
 or three at a time and never unevenly: an earlier cut that did otherwise shuddered.
@@ -14,6 +16,7 @@ from captions import NAME, Look, write
 
 P, H, OUT = sys.argv[1:4]
 W_, H_ = map(int, sys.argv[4:6])
+PART = int(sys.argv[6]) if len(sys.argv) > 6 else 0
 F, SWAP = 24, 4370  # the last second of version 1 before the pile is swapped for a ball
 look = Look(W_, H_)
 sec = lambda x: int(x.split('.')[0])
@@ -41,7 +44,7 @@ plan = [(1, rock[0], 1.05)] * 12
 r = rock[::2]
 plan += [(1, x, 1.05 + 0.7 * smooth(k / len(r))) for k, x in enumerate(r)]
 t1 = len(plan) / F
-plan += [(1, ball[0], 1.75)] * 80
+plan += [(1, ball[0], 1.75)] * (164 if PART == 1 else 80)
 t2 = len(plan) / F
 plan += [(2, two[0], 1.0)] * 24
 seq = [x for x in two if sec(x) < 4500][::2] + [x for x in two if 4500 <= sec(x) < 6900] + [x for x in two if sec(x) >= 6900][::3]
@@ -60,12 +63,23 @@ lines = [
     (at(7200), at(10800), 'Nothing tells it to be round.\nIts own weight does that.'),
     (at(11200), end - .4, 'Next: a real surface,\nthen water and air.'),
 ]
+credit = at(11200)
+if PART == 1:
+    plan = plan[:round(t2 * F)]
+    lines = lines[:2] + [(t1, t1 + 3.3, lines[2][2]), (t1 + 3.6, t2 - .4, 'Next: 32,768 rocks\nthat push back when they hit.')]
+    credit = t1 + 3.6
+if PART == 2:
+    plan = plan[round(t2 * F):]
+    lines = [(a - t2, b - t2, s) for a, b, s in lines[3:]]
+    lines[0] = (*lines[0][:2], 'My engine’s second try at a planet:\n32,768 rocks, already gathered.')
+    credit -= t2
+
 
 def corner(n):
     v, name, _ = plan[n]
     s = sec(name)
     left = ('Version 1 · 256 rocks · ' if v == 1 else 'Version 2 (experimental) · 32,768 rocks · ') + f'{s // 3600} h {s % 3600 // 60:02d} min'
-    return left, f'{NAME} · real engine output' + ('\nmade with AI help' if n / F > at(11200) else '')
+    return left, f'{NAME} · real engine output' + ('\nmade with AI help' if n / F > credit else '')
 
 
 write(OUT, look, F, len(plan), lambda n: picture(P if plan[n][0] == 1 else H, *plan[n][1:]), lines, corner)

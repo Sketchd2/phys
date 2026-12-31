@@ -8,6 +8,10 @@ that nobody drew, formed out of a young star's gas. The owner has a plan of five
 
 **The title is "Re: Creation"**, as in *regarding creation* (*the owner, 2026-12-31*). It is what the videos say on screen; the repository and the code are still `phys`.
 
+**YouTube Shorts come first** (*the owner, 2026-12-31*: "YT shorts first, given the length. The planet one will probably be some shorts, then a full video with more details,
+maybe nice high res or something"). So each short is made tall, and the planet is two of them, the first try and the second, before one longer video at a higher resolution, for
+which the runs have to be filmed again.
+
 ## What the last one needs
 
 The world of `PLAY.md` Phase 6, item 19: a star, its gas and dust, and all that comes of them. It may still glow.
