@@ -5747,6 +5747,15 @@ the start of the phase, ahead of the renderer**. In order:
      version they learned it in. *To be settled when it is built:* what becomes of
      the energy in a substance whose rule changes under it, which has to stay in the
      books.
+     **Where two grains meet is part of the metals' strength** (*the owner to Bell,
+     2026-12-31: "For metals, a simple repeating box may be insufficient. We may
+     need to figure out how the forces work where two grains meet, so we may need a
+     few different options in the repeating boxes, to simulate a seam", and of the
+     boxes then laid out: "Add those to the metal strength step"*): pure copper,
+     pure tin, copper with tin in it, a seam of copper and copper, and the same seam
+     with tin in it, the grains' angles drawn and not picked. After the crystals are
+     found (E13). It bears on strength, and in part on conduction; not on melting or
+     boiling.
      *What is stored:* **the melting and boiling points as formulas per compound,
      which the world uses without ever running the molecular simulation** - the
      'derive once, store the shortcut' axiom, at intern and memoised by the
