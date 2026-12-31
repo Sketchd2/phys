@@ -4,7 +4,10 @@ claude/planet-collapse-experiment) again, wide or tall and at the size it was fi
     python3 videos/cut_planet.py VERSION1 VERSION2 OUT.mp4 WIDTH HEIGHT
 
 VERSION1 and VERSION2 are folders of pictures 1280 by 720 named by simulated second. Whole pictures only, taken one, two
-or three at a time and never unevenly: an earlier cut that did otherwise shuddered."""
+or three at a time and never unevenly: an earlier cut that did otherwise shuddered.
+
+Pebble checked the words, 31 December. How long real planets take is from the literature. How many of the rocks that
+splash out fall back was never counted. No temperature goes on the picture: the run's is probably too low."""
 import os, sys
 from PIL import Image
 from captions import Look, write
@@ -50,10 +53,10 @@ lines = [
     (4.6, t1 - .2, 'It looks good, but the rocks\nare passing through each other.'),
     (t1, t2 - .2, 'Then it swaps the whole pile\nfor a finished ball. One step.'),
     (t2 + .3, t2 + 3.4, 'Second try: 32,768 rocks,\nalready gathered in one place.'),
-    (t2 + 3.6, t2 + 7.2, 'Real planets take millions\nof years to get this far.'),
+    (t2 + 3.6, t2 + 7.2, 'Real planets take tens of millions\nof years to gather this much.'),
     (t2 + 7.4, at(4700), 'Now they push back when they hit.'),
     (at(4800), at(5700), 'The crash heats them\nuntil they glow.'),
-    (at(5800), at(7000), 'Some splash back out.\nGravity pulls most of them in again.'),
+    (at(5800), at(7000), 'Some splash back out.\nMany fall in again.'),
     (at(7200), at(10800), 'Nothing tells it to be round.\nIts own weight does that.'),
     (at(11200), end - .4, 'Next: a real surface,\nthen water and air.'),
 ]
