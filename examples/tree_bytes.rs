@@ -1,0 +1,101 @@
+//! What a tree costs to keep, and whether that is enough to have it back.
+//!
+//! For the first video. The page (`viewer/index.html`) shows the size of the tree's developmental state in memory, which
+//! is not what is written down and leaves out what the node round it holds. This saves the world the tree stands in,
+//! throws the world away, reads the save, draws the tree again and compares every piece of it bit for bit.
+//!
+//!     cargo run --release --example tree_bytes
+
+use phys::engine::{default_spec, galaxy, World};
+use phys::ids::NodeIdx;
+use phys::math::v3;
+use phys::morph::{Environment, Program};
+use phys::persist::{decode, encode};
+use phys::solvers::structure::weather;
+use phys::state::{Body, Composition, Matter};
+use phys::units::{Tier, YEAR};
+
+const RADIUS: f64 = 6.371e6;
+
+fn an_earth() -> (World, NodeIdx) {
+    let mut w = World::new(galaxy(0x5EED_5EED, 1e9), 20.0);
+    let root = w.tree.root;
+    w.tree.refine(root);
+    let planet = w.tree.promote(root, 7, default_spec(Tier::Planetary));
+    let n = &mut w.tree.nodes[planet.get()];
+    n.matter = Matter::neutral(5.972e24, RADIUS, 290.0, Composition::crustal());
+    n.spec.count = 8;
+    w.tree.refine(planet);
+    (w, planet)
+}
+
+fn bits(b: &[Body]) -> Vec<u64> {
+    b.iter()
+        .flat_map(|b| {
+            [b.pos.x, b.pos.y, b.pos.z, b.mass, b.radius, b.orientation.w, b.orientation.v.x, b.orientation.v.y, b.orientation.v.z]
+        })
+        .map(f64::to_bits)
+        .collect()
+}
+
+fn kept(name: &str, w: &mut World, tree: NodeIdx, without: usize) {
+    let drawn = bits(w.tree.refine(tree));
+    let pieces = w.tree.nodes[tree.get()].bodies.len();
+    let detail = pieces * std::mem::size_of::<Body>();
+    let state = w.tree.nodes[tree.get()].morphology.as_ref().unwrap().state_bytes();
+    w.tree.coarsen(tree);
+    // Coarsening keeps the list of joints, and a save writes it. A drawing makes it again and never reads it, so it goes
+    // too: what is left is what the tree really comes back from.
+    let joints = encode(w.view()).len();
+    w.tree.nodes[tree.get()].topology = None;
+    let gone = w.tree.nodes[tree.get()].bodies.len();
+    let bytes = encode(w.view());
+    let mut back = World::from_snapshot(decode(&bytes).expect("the save reads back"), 20.0);
+    assert!(back.tree.nodes[tree.get()].bodies.is_empty(), "the save held the pieces themselves");
+    let again = bits(back.tree.refine(tree));
+    let height = back.tree.nodes[tree.get()].morphology.as_ref().unwrap().height();
+    println!(
+        "{name}: with its joints the save is {joints}; {height:.3} m, {pieces} pieces, {detail} bytes drawn, {gone} pieces after coarsening; \
+         state in memory {state}; save {} bytes, of which the tree {}; read back and drawn again: {}",
+        bytes.len(),
+        bytes.len() - without,
+        if again == drawn { "identical, bit for bit" } else { "DIFFERENT" }
+    );
+    if again != drawn {
+        let far = again.iter().zip(&drawn).map(|(a, b)| (f64::from_bits(*a) - f64::from_bits(*b)).abs()).fold(0.0, f64::max);
+        let which = ["x", "y", "z", "mass", "radius", "turn w", "turn x", "turn y", "turn z"];
+        let mut worst = [0.0f64; 9];
+        for (k, (a, b)) in again.iter().zip(&drawn).enumerate() {
+            worst[k % 9] = worst[k % 9].max((f64::from_bits(*a) - f64::from_bits(*b)).abs());
+        }
+        println!("  worst difference in any number {far:.3e}; {} numbers against {}", again.len(), drawn.len());
+        println!("  by kind: {:?}", which.iter().zip(worst).map(|(n, v)| format!("{n} {v:.2e}")).collect::<Vec<_>>());
+    }
+    let here = bits(w.tree.refine(tree));
+    println!("  drawn again in the running world: {}", if here == drawn { "identical" } else { "DIFFERENT" });
+}
+
+fn main() {
+    let (mut w, planet) = an_earth();
+    let without = encode(w.view()).len();
+    let tree = w.tree.promote(planet, 0, default_spec(Tier::Continuum));
+    let n = &mut w.tree.nodes[tree.get()];
+    n.matter = Matter::neutral(60000.0, 6.0, 291.0, Composition::organic());
+    n.spec.count = 4000;
+    n.motion.offset = v3(0.0, 0.0, RADIUS);
+    n.motion.velocity = v3(0.0, 0.0, 0.0);
+    w.plant(tree, Program::Tree, Some(Environment::default()));
+    // The film's tree: 0.1 of a year a picture, and as many pictures.
+    for _ in 0..299 {
+        w.grow_node(tree, 0.1 * YEAR);
+    }
+    println!("gravity {:.3} m/s2", w.tree.gravity_at(tree).norm());
+    kept("grown", &mut w, tree, without);
+    kept("grown, forgotten once already", &mut w, tree, without);
+    for k in 1..=3 {
+        w.tree.refine(tree);
+        let entry = (w.tree.nodes[tree.get()].topology.as_ref().unwrap().joints.iter().filter(|j| j.radius > 0.0).count() as f64 * 0.45) as u32;
+        w.damage(tree, &[weather::lightning(2.0e9, entry)]);
+        kept(&format!("struck {k}"), &mut w, tree, without);
+    }
+}

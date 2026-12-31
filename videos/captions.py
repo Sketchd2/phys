@@ -1,0 +1,66 @@
+"""Words on pictures, for every video alike: one look, wide or tall, at any size.
+
+A video is a list of pictures and a list of captions, each `(from, to, words)` in seconds. `write` lays the words on and
+hands the pictures straight to ffmpeg, so nothing is kept twice."""
+import subprocess
+from PIL import Image, ImageDraw, ImageFont
+
+INTER = '/usr/share/fonts/opentype/inter/'
+
+
+class Look:
+    def __init__(self, w, h):
+        self.w, self.h, self.tall = w, h, h > w
+        self.u = (w / 360 if self.tall else h / 360)  # every size below is for a picture 360 on its short side
+        self.big = ImageFont.truetype(INTER + 'Inter-SemiBold.otf', round(21 * self.u))
+        self.small = ImageFont.truetype(INTER + 'Inter-Medium.otf', round((12 if self.tall else 11) * self.u))
+
+    def layer(self, words):
+        """A caption, once. A phone puts its own words over the bottom fifth of a tall video, so ours stand above that."""
+        o = Image.new('RGBA', (self.w, self.h))
+        d = ImageDraw.Draw(o)
+        foot = self.h * (0.77 if self.tall else 0.945)
+        box = d.multiline_textbbox((self.w / 2, foot), words, font=self.big, anchor='md', align='center', spacing=5 * self.u)
+        if box[0] < 12 * self.u or box[2] > self.w - 12 * self.u:
+            raise SystemExit(f'does not fit {self.w} by {self.h}: {words!r}')
+        d.multiline_text((self.w / 2, foot), words, font=self.big, fill='white', anchor='md', align='center',
+                         spacing=5 * self.u, stroke_width=round(3 * self.u), stroke_fill=(0, 0, 0, 230))
+        return o
+
+    def corners(self, im, left, right):
+        d = ImageDraw.Draw(im)
+        grey, x = (176, 182, 193), 14 * self.u
+        y = self.h * 0.09 if self.tall else 12 * self.u
+        if self.tall:
+            d.text((x, y), left, font=self.small, fill=grey)
+            d.multiline_text((x, y + 17 * self.u), right, font=self.small, fill=grey, spacing=4 * self.u)
+        else:
+            d.text((x, y), left, font=self.small, fill=grey)
+            d.multiline_text((self.w - x, y), right, font=self.small, fill=grey, anchor='ra', align='right', spacing=4 * self.u)
+
+
+def write(out, look, fps, count, picture, captions, corner, crf=18, fade=0.5):
+    """`picture(n)` gives picture n; `corner(n)` the words at its top left and right."""
+    for (a, b, s), (c, _, _) in zip(captions, captions[1:]):
+        assert a < b <= c + 1e-9, f'captions overlap at {s!r}'
+    end = count / fps
+    layers = [(a, b, look.layer(s)) for a, b, s in captions]
+    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{look.w}x{look.h}',
+                          '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', str(crf),
+                          '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], stdin=subprocess.PIPE)
+    for n in range(count):
+        t = n / fps
+        im = picture(n).convert('RGB')
+        assert im.size == (look.w, look.h), im.size
+        look.corners(im, *corner(n))
+        for a, b, o in layers:
+            if a <= t < b:
+                q = min(1, (t - a) / .25 + 0.1, (b - t) / .25)
+                im.paste(o.convert('RGB'), (0, 0), o.getchannel('A').point(lambda v: int(v * q)))
+        if t > end - fade:
+            im = Image.blend(im, Image.new('RGB', im.size), (t - end + fade) / fade)
+        p.stdin.write(im.tobytes())
+    p.stdin.close()
+    if p.wait():
+        raise SystemExit('ffmpeg failed')
+    print(f'{out}: {end:.1f} s, {look.w} by {look.h}')
