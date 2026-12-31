@@ -118,3 +118,17 @@ a finer grid (0.15) asked once for their energy, the crystal's symmetry taken ou
 `learned::atoms` before the crystals counted, both held by a test that fails without them: a perfect crystal is solved without forces and was left out, and is now taken at its finer grid's
 energy with no forces, if its neighbours pull every atom evenly; and that check was itself wrong where neighbours lie at just the distance looked to (c08, c09). A run of 600 lessons
 on 18 cells showed that the program works and nothing more; no score is worth reading until the 35 are in.
+
+## 4. Finding the crystal: the program tried on copper (31 December)
+
+`examples/metal_search.rs` on a throwaway network (16 of the 35 cells, 53 s of teaching, one start), to see that all of it runs. 72 starts of 1 to 3 atoms for each of two seeds, 4.5 minutes in all with the machine shared:
+
+| meV an atom above the lowest | A^3 an atom | atoms | met, seed 1 and 2 | what it is | holds at rest |
+|---|---|---|---|---|---|
+| 0 | 11.95 | 1 | 53, 53 | packed cubic, edge 3.63 A | yes |
+| 7.9 | 11.91 | 2 | 4, 1 | packed hexagonal | yes |
+| 266 | 16.1 | 3 | 3, 1 | | no |
+| 448 | 15.6 | 1 | 11, 12 | simple cubic | no |
+
+The electrons themselves gave the packed cube an edge of 3.631 A. **This is not yet a result:** the network is 284 meV an atom off the four cells kept back, and packed cubic and hexagonal cells were among those it was taught, so copper is a weak trial of the search whatever comes out. It ended after three atoms by the rule
+agreed (two sizes running with nothing lower); nothing larger was looked at.
