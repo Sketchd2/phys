@@ -1,0 +1,4 @@
+group p119 molecules 2 basis top3 functions 362
+part 01 converged true hf -112.4144558143 mp2 -0.4935732080 same-spin -0.1097140797 seconds 40.9 2.4
+part 1 converged true hf -56.2146383594 mp2 -0.2444043413 same-spin -0.0542644754 seconds 18.9 1.4
+part 0 converged true hf -56.1988221847 mp2 -0.2489153931 same-spin -0.0553011437 seconds 18.3 1.4
