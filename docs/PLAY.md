@@ -6093,6 +6093,33 @@ the start of the phase, ahead of the renderer**. In order:
    what keeps the Earth some 30 K warmer than its light alone would; clouds and
    dust; and what the ground sends back.
 
+19. **The reference world is a solar system the engine made.** *The owner,
+   2026-12-31: "We can use a mercury and earth standin for checks, but the simulated
+   reference world must be a fully generated solar system, from initial stellar
+   conditions. I can accept starting post star formation, just to speed things along,
+   and ensure a world actually forms though in the goldilocks zone of the star. It
+   doesn't have to be exactly our sun, but it does need to be a stable star."*
+   *So:* a stated Earth or Mercury stays what a test is held against, and is never the
+   world that is lived in. That one begins with a young star that has formed and the
+   disc round it, of what condensed at each distance (item 16), and everything after
+   is worked out: who meets, what sticks, what melts and sinks, what is left.
+   *The star* holds itself up and burns steadily for as long as a world needs,
+   billions of years, by the engine's own burning and not by being told; which rules
+   out the heaviest.
+   *A world where water can lie:* made sure of by **running discs until one has it, and
+   never by helping one along**. Discs differ by their draw and by how heavy they are;
+   the first that ends with a world whose own light, air and weight let water lie on
+   its ground is kept, with its seed, and how many were tried is said. A disc is
+   dropped early when it can no longer have one.
+   *What it stands on:* items 14 to 17 (orbits, the disc's nodes, what rocks are made
+   of, ores), item 12's law of hits, iron (E12), a magnesium silicate and the
+   sublimation curves (E11), and what an air takes up of light, which is the optics
+   law's and in Phase 7: without it a world like the Earth comes out some 30 K too
+   cold, frozen where it should not be. Once kept it is locked, as E11 has it, and
+   lived in from there. The rehearsals of the planet session are practice.
+   *Open:* whether the disc has its gas, from which giants gather and which drags on
+   small rocks. Nothing here follows it yet.
+
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
 229), and one tree node was given room (900 -> 1100 kg); each is in its commit.
