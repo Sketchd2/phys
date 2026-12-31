@@ -91,6 +91,21 @@ fn a_parcel_at_rest_in_space_leaves_its_turning_planet() {
         w.tree.offset_from(star, parcel, Vec3::ZERO).value - w.tree.offset_from(star, planet, Vec3::ZERO).value
     };
     let start = seen(&w);
+    // The parcel's turning about its planet, through space, by the two nodes' own
+    // places in whichever node holds both: what a parting could lose, with nothing as
+    // large as a star or its distance beside it to hide the loss.
+    let about = |w: &World| {
+        let (q, p) = (&w.tree.nodes[parcel.get()], &w.tree.nodes[planet.get()]);
+        let (x, v) = if q.parent == planet {
+            (q.motion.offset, q.motion.velocity + w.tree.own_turn(planet).cross(q.motion.offset))
+        } else {
+            assert_eq!(q.parent, p.parent);
+            let x = q.motion.offset - p.motion.offset;
+            (x, q.motion.velocity - p.motion.velocity + w.tree.own_turn(q.parent).cross(x))
+        };
+        w.tree.facing(q.parent).rotate(x.cross(v)) * q.matter.mass
+    };
+    let (own, own_spin) = (about(&w), w.tree.nodes[planet.get()].matter.spin);
     w.step_frame(2000.0);
     let system = w.tree.nodes[planet.get()].parent;
     // The books across the frame it parted in, where nothing else was solved.
@@ -117,6 +132,10 @@ fn a_parcel_at_rest_in_space_leaves_its_turning_planet() {
         star.get(),
         w.tree.nodes[parcel.get()].parent.get()
     );
+    let lost = (about(&w) - own).norm() / (p * at.norm());
+    let spun = (w.tree.nodes[planet.get()].matter.spin - own_spin).norm() / (p * at.norm());
+    println!("  about its planet: {lost:.1e} of the parcel's, and the planet's own spin {spun:.1e}");
+    assert!(lost < 1e-6 && spun < 1e-6, "parting moved the parcel's turning about its planet by {lost:e}, the planet's spin by {spun:e}");
     assert_ne!(system, star, "the planet is still the star's child: no system node was made");
     assert_eq!(w.tree.nodes[system.get()].parent, star, "the system node is not the star's child");
     assert_eq!(w.tree.nodes[parcel.get()].parent, system, "the parcel is still the turning planet's child");
