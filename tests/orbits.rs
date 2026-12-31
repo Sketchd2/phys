@@ -243,7 +243,7 @@ fn every_pair_at_once_is_the_tree_with_nothing_left_out() {
         let soft = 1e9;
         let look = 5e9;
         let (a, near) = direct::pulls(n, soft, |i| (b[i].pos, b[i].mass, look));
-        let mut t = Octree::build(&b, GravityParams { theta: 0.0, softening: soft, retarded: false, post_newtonian: false, quadrupole: false });
+        let mut t = Octree::build(&b, GravityParams { theta: 0.0, softening: soft, post_newtonian: false, quadrupole: false });
         let most = b.iter().enumerate().map(|(i, x)| t.acceleration(x.pos, x.vel, i as i32)).collect::<Vec<_>>();
         let size = most.iter().map(|x| x.norm()).fold(0.0, f64::max);
         for (x, y) in a.iter().zip(&most) {
