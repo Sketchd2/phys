@@ -12,8 +12,8 @@ The world of `PLAY.md` Phase 6, item 19: a star, its gas and dust, and all that 
 
 | needed | item | where it stands, 31 December |
 |---|---|---|
-| planets stay on their orbits whatever the budget | 14 | built, its tests running |
-| rocks at their own pace; the disc in sectors | 15 | designed |
+| planets stay on their orbits whatever the budget | 14 | done, in the engine |
+| rocks at their own pace; the disc in sectors | 15 | the first done; rings as nodes built on a branch |
 | the gas: how it lies, drifts, slows, gathers, goes | 20 | on the plan; how it is stirred is the open law |
 | what condenses where, and rocks of more than silica | 16, with E11 and E12 | on the plan; iron and a magnesium silicate are wanted |
 | what a hit does | 12 | depths settled; what motion is lost not yet |
