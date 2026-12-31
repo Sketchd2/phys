@@ -6245,6 +6245,195 @@ stays on decoded bytes.
 *The program is its own crate* (`program/`, a workspace member), so that the
 core crate keeps no dependencies and its wasm32 build.
 
+*Asked for by the owner on 28 December 2026, ahead of the chemistry:* a real-time
+camera that moves around, from the continuum scale up, with tests such as the
+lake watchable through it, even slower than real time; the first version may
+approximate colours, and the intent stays that they are derived. **Built:**
+`phys-view`, whose design, commands and choices are in `docs/VIEWING.md`. The
+three scenarios are drawn through one path from decoded bytes and asserted on by
+their pixels in `program/tests/watched.rs`. *Asked for the same day:* the window on
+one machine and the simulation on another, over the owner's VPN. **Built:**
+`phys-view ... --serve ADDRESS` and `phys-view connect ADDRESS`
+(`docs/VIEWING.md`, "From another machine"). What is left of the phase is the
+optics law below, and the frame rate it must hold, which is still not stated.
+
+**What the viewer found in the engine, put on the plan by the owner on 28
+December 2026.** None of it was caused by the viewer; watching is what showed
+it. Each is written with what was measured, what finishing takes, and which part
+is the owner's to decide. They are items of this phase, because a picture of any
+of these is a picture of something that is not there.
+
+1. **A ground patch advanced by hand flies apart.** In `tests/beach.rs`
+   (`waves_flow_through_a_channel_carved_in_the_sand`) `advance_node(patch, 0.05)`
+   leaves the sand pieces at 899 m/s after two steps, 90 m away after three and
+   1.6e79 m away by the eleventh, and reports the whole 0.05 s as covered. The
+   test passes because its water never reads the pieces. `step_frame` does not
+   show it, because ground at rest is carried and not integrated. The cause is
+   **not measured**. *Finishing it:* find which solver runs away and why it
+   reports the span as covered, then a test that the pieces stay where the
+   recipe puts them.
+2. **Matter stated without its own gravity is heated by it at the first sum.**
+   `Matter::neutral` states a gravitational binding of zero. The first time a
+   planet's detail is summed, which includes a save, the binding is measured,
+   the total is conserved, and the heat pays for the difference:
+
+   ```text
+                            before     after one save   binding found
+     Earth, sea on it       290 K      40,220 K         -1.488e32 J
+     Earth, dry, disturbed  290 K      40,265 K         -1.488e32 J
+     Earth, dry, untouched  290 K         290 K         (the early return)
+     moon, dry, disturbed   250 K       2,053 K         -8.252e28 J
+     Earth, sea, -1.488e32 J stated to begin with: 290 K -> 278 K
+   ```
+
+   So a stated binding removes the jump, but for what the drawing's own
+   potential differs by, which is the open entry in `BACKLOG.md` ("A body leaves
+   the sampler with a temperature and an energy that disagree") and wants the
+   same decision. *The owner's:* whether a planet's binding is derived from its
+   mass and radius when its matter is stated, and which account wins when a
+   drawing disagrees. The viewer keeps its Earth's moon a body to avoid it.
+3. **The sampler enlarges a drawing to relieve a deficit that enlarging makes
+   worse.** `sampler.rs`, step 3: while `U + B - phi <= 0` the positions are
+   scaled by 1.5, up to 32 times. `phi` is negative and goes to zero as the
+   drawing grows, so each turn takes from the budget it means to fill. The
+   "Rocky planet" of `phys::scenario` is drawn with half its 2000 pieces beyond
+   1.5e5 of its radii and one at 1.4e6, moving at 6.7e8 m/s, which is 2.2 times
+   the speed of light; 1.5^32 is 4.3e5. It happens at 1000 pieces and above and
+   not at 512 and below, on every seed tried; without the stated binding, or
+   with a uniform profile, the drawing is sound. *The owner's:* what a drawing
+   does when its matter's energy cannot hold it, since making it bigger is not
+   an answer. *Finishing it:* that, and a test over every scenario that nothing
+   is drawn far outside its node or faster than light. Then the planet goes
+   among the viewer's worlds.
+4. **The ball in `a_ball_loose_in_a_box` is drawn far from itself.** Its eight
+   pieces reach 2.5e4 m from a ball 0.4 m in radius, at 1.3e13 m/s, so the
+   viewer shows a box with no proper ball in it. The test reads the node's
+   motion and not its pieces, so it passes. The same ball stated by itself is
+   drawn inside 0.36 m, so it comes of how the scene is put together. Whether it
+   is item 3's loop is **not measured**; `SampleReport::relaxations` will say.
+5. **The lake, a year on**, is Phase 6's item 9 and stays there. Measured again
+   while watching it: 8.58 kg of water lying flat for the first ten minutes,
+   25.8 kg after a year. The owner's word on 28 December is to leave it for now.
+6. **Six tests fail for want of what they are run with**, apart from the three
+   under Phase 6. `zz_scan` and `zz_wallcheck` panic unless their environment
+   variables are set. On the software graphics driver,
+   `the_gpu_solve_is_the_reference_and_is_repeatable` gives an energy that does
+   not repeat, and `ions_bind_a_water_molecule_with_about_the_right_energy`
+   stops at a wgpu validation error; both did so before this work. Both tests of
+   `gpu/tests/fock.rs` stop at the same kind of error. Not tried on
+   the owner's card. They belong to the electron work.
+
+*Found the same way and already fixed:* ground at rest on a turning planet was
+being stepped as if it were moving (`tests/turning.rs`).
+
+**A sky kept from picture to picture**, the owner's proposal: what is far enough off
+is drawn once into a box round the camera and looked up after that, since far stars do
+not change from one frame to the next, and what they did would be years in arriving.
+Not built. What was measured, after the crowds were given an octree
+(`docs/VIEWING.md`, "How much is drawn"):
+
+- In a galaxy it is most of what is left. Among its clusters a picture 1600 by 1000
+  takes 9 ms on the processor and has the card fill 718 million pixels, nearly all of
+  it the galaxy's soft light, and does so again when nothing but the camera's
+  heading has changed. A kept sky needs neither.
+- How far is far is not a number to choose: a thing stays in the sky while the camera
+  has moved less than a pixel's worth of the way to it since the sky was drawn, 1/1500
+  of its distance on that screen. Standing on a planet that is always. Flying among the
+  clusters it is not, and how often it would be drawn again was not measured.
+- It saves nothing over the Earth as it is, whose world has a sun and a moon and no
+  stars.
+- To be as sharp as the screen, six faces of 2400 pixels square are 276 MB on the card.
+  Less is softer.
+
+*Open:* what a kept sky is where things are seen by the light that has arrived, which
+is the next item: every place then has its own.
+
+**Things where they are, or where the light arriving shows them**, the owner's proposal
+of 28 December: *"Can the viewer have two modes: real position, and light delayed
+position? The final version should also take into account any space time effects on the
+light delay (warping etc)"*. The two modes are built (`docs/VIEWING.md`, "Two ways to
+see"), in flat space. What the final version still needs, none of it done:
+
+**Settled by the owner, 28 December:** *"final version should handle light in any valid
+space time situation."* So it is to be right beside a black hole as well as past a sun,
+and a rule for small bends is not enough.
+
+1. **Light bent and held up by mass, and its colour and strength changed on the way.**
+   What does all of it at once, in any spacetime, is to follow each ray back from the
+   camera along the path light takes there. Where it goes, how long it was on the way
+   and how its colour and strength changed all come of the one path, and so do the
+   cases a rule for each would miss: one thing seen twice or as a ring, light that goes
+   round before it gets away, light that never does.
+   *What it is checked by:* formulas. Far from a mass, the bend `4GM/(c^2 b)`, the delay
+   that goes as the logarithm of it, the ratio of the two places' clocks, and
+   `coords::doppler` for a source that moves; past our sun that is 1.75 seconds of arc, a
+   hundredth of a pixel here. Close to one, the edge of a black hole's shadow at `3
+   sqrt(3) GM/c^2`, and the turned one's formulas beside it.
+   *What the engine does not have:* a spacetime to follow a ray through. It has a
+   potential and what clocks do in it (`(1/γ) · √(1+2Φ/c²) · bubble`), which says nothing
+   of how space is curved, and is the wrong law close to a black hole. One mass by
+   itself has an exact answer, turning or not (Schwarzschild's and Kerr's), out of the
+   mass and spin a node already holds. *Open:* what holds for several at once, where
+   there is no exact answer: a sum of weak ones is right far from all of them, and two
+   black holes close together is a calculation of its own.
+   *Not measured:* what it costs. Every pixel has a path of its own near such a mass,
+   where now a thing is put in one place and drawn there; far from one a straight line is
+   right to under a pixel, and which it is follows from the bend and not from a setting.
+2. **What a time bubble does to light.** `Node::bubble` slows what is in it by decree
+   and has no metric, so nothing says whether light crossing one is held up, bent or
+   changed in colour. What is seen of a thing inside is already slowed, since what is
+   kept is what it did by the world's clock. *The owner's:* whether a bubble counts as a
+   valid spacetime, and if it does, what its metric is.
+3. **The light on things.** A picture has one light, as strong as the camera sees it to
+   be. When a star goes out, a planet it lit goes dark with it on the screen, though the
+   last light still has to go by way of the planet: early by as much longer as that way
+   is. It wants the strength of the light to be worked out for each thing it falls on.
+4. **What happened before the viewer came.** The past is kept by the viewer, so one that
+   connects after a star has gone out does not see it shine on. The engine keeps a past
+   (`World::histories`), for nodes at `Residency::Causal` and as many frames as
+   `history_depth`: at real time, seconds, where the sun's light needs 499 s. The rule
+   the viewer keeps its own by (`program/src/past.rs`) would do there, and it would
+   have to be sent.
+5. **A change in a body that is not a node** is seen when light from the nearest edge of
+   its node comes, and not its own. Where it is seen is by its own light.
+
+*Found on the way, in the engine:* **`World::look` and `World::measure` say things are
+where they are not** wherever the observer is linked to another node than the target's
+parent. The target's kept past is measured from its own parent's centre, the observer's
+offset from the node it is linked to, and one is taken from the other (`engine.rs`, both
+calls of `History::retarded`). Measured: two planets under one star, looked at from one
+to the other, 6.0002e11 m apart, are said to be 3.0002e11 m apart, with half the delay
+and everything a reading takes from them. *Finishing it:* the past put into one frame
+with the observer, as `Known::then` does here, and a test with a formula like those of
+`program/tests/light.rs`. The viewer does not use either call.
+
+**What is seen through clear things**, put on the plan by the owner on 28 December, who
+had asked that the viewer *"draw stuff behind translucent things, as that is still
+'visible'"*. Liquid does (`docs/VIEWING.md`, "What was decided in the building"): water from both sides of its
+surface, and drops. What is left, none of it done:
+
+1. **Clear solids: ice and glass.** Drawn as solid. One crystal of ice is clear and snow
+   is white, of the same substance: which it is comes of how light scatters at the edges
+   of its grains and bubbles. *What it needs:* the optics law below, for how much each
+   substance bends and takes light; and the size and spacing of what scatters in it, which
+   the engine has where a layout was derived (`Recipe::Granular`) and has not for bubbles.
+   *What it is checked by:* a stone behind a pane of one crystal is seen, and behind the
+   same depth of fine grains is not. Drawing it is the lesser part: a drop is a ball, and
+   a box or a slab wants the way through it worked out as well.
+2. **What the bend would bring onto the screen from off it.** Light is bent both ways by a
+   water surface and by drops, by Snell's law, and each ray is followed over the picture
+   already drawn straight on. What is not in that is not seen: off the edge of the screen,
+   and behind something nearer. Most of what a real drop shows is off the screen.
+
+*Already built, asked for by the owner on 28 December:* the bend on the way into water and
+through a drop, which was the second item here. What was written of it was wrong in one
+thing: into water light was bent already, by a rule of thumb that was out by up to 0.16
+radians.
+
+For 2 the general answer is the one the item above needs for mass, each ray followed
+along the way it goes, with a surface as one more thing that turns it: what is built for
+the one should serve the other. *Not measured:* what following rays costs.
+
 **An optics law**, moved here from the chemistry (it was item 10 there) —
 the owner's answer is that the law to use is whichever gives the most accurate
 result per material and surface, computed thoroughly once and stored as that
