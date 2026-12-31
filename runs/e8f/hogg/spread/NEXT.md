@@ -1,8 +1,8 @@
 # Water anew: done. And what is next
 
-**Copper's second part**: share 11 to helper 4 at 01:32 AEST (merged with `-X theirs`); 12 to helper 1 at 02:50, 13 to helper 5 at 02:52, 14 to helper 6 at 03:03; 15 not given yet (helper 2, after share 2). Helper 4 does Plumb's share 10 of stage 1 first.
+**Copper's second part**: share 11 to helper 4 at 01:32 AEST (merged with `-X theirs`); 12 to helper 1 at 02:50, 13 to helper 5 at 02:52, 14 to helper 6 at 03:03; 15 to helper 2 at 03:47: all are given out. Helper 4 does Plumb's share 10 of stage 1 first.
 
-**Stage 1**: shares 1, 3, 4, 5, 6 and 7 are done (4 on `claude/spread-1` at `02004939`; 3 on `claude/spread-4` at `3bbb3eb7`; Plumb split what was left into shares 8, 9 and 10 and expects the end about 05:00 AEST); share 5 (`claude/spread-5` at `062345ef`); helper 5 has share 7 since 01:04. A helper that says ALL DONE gets a share of copper's second part next (11 to 15, `CELLS=cu-3.txt bash runs/e8f/heavy/law/turn.sh N` with `claude/copper-tin` merged in; one a turn, 13.3 GB).
+**Stage 1**: shares 1 to 7 are done (4 on `claude/spread-1` at `02004939`; 3 on `claude/spread-4` at `3bbb3eb7`; Plumb split what was left into shares 8, 9 and 10 and expects the end about 05:00 AEST); share 5 (`claude/spread-5` at `062345ef`); helper 5 has share 7 since 01:04. A helper that says ALL DONE gets a share of copper's second part next (11 to 15, `CELLS=cu-3.txt bash runs/e8f/heavy/law/turn.sh N` with `claude/copper-tin` merged in; one a turn, 13.3 GB).
 
 **31 December 2026, 07:52 AEST: water with rev-vdW-DF2, relativity and the finer basis boils at 393.2 +- 1.6 K and freezes at 346 +- 7** (measured 372.8 and 273.15). Written up in `../cheaper.md`,
 "What came of it". It is no better than vdW-DF2 at boiling and as far off at freezing on the other side, so **the engine's defaults stay as they are**.
