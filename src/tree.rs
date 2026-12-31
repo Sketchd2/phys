@@ -3898,7 +3898,8 @@ impl Tree {
             sheet: None,
             atmosphere: None,
             carried: n.carried,
-            round: None,
+            // It goes round what the one it is put above went round.
+            round: n.round,
             turning: Vec3::ZERO,
             ground: None,
             bubble: n.bubble,
@@ -3977,10 +3978,11 @@ impl Tree {
         let spin_rate = into.rotate(self.angular_velocity(only) - self.angular_velocity(parent));
         let (key, depth, slot) = (self.nodes[level.get()].key, self.nodes[level.get()].depth, self.nodes[level.get()].slot);
         let level_carried = self.nodes[level.get()].carried;
+        let level_round = self.nodes[level.get()].round;
         {
             let n = &mut self.nodes[only.get()];
             n.parent = parent;
-            n.round = None;
+            n.round = level_round;
             n.slot = slot;
             n.motion.offset = offset;
             n.motion.velocity = velocity;

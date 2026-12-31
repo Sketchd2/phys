@@ -1722,6 +1722,9 @@ impl World {
         self.approach();
         self.hold();
         self.look_round();
+        // Before anything is solved: a solve may carry its own node on to the
+        // frame's instant, and what it goes round would never have its push.
+        self.go_round(horizon);
         let tasks = self.survey(horizon);
         let bytes = self.tree.detail_bytes();
         let plan = self.budget.plan(tasks, bytes);
@@ -3097,7 +3100,6 @@ impl World {
     /// when it runs it covers all of it. See `Node::carried`.
     fn coast_to(&mut self, horizon: f64) -> usize {
         let mut coasted = 0;
-        self.go_round(horizon);
         for i in 0..self.tree.nodes.len() {
             if !self.tree.nodes[i].alive {
                 continue;
@@ -8223,10 +8225,11 @@ impl World {
         // Where all goes round one body, the contents are solved as seldom as that
         // asks. What comes or goes finds them where it is itself, or the time
         // between would be solved again with it, or never.
-        let now = self.tree.nodes[node.get()].carried;
-        for side in [self.tree.nodes[node.get()].parent, new_parent] {
-            if self.whole.contains_key(&side) {
-                self.advance_to(side, now, MAX_SUBSTEPS);
+        if let Some((now, old)) = self.tree.nodes.get(node.get()).map(|n| (n.carried, n.parent)) {
+            for side in [old, new_parent] {
+                if self.whole.contains_key(&side) {
+                    self.advance_to(side, now, MAX_SUBSTEPS);
+                }
             }
         }
         let Some(moved) = self.tree.reparent(node, new_parent) else {

@@ -384,6 +384,8 @@ fn bodies_come_back_in_their_own_frame() {
     let was = b.clone();
     let o = Orbits::of(&b, None).unwrap();
     assert!(o.give(&mut b));
+    // To rounding, and not to what relativity makes of a push.
+    assert!((b[4].vel - was[4].vel).norm() < 1e-10, "{:?}", b[4].vel - was[4].vel);
     for (x, y) in b.iter().zip(&was) {
         assert!((x.pos - y.pos).norm() < 1e-2 && (x.vel - y.vel).norm() < 1e-7, "{:?} {:?}", x.pos - y.pos, x.vel - y.vel);
     }

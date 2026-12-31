@@ -265,3 +265,32 @@ fn leave(frame: f64) -> f64 {
     assert!(near > 0.999 && far < 1.001, "{near} to {far}");
     (has.momentum - had.momentum).norm() / (6.0e24 * speed)
 }
+
+/// What goes round a star still pulls its near half harder than its far one, and the
+/// even part comes once: the two halves together go as fast as they should.
+#[test]
+fn what_goes_round_still_raises_a_tide() {
+    let (away, frame) = (2.0e10, 100.0);
+    let go = |mass: f64| {
+        let speed = (G * (SUN + mass) / away).sqrt();
+        let (mut w, p) = star(mass, 7.0e6, v3(away, 0.0, 0.0), v3(0.0, speed, 0.0), 50_000.0);
+        w.pace_fixed(frame);
+        // The even push is given up to now, the uneven as far as the star is solved.
+        for _ in 0..20 { w.step_frame(50_000.0); }
+        let n = &w.tree.nodes[w.tree.root.get()];
+        assert!(w.tree.nodes[p.get()].round.is_some() && n.time > 0.5 * w.time, "solved to {} of {}", n.time, w.time);
+        (n.bodies[1].vel, n.bodies[2].vel, n.time, w.time)
+    };
+    let mass = 0.009 * SUN;
+    let (with, without) = (go(mass), go(1.0));
+    let apart = (with.0 - with.1).x - (without.0 - without.1).x;
+    let mean = 0.5 * (with.0 + with.1).x;
+    assert_eq!((with.2, with.3), (without.2, without.3));
+    let (solved, t) = (with.2, with.3);
+    let d: f64 = 7.0e8;
+    let (near, far) = (G * mass / (away - d).powi(2), G * mass / (away + d).powi(2));
+    println!("tide: apart {:.5} of what it should be, together {:.5}", apart / ((near - far) * solved), mean / (G * mass / (away * away) * t));
+    assert!((apart / ((near - far) * solved) - 1.0).abs() < 0.01);
+    // Together they are pulled as a point is, but for the pair's own unevenness, 3 d^2 / r^2.
+    assert!((mean / (G * mass / (away * away) * t) - 1.0).abs() < 0.01);
+}

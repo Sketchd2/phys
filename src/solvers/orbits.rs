@@ -381,14 +381,20 @@ impl Orbits {
         if self.met > 0 || bodies.len() != self.bodies.len() + 1 {
             return false;
         }
-        let (q, v) = self.centre_at();
-        bodies[self.heavy].pos = q;
-        bodies[self.heavy].vel = v;
+        let (q, _) = self.centre_at();
+        // The caller's books are of mass times speed, so the heavy one's balances
+        // the others' speeds and not their pushes: taken up and put back every
+        // frame, the difference (3e-8 at the Earth) would be a kick a frame.
+        let mut v = self.middle.1;
         for x in &self.bodies {
+            let own = speed_of(G * self.centre, x.pos, x.vel);
             let b = &mut bodies[x.id as usize];
             b.pos = q + x.pos;
-            b.vel = self.middle.1 + speed_of(G * self.centre, x.pos, x.vel);
+            b.vel = self.middle.1 + own;
+            v -= own.scale(x.mass / self.centre);
         }
+        bodies[self.heavy].pos = q;
+        bodies[self.heavy].vel = v;
         true
     }
 

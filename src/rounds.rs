@@ -207,7 +207,13 @@ impl World {
             Body { pos: self.tree.position_at(c, begin), vel: self.tree.velocity_at(c, begin), mass: n.matter.mass, radius: n.matter.radius, ..Default::default() }
         }).collect();
         self.tree.out_of_own(idx, begin, &mut b);
-        b.push(Body { pos: centre(begin), vel: m.vel, mass: m.mass, radius: m.extent, ..Default::default() });
+        // From the middle and going with it: what it is given is a millionth of a
+        // millionth of how it goes, and would be lost in it.
+        for b in b.iter_mut() {
+            b.pos -= centre(begin);
+            b.vel -= m.vel;
+        }
+        b.push(Body { mass: m.mass, radius: m.extent, ..Default::default() });
         let Some(mut o) = Orbits::of(&b, None) else { return };
         // More turns than can be followed: along the orbit alone, which is exact
         // but for what the others and the middle's unevenness do meanwhile.
@@ -243,6 +249,10 @@ impl World {
             return;
         }
         let heart = b.pop().unwrap();
+        for b in b.iter_mut() {
+            b.pos += centre(horizon);
+            b.vel += m.vel;
+        }
         self.tree.into_own(idx, horizon, &mut b);
         for (&(_, c), b) in m.goers.iter().zip(&b) {
             if !b.pos.is_finite() || !b.vel.is_finite() {
@@ -257,7 +267,7 @@ impl World {
         // And what they did to the middle: a push on all of it alike. Its
         // contents may be behind, so they are moved to where, going on as they then
         // go, they are in the right place at the frame's instant.
-        let (dv, by) = (heart.vel - m.vel, heart.pos - centre(horizon));
+        let (dv, by) = (heart.vel, heart.pos);
         let late = horizon - from;
         let (then, now) = (self.tree.facing_at(idx, from).conjugate(), self.tree.facing_at(idx, horizon).conjugate());
         // A place moved in turning axes changes the speed read in them.

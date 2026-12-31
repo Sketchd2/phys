@@ -100,11 +100,15 @@ fn a_parcel_at_rest_in_space_leaves_its_turning_planet() {
     let p = PARCEL * turn().cross(at).norm();
     let moved_by = (parted.momentum - before.momentum).norm() / p;
     let turned_by = (parted.angular_momentum - before.angular_momentum).norm() / (p * at.norm());
+    // The planet pulls the star in that frame too, a billionth of a metre a second,
+    // and what the star's pieces carry about its centre is kept to a few last places of a double.
+    let last: f64 = w.tree.nodes[star.get()].bodies.iter().map(|b| f64::EPSILON * b.mass * b.vel.norm() * b.pos.norm()).sum::<f64>() / (p * at.norm());
+    println!("  a last place of the star's own is {last:.1e}");
     println!(
         "  across the frame it parted in: momentum moved {moved_by:.1e} and angular momentum {turned_by:.1e} of the parcel's against the frame"
     );
     assert!(moved_by < 1e-6, "parting moved the world's momentum by {moved_by:e} of the parcel's");
-    assert!(turned_by < 1e-6, "parting moved the world's angular momentum by {turned_by:e} of the parcel's");
+    assert!(turned_by < 1e-6 + 8.0 * last, "parting moved the world's angular momentum by {turned_by:e} of the parcel's");
     println!(
         "  after one frame: {} parted, {} system nodes made; the planet's parent is {} (the star is {}), the parcel's {}",
         w.stats.parted,
