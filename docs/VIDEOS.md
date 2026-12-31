@@ -53,3 +53,5 @@ bronze, and the substances' boiling points. They go on beside it and are for liv
 | 31 Dec | Copper's crystal found from random starts, twice, by a law taught on 28 small boxes. The electrons were then asked, at three sizes, and say the same. |
 | 31 Dec | The star that forgot to be pulled: its planet's orbit was right to a hundred-thousandth, and the star stood still every second frame. Only asking whether the near side was pulled harder than the far side showed it. |
 | 31 Dec | A rocket could not leave its planet on a busy computer. The planet was coming apart as fast as the rocket climbed: at that scale nothing had ever given a gas its pressure. |
+| 1 Jan | A tree that snapped at the foot vanished. The ground was looked for in what was left of the tree, there was nothing left, and so the ground was infinitely high and the trunk had already landed. Now it goes over in a second and one falling limb of 61 kg brings down 114 kg more. |
+| 1 Jan | A tree came back from its save 2.7 mm thinner in the limbs. It had been made out of an eighth of the planet: saving it made the planet lighter, and the tree needed less wood to stand. |
