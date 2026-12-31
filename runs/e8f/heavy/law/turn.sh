@@ -12,12 +12,13 @@ cargo build --profile fast --example metal_cell 2>&1 | tail -1
 export RELATIVISTIC=1
 # Seconds a cell of this kind may take: l has eight atoms, m and s four or so, c is a perfect crystal.
 long() { local k=${1:0:1} w; w=$(awk -v k=$k '$1==k && $2>m {m=$2} END {if (m) print int(1.2*m)}' $KEPT); [ -n "$w" ] && echo $w && return; case $k in l) echo 6100;; c) echo 1800;; *) echo 3900;; esac; }
-left=0
+left=0; begun=0
 while read -r kind names; do
   for c in $names; do
     grep -q "^cell $c " $OUT && continue
-    if [ $((SECONDS - BEGAN + $(long $c))) -gt $ROOM ]; then left=$((left + 1)); continue; fi
-    t=$SECONDS
+    # The first of a turn is begun whatever it may take: there is no turn with more room for it.
+    if [ $begun = 1 ] && [ $((SECONDS - BEGAN + $(long $c))) -gt $ROOM ]; then left=$((left + 1)); continue; fi
+    t=$SECONDS; begun=1
     # Seven of cu-3's fall just past what gives 2, 3 and 3 waves along the sides and got 16 or 18 ways for the others' 9: over two hours, and l45 gave nothing. All have 2, 3 and 3
     # now, their waves no further apart than 0.322 where 0.3 was asked.
     W=apart:0.3@half; case $CELLS/$c in cu-3.txt/l45|cu-3.txt/l47|cu-3.txt/l51|cu-3.txt/l57|cu-3.txt/l59|cu-3.txt/l61|cu-3.txt/l69) W=2,3,3@half;; esac

@@ -11,12 +11,13 @@ cargo build --profile fast --example metal_cell 2>&1 | tail -1
 export RELATIVISTIC=1
 # Seconds a cell of this kind may take: all have four atoms or fewer; c is a perfect crystal.
 long() { local k=${1:0:1} w; w=$(awk -v k=$k '$1==k && $2>m {m=$2} END {if (m) print int(1.2*m)}' $KEPT); [ -n "$w" ] && echo $w && return; case $k in c) echo 3600;; *) echo 3900;; esac; }
-left=0
+left=0; begun=0
 while read -r kind names; do
   for c in $names; do
     grep -q "^cell $c " $OUT && continue
-    if [ $((SECONDS - BEGAN + $(long $c))) -gt $ROOM ]; then left=$((left + 1)); continue; fi
-    t=$SECONDS
+    # The first of a turn is begun whatever it may take: there is no turn with more room for it.
+    if [ $begun = 1 ] && [ $((SECONDS - BEGAN + $(long $c))) -gt $ROOM ]; then left=$((left + 1)); continue; fi
+    t=$SECONDS; begun=1
     case "$kind" in
       forces) FORCES=1 target/fast/examples/metal_cell $H/sn-1.txt $OUT 1e-4 0.1 0.01 200,24,16 apart:0.3@half $c 9>&- < /dev/null;;
       energy) DENSER=apart:0.15@0.5 target/fast/examples/metal_cell $H/sn-1.txt $OUT 1e-4 0.1 0.01 200,24,16 apart:0.25@half $c 9>&- < /dev/null;;
