@@ -6044,11 +6044,27 @@ the start of the phase, ahead of the renderer**. In order:
    clock of its own, a power of two of the disc's shortest step, by its own years a
    turn, and two of different clocks pull at the quicker one's moments. Reckoned for
    1,000 rocks: nothing gained between 0.7 and 1.0 AU, 2 to 3 times from 0.3 to 3, 8
-   to 24 from 0.3 to 30. The sub-nodes are **rings of the disc, by place**, as a sea
-   and an air are shells: each holds its gas (item 20) and the dust and small stones
-   too many to follow. A rock large enough to matter to its neighbours is the star's
-   and is followed by itself, asking the ring it passes through for its drag; one on
-   a stretched orbit would else cross edges twice a turn for nothing.
+   to 24 from 0.3 to 30. *The tree of it* (the owner, the same day: "Everything is a
+   node, based on the axioms I believe, so the big rocks must be in a sub node under
+   the solar system one correct?" and "would it not be better to have the sub nodes as
+   sectors of the ring, that are moving similarly"):
+   - **The solar system is a node, and what it holds are nodes:** the star, each world,
+     each rock large enough to matter to its neighbours, followed by itself, and the
+     parts of the disc. The star is one of them and not what holds the others.
+   - **The disc's parts are sectors of rings.** A sector goes round with its ring, so
+     what it holds moves alike and it is about as long as it is wide: a ball round it
+     is mostly full, where one round a ring is hollow, and what the engine asks of
+     every node by its ball it can ask of it. It holds its gas (item 20) and the dust
+     and small stones too many to follow. Rings turn at their own speeds, the inner
+     faster, so sectors slide past the next ring's, at a rate known beforehand; a
+     sector as wide as a tenth of its distance would else be drawn out by its own
+     length within a turn or so.
+   - **As fine as it need be:** where nothing sets one part of a ring apart from the
+     rest one description serves all of it, and a ring is cut into sectors where
+     something does, a world going through it or a clump gathering, as a planet's
+     ground is cut where somebody stands.
+   A large rock is not put in a sector: on a stretched orbit it would change sectors
+   many times a turn, for nothing; it asks the one it is passing through for its drag.
 
 16. **Each rock of a disc is made of what condensed where it formed.** *The owner to
    the planet session, 2026-12-31: "can they have different compositions, like a
