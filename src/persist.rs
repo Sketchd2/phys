@@ -627,6 +627,7 @@ pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
     }
     w.f64(m.checkpoint_age);
     w.f64(m.design_mass);
+    w.f64(m.lost);
     // Appended, like everything else: the wire format encodes positions and a
     // reader of an older layout would misread anything inserted above.
     //
@@ -861,6 +862,7 @@ pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
         events,
         checkpoint_age: r.f64()?,
         design_mass: r.f64()?,
+        lost: r.f64()?,
         recipe: {
             let n = r.seq("assembly parts", PART_MIN_BYTES)?;
             let parts = if n == 0 {

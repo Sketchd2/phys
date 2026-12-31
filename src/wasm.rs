@@ -20,8 +20,9 @@ use crate::engine::{default_spec, galaxy, World};
 use crate::ids::NodeIdx;
 use crate::math::{v3, Vec3};
 use crate::morph::{Environment, Program};
+use crate::solvers::fall::foot_of;
 use crate::solvers::structure::{self as st, LoadField, Mechanism};
-use crate::state::Matter;
+use crate::state::{BodyKind, Matter};
 use crate::units::{Tier, YEAR};
 use crate::state::Composition;
 
@@ -53,6 +54,8 @@ pub struct Session {
     /// nothing after, so the live number reads zero while the structure is
     /// visibly coming apart.
     total_broken: u32,
+    /// Floats of standing geometry, before any that fell is appended.
+    standing_floats: usize,
 }
 
 static mut SESSION: Option<Session> = None;
@@ -67,13 +70,35 @@ fn session() -> &'static mut Session {
     }
 }
 
+/// A planet of the Earth's mass and radius for a page's structures to stand on,
+/// with `count` places on it.
+///
+/// They used to be promoted straight out of the galaxy, which was right while
+/// their weight was the constant `G_EARTH`. Once weight was derived from what a
+/// thing is inside (`docs/PLAY.md` D6), they weighed nothing: utilisation read
+/// 0.000 under any growth, and a 50 m/s wind broke nothing in twenty trees.
+fn ground(world: &mut World, count: usize) -> NodeIdx {
+    let root = world.tree.root;
+    world.tree.refine(root);
+    let planet = world.tree.promote(root, 7, default_spec(Tier::Planetary));
+    let n = &mut world.tree.nodes[planet.get()];
+    n.matter = Matter::neutral(EARTH_MASS, EARTH_RADIUS, 290.0, Composition::crustal());
+    n.spec.count = count.max(8);
+    // Rock, and not a gas that nobody described (`Matter::is_pressing_gas`).
+    n.spec.kind = BodyKind::Grain;
+    world.tree.refine(planet);
+    planet
+}
+
+const EARTH_MASS: f64 = 5.972e24;
+const EARTH_RADIUS: f64 = 6.371e6;
+
 /// Create a world with one structure in it, ready to grow.
 #[unsafe(no_mangle)]
 pub extern "C" fn create(seed: u32, program: u32, reservoir_kg: f32, budget: u32) {
     let mut world = World::new(galaxy(seed as u64 | 0x5EED_0000, 1e9), 20.0);
-    let root = world.tree.root;
-    world.tree.refine(root);
-    let node = world.tree.promote(root, 7, default_spec(Tier::Stellar));
+    let planet = ground(&mut world, 1);
+    let node = world.tree.promote(planet, 0, default_spec(Tier::Continuum));
     let prog = match program {
         1 => Program::Coral,
         2 => Program::Tower,
@@ -89,6 +114,8 @@ pub extern "C" fn create(seed: u32, program: u32, reservoir_kg: f32, budget: u32
             _ => Composition::crustal(),
         });
         n.spec.count = budget as usize;
+        n.motion.offset = v3(0.0, 0.0, EARTH_RADIUS);
+        n.motion.velocity = Vec3::ZERO;
     }
     // The environment override is what the node actually grows in, so a
     // planned structure's labour rate has to go *in* it. Setting
@@ -124,6 +151,7 @@ pub extern "C" fn create(seed: u32, program: u32, reservoir_kg: f32, budget: u32
             shake_time: 0.0,
             gust: 0.0,
             total_broken: 0,
+            standing_floats: 0,
         });
     }
 }
@@ -177,8 +205,24 @@ pub extern "C" fn step(years: f32) {
         s.readouts[11] = if out.indeterminate { 1.0 } else { 0.0 };
         s.readouts[12] = out.solver_iterations as f32;
         s.dirty = true;
+        let blowing = [st::weather::wind(s.wind, s.wind_dir)];
+        land(&mut s.world, if s.wind > 0.0 { &blowing } else { &[] }, s.dynamic);
     }
     refresh(s);
+}
+
+/// Let what came away come down, where nobody is watching it fall: years go by in a step of growth, and a fall takes seconds.
+/// Where the page runs in real time it is left to [`shake`].
+fn land(world: &mut World, weather: &[Mechanism], watched: bool) {
+    if watched {
+        return;
+    }
+    for _ in 0..1200 {
+        if world.falling().is_empty() {
+            break;
+        }
+        world.drop_fragments_in(1.0 / 60.0, weather);
+    }
 }
 
 /// Fire a discharge into the structure at a fraction of the way up.
@@ -202,6 +246,7 @@ pub extern "C" fn strike(joules: f32, height_fraction: f32) {
     s.total_broken += out.broken_joints as u32;
     s.readouts[7] += (before - after).max(0.0) as f32;
     s.dirty = true;
+    land(&mut s.world, &[], s.dynamic);
     refresh(s);
 }
 
@@ -238,10 +283,7 @@ fn refresh(s: &mut Session) {
     s.dirty = false;
     let node = s.node;
     let bodies = s.world.tree.refine(node).to_vec();
-    let topo = match s.world.tree.nodes[node.get()].topology.clone() {
-        Some(t) => t,
-        None => return,
-    };
+    let topo = s.world.tree.nodes[node.get()].topology.clone().unwrap_or_default();
 
     // Current stress, so the viewer can colour by how hard each member is
     // working rather than only showing what has already failed.
@@ -273,6 +315,7 @@ fn refresh(s: &mut Session) {
     let (loads, indeterminate, iters) = st::analyse_with(&bodies, &topo, &field);
 
     s.geometry.clear();
+    let foot = foot_of(&topo);
     let mut peak = 0.0f32;
     for i in 0..bodies.len().min(topo.joints.len()) {
         if topo.joints[i].radius <= 0.0 {
@@ -280,24 +323,18 @@ fn refresh(s: &mut Session) {
         }
         let u = loads.get(i).map(|l| l.utilisation).unwrap_or(0.0) as f32;
         peak = peak.max(u);
-        s.geometry.extend_from_slice(&[
-            topo.base[i].x as f32,
-            topo.base[i].y as f32,
-            topo.base[i].z as f32,
-            topo.tip[i].x as f32,
-            topo.tip[i].y as f32,
-            topo.tip[i].z as f32,
-            topo.joints[i].radius as f32,
-            u,
-        ]);
+        push_member(&mut s.geometry, topo.base[i] - foot, topo.tip[i] - foot, topo.joints[i].radius, u);
     }
+    s.standing_floats = s.geometry.len();
+    let members = (s.geometry.len() / 8) as f32;
+    push_fallen(&mut s.geometry, &s.world, |_| Some(Vec3::ZERO));
 
     let n = &s.world.tree.nodes[node.get()];
     let m = n.morphology.as_ref();
     s.readouts[0] = m.map(|m| m.built).unwrap_or(0.0) as f32;
     s.readouts[1] = m.map(|m| m.height()).unwrap_or(0.0) as f32;
     s.readouts[2] = m.map(|m| m.age / YEAR).unwrap_or(0.0) as f32;
-    s.readouts[3] = (s.geometry.len() / 8) as f32;
+    s.readouts[3] = members;
     s.readouts[4] = m.map(|m| m.state_bytes()).unwrap_or(0) as f32;
     s.readouts[5] = peak;
     s.readouts[8] = n.matter.chemical_energy as f32;
@@ -309,6 +346,28 @@ fn refresh(s: &mut Session) {
     s.readouts[6] = s.total_broken as f32;
     s.readouts[14] = m.map(|m| m.events.len()).unwrap_or(0) as f32;
     s.readouts[15] = n.matter.temperature as f32;
+}
+
+/// One member of the geometry a page draws.
+fn push_member(geometry: &mut Vec<f32>, base: Vec3, tip: Vec3, radius: f64, utilisation: f32) {
+    geometry.extend_from_slice(&[base.x as f32, base.y as f32, base.z as f32, tip.x as f32, tip.y as f32, tip.z as f32, radius as f32, utilisation]);
+}
+
+/// What came off the structures, falling and lying, from where `at` says each of them stands.
+///
+/// Drawn at full utilisation while it falls, which is not a stress reading — it is not carrying anything — but it
+/// is what an observer needs to see: this wood is no longer part of a structure. What lies there is wood again.
+fn push_fallen(geometry: &mut Vec<f32>, world: &World, at: impl Fn(NodeIdx) -> Option<Vec3>) {
+    for (pieces, colour) in [(world.falling(), 1.0), (world.fallen(), 0.0)] {
+        for (node, piece) in pieces {
+            let Some(at) = at(*node) else { continue };
+            for ((a, b), j) in piece.members().into_iter().zip(&piece.topo.joints) {
+                if j.radius > 0.0 {
+                    push_member(geometry, a + at, b + at, j.radius, colour);
+                }
+            }
+        }
+    }
 }
 
 /// Pointer to the interleaved member geometry in linear memory.
@@ -434,19 +493,24 @@ pub extern "C" fn shake(seconds: f32) {
     }
 
     let out = s.world.shake(s.node, &mechanisms, dt);
-    s.total_broken += out.broken_joints as u32;
+    let blowing = [st::weather::wind(speed, s.wind_dir)];
+    let fall = s.world.drop_fragments_in(dt, if speed > 0.0 { &blowing } else { &[] });
+    s.total_broken += (out.broken_joints + fall.secondary_breaks) as u32;
+    s.readouts[7] += (out.detached_mass + fall.secondary_mass) as f32;
     s.readouts[12] = out.iterations as f32;
     s.readouts[16] = speed as f32;
     s.readouts[17] = out.displacement as f32;
     s.readouts[18] = (out.kinetic + out.strain) as f32;
     s.readouts[19] = out.displacement_ratio as f32;
     s.readouts[6] = s.total_broken as f32;
-    if out.broken_joints > 0 {
+    if out.broken_joints > 0 || fall.secondary_breaks > 0 {
         s.dirty = true;
         refresh(s);
         return;
     }
     write_deformed(s);
+    s.geometry.truncate(s.standing_floats);
+    push_fallen(&mut s.geometry, &s.world, |_| Some(Vec3::ZERO));
 }
 
 /// Overwrite the geometry buffer with where the structure actually is.
@@ -463,6 +527,7 @@ fn write_deformed(s: &mut Session) {
         Some(t) => t,
         None => return,
     };
+    let foot = foot_of(topo);
     let mut slot = 0usize;
     for i in 0..members.len().min(topo.joints.len()) {
         if topo.joints[i].radius <= 0.0 {
@@ -473,7 +538,7 @@ fn write_deformed(s: &mut Session) {
         if base + 5 >= s.geometry.len() {
             break;
         }
-        let (b, t) = members[i];
+        let (b, t) = (members[i].0 - foot, members[i].1 - foot);
         s.geometry[base] = b.x as f32;
         s.geometry[base + 1] = b.y as f32;
         s.geometry[base + 2] = b.z as f32;
@@ -552,16 +617,14 @@ pub extern "C" fn create_forest(seed: u32, count: u32, extent: f32, budget: u32)
 
     let world_seed = seed as u64 | 0x5EED_0000;
     let mut world = World::new(galaxy(world_seed, 1e9), 20.0);
-    let root = world.tree.root;
-    world.tree.refine(root);
-
     let count = count.clamp(1, 64) as usize;
+    let planet = ground(&mut world, count);
     let per_tree = (budget as usize / count).max(24);
     let mut trees = Vec::with_capacity(count);
     let mut stream = Stream::at(world_seed, 0, 0, Purpose::Structure);
 
     for i in 0..count {
-        let node = world.tree.promote(root, i, default_spec(Tier::Stellar));
+        let node = world.tree.promote(planet, i, default_spec(Tier::Continuum));
         if node.is_none() {
             continue;
         }
@@ -583,6 +646,8 @@ pub extern "C" fn create_forest(seed: u32, count: u32, extent: f32, budget: u32)
             let n = &mut world.tree.nodes[node.get()];
             n.matter = Matter::neutral(reservoir, 6.0, 291.0, Composition::organic());
             n.spec.count = per_tree;
+            n.motion.offset = v3(at.x, at.y, EARTH_RADIUS);
+            n.motion.velocity = Vec3::ZERO;
         }
         world.plant(node, Program::Tree, Some(Environment::default()));
         trees.push(Stand {
@@ -629,7 +694,7 @@ pub extern "C" fn grow_forest(years: f32) {
     for node in nodes {
         f.world.grow_node(node, dt);
     }
-    f.world.stop_dynamics();
+    f.world.stop_swaying();
     refresh_forest(f);
 }
 
@@ -710,7 +775,8 @@ pub extern "C" fn shake_forest(seconds: f32) {
     // for it. This is where a stand becomes more than twenty independent
     // trees: a limb off one of them arrives on the branches below at a speed
     // the ordinary stress calculation has an opinion about.
-    let fall = f.world.drop_fragments(dt);
+    let blowing = [st::weather::wind(f.wind, f.wind_dir)];
+    let fall = f.world.drop_fragments_in(dt, if f.wind > 0.0 { &blowing } else { &[] });
     f.total_broken += (broken + fall.secondary_breaks) as u32;
     f.shed += fall.secondary_mass;
     f.readouts[20] = fall.still_falling as f32;
@@ -720,8 +786,8 @@ pub extern "C" fn shake_forest(seconds: f32) {
         refresh_forest(f);
     } else {
         write_forest_geometry(f);
+        write_debris(f);
     }
-    write_debris(f);
     f.readouts[16] = (f.wind + f.gust.iter().sum::<f64>() / f.gust.len().max(1) as f64) as f32;
     f.readouts[17] = worst_sway;
     f.readouts[5] = worst_util;
@@ -764,6 +830,7 @@ fn refresh_forest(f: &mut Forest) {
         );
         let loads = st::analyse(&bodies, &topo, &field);
 
+        let at = at - foot_of(&topo);
         let start = f.geometry.len();
         let mut peak = 0.0f32;
         for m in 0..bodies.len().min(topo.joints.len()) {
@@ -772,17 +839,7 @@ fn refresh_forest(f: &mut Forest) {
             }
             let u = loads.get(m).map(|l| l.utilisation).unwrap_or(0.0) as f32;
             peak = peak.max(u);
-            let (b, t) = (topo.base[m] + at, topo.tip[m] + at);
-            f.geometry.extend_from_slice(&[
-                b.x as f32,
-                b.y as f32,
-                b.z as f32,
-                t.x as f32,
-                t.y as f32,
-                t.z as f32,
-                topo.joints[m].radius as f32,
-                u,
-            ]);
+            push_member(&mut f.geometry, topo.base[m] + at, topo.tip[m] + at, topo.joints[m].radius, u);
         }
         f.trees[i].drawn = (f.geometry.len() - start) / 8;
         f.trees[i].utilisation = peak;
@@ -807,37 +864,14 @@ fn refresh_forest(f: &mut Forest) {
     f.readouts[5] = worst_util;
     f.readouts[18] = f.trees.len() as f32;
     f.readouts[19] = f.budget as f32;
+    write_debris(f);
 }
 
-/// Append the falling debris to the geometry buffer.
-///
-/// Debris is drawn at full utilisation, which is not a stress reading — it has
-/// none, it is not carrying anything — but it is the honest colour for it: the
-/// thing an observer needs to see is that this wood is no longer part of a
-/// structure.
+/// Append what fell to the geometry buffer.
 fn write_debris(f: &mut Forest) {
     f.geometry.truncate(f.standing_floats);
-    for (node, frag) in f.world.falling() {
-        let Some(at) = f.trees.iter().find(|t| t.node == *node).map(|t| t.at) else {
-            continue;
-        };
-        for (a, b) in frag.dynamics.deformed_members() {
-            if a == b {
-                continue;
-            }
-            let (a, b) = (a + at, b + at);
-            f.geometry.extend_from_slice(&[
-                a.x as f32,
-                a.y as f32,
-                a.z as f32,
-                b.x as f32,
-                b.y as f32,
-                b.z as f32,
-                0.03,
-                1.0,
-            ]);
-        }
-    }
+    let trees = &f.trees;
+    push_fallen(&mut f.geometry, &f.world, |n| trees.iter().find(|t| t.node == n).map(|t| t.at));
 }
 
 /// Overwrite the geometry with where every tree actually is.
@@ -859,6 +893,7 @@ fn write_forest_geometry(f: &mut Forest) {
                 continue;
             }
         };
+        let at = at - foot_of(topo);
         let mut written = 0usize;
         for m in 0..members.len().min(topo.joints.len()) {
             if topo.joints[m].radius <= 0.0 {

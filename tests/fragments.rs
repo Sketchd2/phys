@@ -10,6 +10,7 @@ use phys::math::v3;
 use phys::morph::{Environment, Program, NO_SUPPORT};
 use phys::engine::default_spec;
 use phys::sampler::sample_structured;
+use phys::solvers::fall::Fragment;
 use phys::solvers::structure::*;
 use phys::state::{Composition, Matter};
 use phys::topology::{Material, Member, Topology};
@@ -158,7 +159,7 @@ fn breaking_a_tree_produces_falling_pieces() {
     let mut total = 0.0f64;
     let mut pieces = 0;
     for members in &cut.pieces {
-        let Some(frag) = Fragment::new(&bodies, &topo, members) else {
+        let Some(frag) = Fragment::new(&bodies, &topo, members, None, 291.0) else {
             continue;
         };
         pieces += 1;
@@ -217,7 +218,8 @@ fn a_falling_limb_damages_what_it_lands_on() {
     // 24.6 m — the same wood, 44% more slender — and a slenderer tree buckles
     // in a lighter wind. Measured now: 4733 kg, 24.6 m, which is what 7.9 m^3
     // of wood standing up actually looks like.
-    let out = world.damage(node, &[weather::wind(80.0, v3(1.0, 0.0, 0.0))]);
+    let gale = [weather::wind(80.0, v3(1.0, 0.0, 0.0))];
+    let out = world.damage(node, &gale);
     println!(
         "  the gale broke {} joints into {} falling pieces",
         out.broken_joints, out.detached_pieces
@@ -239,8 +241,9 @@ fn a_falling_limb_damages_what_it_lands_on() {
     let mut secondary_mass = 0.0;
     let mut settled = 0;
     let mut peak = 0.0f64;
-    for _ in 0..400 {
-        let r = world.drop_fragments(0.02);
+    for n in 0..2000 {
+        // It goes on blowing for ten seconds: what it took off is thrown through what stands downwind.
+        let r = world.drop_fragments_in(0.02, if n < 500 { &gale } else { &[] });
         contacts += r.contacts;
         struck += r.struck_members;
         secondary += r.secondary_breaks;
@@ -277,7 +280,9 @@ fn a_falling_limb_damages_what_it_lands_on() {
         secondary > 0,
         "the impacts broke nothing at all, which is not a fall, it is a fade"
     );
-    assert_eq!(settled, 24, "the debris never came to rest");
+    assert!(settled > 0 && world.falling().is_empty(), "{} pieces of {} never came to rest", world.falling().len(), settled + world.falling().len());
+    // And they are still there.
+    assert_eq!(world.fallen().len(), settled);
 }
 
 /// Debris has to stop. A simulation that never lets go of a fallen branch
@@ -294,44 +299,34 @@ fn debris_comes_to_rest() {
     let Some(members) = cut.pieces.iter().max_by_key(|p| p.len()) else {
         panic!("nothing broke");
     };
-    let mut frag = Fragment::new(&bodies, &topo, members).expect("a piece");
+    let mut frag = Fragment::new(&bodies, &topo, members, None, 291.0).expect("a piece");
 
-    use phys::solvers::frame::Dof;
-    let n = frag.dynamics.dynamics.frame.joints.len();
-    // Where the ground is in this structure's own frame: a generated tree is
-    // recentred on its centre of mass, so its foundations are not at zero.
-    let ground = (0..topo.support.len())
-        .filter(|&i| topo.support[i] == NO_SUPPORT && topo.joints[i].radius > 0.0)
-        .map(|i| topo.base[i].z.min(topo.tip[i].z))
-        .fold(f64::INFINITY, f64::min);
-    let start = frag.lowest() - ground;
-    let mut steps = 0;
-    for _ in 0..600 {
-        let mut load = vec![Dof::default(); n];
-        for i in 0..n {
-            let m = frag.dynamics.dynamics.frame.lumped[i].t.z;
-            load[i].t = SURFACE_G.scale(m);
-        }
-        frag.dynamics.dynamics.step(&load, 0.01);
+    let start = frag.lowest();
+    let (mut steps, mut first) = (0, None);
+    for _ in 0..1500 {
+        frag.step(SURFACE_G, &[], &[], 0.01);
         steps += 1;
-        let hits = frag.contacts(&[], &Topology::default(), ground);
-        frag.resolve(&hits, 0.15);
+        if frag.grounded && first.is_none() {
+            first = Some(steps);
+        }
         if frag.at_rest() {
             break;
         }
     }
+    let landed = first.expect("it never reached the ground");
     println!(
-        "  a {:.1} kg piece fell from {start:.2} m and landed after {steps} steps ({:.2} s)",
+        "  a {:.1} kg piece fell from {start:.2} m and landed after {:.2} s and lay still after {:.2}",
         frag.mass(),
+        landed as f64 * 0.01,
         steps as f64 * 0.01
     );
     assert!(frag.at_rest(), "the piece never came to rest");
     // Free fall from that height, as a sanity check that it fell rather than
     // being teleported: t = sqrt(2h/g).
     let expected = (2.0 * start.max(0.0) / 9.80665).sqrt();
-    let took = steps as f64 * 0.01;
+    let took = landed as f64 * 0.01;
     assert!(
-        took > expected * 0.5 && took < expected * 3.0 + 1.0,
+        (took - expected).abs() < 0.05 * expected + 0.02,
         "fell for {took:.2} s; free fall from {start:.2} m is {expected:.2} s"
     );
 }
@@ -382,7 +377,7 @@ fn a_branch_lands_on_the_next_tree() {
         "the crowns have to overlap for this to be a test: {ra} and {rb} at 8 m"
     );
 
-    // And a third, far enough away that nothing should reach it. This is the
+    // And a third, upwind and far enough away that nothing should reach it. This is the
     // control, and it is what makes the *offset* part of the test: a neighbour
     // whose geometry is read without being moved into the falling piece's frame
     // sits on top of the piece instead of beside it, so it gets hit harder
@@ -390,7 +385,7 @@ fn a_branch_lands_on_the_next_tree() {
     // with the offset deleted.
     let far = w.tree.promote(planet, 2, default_spec(Tier::Continuum));
     assert!(!far.is_none());
-    let away = w.tree.nodes[a.get()].motion.offset + v3(60.0, 0.0, 0.0);
+    let away = w.tree.nodes[a.get()].motion.offset + v3(-60.0, 0.0, 0.0);
     {
         let n = &mut w.tree.nodes[far.get()];
         n.matter = Matter::neutral(4000.0, 6.0, 291.0, Composition::organic());
@@ -409,13 +404,14 @@ fn a_branch_lands_on_the_next_tree() {
 
     // 38 m/s before the material was measured and 70 before the geometry was;
     // see `a_falling_limb_damages_what_it_lands_on` for both arithmetics.
-    let out = w.damage(a, &[weather::wind(110.0, v3(1.0, 0.0, 0.15))]);
+    let gale = [weather::wind(110.0, v3(1.0, 0.0, 0.15))];
+    let out = w.damage(a, &gale);
     assert!(out.detached_pieces > 0, "the gale took nothing off the first tree");
     let before = w.tree.nodes[b.get()].morphology.as_ref().unwrap().built;
     let before_far = w.tree.nodes[far.get()].morphology.as_ref().unwrap().built;
 
     for _ in 0..200 {
-        w.drop_fragments(0.05);
+        w.drop_fragments_in(0.05, &gale);
         if w.falling().is_empty() {
             break;
         }
@@ -434,4 +430,145 @@ fn a_branch_lands_on_the_next_tree() {
         "a tree sixty metres away lost {} kg to limbs falling off another one",
         before_far - after_far
     );
+}
+
+/// One straight member standing on the ground, `long` and `wide` in radius, leaning by `lean` radians.
+fn rod(long: f64, wide: f64, lean: f64, foot: phys::math::Vec3) -> (Vec<phys::state::Body>, Topology, f64) {
+    let (bodies, mut topo) = tree(900.0, 800);
+    let density = topo.material.density;
+    let mass = density * std::f64::consts::PI * wide * wide * long;
+    topo.support = vec![NO_SUPPORT];
+    topo.site = vec![0];
+    topo.base = vec![foot];
+    topo.tip = vec![foot + v3(lean.sin(), 0.0, lean.cos()).scale(long)];
+    let mut joint = topo.joints[0];
+    (joint.radius, joint.at, joint.parent, joint.integrity) = (wide, foot, NO_SUPPORT, 1.0);
+    topo.joints = vec![joint];
+    topo.ties.clear();
+    let mut b = bodies[0];
+    (b.mass, b.pos) = (mass, foot + (topo.tip[0] - foot).scale(0.5));
+    (vec![b], topo, mass)
+}
+
+/// A pole let go leaning goes over, about its foot, as fast as a pole does.
+///
+/// Held against the closed form of a rod turning about its foot, `w^2 = 3 g (cos a0 - cos a) / L`. It can be slower by what
+/// its foot's sliding takes and by no more, and it cannot be faster.
+#[test]
+fn a_leaning_pole_goes_over() {
+    let (long, lean) = (10.0, 0.2f64);
+    let (b, t, mass) = rod(long, 0.1, lean, v3(0.0, 0.0, 0.0));
+    let mut f = Fragment::new(&b, &t, &[0], None, 291.0).unwrap();
+    let up = |f: &Fragment| f.turn.rotate(v3(lean.sin(), 0.0, lean.cos())).z;
+    let (e0, g) = (-SURFACE_G.z * mass * f.at.z, -SURFACE_G.z);
+    let mut seconds = 0.0;
+    while up(&f) > 0.5 {
+        f.step(SURFACE_G, &[], &[], 0.005);
+        seconds += 0.005;
+        assert!(!f.at_rest() && seconds < 5.0, "it stood there leaning");
+        let e = f.kinetic_energy() + g * mass * f.at.z;
+        assert!(e < e0 * 1.002, "it gained energy by falling: {e} of {e0}");
+    }
+    let turning = f.turning(f.spin).norm();
+    let hinged = (3.0 * g * (lean.cos() - up(&f)) / long).sqrt();
+    println!("  over to 60 degrees in {seconds:.2} s, turning {turning:.3} rad/s against {hinged:.3} on a hinge");
+    assert!((turning / hinged - 1.0).abs() < 0.05, "{turning} against {hinged}");
+    for _ in 0..6000 {
+        f.step(SURFACE_G, &[], &[], 0.005);
+    }
+    assert!(f.at_rest(), "it never lay still");
+    assert!(up(&f).abs() < 0.02 && (f.at.z - 0.1).abs() < 0.03, "it lies {} up at {} m", up(&f), f.at.z);
+}
+
+/// In the air nothing turns it but what it had: its middle goes as a stone does, and its angular momentum and energy stay.
+#[test]
+fn a_thrown_pole_keeps_what_it_has() {
+    let (b, t, mass) = rod(3.0, 0.02, 0.4, v3(0.0, 0.0, 0.0));
+    let mut f = Fragment::new(&b, &t, &[0], None, 291.0).unwrap();
+    f.at = v3(0.0, 0.0, 100.0);
+    f.vel = v3(3.0, 0.0, 5.0);
+    f.spin = v3(0.3, 2.0, 0.5).scale(mass);
+    let (spin, turned) = (f.spin, 0.5 * f.spin.dot(f.turning(f.spin)));
+    for _ in 0..200 {
+        f.step(SURFACE_G, &[], &[], 0.01);
+    }
+    let should = 100.0 + 5.0 * 2.0 + 0.5 * SURFACE_G.z * 4.0;
+    assert!((f.at.x - 6.0).abs() < 1e-9 && (f.at.z - should).abs() < 0.2, "{:?} against 6 and {should}", f.at);
+    let now = 0.5 * f.spin.dot(f.turning(f.spin));
+    println!("  angular momentum {:.3e} off, energy of turning {:.3e} off", (f.spin - spin).norm() / spin.norm(), now / turned - 1.0);
+    assert!((f.spin - spin).norm() < 0.02 * spin.norm() && (now / turned - 1.0).abs() < 0.02);
+}
+
+/// A tree that snaps at the foot goes over the way the wind blows, and lies there; and the whole of it is off the books of
+/// what stands.
+///
+/// It vanished. The ground was looked for in what was left standing, which was nothing, and came out infinitely high,
+/// so that the piece had landed in the step it broke; and of 1412 kg the 376 of the one member that failed were taken off,
+/// so that a tree of 1036 kg stood there with nothing to draw.
+#[test]
+fn a_tree_that_snaps_at_the_foot_goes_over() {
+    let (mut w, t) = on_an_earth(0x5EED, 9000.0, 6.0, 400);
+    w.plant(t, Program::Tree, Some(Environment::default()));
+    for _ in 0..40 {
+        w.grow_node(t, YEAR);
+    }
+    let stood = w.tree.nodes[t.get()].morphology.as_ref().unwrap().built;
+    let high = w.tree.nodes[t.get()].morphology.as_ref().unwrap().height();
+    let wind = [weather::wind(60.0, v3(1.0, 0.0, 0.0))];
+    let dt = 1.0 / 60.0;
+    let mut n = 0;
+    while w.falling().is_empty() {
+        w.shake(t, &wind, dt);
+        n += 1;
+        assert!(n < 600, "the wind broke nothing");
+    }
+    let (left, off) = (w.tree.nodes[t.get()].morphology.as_ref().unwrap().built, w.falling().iter().map(|(_, f)| f.mass()).sum::<f64>());
+    assert!((left + off - stood).abs() < 1e-9 * stood, "{stood} kg stood, {left} does and {off} fell");
+    assert!(left < 1e-6 * stood, "this is to be a tree that breaks at the foot, and {left} kg stands");
+    let mut seconds = 0.0;
+    let mut over = None;
+    while !w.falling().is_empty() {
+        w.drop_fragments_in(dt, &wind);
+        seconds += dt;
+        let up = |f: &Fragment| f.turn.rotate(v3(0.0, 0.0, 1.0));
+        if let (None, Some((_, f))) = (over, w.falling().first()) {
+            if up(f).z < 0.5 {
+                over = Some(seconds);
+                assert!(up(f).x > 0.8, "it went over against the wind: {:?}", up(f));
+            }
+        }
+        assert!(seconds < 60.0, "it never lay still");
+    }
+    let (_, f) = &w.fallen()[0];
+    let down = f.members().iter().map(|(a, b)| a.z.max(b.z)).fold(0.0, f64::max);
+    println!("  {stood:.0} kg and {high:.1} m high went over in {:.2} s and lay still after {seconds:.1}, {down:.1} m high", over.unwrap());
+    assert!((0.5..4.0).contains(&over.unwrap()), "a tree takes a second or two to go over");
+    assert!(down < 0.6 * high && f.at.x > 1.0, "it lies {down} m high at {:?}", f.at);
+    // And it stays there when the detail of what stood is let go.
+    w.tree.coarsen(t);
+    assert_eq!(w.fallen().len(), 1);
+}
+
+/// What a tree has left is where it was: a limb's loss does not make the rest of it smaller.
+#[test]
+fn what_is_left_of_a_tree_is_where_it_was() {
+    let (mut w, t) = on_an_earth(0x5EED, 4000.0, 6.0, 900);
+    w.plant(t, Program::Tree, Some(Environment::default()));
+    for _ in 0..70 {
+        w.grow_node(t, YEAR);
+    }
+    let placed = |w: &mut World| -> std::collections::BTreeMap<u32, (phys::math::Vec3, phys::math::Vec3)> {
+        w.tree.refine(t);
+        let topo = w.tree.nodes[t.get()].topology.clone().unwrap();
+        let foot = phys::solvers::fall::foot_of(&topo);
+        (0..topo.site.len()).filter(|&i| topo.joints[i].radius > 0.0).map(|i| (topo.site[i], (topo.base[i] - foot, topo.tip[i] - foot))).collect()
+    };
+    let was = placed(&mut w);
+    let out = w.damage(t, &[weather::wind(80.0, v3(1.0, 0.0, 0.0))]);
+    assert!(out.broken_joints > 0 && out.detached_mass > 0.0);
+    let is = placed(&mut w);
+    assert!(is.len() > 10 && is.len() < was.len(), "{} of {} left", is.len(), was.len());
+    let worst = is.iter().map(|(s, (a, b))| (was[s].0 - *a).norm().max((was[s].1 - *b).norm())).fold(0.0, f64::max);
+    println!("  {} of {} members left, {:.0} kg gone; the furthest any of the rest moved is {worst:.1e} m", is.len(), was.len(), out.detached_mass);
+    assert!(worst < 1e-9, "what was left moved by {worst} m");
 }

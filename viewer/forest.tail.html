@@ -75,8 +75,10 @@
     const { n, data } = geometry();
     if (n === 0) return;
 
+    // By what stands, and not by a twig the wind has carried a hundred metres.
+    const standing = Math.min(n, readouts()[3] || n);
     let top = 0, span = 0;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < standing; i++) {
       const o = i * 8;
       top = Math.max(top, data[o + 2], data[o + 5]);
       span = Math.max(span, Math.abs(data[o]), Math.abs(data[o + 1]));

@@ -24,6 +24,7 @@ use crate::math::Vec3;
 use crate::observe::*;
 use crate::sampler::SampleSpec;
 use crate::rng::{Purpose, Stream};
+use crate::solvers::fall::Fragment;
 use crate::solvers::{self, SolverKind};
 use crate::state::{Matter, Body};
 use crate::tree::{Residency, Tree};
@@ -115,8 +116,6 @@ pub struct FallReport {
     pub secondary_breaks: usize,
     /// Mass those breaks brought down, kg.
     pub secondary_mass: f64,
-    /// Members that failed inside a piece while it was falling.
-    pub broken_while_falling: usize,
     /// Pieces that came to rest this step.
     pub settled: usize,
     /// Pieces still in the air.
@@ -128,36 +127,11 @@ pub struct FallReport {
     pub largest_impulse: f64,
 }
 
-/// Where the ground is, in a structure's own frame.
-///
-/// Not zero. A generated structure is recentred on its own centre of mass, so
-/// its foundations sit at whatever negative height that put them; assuming zero
-/// makes debris fall through the floor or land in mid-air depending on the
-/// structure. What anchors a structure is what it is standing on.
-fn ground_of(topo: &crate::topology::Topology) -> f64 {
-    let mut lowest = f64::INFINITY;
-    for i in 0..topo.support.len() {
-        if topo.support[i] == crate::morph::NO_SUPPORT && topo.joints[i].radius > 0.0 {
-            lowest = lowest.min(topo.base[i].z.min(topo.tip[i].z));
-        }
-    }
-    if lowest.is_finite() {
-        lowest
-    } else {
-        topo.base.iter().map(|p| p.z).fold(f64::INFINITY, f64::min)
-    }
-}
-
-/// How long a piece may fall before it is written off as litter. A limb that
-/// has been in the air for this long has either landed somewhere the collision
-/// search cannot see or is falling forever, and neither is worth a frame.
-pub const MAX_FALL_SECONDS: f64 = 12.0;
-
 /// How many pieces may be falling at once. A crown fire breaks thousands of
 /// joints; simulating every twig's descent would spend the whole budget on
 /// debris nobody is looking at, and the mass is already accounted for whether
 /// its fall is drawn or not.
-pub const MAX_FALLING: usize = 24;
+pub const MAX_FALLING: usize = 512;
 
 /// What a run of dynamics did.
 #[derive(Debug, Clone, Default)]
@@ -614,7 +588,8 @@ pub struct World {
     shaking: Vec<(NodeIdx, crate::solvers::structure::DynamicStructure)>,
     /// Pieces that have come away and are still falling, with the node they
     /// fell from.
-    falling: Vec<(NodeIdx, crate::solvers::structure::Fragment)>,
+    falling: Vec<(NodeIdx, Fragment)>,
+    fallen: Vec<(NodeIdx, Fragment)>,
     history_depth: usize,
     /// Patches of ground already asked whether the sea stands over them, by
     /// address, with the epoch they were asked at: measuring a floor is not
@@ -661,6 +636,7 @@ impl World {
             substances: crate::chem::Registry::new(),
             shaking: Vec::new(),
             falling: Vec::new(),
+            fallen: Vec::new(),
             history_depth: 64,
             sheets_assessed: HashMap::new(),
             heat_owed: HashMap::new(),
@@ -5094,7 +5070,8 @@ impl World {
             self.rejected_growth_steps += 1;
             return None;
         }
-        let extent = morph.extent().max(1e-30);
+        // Nothing left standing leaves the ground it stood on, and no smaller a node.
+        let extent = if morph.height() > 0.0 { morph.extent().max(1e-30) } else { node.matter.radius };
         let stored = morph.stored_energy();
         let (morph_built, morph_progress) = (morph.built, morph.progress);
 
@@ -5255,7 +5232,7 @@ impl World {
                 if self.falling.len() >= MAX_FALLING {
                     break;
                 }
-                if let Some(frag) = st::Fragment::new(&bodies, &topo, piece) {
+                if let Some(frag) = Fragment::new(&bodies, &topo, piece, None, ambient) {
                     out.detached_pieces += 1;
                     self.falling.push((idx, frag));
                 }
@@ -5313,7 +5290,10 @@ impl World {
                 }
             }
             node.matter.chemical_energy = m.stored_energy();
-            node.matter.radius = m.extent().max(1e-30);
+            // With nothing left standing the node is still the ground it stood on, and no smaller.
+            if m.height() > 0.0 {
+                node.matter.radius = m.extent().max(1e-30);
+            }
         }
         // The structure it would generate has changed.
         node.bodies.clear();
@@ -5453,7 +5433,7 @@ impl World {
             if self.falling.len() >= MAX_FALLING {
                 break;
             }
-            if let Some(frag) = st::Fragment::new(&bodies, &topo, piece) {
+            if let Some(frag) = Fragment::new(&bodies, &topo, piece, Some(ds), ambient) {
                 out.detached_pieces += 1;
                 self.falling.push((idx, frag));
             }
@@ -5469,7 +5449,8 @@ impl World {
         let mut sites: Vec<u32> = ranked.iter().map(|&(_, s)| s).collect();
         sites.dedup();
         sites.truncate(NOTABLE_BREAKS);
-        let detached: f64 = ranked.iter().map(|&(m, _)| m).sum();
+        // All that came away, and not only the members that broke.
+        let detached: f64 = cut.pieces.iter().flatten().map(|&m| bodies[m as usize].mass).sum();
 
         let structural_mass = self.tree.nodes[idx.get()]
             .morphology
@@ -5485,7 +5466,10 @@ impl World {
                 out.detached_mass = txn.mass_detached;
             }
             node.matter.chemical_energy = m.stored_energy();
-            node.matter.radius = m.extent().max(1e-30);
+            // With nothing left standing the node is still the ground it stood on, and no smaller.
+            if m.height() > 0.0 {
+                node.matter.radius = m.extent().max(1e-30);
+            }
         }
         node.bodies.clear();
         node.topology = None;
@@ -5502,12 +5486,17 @@ impl World {
     }
 
     /// Pieces currently falling from a node.
-    pub fn falling(&self) -> &[(NodeIdx, crate::solvers::structure::Fragment)] {
+    pub fn falling(&self) -> &[(NodeIdx, Fragment)] {
         &self.falling
     }
 
     /// Advance every falling piece, and hand what they hit to the structures
-    /// they hit it with.
+    /// they hit it with, in air that is still.
+    pub fn drop_fragments(&mut self, dt: f64) -> FallReport {
+        self.drop_fragments_in(dt, &[])
+    }
+
+    /// Advance every falling piece in a wind.
     ///
     /// This is what makes a break more than a bookkeeping entry. A limb that
     /// comes away is re-rooted into its own object — its old support index
@@ -5516,157 +5505,64 @@ impl World {
     /// mechanism vocabulary, so what happens next is the same stress
     /// calculation that decides everything else, and a limb heavy enough to
     /// break what it lands on produces another falling limb.
-    pub fn drop_fragments(&mut self, dt: f64) -> FallReport {
-        use crate::solvers::frame::Dof;
+    pub fn drop_fragments_in(&mut self, dt: f64, weather: &[crate::solvers::structure::Mechanism]) -> FallReport {
+        use crate::solvers::fall::Standing;
         use crate::solvers::structure as st;
         let mut report = FallReport::default();
         if self.falling.is_empty() || dt <= 0.0 {
             return report;
         }
+        let mut nodes: Vec<NodeIdx> = self.falling.iter().map(|(n, _)| *n).collect();
+        nodes.sort_unstable_by_key(|n| n.get());
+        nodes.dedup();
 
-        // What the debris is falling onto has to exist. `damage` clears a
-        // node's detail when it breaks something, so without this the
-        // collision test runs against nothing and every piece falls through
-        // the tree it came off.
-        let nodes: Vec<NodeIdx> = {
-            let mut v: Vec<NodeIdx> = self.falling.iter().map(|(n, _)| *n).collect();
-            v.sort_unstable_by_key(|n| n.get());
-            v.dedup();
-            v
-        };
-        let mut struck: HashMap<usize, (Vec<crate::state::Body>, crate::topology::Topology)> =
-            HashMap::new();
-        // The field each of them is actually falling in, derived from what they
-        // are inside rather than assumed. `PLAY.md` D6: the constant goes, and g
-        // comes from the mass and radius of the thing underneath. Gathered here
-        // because the loop below holds `self.falling` mutably.
-        let mut field: HashMap<usize, crate::math::Vec3> = HashMap::new();
-        for node in nodes {
-            let bodies = self.tree.refine(node).to_vec();
-            if let Some(topo) = self.tree.nodes[node.get()].topology.clone() {
-                struck.insert(node.get(), (bodies, topo));
-            }
-            field.insert(node.get(), self.tree.gravity_at(node));
-        }
-
-        // What else a piece falling out of each node could reach. `docs/PLAY.md`
-        // Phase 1 asks for "a branch lands on the next tree", and until this a
-        // piece could strike only the structure it came off: `struck` was keyed
-        // by the falling piece's own node and nothing else was tested. Measured,
-        // on two trees 8 m apart whose crowns overlap by two metres — radius
-        // 10.4 and 10.5 — nine limbs came off one in a gale, made 225 contacts
-        // and struck 160 members, every one of them in the tree they fell from.
-        //
-        // The candidates are the node's siblings, which is where D3's adjacency
-        // index earns its place: the parent already knows what is next to what,
-        // and a sibling with a topology is a thing that can be landed on. Each
-        // carries the offset into the falling piece's frame, so the geometry is
-        // compared in one frame rather than two.
-        //
-        // Index 0 is always the node itself, which is what makes the ground
-        // test — a property of one structure — stay attached to the right one.
-        let mut targets: HashMap<usize, Vec<(NodeIdx, crate::math::Vec3)>> = HashMap::new();
-        for node in self.falling.iter().map(|(n, _)| *n).collect::<Vec<_>>() {
-            if targets.contains_key(&node.get()) {
-                continue;
-            }
-            let mut list = vec![(node, crate::math::Vec3::ZERO)];
+        // What a piece falling out of each node could reach: that node first, and those beside it that hold a structure
+        // (`docs/PLAY.md` Phase 1, "a branch lands on the next tree"), each with how far off it stands. A node with
+        // nothing left standing is still there, for the ground is under its foot.
+        let mut reached: HashMap<usize, Vec<(NodeIdx, Vec3)>> = HashMap::new();
+        for &node in &nodes {
+            let mut list = vec![(node, Vec3::ZERO)];
             let parent = self.tree.nodes[node.get()].parent;
             if !parent.is_none() {
                 let nb = self.tree.neighbourhood(parent);
                 let reach = nb.reach();
-                if let Some(near) = nb.near(self.tree.nodes[node.get()].motion.offset, reach) {
-                    for occ in near {
-                        let crate::neighbourhood::Occupant::Child(c) = occ else { continue };
-                        if c == node || c.is_none() || !self.tree.nodes[c.get()].alive {
-                            continue;
-                        }
-                        if self.tree.nodes[c.get()].topology.is_none()
-                            && self.tree.nodes[c.get()].morphology.is_none()
-                        {
-                            continue;
-                        }
-                        // Where the neighbour sits, seen from the falling
-                        // piece's frame.
-                        let offset = self.tree.separation(node, crate::math::Vec3::ZERO, c, crate::math::Vec3::ZERO);
-                        list.push((c, offset.value));
+                for occ in nb.near(self.tree.nodes[node.get()].motion.offset, reach).into_iter().flatten() {
+                    let crate::neighbourhood::Occupant::Child(c) = occ else { continue };
+                    if c == node || c.is_none() || !self.tree.nodes[c.get()].alive || self.tree.nodes[c.get()].morphology.is_none() {
+                        continue;
                     }
+                    list.push((c, self.tree.separation(node, Vec3::ZERO, c, Vec3::ZERO).value));
                 }
             }
-            for (c, _) in list.iter().skip(1).map(|(c, o)| (*c, *o)).collect::<Vec<_>>() {
-                let bodies = self.tree.refine(c).to_vec();
-                if let Some(topo) = self.tree.nodes[c.get()].topology.clone() {
-                    struck.insert(c.get(), (bodies, topo));
-                }
+            reached.insert(node.get(), list);
+        }
+        let mut drawn: HashMap<usize, (crate::topology::Topology, f64)> = HashMap::new();
+        for &(c, _) in reached.values().flatten() {
+            if !drawn.contains_key(&c.get()) {
+                // `damage` clears a node's detail when it breaks something.
+                self.tree.refine(c);
+                let n = &self.tree.nodes[c.get()];
+                drawn.insert(c.get(), (n.topology.clone().unwrap_or_default(), n.matter.temperature));
             }
-            targets.insert(node.get(), list);
         }
 
-        let mut strikes: Vec<(NodeIdx, u32, crate::math::Vec3)> = Vec::new();
-        for (node, frag) in self.falling.iter_mut() {
-            frag.age += dt;
-            let n = frag.dynamics.dynamics.frame.joints.len();
-            let mut load = vec![Dof::default(); n];
-            // A piece falls in the field of whatever it is inside: Earth's
-            // surface on Earth, a sixth of it on a moon, and essentially nothing
-            // adrift between stars. It used to be 9.80665 m/s^2 down the
-            // structure's own negative z, everywhere.
-            let g = field.get(&node.get()).copied().unwrap_or(crate::math::Vec3::ZERO);
-            for i in 0..n {
-                let m = frag.dynamics.dynamics.frame.lumped[i].t.z;
-                load[i].t = g.scale(m);
-            }
-            let rep = frag.dynamics.dynamics.step(&load, dt);
-            report.broken_while_falling += rep.broken.len();
-
-            let candidates = targets.get(&node.get()).cloned().unwrap_or_default();
-            let mut contacts = Vec::new();
-            for (k, (target, offset)) in candidates.iter().enumerate() {
-                match struck.get(&target.get()) {
-                    Some((bodies, topo)) => contacts.extend(frag.contacts_on(
-                        bodies,
-                        topo,
-                        ground_of(topo),
-                        k as u32,
-                        *offset,
-                    )),
-                    None if k == 0 => contacts.extend(frag.contacts_on(
-                        &[],
-                        &crate::topology::Topology::default(),
-                        0.0,
-                        0,
-                        crate::math::Vec3::ZERO,
-                    )),
-                    None => {}
+        let mut strikes: HashMap<usize, (NodeIdx, Vec<st::Mechanism>)> = HashMap::new();
+        for &node in &nodes {
+            // A piece falls in the field of whatever it is inside: Earth's surface on Earth, a sixth of it on a moon, and
+            // essentially nothing adrift between stars.
+            let g = self.tree.gravity_at(node);
+            let near = &reached[&node.get()];
+            let standing: Vec<Standing> = near.iter().map(|(c, apart)| { let (t, k) = &drawn[&c.get()]; Standing::new(t, *apart, *k) }).collect();
+            for (_, frag) in self.falling.iter_mut().filter(|(n, _)| *n == node) {
+                let fell = frag.step(g, weather, &standing, dt);
+                report.contacts += fell.contacts;
+                for g in fell.gave {
+                    // What a struck member has to bear is the hardest it was pushed.
+                    let hit = near[g.target as usize].0;
+                    strikes.entry(hit.get()).or_insert_with(|| (hit, Vec::new())).1.push(st::Mechanism::PointImpulse { at: g.member, impulse: g.force });
+                    report.largest_impulse = report.largest_impulse.max(g.impulse.norm());
+                    report.struck_members += 1;
                 }
-            }
-            report.contacts += contacts.len();
-            // Derived, not chosen. This was `0.15` with the comment "Wood on
-            // wood: it does not bounce", which is true at the speed it was
-            // tuned at and less true at every other one — the same two pieces
-            // of timber return a third of the approach at a walking pace and a
-            // seventh of it at twenty metres a second. `docs/PLAY.md` D3 is
-            // partly about this constant.
-            //
-            // The speed is the fastest of the contacts rather than the mean:
-            // `resolve` takes one restitution for the whole set, and it is the
-            // hardest contact that decides whether the piece bounces or stays.
-            let closing = contacts
-                .iter()
-                .map(|c| c.closing.abs())
-                .fold(0.0f64, f64::max);
-            let mine = crate::neighbourhood::Resilience::of(&frag.topo.material);
-            let theirs = struck
-                .get(&node.get())
-                .map(|(_, t)| crate::neighbourhood::Resilience::of(&t.material))
-                .unwrap_or(mine);
-            let e = crate::neighbourhood::restitution(&mine, &theirs, closing);
-            for (target, member, impulse) in frag.resolve(&contacts, e) {
-                let hit = candidates
-                    .get(target as usize)
-                    .map(|(n, _)| *n)
-                    .unwrap_or(*node);
-                strikes.push((hit, member, impulse));
             }
         }
 
@@ -5675,24 +5571,7 @@ impl World {
         // structure to answer for them one at a time is both wrong — each
         // answer regenerates the structure and renumbers the members the next
         // impulse was aimed at — and unaffordable, at ninety contacts a step.
-        //
-        // An impulse is also not a force. The mechanism takes a force, and what
-        // a struck member feels is the impulse spread over the step it arrived
-        // in: at fifty steps a second that is fifty times what handing the
-        // impulse over unconverted would suggest, and it is the difference
-        // between a limb that breaks what it lands on and one that settles into
-        // it without a sound.
-        let mut by_node: HashMap<usize, (NodeIdx, Vec<st::Mechanism>)> = HashMap::new();
-        for (node, member, impulse) in strikes {
-            let entry = by_node.entry(node.get()).or_insert_with(|| (node, Vec::new()));
-            entry.1.push(st::Mechanism::PointImpulse {
-                at: member,
-                impulse: impulse.scale(1.0 / dt),
-            });
-            report.largest_impulse = report.largest_impulse.max(impulse.norm());
-            report.struck_members += 1;
-        }
-        let mut ordered: Vec<(usize, (NodeIdx, Vec<st::Mechanism>))> = by_node.into_iter().collect();
+        let mut ordered: Vec<(usize, (NodeIdx, Vec<st::Mechanism>))> = strikes.into_iter().collect();
         ordered.sort_by_key(|(k, _)| *k);
         for (_, (node, mechanisms)) in ordered {
             let out = self.damage(node, &mechanisms);
@@ -5701,16 +5580,29 @@ impl World {
             report.secondary_mass += out.detached_mass;
         }
 
-        // Pieces that have landed and stopped stop being simulated: a branch
-        // lying on the ground is litter, and the node already accounts for its
-        // mass. Keeping it would spend a frame budget on something that has
-        // finished happening.
-        let before = self.falling.len();
-        self.falling
-            .retain(|(_, f)| !f.at_rest() && f.age < MAX_FALL_SECONDS);
-        report.settled = before - self.falling.len();
+        // What has come to rest is done with, and lies there.
+        let mut k = 0;
+        while k < self.falling.len() {
+            if self.falling[k].1.at_rest() {
+                let piece = self.falling.remove(k);
+                self.fallen.push(piece);
+                report.settled += 1;
+            } else {
+                k += 1;
+            }
+        }
         report.still_falling = self.falling.len();
         report
+    }
+
+    /// The pieces that have fallen and lie where they came down.
+    pub fn fallen(&self) -> &[(NodeIdx, Fragment)] {
+        &self.fallen
+    }
+
+    /// Stop what stands from swaying, as when it has grown: what falls goes on falling.
+    pub fn stop_swaying(&mut self) {
+        self.shaking.clear();
     }
 
     /// Stop integrating everything, releasing the dynamic state.

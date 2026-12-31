@@ -330,8 +330,14 @@ pub struct Morphology {
     /// Developmental clock, seconds. Not the same as the node's coordinate
     /// time: a structure that spent a decade in shade is younger than its age.
     pub age: f64,
-    /// Structural mass accumulated, kg.
+    /// Structural mass accumulated, kg: what stands.
     pub built: f64,
+    /// Structural mass that has come off, kg: limbs the event log says are gone.
+    ///
+    /// The rule for its shape is run at the size it *grew to*, which is both together, and what is gone is
+    /// then left out. Run at what stands, a tree that lost a limb came back smaller all over: one of 16.4 m that
+    /// lost a quarter of its wood was 15.2 m the moment after.
+    pub lost: f64,
     /// Completion fraction for planned programs, 0..1. Unused for growth.
     pub progress: f64,
     /// Deviations from the nominal program, replayed at render time.
@@ -377,6 +383,17 @@ pub struct Morphology {
     pub substrate: Composition,
 }
 
+/// What is left of a shape some of which is gone, as shares of the whole of it.
+struct Left {
+    height: f64,
+    /// Of its furthest from its foot.
+    reach: f64,
+    wood: f64,
+}
+
+/// Parts enough to say how high a structure is and how much of it is gone.
+const MEASURING: usize = 256;
+
 impl Morphology {
     /// Seed a new structure. `genome` is derived from the address, so this is
     /// as reproducible as everything else.
@@ -391,6 +408,7 @@ impl Morphology {
             genome,
             age: 0.0,
             built: 0.0,
+            lost: 0.0,
             progress: 0.0,
             events: Vec::new(),
             checkpoint_age: 0.0,
@@ -436,7 +454,7 @@ impl Morphology {
 
     /// What the recipe is a function of, right now.
     pub fn growth(&self) -> crate::recipe::Growth {
-        crate::recipe::Growth::new(self.built, self.progress)
+        crate::recipe::Growth::new(self.built + self.lost, self.progress)
     }
 
     /// Write down the rule for placing this thing's bodies.
@@ -455,7 +473,7 @@ impl Morphology {
         self.recipe = Some(crate::recipe::generate(
             self.program.habit(),
             &self.genome,
-            self.design_mass.max(self.built),
+            self.design_mass.max(self.built + self.lost),
             env,
             material,
         ));
@@ -562,7 +580,7 @@ impl Morphology {
     /// `crate::recipe`'s module documentation for the measurement.
     pub fn extent(&self) -> f64 {
         match self.recipe.as_ref() {
-            Some(r) => r.extent(self.growth()).max(1e-9),
+            Some(r) => (r.extent(self.growth()) * self.left().reach).max(1e-9),
             None => 1e-9,
         }
     }
@@ -570,9 +588,25 @@ impl Morphology {
     /// Overall height of the structure, whatever kind it is.
     pub fn height(&self) -> f64 {
         match self.recipe.as_ref() {
-            Some(r) => r.height(self.growth()),
+            Some(r) => r.height(self.growth()) * self.left().height,
             None => 0.0,
         }
+    }
+
+    /// How much of the shape its rule states is still there: all of it for a thing nothing has come off.
+    fn left(&self) -> Left {
+        let whole = Left { height: 1.0, reach: 1.0, wood: 1.0 };
+        let (Some(r), true) = (self.recipe.as_ref(), self.events.iter().any(|e| e.kind == EventKind::Severed)) else { return whole };
+        let all = r.render(MEASURING, self.growth(), &self.field);
+        let foot = all.base.first().copied().unwrap_or(crate::math::Vec3::ZERO);
+        let of = |s: &Skeleton| {
+            let ends = || s.base.iter().chain(&s.tip).map(|p| *p - foot);
+            (ends().map(|p| p.z).fold(0.0, f64::max), ends().map(|p| p.norm()).fold(0.0, f64::max), s.mass.iter().sum::<f64>())
+        };
+        let had = of(&all);
+        let has = of(&self.without_severed(all));
+        let share = |a: f64, b: f64| if b > 0.0 { a / b } else { 0.0 };
+        Left { height: share(has.0, had.0), reach: share(has.1, had.1), wood: share(has.2, had.2) }
     }
 
     /// Light-intercepting area, m^2. Crown projection, not total leaf area —
@@ -580,7 +614,7 @@ impl Morphology {
     /// the foliage it carries. Zero for anything that is not growing into one.
     pub fn capture_area(&self) -> f64 {
         match self.recipe.as_ref() {
-            Some(crate::recipe::Recipe::Branching(b)) => b.capture_area(self.growth()),
+            Some(crate::recipe::Recipe::Branching(b)) => b.capture_area(self.growth()) * self.left().wood,
             _ => 0.0,
         }
     }
@@ -625,6 +659,10 @@ impl Morphology {
 
     fn advance_growth(&mut self, dt: f64, env: &Environment) -> GrowthStep {
         let program = self.program;
+        // What has all come off is dead, and does not begin again as what it was.
+        if self.lost > 0.0 && self.built <= 0.0 {
+            return GrowthStep::none();
+        }
         // Seed mass: a structure has to start somewhere, and a zero-mass tree
         // has zero capture area and can never grow.
         if self.built <= 0.0 {
@@ -731,6 +769,7 @@ impl Morphology {
         if event.kind == EventKind::Severed {
             let lost = (self.built * event.magnitude.clamp(0.0, 1.0)).max(0.0);
             self.built -= lost;
+            self.lost += lost;
             txn = GrowthStep::build(
                 -lost,
                 self.made_of(node),
@@ -766,6 +805,7 @@ impl Morphology {
     pub fn sever_many(&mut self, sites: &[u32], fraction: f64, node: Composition) -> GrowthStep {
         let lost = (self.built * fraction.clamp(0.0, 1.0)).max(0.0);
         self.built -= lost;
+        self.lost += lost;
         for &site in sites {
             self.events.push(Event {
                 at: self.age,
@@ -806,7 +846,13 @@ impl Morphology {
         if self.events.len() > MAX_EVENTS {
             self.checkpoint_age = self.age;
             let drop = self.events.len() - MAX_EVENTS / 2;
+            // What is no longer said to be gone is drawn again, and the wood that is left is spread over it.
+            let gone = |e: &[Event]| e.iter().filter(|e| e.kind == EventKind::Severed).count() as f64;
+            let all = gone(&self.events);
             self.events.drain(..drop);
+            if all > 0.0 {
+                self.lost *= gone(&self.events) / all;
+            }
         }
     }
 

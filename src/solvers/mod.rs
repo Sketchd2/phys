@@ -14,6 +14,7 @@
 
 pub mod direct;
 pub mod dynamics;
+pub mod fall;
 pub mod frame;
 pub mod gas;
 pub mod gravity;
