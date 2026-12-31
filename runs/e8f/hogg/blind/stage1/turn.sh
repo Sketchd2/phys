@@ -20,6 +20,7 @@ while read -r name each what id; do
   t=$SECONDS
   if [ $what = few ]; then ATOMS=$each BASIS=top2 UP=cc LEAST=3e-5 $R/blind_reference $g $r-few $id 9>&- </dev/null >/dev/null
   elif [ $what = few3 ]; then ATOMS=$each BASIS=top3 UP=cc LEAST=3e-5 $R/blind_reference $g $r-few3 $id 9>&- </dev/null >/dev/null
+  elif [ $what = fine3 ]; then ATOMS=$each BASIS=top3 UP=cc LEAST=1e-5 $R/blind_reference $g $r-fine3 $id 9>&- </dev/null >/dev/null
   elif [ $what = full ]; then ATOMS=$each BASIS=top2 UP=cc $R/blind_reference $g $r-full $id 9>&- </dev/null >/dev/null
   else ATOMS=$each TOL=1e-6 $R/blind_partners $g $r-partners $id 9>&- </dev/null >/dev/null
     ATOMS=$each BASIS=top2 $R/blind_reference $g $r-top2 $id 9>&- </dev/null >/dev/null

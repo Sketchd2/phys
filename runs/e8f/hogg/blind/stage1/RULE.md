@@ -28,3 +28,17 @@ error least: `w = C^-1 1 / (1' C^-1 1)`, `C` being how the draw's errors go toge
 If the answers of the five, with these weights or without, scatter by more than twice what the draw says, something is left out and the answer is not to be believed: that is the check in place of the old rule 6.
 
 **Which pairs top3 is tried on** (31 December, before any result was looked at): the first two of each kind, in the draw's order, that have a `few` (`shares/8.jobs`). What is compared is coupled clusters less MP2, both in top3, with the same in top2, both with few orbitals.
+
+## A mistake in the rule, found in the first count (31 December, 18:20 UTC), said out loud
+
+The first count (`count-water.txt`, `count-ammonia.txt`: 389.5 +- 13 K, 273 +- 23 K) stands as it came out by the rule above. It takes what `few` is off by, +0.017 kcal/mol, off every pair alike. That was
+measured on **near** pairs only (p0 and one of p1), and a molecule has 23 to 27 pairs in p2 and p3, where coupled clusters less MP2 is itself 0.00 to 0.01: the rule gives p3 a step of -0.27 and -0.38 where the
+groups themselves say -0.02 to -0.06. It is seen in the ledger alone, by the far pairs' step being larger than the near ones'; that both answers are above the measured ones was known when it was looked for, and is not what shows it.
+
+**Put in its place, written before it is run:** what `few` is off by is measured **in each kind by itself**, for p0 to p3 on the first two of the kind in the draw's order that have a `few`, of each substance (`shares/11.jobs`,
+sixteen pairs in `full`), with those of the first trial put where their distance says. A kind's offset is the mean of its own, its error their scatter by their number (two at the least; the scatter pooled over the kinds of
+one substance if a kind has fewer than three). For threes: t0, t1 and t2 from the three there are, pooled; t3 from one more in `full` (water t300 or the first with a `few`), or nothing taken off if that is less than its error.
+Everything else stays.
+
+**And looked into, not a rule:** `few3` jumps by 0.03 to 0.07 on two ammonia pairs, one of them 7 A apart where nothing can change so much: an orbital at the edge of what is kept, in for the pair and out for a molecule or the other way.
+The same pairs with three times as many kept (`LEAST=1e-5`) say how much of that row is this.
