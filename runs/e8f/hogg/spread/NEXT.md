@@ -5,10 +5,7 @@
 
 **Plumb's five, answered 31 December, 11:35 AEST: go on through the three stages, methanol for the blind one, 3 K the target, the list of what is outside influence stands** (PLAY.md section 7, E14). Nobody looks up anything measured of methanol till its answer is pushed. Stage 1: Plumb times the groups of three, pushes the lists and one command, and December hands them to the helpers.
 
-Waiting on the owner:
-
-- Whether a world is to have a way of running that does the same work each frame on any machine, for experiments (found 31 December: a world with more to do than a frame holds takes another course when the machine is busy).
-
+Waiting on the owner: nothing (31 December, 12:00 AEST). **"Yes, add the experiment mode"** is built: `World::experiment`, on the local branch `experiment` (scratchpad's `exp`), with the frame timing's mending under it.
 
 Answered: **Bell's seven, 31 December: agreed to, if they follow the axioms and what is derived is then locked, so that experiments can be repeated** (PLAY.md section 7, E11). Bell has been told what that changes.
 
@@ -21,7 +18,7 @@ The owner, 31 December, 11:15 AEST: the two October scan tools pass over and say
 Under way:
 
 - **Tin's first 34 cells** in five shares, about 3 hours each (`turn-sn.sh N`, `claude/copper-tin` at `d1ecf7a8`, results in `runs/e8f/heavy/law/solved-sn/N.txt`): 1 on helper 5 since 11:30 AEST, then 2 on helper 2, 3 on 6, 4 on 4, 5 on 1, each when its copper or curve cells are done.
-- **The frame timing is mended** on the local branch `frames` (`869da1ee`, scratchpad's `frames`); merged when the whole suite has passed on it (`suite3`). The suite on slanted boxes is `suite2`.
+- **The frame timing's mending and the experiment mode** are on the local branch `experiment` and merged when the whole suite has passed on it (`suite3` in the scratchpad, begun 11:55 AEST). The suite on slanted boxes passed: 814, and the three known failures.
 - **Plumb** makes the threes cheaper before sharing out: lists expected 15:30 to 17:30 AEST. **Pebble**: slow hits, then the electrons' solver with slanted boxes, then the orbit solver's missing parts.
 
 - **Bell's `claude/copper-tin` (to `1e4c1c2c`) and Pebble's `claude/orbits` (to `89acfacd`) are merged and pushed** (31 December, 08:20 AEST). The whole suite on it: 800 passed, 13 passed over, 6 failed: the three known, the two October scan tools, and
