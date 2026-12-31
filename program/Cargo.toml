@@ -5,9 +5,19 @@ edition = "2021"
 description = "The native program: the world simulated on the CPU and drawn on the GPU"
 license = "MIT"
 
+[lib]
+name = "phys_program"
+path = "src/lib.rs"
+
+[[bin]]
+name = "phys-view"
+path = "src/main.rs"
+
 [dependencies]
 phys = { path = ".." }
 wgpu = "30"
 winit = "0.30"
 pollster = "0.4"
 bytemuck = { version = "1", features = ["derive"] }
+ab_glyph = "0.2"
+epaint_default_fonts = "0.38.1"
