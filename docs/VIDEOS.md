@@ -12,6 +12,8 @@ that nobody drew, formed out of a young star's gas. The owner has a plan of five
 maybe nice high res or something"). So each short is made tall, and the planet is two of them, the first try and the second, before one longer video at a higher resolution, for
 which the runs have to be filmed again.
 
+The videos do not link to the code for now (*the owner, 2026-12-31*).
+
 ## What the last one needs
 
 The world of `PLAY.md` Phase 6, item 19: a star, its gas and dust, and all that comes of them. It may still glow.

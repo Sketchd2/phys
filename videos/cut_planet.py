@@ -71,7 +71,7 @@ if PART == 1:
 if PART == 2:
     plan = plan[round(t2 * F):]
     lines = [(a - t2, b - t2, s) for a, b, s in lines[3:]]
-    lines[0] = (*lines[0][:2], 'My engine’s second try at a planet:\n32,768 rocks, already gathered.')
+    lines[0] = (*lines[0][:2], 'My engine’s second try:\n32,768 rocks, already gathered.')
     credit -= t2
 
 
