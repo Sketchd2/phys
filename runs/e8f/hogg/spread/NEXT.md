@@ -7,13 +7,14 @@ Waiting on the owner (asked 31 December, 07:55 AEST):
 
 - **Plumb's five** (`../blind-match.md`, end of section 6; report merged 31 December, 09:50 AEST), the first of all whether how strongly molecules hold is to be worked out in four parts instead of a functional being chosen. The blind trial foretold 394.8 K for water and 250.9 for ammonia
   (measured 373.1 and 239.8). The other molecules wait on this; stage 1, 2 to 3 days of one machine, begins at a yes and can be split among helpers.
-- Whether the two October scan tools, `zz_scan` and `zz_wallcheck`, may pass over when they are given no settings.
 
 Answered: **Bell's seven, 31 December: agreed to, if they follow the axioms and what is derived is then locked, so that experiments can be repeated** (PLAY.md section 7, E11). Bell has been told what that changes.
 
 **A crystal is to be found by the engine and not given** (the owner, 31 December; PLAY.md section 7, E13). Settled 31 December: **Bell** leads and does the search (a new file), **Pebble** slanted boxes in `src/learned` (its design agreed to), **Plumb** the placing of molecules and in how many ways they can lie, after the owner has answered on its report. The method was agreed to on 31 December (Bell's branch has it). **Slanted boxes in `src/learned` are merged** (`1c75139b`, 31 December, 10:25 AEST): its library tests, `tests/learned` and the wasm check pass; **the whole suite is still to be run on it**, when this machine's tin cells are done. The electrons' solver is Pebble's next, then.
 
 **The same digits on any number of processors** since 31 December: the large network was summed in as many pieces as the machine had processors (Bell's find); four always now. Large network, small network and runs taught and run on 1, 2 and 4 processors are the same files.
+
+The owner, 31 December, 11:15 AEST: the two October scan tools pass over and say so (done); the frame timing (`frames_stay_within_budget`) is looked into when there is time (December, begun); the orbit solver is switched to once it has all the present step has (PLAY.md Phase 6, item 14; Pebble); and how deep heat goes in a hit slower than 0.3 km/s is to be looked into (item 12; Pebble).
 
 Under way:
 

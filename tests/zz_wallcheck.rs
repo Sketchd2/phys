@@ -6,8 +6,10 @@ use phys::math::Vec3;
 // LAW, PAIRS, optionally GEO (a file with geo lines) and ALPHA (not needed: read from the law).
 #[test]
 fn wallcheck() {
-    let law_file = std::env::var("LAW").unwrap();
-    let pairs_file = std::env::var("PAIRS").unwrap();
+    let (Ok(law_file), Ok(pairs_file)) = (std::env::var("LAW"), std::env::var("PAIRS")) else {
+        eprintln!("SKIPPED, nothing was checked: `wallcheck` is a tool and wants LAW=a law file and PAIRS=a pairs file");
+        return;
+    };
     let text = std::fs::read_to_string(&law_file).unwrap();
     let law = SiteSite::from_text(&text).unwrap();
     let alpha = SiteSite::alpha_from_text(&text, law.charge.len());

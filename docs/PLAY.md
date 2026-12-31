@@ -5881,7 +5881,7 @@ the start of the phase, ahead of the renderer**. In order:
    1 m and 50 km alike. So a hit well under the speed of sound (8.3 km/s) already
    heats deep, by crushing and shearing and not by a shock, and the depth goes
    by the speed over that of sound. Below some 0.3 km/s the depth is that run's
-   own coarseness and an upper bound. Of two unequal rocks, 1 to 4 in radius, the
+   own coarseness and an upper bound. (*Wanted, the owner, 2026-12-31: to be looked into.*) Of two unequal rocks, 1 to 4 in radius, the
    small one took 24% of the heat with 1/65 of the mass, so sharing it by heat
    capacity is wrong too. (Two faults in those runs' gravity were mended
    later; it was off in these, and the four at 1 m run again came out the same.) A thing to check a law with, not to fit one to.
@@ -5945,6 +5945,14 @@ the start of the phase, ahead of the renderer**. In order:
    atoms wandering through and round the grains, or planes slipping; and whether the
    grain's size, on which the first hangs strongly, is what the thing froze with
    (`recipe::Granular` has it from the cooling) or grows with time as well.
+
+14. **Bodies round one that outweighs them go by the orbit solver.** *The owner,
+   2026-12-31: "Once pebbles orbital solver is feature complete, we can switch
+   over to it."* `src/solvers/orbits.rs` is built and tested and not chosen by
+   anything. *What it lacks of what the step in its place has:* the first
+   relativistic corrections, and that a pull is late by the time light takes. When
+   it has both, and agrees with that step where the two should agree, the engine
+   chooses it for such nodes, with the whole suite run on the change.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
