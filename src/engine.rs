@@ -5254,6 +5254,13 @@ impl World {
             }
         }
 
+        // What bore it is as it was, and nothing is to be drawn again or kept as a change. A tree hit by a falling limb that broke
+        // nothing was thrown away and drawn again each time, and held to be one that could never be let go of.
+        if failures.broken_sites.is_empty() && failures.consumed_mass <= 0.0 {
+            self.tree.stats.damage_events += 1;
+            return out;
+        }
+
         // **An assembled thing loses a part, not a fraction.** D15's break: the
         // panel whose seam failed becomes a node of its own at that moment, and
         // the recipe keeps six parts with five joins and a break. `sever_many`

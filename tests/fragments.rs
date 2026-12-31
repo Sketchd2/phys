@@ -608,3 +608,20 @@ fn what_is_left_of_a_tree_is_where_it_was() {
     println!("  {} of {} members left, {:.0} kg gone; the furthest any of the rest moved is {worst:.1e} m", is.len(), was.len(), out.detached_mass);
     assert!(worst < 1e-9, "what was left moved by {worst} m");
 }
+
+/// A wind that breaks nothing leaves a tree as it was: drawn, and no edit to it.
+#[test]
+fn what_breaks_nothing_changes_nothing() {
+    let (mut w, t) = on_an_earth(0x5EED, 4000.0, 6.0, 900);
+    w.plant(t, Program::Tree, Some(Environment::default()));
+    for _ in 0..30 {
+        w.grow_node(t, YEAR);
+    }
+    w.tree.refine(t);
+    let edited = w.tree.nodes[t.get()].contains_edit;
+    let out = w.damage(t, &[weather::wind(10.0, v3(1.0, 0.0, 0.0))]);
+    assert!(out.broken_joints == 0 && out.peak_utilisation > 0.0);
+    let n = &w.tree.nodes[t.get()];
+    assert!(n.is_materialised() && n.topology.is_some(), "it was thrown away for a breeze");
+    assert_eq!(n.contains_edit, edited);
+}
