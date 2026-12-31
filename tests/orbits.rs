@@ -159,6 +159,40 @@ fn a_stirred_disc_keeps_its_energy_and_its_spin() {
     assert!(o.fine > 0, "nothing ever came near anything, so this tested nothing");
 }
 
+/// A disc so full that everybody is in somebody's long step's zone: it holds
+/// its energy, and comes back the way it went. A hand-over that is not the same
+/// backwards is a small push always the same way.
+#[test]
+fn a_crowded_disc_runs_the_same_backwards() {
+    let b = disc(300, 0.008 * EARTH, 0.01, 5);
+    let mut o = Orbits::of(&b, Some(4.0 * DAY)).unwrap();
+    let (was, start) = (o.energy(), o.bodies.clone());
+    let n = 180;
+    let mut off = 0.0f64;
+    for _ in 0..n {
+        o.step(&mut Through);
+        off = off.max((o.energy() / was - 1.0).abs());
+    }
+    let small = o.fine;
+    let far = o.bodies.iter().zip(&start).map(|(x, y)| (x.pos - y.pos).norm()).fold(0.0, f64::max);
+    for x in &mut o.bodies {
+        x.vel = x.vel.scale(-1.0);
+    }
+    // Taken up anew the zones would be others: a kept pull is of places alone.
+    for _ in 0..n {
+        o.step(&mut Through);
+    }
+    let mut back: Vec<f64> = o.bodies.iter().zip(&start).map(|(x, y)| (x.pos - y.pos).norm()).collect();
+    back.sort_by(f64::total_cmp);
+    println!("{small} small steps; energy within {off:.1e}; back to within {:.1e} m (half), {:.1e} (all) of {far:.1e}", back[150], back[299]);
+    assert!(small > 1000, "nobody came near anybody");
+    assert!(off < 1e-8);
+    // What passes close multiplies what little the small steps' pace leaves: not
+    // halved at all, half are within 6e2 m and all within 9e5; halved to the end,
+    // 1 and 6e4.
+    assert!(back[150] < 3e4 && back[299] < 1e-4 * AU);
+}
+
 /// A moon's stretched orbit stays stretched, near enough to its planet that
 /// only small steps or the exact path will do.
 #[test]

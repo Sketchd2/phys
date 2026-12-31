@@ -8,9 +8,16 @@
 //! What outweighs the rest is measured ([`heavy`]), not said.
 //!
 //! **Close pairs.** Two bodies that come near change each other faster than the
-//! long step. Their pull is handed over, smoothly, from the long step to small
-//! ones taken by that group alone (Chambers 1999's hybrid); nothing is dropped.
-//! Two things make the hand-over sound:
+//! long step. Their pull is handed over, smoothly, from the long step to
+//! shorter ones taken by those near alone; nothing is dropped. It goes down by
+//! halves (Duncan, Levison & Lee 1998): each halving of the step halves the zone
+//! that is handed on, and what is in the last (`Moving::core`) takes small steps
+//! at its own pace (Chambers 1999). It is halved until few are in each other's
+//! zones (`CROWD`, measured from the bodies), or it is no wider than the pair's own
+//! hold on each other asks. So a zone is the pair's own, whoever else is by, and
+//! bodies that are only within a long step's zone of each other, as most of a full
+//! disc is, are not dragged along at the quickest pair's pace. Two things make a
+//! hand-over sound:
 //!
 //! - it is as wide as the *fastest* crossing needs (`CROSSING`), not only as
 //!   wide as the pair's own hold on each other; a pair that is through it in one
@@ -61,8 +68,22 @@ pub struct Moving {
     pub radius: f64,
     /// Its own, for as long as nothing happens to it.
     pub id: u64,
-    /// Within this of another, the small steps begin to take over.
+    /// Within this of another, shorter steps begin to take over.
     reach: f64,
+    /// Within this, small ones.
+    core: f64,
+}
+
+impl Moving {
+    /// Its zone once the long step has been halved so often.
+    fn zone(&self, halved: u32) -> f64 {
+        self.core.max(self.reach * 0.5f64.powi(halved as i32))
+    }
+}
+
+/// How near two bodies must be for steps halved so often to hand over.
+fn zone(p: &Moving, q: &Moving, halved: u32) -> f64 {
+    p.zone(halved).max(q.zone(halved))
 }
 
 /// What a meeting leaves: a piece, from the pair's own middle.
@@ -87,6 +108,7 @@ pub struct Meeting {
 /// What is to happen where two bodies meet.
 pub trait Meetings {
     /// How near these two must pass to be asked about. Touching always is.
+    /// Farther than four times their hold on each other is not looked for.
     fn within(&self, a: &Moving, b: &Moving) -> f64 {
         a.radius + b.radius
     }
@@ -121,12 +143,22 @@ impl Meetings for Join {
 
 /// The hand-over is at least this many of the pair's own Hill radii wide.
 const HILLS: f64 = 4.0;
+/// And this many of the larger body's radii, so that two that overlap are wholly
+/// in the small steps' hands (the zone's inner tenth).
+const BODIES: f64 = 20.0;
 /// And at least this much of what a body on its orbit covers in a long step.
 /// Chambers asks 0.4 of the whole. Measured (`examples/orbits_drift.rs`) on 60
 /// bodies of 0.04 Earths stirred by a tenth of their speed, as the energy that
 /// does not come back in a thousand steps of four days: none asked 1.6e-6, 0.8
 /// 7e-8, 1.2 1.9e-8, 1.6 7e-9, 2.0 7e-9.
 const CROSSING: f64 = 1.2;
+/// Zones are halved until a body has no more than this many others in its own,
+/// taken over all: at about four and a half, circles thrown down at random hang
+/// together from end to end, and then everybody goes at the quickest pair's pace.
+/// Measured (`examples/foretell.rs`), years a second with a step of four days: 300
+/// rocks 2.9 not halved, 22.6 once, 18.4 twice; 1,000 under 0.05, 0.5, 1.4, and
+/// 1.6 four times.
+const CROWD: f64 = 2.0;
 /// Long steps a shortest orbit is cut into, when the caller names none.
 const CUTS: f64 = 40.0;
 /// A small step's part of the time the quickest pair takes to change, and how
@@ -156,6 +188,8 @@ pub struct Orbits {
     /// not wear off over 10^9 of them.
     pub steps: u64,
     pub dt: f64,
+    /// How often zones are halved, at most.
+    halvings: u32,
     /// Time already gone when the present step length was taken up.
     before: f64,
     ids: u64,
@@ -194,6 +228,7 @@ impl Orbits {
             heavy: k,
             steps: 0,
             dt: 0.0,
+            halvings: 0,
             before: 0.0,
             ids: bodies.len() as u64,
             booked: 0.0,
@@ -204,7 +239,7 @@ impl Orbits {
         };
         for (i, b) in bodies.iter().enumerate().filter(|(i, _)| *i != k) {
             let pos = b.pos - bodies[k].pos;
-            o.bodies.push(Moving { pos, vel: push_of(G * o.centre, pos, b.vel - middle.1), mass: b.mass, radius: b.radius, id: i as u64, reach: 0.0 });
+            o.bodies.push(Moving { pos, vel: push_of(G * o.centre, pos, b.vel - middle.1), mass: b.mass, radius: b.radius, id: i as u64, reach: 0.0, core: 0.0 });
         }
         let dt = dt.unwrap_or_else(|| o.shortest() / CUTS);
         o.stride(dt);
@@ -227,9 +262,21 @@ impl Orbits {
         self.before = self.time();
         self.steps = 0;
         self.dt = dt;
-        for i in 0..self.bodies.len() {
-            self.bodies[i].reach = self.reach(self.bodies[i].mass, self.bodies[i].pos, self.bodies[i].vel);
-        }
+        // To where nothing would be left to halve, and then back to as little as
+        // the crowd asks.
+        self.halvings = 30;
+        let zones = |o: &mut Orbits| for i in 0..o.bodies.len() {
+            let b = o.bodies[i];
+            (o.bodies[i].reach, o.bodies[i].core) = o.reach(b.mass, b.radius, b.pos, b.vel);
+        };
+        zones(self);
+        let (b, n) = (&self.bodies, self.bodies.len());
+        self.halvings = (0..30).find(|&k| {
+            let near = |i: usize| (i + 1..n).filter(|&j| (b[i].pos - b[j].pos).norm2() < zone(&b[i], &b[j], k).powi(2)).count();
+            let all = |k: u32| b.iter().all(|x| x.zone(k) <= x.core);
+            all(k) || 2.0 * (0..n).map(near).sum::<usize>() as f64 <= CROWD * n as f64
+        }).unwrap_or(30);
+        zones(self);
         self.pull = None;
     }
 
@@ -240,11 +287,13 @@ impl Orbits {
 
     /// Fixed for as long as a body lasts: a reach that moved with the body would
     /// be a pull that moves with it, and energy would leak through that.
-    fn reach(&self, m: f64, pos: Vec3, vel: Vec3) -> f64 {
+    fn reach(&self, m: f64, radius: f64, pos: Vec3, vel: Vec3) -> (f64, f64) {
         let gm = G * self.centre;
         let (a, _) = ellipse(gm, pos, vel);
         let a = if a > 0.0 { a.min(4.0 * pos.norm()) } else { pos.norm() };
-        (HILLS * a * (m / (3.0 * self.centre)).cbrt()).max(CROSSING * self.dt * (gm / a).sqrt())
+        let core = (HILLS * a * (m / (3.0 * self.centre)).cbrt()).max(BODIES * radius);
+        let reach = core.max(CROSSING * self.dt * (gm / a).sqrt());
+        (reach, core.max(reach * 0.5f64.powi(self.halvings as i32)))
     }
 
     /// Mechanical energy about the centre of mass, meetings left in.
@@ -319,11 +368,11 @@ impl Orbits {
         #[cfg(debug_assertions)]
         nobody_missed(&start, &self.bodies, &pull.near);
         let mut changed = false;
-        for mut g in groups(&start, &self.bodies, &pull.near) {
+        for (mut g, near) in groups(&start, &self.bodies, &pull.near, 0) {
             for &i in &g {
                 self.bodies[i] = start[i];
             }
-            changed |= self.group(&mut g, meetings);
+            changed |= self.shorter(&mut g, near, 0, (self.time(), dt), meetings);
         }
         if changed {
             self.bodies.retain(|b| b.mass > 0.0);
@@ -348,14 +397,82 @@ impl Orbits {
         }
     }
 
-    /// A group of bodies near one another, over one long step in small ones.
-    /// True if a meeting changed any of them.
-    fn group(&mut self, g: &mut Vec<usize>, meetings: &mut impl Meetings) -> bool {
-        if self.pair(g, meetings) {
+    /// A group of bodies near one another, over `span` (from when, how long),
+    /// which is the long step `halved` so often: in two halves, each handing on
+    /// to its own closer groups what is within half the zone. `near`: which of
+    /// them, by place in `g`, may be within the zone of which. True if a meeting changed any; what
+    /// it added is in `g` after.
+    fn shorter(&mut self, g: &mut Vec<usize>, mut near: Vec<(u32, u32)>, halved: u32, span: (f64, f64), meetings: &mut impl Meetings) -> bool {
+        if self.pair(g, span.1, meetings) {
             return false;
         }
-        let (dt, gm) = (self.dt, G * self.centre);
-        let began = self.time();
+        if near.iter().all(|&(i, j)| { let (p, q) = (&self.bodies[g[i as usize]], &self.bodies[g[j as usize]]); zone(p, q, halved) <= p.core.max(q.core) }) {
+            return self.group(g, span, meetings);
+        }
+        let (gm, h) = (G * self.centre, 0.5 * span.1);
+        let before = self.bodies.len();
+        let mut changed = false;
+        self.between(g, &near, halved, 0.5 * h);
+        for part in 0..2 {
+            let start: Vec<Moving> = g.iter().map(|&i| self.bodies[i]).collect();
+            let mut end = start.clone();
+            coast_all(gm, &mut end, h);
+            let closer = groups(&start, &end, &near, halved + 1);
+            for (k, &i) in g.iter().enumerate() {
+                self.bodies[i] = end[k];
+            }
+            let mut any = false;
+            for (of, look) in closer {
+                let mut c: Vec<usize> = of.iter().map(|&k| g[k]).collect();
+                for (&i, &k) in c.iter().zip(&of) {
+                    self.bodies[i] = start[k];
+                }
+                if self.shorter(&mut c, look, halved + 1, (span.0 + part as f64 * h, h), meetings) {
+                    any = true;
+                    g.extend(c.iter().filter(|&&i| i >= before));
+                }
+            }
+            if any {
+                // Others now, and of other sizes: anyone may be near anyone.
+                changed = true;
+                g.sort_unstable();
+                g.dedup();
+                g.retain(|&i| self.bodies[i].mass > 0.0);
+                let n = g.len() as u32;
+                near = (0..n).flat_map(|x| (x + 1..n).map(move |y| (x, y))).collect();
+            }
+            // The end of one half and the start of the next are one kick.
+            self.between(g, &near, halved, if part == 0 { h } else { 0.5 * h });
+        }
+        changed
+    }
+
+    /// What pairs of `g` give each other between a zone and its half, over `h`.
+    fn between(&mut self, g: &[usize], near: &[(u32, u32)], halved: u32, h: f64) {
+        let mut on = vec![Vec3::ZERO; g.len()];
+        for &(i, j) in near {
+            let (p, q) = (&self.bodies[g[i as usize]], &self.bodies[g[j as usize]]);
+            let (wide, narrow) = (zone(p, q, halved), zone(p, q, halved + 1));
+            let r2 = (p.pos - q.pos).norm2();
+            // All of what is in the inner tenth is the narrow zone's too.
+            if wide <= narrow || r2 >= wide * wide || r2 <= 0.01 * narrow * narrow {
+                continue;
+            }
+            let (d, w) = held_back(p, q, wide);
+            let w = (w - held_back(p, q, narrow).1) * h;
+            on[i as usize] += d.scale(w * q.mass);
+            on[j as usize] -= d.scale(w * p.mass);
+        }
+        for (&i, v) in g.iter().zip(on) {
+            self.bodies[i].vel += v;
+        }
+    }
+
+    /// A group of bodies in each other's small steps, over `span`. True if a
+    /// meeting changed any of them.
+    fn group(&mut self, g: &mut Vec<usize>, span: (f64, f64), meetings: &mut impl Meetings) -> bool {
+        let gm = G * self.centre;
+        let (began, dt) = span;
         let mut changed = false;
         let mut done = 0.0;
         let mut a = Vec::new();
@@ -421,7 +538,8 @@ impl Orbits {
                         let id = self.ids;
                         self.ids += 1;
                         let (pos, vel) = (mq + s.pos, mv + s.vel);
-                        let new = Moving { pos, vel, mass: s.mass, radius: s.radius, id, reach: self.reach(s.mass, mq, mv) };
+                        let (reach, core) = self.reach(s.mass, s.radius, mq, mv);
+                        let new = Moving { pos, vel, mass: s.mass, radius: s.radius, id, reach, core };
                         match k {
                             0 => self.bodies[g[x]] = new,
                             1 => self.bodies[g[y]] = new,
@@ -457,7 +575,7 @@ impl Orbits {
     /// about each other, and their middle round the heavy one. The pull across
     /// so small an orbit is left out (under 1e-3 of their own). False if they
     /// will meet, or are not such a pair.
-    fn pair(&mut self, g: &[usize], meetings: &impl Meetings) -> bool {
+    fn pair(&mut self, g: &[usize], dt: f64, meetings: &impl Meetings) -> bool {
         let &[i, j] = g else { return false };
         let (p, q) = (self.bodies[i], self.bodies[j]);
         let (m, d, u) = (p.mass + q.mass, q.pos - p.pos, q.vel - p.vel);
@@ -466,7 +584,7 @@ impl Orbits {
         // The hold of a pair on each other, not how wide its hand-over is.
         let own = p.pos.norm() * (m / (3.0 * self.centre)).cbrt();
         let near = a * (1.0 - e);
-        if a <= 0.0 || a * (1.0 + e) > 0.1 * own || a * (1.0 + e) > 0.1 * p.reach.max(q.reach) || near <= p.radius + q.radius {
+        if a <= 0.0 || a * (1.0 + e) > 0.1 * own || a * (1.0 + e) > 0.1 * p.core.max(q.core) || near <= p.radius + q.radius {
             return false;
         }
         let fast = (gm / a * (1.0 + e) / (1.0 - e)).sqrt();
@@ -474,10 +592,10 @@ impl Orbits {
             return false;
         }
         let (mut mq, mut mv) = (p.pos + d.scale(q.mass / m), p.vel + u.scale(q.mass / m));
-        let dt = self.dt * runs(G * self.centre, mq, mv);
-        along(G * self.centre, &mut mq, &mut mv, dt);
+        let own = dt * runs(G * self.centre, mq, mv);
+        along(G * self.centre, &mut mq, &mut mv, own);
         let (mut d, mut u) = (d, u);
-        along(gm, &mut d, &mut u, self.dt % (std::f64::consts::TAU * (a.powi(3) / gm).sqrt()));
+        along(gm, &mut d, &mut u, dt % (std::f64::consts::TAU * (a.powi(3) / gm).sqrt()));
         self.bodies[i].pos = mq - d.scale(q.mass / m);
         self.bodies[i].vel = mv - u.scale(q.mass / m);
         self.bodies[j].pos = mq + d.scale(p.mass / m);
@@ -502,6 +620,7 @@ impl Orbits {
         w.u64(self.heavy as u64);
         w.u64(self.steps);
         w.f64(self.dt);
+        w.u32(self.halvings);
         w.f64(self.before);
         w.u64(self.ids);
         w.f64(self.booked);
@@ -515,6 +634,7 @@ impl Orbits {
             w.f64(b.radius);
             w.u64(b.id);
             w.f64(b.reach);
+            w.f64(b.core);
         }
         w.seq(self.quiet.len());
         for (k, x) in &self.quiet {
@@ -532,6 +652,7 @@ impl Orbits {
             heavy: r.u64()? as usize,
             steps: r.u64()?,
             dt: r.f64()?,
+            halvings: r.u32()?,
             before: r.f64()?,
             ids: r.u64()?,
             booked: r.f64()?,
@@ -541,8 +662,8 @@ impl Orbits {
             quiet: Default::default(),
             pull: None,
         };
-        for _ in 0..r.seq("orbiting bodies", 80)? {
-            o.bodies.push(Moving { pos: r.vec3()?, vel: r.vec3()?, mass: r.f64()?, radius: r.f64()?, id: r.u64()?, reach: r.f64()? });
+        for _ in 0..r.seq("orbiting bodies", 88)? {
+            o.bodies.push(Moving { pos: r.vec3()?, vel: r.vec3()?, mass: r.f64()?, radius: r.f64()?, id: r.u64()?, reach: r.f64()?, core: r.f64()? });
         }
         for _ in 0..r.seq("quiet passes", 32)? {
             let k = (r.u64()?, r.u64()?);
@@ -789,8 +910,9 @@ fn far_pull(b: &[Moving], gm: f64, dt: f64) -> Pull {
     // the long step's.
     for &(i, j) in &look {
         let (i, j) = (i as usize, j as usize);
-        if (b[i].pos - b[j].pos).norm() < b[i].reach.max(b[j].reach) {
-            let (d, k) = held_back(&b[i], &b[j]);
+        let zone = zone(&b[i], &b[j], 0);
+        if (b[i].pos - b[j].pos).norm() < zone {
+            let (d, k) = held_back(&b[i], &b[j], zone);
             on[i] -= d.scale(k * b[j].mass);
             on[j] += d.scale(k * b[i].mass);
         }
@@ -802,11 +924,14 @@ fn far_pull(b: &[Moving], gm: f64, dt: f64) -> Pull {
 }
 
 /// The part of a close pair's full pull (over distance, times G) that the
-/// small steps give, from `p` towards `q`.
-fn held_back(p: &Moving, q: &Moving) -> (Vec3, f64) {
+/// steps inside a zone give, from `p` towards `q`.
+fn held_back(p: &Moving, q: &Moving, zone: f64) -> (Vec3, f64) {
     let d = q.pos - p.pos;
     let r = d.norm();
-    let (k, s) = share(r, p.reach.max(q.reach));
+    let (k, s) = share(r, zone);
+    if k >= 1.0 {
+        return (d, 0.0);
+    }
     (d, G * ((1.0 - k) / (r * r) + s / r) / r)
 }
 
@@ -822,10 +947,11 @@ fn near_pull(b: &[Moving], g: &[usize], a: &mut Vec<Vec3>) {
             }
             let (d, touch) = (q.pos - p.pos, p.radius + q.radius);
             let r = d.norm();
-            if r >= p.reach.max(q.reach) {
+            let core = p.core.max(q.core);
+            if r >= core {
                 continue;
             }
-            let w = if r < touch { G / (touch * touch * touch) } else { held_back(p, q).1 };
+            let w = if r < touch { G / (touch * touch * touch) } else { held_back(p, q, core).1 };
             a[x] += d.scale(w * q.mass);
             a[y] -= d.scale(w * p.mass);
         }
@@ -864,10 +990,14 @@ fn pace(b: &[Moving], g: &[usize]) -> f64 {
     FINE * time / (1.0 - 0.5 * FINE * grows).max(0.5)
 }
 
+/// Bodies near one another, and which pairs of them.
+type Group = (Vec<usize>, Vec<(u32, u32)>);
+
 /// Who comes within reach of whom in this step, gathered: of the pairs worth
 /// looking at, those whose straight paths over it come within a tenth more than
-/// their reach. The bend of the two paths apart, over a step, is far less.
-fn groups(start: &[Moving], end: &[Moving], look: &[(u32, u32)]) -> Vec<Vec<usize>> {
+/// their zone. The bend of the two paths apart, over a step, is far less. With
+/// each group, which of its pairs those are, by their places in it.
+fn groups(start: &[Moving], end: &[Moving], look: &[(u32, u32)], halved: u32) -> Vec<Group> {
     fn top(g: &mut [usize], mut i: usize) -> usize {
         while g[i] != i {
             g[i] = g[g[i]];
@@ -876,9 +1006,11 @@ fn groups(start: &[Moving], end: &[Moving], look: &[(u32, u32)]) -> Vec<Vec<usiz
         i
     }
     let mut of: Vec<usize> = Vec::new();
+    let mut met = Vec::new();
     for &(i, j) in look {
         let (i, j) = (i as usize, j as usize);
-        if meet_in(start, end, i, j) {
+        if meet_in(start, end, i, j, halved) {
+            met.push((i as u32, j as u32));
             if of.is_empty() {
                 of = (0..start.len()).collect();
             }
@@ -886,22 +1018,42 @@ fn groups(start: &[Moving], end: &[Moving], look: &[(u32, u32)]) -> Vec<Vec<usiz
             of[x.max(y)] = x.min(y);
         }
     }
-    let mut sets: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+    if of.is_empty() {
+        return Vec::new();
+    }
+    // In the order of each group's first, and each group's own in order.
+    let mut size = vec![0u32; of.len()];
+    for i in 0..of.len() {
+        size[top(&mut of, i)] += 1;
+    }
+    let mut sets: Vec<Group> = Vec::new();
+    let (mut which, mut place) = (vec![0u32; of.len()], vec![0u32; of.len()]);
     for i in 0..of.len() {
         let g = top(&mut of, i);
-        if g != i {
-            sets.entry(g).or_insert_with(|| vec![g]).push(i);
+        if size[g] < 2 {
+            continue;
         }
+        if g == i {
+            which[i] = sets.len() as u32;
+            sets.push((Vec::with_capacity(size[g] as usize), Vec::new()));
+        }
+        which[i] = which[g];
+        let set = &mut sets[which[g] as usize].0;
+        place[i] = set.len() as u32;
+        set.push(i);
     }
-    sets.into_values().collect()
+    for (i, j) in met {
+        sets[which[i as usize] as usize].1.push((place[i as usize], place[j as usize]));
+    }
+    sets
 }
 
-fn meet_in(start: &[Moving], end: &[Moving], i: usize, j: usize) -> bool {
+fn meet_in(start: &[Moving], end: &[Moving], i: usize, j: usize, halved: u32) -> bool {
     let (d, e) = (start[j].pos - start[i].pos, end[j].pos - end[i].pos);
     let along = e - d;
     let l2 = along.norm2();
     let at = if l2 > 0.0 { (-d.dot(along) / l2).clamp(0.0, 1.0) } else { 0.0 };
-    let far = 1.1 * start[i].reach.max(start[j].reach);
+    let far = 1.1 * zone(&start[i], &start[j], halved);
     (d + along.scale(at)).norm2() < far * far
 }
 
@@ -911,7 +1063,7 @@ fn nobody_missed(start: &[Moving], end: &[Moving], look: &[(u32, u32)]) {
     let look: std::collections::BTreeSet<_> = look.iter().collect();
     for i in 0..start.len() {
         for j in i + 1..start.len() {
-            assert!(!meet_in(start, end, i, j) || look.contains(&(i as u32, j as u32)), "a pair came near unlooked for");
+            assert!(!meet_in(start, end, i, j, 0) || look.contains(&(i as u32, j as u32)), "a pair came near unlooked for");
         }
     }
 }
