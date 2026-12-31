@@ -886,7 +886,8 @@ fn disc_fs(i: DiscAt) -> @location(0) vec4f {
     var through = vec3f(1);
     var t = start;
     let slopes = i32(textureDimensions(shade).x);
-    for (var k = 0; k < 220; k++) {
+    // A ray that skims the inner disc has some hundreds of layers to go through; any other is out long before.
+    for (var k = 0; k < 1000; k++) {
         if (t >= end) {
             break;
         }
