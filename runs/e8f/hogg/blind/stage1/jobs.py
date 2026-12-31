@@ -13,6 +13,9 @@ for w in sys.argv[2:]:
             k,q=i[:2],int(i[2:]);many=sum(j[:2]==k for j in ids);a,b=SECONDS[i[0]];s=(int(each)/3)**2.3
             jobs.append(((q*0.61803)%1,name,each,'hold',i,a*s))
             if q%FEW[k]==0:jobs.append(((q*0.61803)%1+.02,name,each,'few',i,b*s))
+# Coupled clusters among all empty orbitals, of water's threes: what `few` is off by. Ammonia's want 16 GB.
+FULL=['t000','t200','t213','t226','t304','t308'] if any(w.startswith('water:') for w in sys.argv[2:]) else []
+jobs+=[(.1+.001*q,'water','3','full',i,4600) for q,i in enumerate(FULL)]
 jobs.sort();os.makedirs(H+'/shares',exist_ok=True);load=[0]*n;out=[[] for _ in range(n)]
 for _,name,each,what,i,s in jobs:
     k=load.index(min(load));load[k]+=s;out[k].append('%s %s %s %s'%(name,each,what,i))
