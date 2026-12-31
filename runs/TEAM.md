@@ -10,13 +10,14 @@ other and share work out well. December keeps it, on `claude/e8f-orchestrator`; 
 | **Pebble** | session_016vymdx4C2kPZ3NVFEjWvH5 | `claude/planet-disc-experiment` | planets forming from rocks, what hits do (join, bounce, break, melt), near misses and their tides, and videos of it; and, at the owner's word since 30 December, engine code on `claude/orbits`: a solver for bodies going round one that outweighs them (`src/solvers/orbits.rs`), and a long run saved and gone on with to the same bit (`wire.rs`, `persist.rs`) | `docs/experiments/planet-disc.md` |
 | **Plumb** | session_016vymdwP8YP4s65FGxa6V3b | `claude/blind-match` | how to choose a method for any molecule without knowing the measured answer; trials against finer calculations | `runs/e8f/hogg/blind-match.md` |
 | **Bell** | session_016vymdxpbFPwYQ5WqzWRrN4 | `claude/copper-tin` | copper, tin and bronze from their electrons: density, melting, boiling, strength, heat conduction | `runs/e8f/heavy/copper-tin.md` |
+| **Reel** | session_016vymdyFw1Guid4xAuxhzvg | `claude/videos` | the videos, from plan to finished file, since 31 December at the owner's word; nothing is posted before the owner approves it | `docs/VIDEOS.md` |
 
 December also has helpers (spread 1 to 7) that only solve boxes of water; they are listed in `runs/e8f/hogg/spread/SHARES.md`. They take work from December alone.
 
 ## What it is all for, first
 
 **A published set of videos about how this was made, ending on the world the engine formed** (the owner, 31 December). `docs/VIDEOS.md`: what the last one needs, what
-can wait, and a list of moments. **When you find a wrong turn or something worth seeing, tell December in a line and keep its film;** it goes on that list. Where machines are
+can wait, and a list of moments. **When you find a wrong turn or something worth seeing, tell Reel in a line and keep its film;** it goes on that list. Unposted film is not put in this repository, which is public. Where machines are
 short Pebble's work on the disc and the gas goes first.
 
 ## Where the work meets

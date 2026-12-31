@@ -6065,6 +6065,15 @@ the start of the phase, ahead of the renderer**. In order:
    - **The solar system is a node, and what it holds are nodes:** the star, each world,
      each rock large enough to matter to its neighbours, followed by itself, and the
      parts of the disc. The star is one of them and not what holds the others.
+   - **What is a place in the world is a node, and is saved as one** (*the owner to
+     Pebble, the same day: "Make sure those regions are synonymous with nodes. They
+     need to use the same object structure, for the eventual back end databases"*): one
+     record for all, and nothing beside the tree with a store of its own. A ring's or a
+     sector's gas and dust are part of its node's record, as a sea and an air are.
+   - **However small it is, it can go round something** (*the owner, the same: "Please ensure
+     that small objects can be allowed to orbit, as things like cubesats are quite
+     small"*). A node that holds a heavy thing and a light one is never measured smaller
+     than what is in it, or the light one is dropped from its orbit, as a rock of 20 m was.
    - **The disc's parts are sectors of rings.** A sector goes round with its ring, so
      what it holds moves alike and it is about as long as it is wide: a ball round it
      is mostly full, where one round a ring is hollow, and what the engine asks of
@@ -6186,6 +6195,14 @@ the start of the phase, ahead of the renderer**. In order:
    - **Gas gathering on a core** as fast as it can cool: giants. It asks what gas takes
      up of light, the optics law, which is in Phase 7 and is wanted here.
    - **Its end:** what the star takes and what its light drives off.
+   *What a region says of its gas and dust is a function over it, and not one number*
+   (*the owner to Pebble, 2026-12-31: "could it be stored as a continuous function of
+   density across the regions volume? Should be more accurate than just a simple count,
+   and local relative velocity could be stored that way too"*): a level and its slopes
+   outward and round for the density of the gas and of each size of grain, and for how each
+   goes against a round orbit, the whole kept exactly and none below nothing. Up and
+   down follows from settling. One speed at a place is right for grains the gas holds;
+   where streams cross, things are followed as bodies.
    *Decided* (*the owner, 2026-12-31, on `docs/GAS.md`*):
    - **The magnetism is derived too** ("Yes to the magnetism"), after the plain gas
      works: the field that threads the disc is stated at the start as the gas's mass
