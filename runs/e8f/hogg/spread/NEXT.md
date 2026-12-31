@@ -3,11 +3,9 @@
 **31 December 2026, 07:52 AEST: water with rev-vdW-DF2, relativity and the finer basis boils at 393.2 +- 1.6 K and freezes at 346 +- 7** (measured 372.8 and 273.15). Written up in `../cheaper.md`,
 "What came of it". It is no better than vdW-DF2 at boiling and as far off at freezing on the other side, so **the engine's defaults stay as they are**.
 
-Waiting on the owner (asked 31 December, 07:55 AEST):
+**Plumb's five, answered 31 December, 11:35 AEST: go on through the three stages, methanol for the blind one, 3 K the target, the list of what is outside influence stands** (PLAY.md section 7, E14). Nobody looks up anything measured of methanol till its answer is pushed. Stage 1: Plumb times the groups of three, pushes the lists and one command, and December hands them to the helpers.
 
-- **Plumb's five** (`../blind-match.md`, end of section 6; report merged 31 December, 09:50 AEST), the first of all whether how strongly molecules hold is to be worked out in four parts instead of a functional being chosen. The blind trial foretold 394.8 K for water and 250.9 for ammonia
-  (measured 373.1 and 239.8). The other molecules wait on this; stage 1, 2 to 3 days of one machine, begins at a yes and can be split among helpers.
-- Whether the two October scan tools, `zz_scan` and `zz_wallcheck`, may pass over when they are given no settings.
+Waiting on the owner: nothing (31 December, 12:35 AEST). Four faults found today are to be mended, the owner's yes: **the light** a node gets (December: no cap; the star and the distance, "plus atmospheric scattering"), and Pebble's three: `solvers::gravity`'s relativity (first), planets that leave their orbits when their star is too much for a frame (with item 14), and the heat of crushed rock (pores and rubbing, the law brought first). **"Yes, add the experiment mode"** is built: `World::experiment`, on the local branch `experiment` (scratchpad's `exp`), with the frame timing's mending under it.
 
 Answered: **Bell's seven, 31 December: agreed to, if they follow the axioms and what is derived is then locked, so that experiments can be repeated** (PLAY.md section 7, E11). Bell has been told what that changes.
 
@@ -15,17 +13,25 @@ Answered: **Bell's seven, 31 December: agreed to, if they follow the axioms and 
 
 **The same digits on any number of processors** since 31 December: the large network was summed in as many pieces as the machine had processors (Bell's find); four always now. Large network, small network and runs taught and run on 1, 2 and 4 processors are the same files.
 
+The owner, 31 December, 11:15 AEST: the two October scan tools pass over and say so (done); the frame timing (`frames_stay_within_budget`) is looked into when there is time (December, begun); the orbit solver is switched to once it has all the present step has (PLAY.md Phase 6, item 14; Pebble); and how deep heat goes in a hit slower than 0.3 km/s is to be looked into (item 12; Pebble).
+
 Under way:
 
-- **Tin's last four curve cells on this machine**, two a turn: `sh runs/e8f/heavy/tin/one.sh PROGRAM curves-2.txt NAME 1e-4 0.1 0.01 200,16,12` for w30-0.58, w28-0.58 (begun 09:57 AEST), then w31-0.54, w30-0.52; results in `runs/e8f/heavy/tin/curves-2.txt`, told to Bell. After them one cell to time, `m13` of `law/sn-1.txt` (Bell's message, 09:45 AEST): `RELATIVISTIC=1 FORCES=1 metal_cell runs/e8f/heavy/law/sn-1.txt runs/e8f/heavy/law/sn-solved.txt 1e-4 0.1 0.01 200,24,16 apart:0.3@half m13`.
+- **Tin's first 34 cells** in five shares, about 3 hours each (`turn-sn.sh N`, `claude/copper-tin` at `d1ecf7a8`, results in `runs/e8f/heavy/law/solved-sn/N.txt`): 1 on helper 5 since 11:30 AEST, then 2 on helper 2, 3 on 6, 4 on 4, 5 on 1, each when its copper or curve cells are done.
+- **Merged on 31 December:** the frame timing's mending and the experiment mode (12:45 AEST), light without a cap and the electrons' solver with slanted boxes (13:10; the whole suite: only `boiling_points..` and `a_branch_lands..` fail, and **the lake's test passes now**).
+- **Gravity's relativity mended (`claude/gravity-textbook`) and the disc's solver (`claude/orbits`)**, both Pebble's, are on the local branch `fixes` with the whole suite running since 12:57 (`suite5`).
+- **The star's light on the ground and what the air scatters** (PLAY.md item 18): being built on the local branch `ground-light` (scratchpad's `ground`), `src/air.rs`; the gases' polarisabilities by `examples/gas_polar.rs`.
+- **Plumb** makes the threes cheaper before sharing out: lists expected 15:30 to 17:30 AEST. **Pebble**: slow hits, then the electrons' solver with slanted boxes, then the orbit solver's missing parts.
 
 - **Bell's `claude/copper-tin` (to `1e4c1c2c`) and Pebble's `claude/orbits` (to `89acfacd`) are merged and pushed** (31 December, 08:20 AEST). The whole suite on it: 800 passed, 13 passed over, 6 failed: the three known, the two October scan tools, and
   `frames_stay_within_budget`, which is not the merge's: run alone, turn about, it failed 6 of 8 without the merge and 4 of 8 with it (planned frames of 124 ms against 75 taken; the plan is right, 73 against 73, when it passes). Told to the owner, whose it is to say when it is seen to.
   `solvers::orbits` is not chosen by `advance_node`: it has neither the post-Newtonian terms nor the retardation of the step there, so whether it is to is the owner's.
 
+**Copper's 35 cells are all solved and settled**, 31 December, 11:43 AEST; Bell gathers and teaches. How they were shared out is below.
+
 ## After water's last boxes: Bell's copper cells
 
 Given out at 05:12 AEST on 31 December, each to begin when the helper's last box of water ends; 6 to 8 hours each. Share 1 on helper 1 (`claude/spread-1`), 2 on 2, 3 on 4 (after water's c34, `last-10`), 4 on 5
 (after c41, `last-11`), 5 on 6; with `1e4c1c2c` of `claude/copper-tin` merged in. **In turns that fit a command of two hours: `bash runs/e8f/heavy/law/turn.sh N`** as an ordinary background command, run again as long as it says MORE LEFT (started detached at first, which went round the limit those commands have, and is not to be done), results in `runs/e8f/heavy/law/solved/N.txt`, 16 GB of swap first (again after a machine is replaced).
-Share 5 was done at 09:28 AEST on 31 December; its helper (6) then took l29 of share 3 and l30 of share 4 as **share 6**.
+Share 5 was done at 09:28 AEST on 31 December; its helper (6) then took l29 of share 3 and l30 of share 4 as **share 6**. Share 4 was done at 10:31, share 1 at 10:44; helper 1 then took tin's curve cells w31-0.54 and w30-0.52 (`curves-3.txt` on `claude/spread-1`).
 Bell (session_016vymdxpbFPwYQ5WqzWRrN4) gathers them and has been told. Helper 7 is free after c46.

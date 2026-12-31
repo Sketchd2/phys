@@ -715,7 +715,7 @@ impl Relativity {
             }
             out
         });
-        let cell = cell.map(|c| Cell::of(c.lengths));
+        let cell = cell.map(|c| c.still());
         let mut work = Vec::new();
         for (i, a) in sites.iter().enumerate() {
             for (j, b) in sites.iter().enumerate().skip(i) {

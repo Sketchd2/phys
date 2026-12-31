@@ -42,6 +42,7 @@
 //! checked against Quantum ESPRESSO's kernel generator
 //! (`generate_vdW_kernel_table.f90`), which writes the same integrand.
 
+use super::linear::periodic::Cell;
 use std::f64::consts::PI;
 
 /// `gamma` in the kernel's `h(y) = 1 - exp(-gamma y^2)`: `4 pi / 9`.
@@ -1159,9 +1160,9 @@ impl Own {
 }
 
 /// Takes the kink off `f`, a double sum made on `grid` for `density`
-/// ([`Own`]). In a box `edges` are its lengths and how far its images go; with `far` what
+/// ([`Own`]). In a box `edges` are its cell and how far its images go; with `far` what
 /// is past its step is summed through the waves (`linear::vdw_far`), the same sums.
-pub fn take_kink_off(f: &mut NonlocalForces, grid: &super::grid::Grid, density: &[(f64, [f64; 3])], z_ab: f64, floor: f64, edges: Option<([f64; 3], f64)>, far: Option<&super::linear::vdw_far::FarSpec>, with_c: bool) {
+pub fn take_kink_off(f: &mut NonlocalForces, grid: &super::grid::Grid, density: &[(f64, [f64; 3])], z_ab: f64, floor: f64, edges: Option<(&Cell, f64)>, far: Option<&super::linear::vdw_far::FarSpec>, with_c: bool) {
     let reach = edges.map_or(f64::INFINITY, |e| e.1);
     let place = |r: &[f64; 3]| edges.map_or(*r, |(l, _)| wrapped(*r, l));
     let mut slopes = Vec::with_capacity(density.len());
@@ -1238,26 +1239,34 @@ pub fn nonlocal_of(grid: &super::grid::Grid, density: &[(f64, [f64; 3])], spec: 
 }
 
 /// `r` moved into the cell by lattice vectors.
-pub(super) fn wrapped(r: [f64; 3], edges: [f64; 3]) -> [f64; 3] {
-    std::array::from_fn(|k| r[k] - edges[k] * (r[k] / edges[k]).floor())
+pub(super) fn wrapped(r: [f64; 3], cell: &Cell) -> [f64; 3] {
+    cell.brought_in(r).0
 }
 
-/// How far `y` is from the cell.
-pub(super) fn outside(y: [f64; 3], edges: [f64; 3]) -> f64 {
+/// How far `y` is from the cell; of one that leans, from the planes of its faces, which is no further.
+pub(super) fn outside(y: [f64; 3], cell: &Cell) -> f64 {
+    let edges = cell.lengths;
+    if !cell.is_square() {
+        let (y, apart) = (cell.upright(y), cell.apart());
+        return (0..3).map(|k| (-y[k]).max(y[k] - edges[k]) / edges[k] * apart[k]).fold(0.0, f64::max);
+    }
     (0..3).map(|k| (-y[k]).max(y[k] - edges[k]).max(0.0).powi(2)).sum::<f64>().sqrt()
 }
 
 /// The lattice vectors whose images of the cell come within `reach` of it.
-pub(super) fn images(edges: [f64; 3], reach: f64) -> Vec<[f64; 3]> {
+pub(super) fn images(cell: &Cell, reach: f64) -> Vec<[f64; 3]> {
+    let edges = cell.apart();
     let span: [i64; 3] = std::array::from_fn(|k| (reach / edges[k]).ceil() as i64);
     let mut out = Vec::new();
     for i in -span[0]..=span[0] {
         for j in -span[1]..=span[1] {
             for k in -span[2]..=span[2] {
                 let t = [i, j, k];
-                let gap = (0..3).map(|e| ((t[e].abs() - 1).max(0) as f64 * edges[e]).powi(2)).sum::<f64>().sqrt();
+                let gaps = (0..3).map(|e| (t[e].abs() - 1).max(0) as f64 * edges[e]);
+                // Between planes that are not square to each other only the widest gap is sure.
+                let gap = if cell.is_square() { gaps.map(|g| g.powi(2)).sum::<f64>().sqrt() } else { gaps.fold(0.0, f64::max) };
                 if gap <= reach {
-                    out.push(std::array::from_fn(|e| t[e] as f64 * edges[e]));
+                    out.push(cell.vector(t));
                 }
             }
         }
@@ -1270,13 +1279,13 @@ pub(super) fn images(edges: [f64; 3], reach: f64) -> Vec<[f64; 3]> {
 /// filled up with `None`s. A column's block is then a row's moved by a lattice vector,
 /// and a point's own column stands exactly where it does (held to single precision
 /// from blocks of its own, it was a rounding error away, in no true direction).
-pub(super) fn whole_blocks(r: &[[f64; 3]], edges: [f64; 3], reach: f64, mut push: impl FnMut([f64; 3], Option<usize>)) {
+pub(super) fn whole_blocks(r: &[[f64; 3]], cell: &Cell, reach: f64, mut push: impl FnMut([f64; 3], Option<usize>)) {
     let by: [Vec<f64>; 3] = std::array::from_fn(|k| r.iter().map(|p| p[k]).collect());
     let blocks = blocks([&by[0], &by[1], &by[2]], |_| 0.0);
-    for t in images(edges, reach) {
+    for t in images(cell, reach) {
         let moved = |p: [f64; 3]| -> [f64; 3] { std::array::from_fn(|k| p[k] + t[k]) };
         for (b, block) in blocks.iter().enumerate() {
-            if outside(moved(block.centre), edges) - block.radius > reach {
+            if outside(moved(block.centre), cell) - block.radius > reach {
                 continue;
             }
             for i in b * BLOCK..(b + 1) * BLOCK {

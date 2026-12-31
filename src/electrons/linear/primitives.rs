@@ -363,7 +363,7 @@ impl<'a> Lattice<'a> {
     /// may be asked for.
     fn new(cell: &'a Cell, atoms: &'a [[f64; 3]], charges: &'a [f64], omega: f64, reach: f64, products: &[(f64, usize, f64)]) -> Lattice<'a> {
         let step = cell.lengths.map(|l| 2.0 * std::f64::consts::PI / l);
-        let mut out = Lattice { cell, atoms, charges, omega, reach, volume: cell.lengths.iter().product(), step, runs: Vec::new(), weight: Vec::new(), nuclei: Vec::new(), held: 0.0, powers: Default::default() };
+        let mut out = Lattice { cell, atoms, charges, omega, reach, volume: cell.volume(), step, runs: Vec::new(), weight: Vec::new(), nuclei: Vec::new(), held: 0.0, powers: Default::default() };
         for (p, order, carried) in products {
             if out.shorter(*p, *order) {
                 out.held = out.held.max(out.cut(*p, *order, *carried));
@@ -415,7 +415,8 @@ impl<'a> Lattice<'a> {
     /// Whether the reciprocal sum takes fewer multiplications than the nuclei
     /// one by one, for a table of this order.
     fn shorter(&self, p: f64, order: usize) -> bool {
-        if order > MOST_ORDER || !self.reach.is_finite() {
+        // The products along the axes are of waves that run along them.
+        if order > MOST_ORDER || !self.reach.is_finite() || !self.cell.is_square() {
             return false;
         }
         #[cfg(test)]

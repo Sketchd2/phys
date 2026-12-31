@@ -259,6 +259,12 @@ fn a_patch_freezes_when_the_light_goes_and_thaws_when_it_returns() {
         let mut last = temp(w);
         let mut steady = 0;
         for _ in 0..cap {
+            // Kept where it is, for this is about light and ice and not about orbits. Left alone it falls into its star, being put down at
+            // rest, and only a star that was hardly solved hid that: solved as far as a frame has room for, the patch was
+            // flung out to 4 AU by the spring. Nor does it stay if it is sent round: the star has more to do than a day's frame
+            // holds, so the patch goes on for a day and is pulled for a fifth of one.
+            let m = &mut w.tree.nodes[patch.get()].motion;
+            (m.offset, m.velocity) = (phys::math::v3(1.496e11, 0.0, 0.0), phys::math::Vec3::ZERO);
             w.step_frame(50_000.0);
             let now = temp(w);
             if (now - last).abs() < 1e-3 * last.max(1.0) {

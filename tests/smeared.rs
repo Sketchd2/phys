@@ -149,7 +149,7 @@ fn a_crystals_waves_are_asked_for_once() {
         (s.energy, r.smeared.unwrap().denser.unwrap())
     };
     let (own, same) = ask(waves([2, 2, 2], 0.5).into_iter().map(|w| (w, 1.0)).collect());
-    let once = standing([4, 4, 2], 0.5, sides, &atoms);
+    let once = standing([4, 4, 2], 0.5, &Cell::of(sides), &atoms);
     // An eighth by the mirrors, and the two sides of the square are one.
     assert_eq!(once.iter().map(|w| w.1).collect::<Vec<_>>(), [8.0, 16.0, 8.0]);
     let (_, few) = ask(once);
@@ -158,8 +158,8 @@ fn a_crystals_waves_are_asked_for_once() {
     assert!((same.free - own).abs() < 1e-9 && (few.free - all.free).abs() < 1e-6 && (few.free - own).abs() > 1e-4);
     // One atom out of its place leaves only what it leaves.
     let moved = [atoms[0], (3.0, [3.3, 3.2, 3.45])];
-    assert_eq!(standing([2, 2, 2], 0.5, sides, &moved).len(), 1);
-    assert_eq!(standing([4, 4, 2], 0.5, sides, &moved).iter().map(|w| w.1).collect::<Vec<_>>(), [8.0; 4]);
+    assert_eq!(standing([2, 2, 2], 0.5, &Cell::of(sides), &moved).len(), 1);
+    assert_eq!(standing([4, 4, 2], 0.5, &Cell::of(sides), &moved).iter().map(|w| w.1).collect::<Vec<_>>(), [8.0; 4]);
 }
 
 /// Every wave together and from the orbitals is the same solve: energies, forces, and what a finer grid makes of it.
