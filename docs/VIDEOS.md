@@ -18,6 +18,9 @@ names it. The words are in IBM Plex Serif and what was measured is in IBM Plex M
 
 Every video says who does what as "directed by me, coded by AI" on the picture, and in full in its description (*the owner, 2026-12-31*).
 
+The channel (*the owner, 2026-12-31*): the icon is "Re:" alone, and the banner is the name beside the second try's planet, with "Building a world from physical laws. Wrong turns included." `videos/brand/make.py` draws both
+(`icon-1.png`, `banner.png`).
+
 Sound (*the owner, 2026-12-31*): the planet short has music made here, with a rumble and ticks that follow the rocks (`videos/sound_planet.py --rocks`), and its description says the sound is made up. Some later videos
 will have the owner's own voice over them.
 
