@@ -1,0 +1,1 @@
+cell p1 | 1e-4 0.1 0.01 200,24,16 4,4,2@half relativistic denser 15,15,4@0 | atoms 3 ways 16 free -4966.44201788 cold -4966.43749586 heat 0.009044 fermi 0.59718 settled true full 3 coarse 12 left 6.4e-7 functions 420 kept 396 6108 s 4.1 GB | denser waves 248 free -4966.43923072 cold -4966.43461942 heat 0.009223 fermi 0.60141
