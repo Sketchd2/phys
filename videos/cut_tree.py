@@ -33,14 +33,14 @@ lines = [
     (h + 28.9, h + 31.0, 'Go far away again.'),
     (h + 31.2, h + 32.5, f'{STRUCK:,} bytes now,\nwith the damage in them.'),
     (h + 32.7, h + 36.2, 'Come back: still broken,\nin the same places.'),
-    (h + 36.7, h + 41.2, 'The goal: a world that remembers\nwhat people do in it.'),
+    (h + 36.7, h + 41.2, 'The goal: a world that\nremembers what people do.'),
 ]
 
 
 def corner(n):
     s = said[plan[n]]
     left = 'slowed down' if s['k'] < 1 else f"year {s['years']:.0f} · {s['height']:.1f} m tall"
-    return left, f'{NAME} · real engine output, leaves drawn on' + ('\nmade with AI help' if n > (h + 36.7) * F else '')
+    return left, f'{NAME} · real engine output\nleaves drawn on' + ('\nmade with AI help' if n > (h + 36.7) * F else '')
 
 
 def number(n):

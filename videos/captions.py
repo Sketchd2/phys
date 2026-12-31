@@ -2,20 +2,21 @@
 
 A video is a list of pictures and a list of captions, each `(from, to, words)` in seconds. `write` lays the words on and
 hands the pictures straight to ffmpeg, so nothing is kept twice."""
-import subprocess
+import os, subprocess
 from PIL import Image, ImageDraw, ImageFont
 
 NAME = 'Re: Creation'  # the owner's title for the project, 31 December: regarding creation
-INTER = '/usr/share/fonts/opentype/inter/'
+# IBM Plex, the owner's choice of six: its serif tells the story, and its typewriter face says what was measured.
+FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts', 'IBMPlex')
 
 
 class Look:
     def __init__(self, w, h):
         self.w, self.h, self.tall = w, h, h > w
         self.u = (w / 360 if self.tall else h / 360)  # every size below is for a picture 360 on its short side
-        self.big = ImageFont.truetype(INTER + 'Inter-SemiBold.otf', round(21 * self.u))
-        self.huge = ImageFont.truetype(INTER + 'Inter-SemiBold.otf', round(28 * self.u))
-        self.small = ImageFont.truetype(INTER + 'Inter-Medium.otf', round((12 if self.tall else 11) * self.u))
+        self.big = ImageFont.truetype(FONTS + 'Serif-Bold.ttf', round(21 * self.u))
+        self.huge = ImageFont.truetype(FONTS + 'Mono-Bold.ttf', round(27 * self.u))
+        self.small = ImageFont.truetype(FONTS + 'Mono-Regular.ttf', round((10.5 if self.tall else 9.5) * self.u))
 
     def fit(self, words):
         """The lines as they were written if they fit, or else the same words over the fewest lines that do, as even as they go."""

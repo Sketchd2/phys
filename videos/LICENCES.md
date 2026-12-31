@@ -2,6 +2,6 @@
 
 | what | where | licence |
 |---|---|---|
-| Inter 4.000, by Rasmus Andersson and the Inter Project Authors, copyright 2016 | every caption | SIL Open Font License 1.1. A picture or a film may be made with it freely; the font itself is not given out here |
+| IBM Plex Serif and IBM Plex Mono, by IBM, copyright 2017 | every caption and number | SIL Open Font License 1.1, in `fonts/OFL.txt` beside the files. A picture or a film may be made with them freely |
 
 There is no music or sound yet. Add a line before anything new goes into a video. The code that makes the videos is the project's own, under the AGPL, version 3 or later (`LICENSE`).
