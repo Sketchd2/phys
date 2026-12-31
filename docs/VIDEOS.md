@@ -6,6 +6,8 @@ showcasing the formed world at the end. That is our end goal. The world does not
 So the first thing this project finishes is a series that people can watch: how the engine came to be, what went wrong and how it was found, and at the end a world
 that nobody drew, formed out of a young star's gas. The owner has a plan of five short ones from what runs already; they can go out before the rest.
 
+**The title is "Re: Creation"**, as in *regarding creation* (*the owner, 2026-12-31*). It is what the videos say on screen; the repository and the code are still `phys`.
+
 ## What the last one needs
 
 The world of `PLAY.md` Phase 6, item 19: a star, its gas and dust, and all that comes of them. It may still glow.

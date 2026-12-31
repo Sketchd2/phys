@@ -6,7 +6,7 @@ The numbers of bytes are `cargo run --release --example tree_bytes`'s, the same 
 and drawn again. Everything else said on the pictures is what the page read at that picture (`said.json`)."""
 import json, sys
 from PIL import Image
-from captions import Look, write
+from captions import NAME, Look, write
 
 D, OUT = sys.argv[1:3]
 F = 30
@@ -37,7 +37,7 @@ def corner(n):
     s = said[plan[n]]
     empty = s['what'] in ('discard', 'nothing')
     left = 'pieces held: 0' if empty else f"year {s['years']:.0f} · {s['height']:.1f} m tall"
-    return left, 'phys · real engine output' + ('\nmade with AI help' if n > (h + 33.2) * F else '')
+    return left, f'{NAME} · real engine output' + ('\nmade with AI help' if n > (h + 33.2) * F else '')
 
 
 write(OUT, look, F, len(plan), lambda n: Image.open(f'{D}/{plan[n]:05}.png'), lines, corner)

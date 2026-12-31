@@ -5,6 +5,7 @@ hands the pictures straight to ffmpeg, so nothing is kept twice."""
 import subprocess
 from PIL import Image, ImageDraw, ImageFont
 
+NAME = 'Re: Creation'  # the owner's title for the project, 31 December: regarding creation
 INTER = '/usr/share/fonts/opentype/inter/'
 
 

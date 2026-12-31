@@ -10,7 +10,7 @@ Pebble checked the words, 31 December. How long real planets take is from the li
 splash out fall back was never counted. No temperature goes on the picture: the run's is probably too low."""
 import os, sys
 from PIL import Image
-from captions import Look, write
+from captions import NAME, Look, write
 
 P, H, OUT = sys.argv[1:4]
 W_, H_ = map(int, sys.argv[4:6])
@@ -65,7 +65,7 @@ def corner(n):
     v, name, _ = plan[n]
     s = sec(name)
     left = ('Version 1 · 256 rocks · ' if v == 1 else 'Version 2 (experimental) · 32,768 rocks · ') + f'{s // 3600} h {s % 3600 // 60:02d} min'
-    return left, 'phys · real engine output' + ('\nmade with AI help' if n / F > at(11200) else '')
+    return left, f'{NAME} · real engine output' + ('\nmade with AI help' if n / F > at(11200) else '')
 
 
 write(OUT, look, F, len(plan), lambda n: picture(P if plan[n][0] == 1 else H, *plan[n][1:]), lines, corner)
