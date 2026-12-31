@@ -4,7 +4,9 @@
 //! is not what is written down and leaves out what the node round it holds. This saves the world the tree stands in,
 //! throws the world away, reads the save, draws the tree again and compares every piece of it bit for bit.
 //!
-//!     cargo run --release --example tree_bytes
+//!     cargo run --release --example tree_bytes [DIR]
+//!
+//! With DIR, what the tree adds to the save is written there too, so that a film can show the bytes themselves.
 
 use phys::engine::{default_spec, galaxy, World};
 use phys::ids::NodeIdx;
@@ -38,7 +40,7 @@ fn bits(b: &[Body]) -> Vec<u64> {
         .collect()
 }
 
-fn kept(name: &str, w: &mut World, tree: NodeIdx, without: usize) {
+fn kept(name: &str, w: &mut World, tree: NodeIdx, without: &[u8]) {
     let drawn = bits(w.tree.refine(tree));
     let pieces = w.tree.nodes[tree.get()].bodies.len();
     let detail = pieces * std::mem::size_of::<Body>();
@@ -50,6 +52,17 @@ fn kept(name: &str, w: &mut World, tree: NodeIdx, without: usize) {
     w.tree.nodes[tree.get()].topology = None;
     let gone = w.tree.nodes[tree.get()].bodies.len();
     let bytes = encode(w.view());
+    if let Some(dir) = std::env::args().nth(1) {
+        // The two saves are the same before the tree and after it, but for counts; what lies between is the tree.
+        let end = bytes.iter().rev().zip(without.iter().rev()).take_while(|(a, b)| a == b).count();
+        let from = bytes.len() - end - (bytes.len() - without.len());
+        let differ = bytes[..from].iter().zip(without).filter(|(a, b)| a != b).count();
+        let first = bytes.iter().zip(without).position(|(a, b)| a != b).unwrap();
+        let spots = bytes[..from].iter().zip(without).enumerate().filter(|(_, (a, b))| a != b).map(|(k, _)| k).collect::<Vec<_>>();
+        println!("  the saves first differ at {first}; before {from} they differ at {:?} .. {:?}; the same for the last {end}", &spots[..spots.len().min(12)], &spots[spots.len().saturating_sub(4)..]);
+        println!("  the tree is the {} bytes from {from}; {differ} bytes before it differ too", bytes.len() - without.len());
+        std::fs::write(format!("{dir}/{}.bin", name.replace(' ', "-")), &bytes[from..bytes.len() - end]).unwrap();
+    }
     let mut back = World::from_snapshot(decode(&bytes).expect("the save reads back"), 20.0);
     assert!(back.tree.nodes[tree.get()].bodies.is_empty(), "the save held the pieces themselves");
     let again = bits(back.tree.refine(tree));
@@ -58,7 +71,7 @@ fn kept(name: &str, w: &mut World, tree: NodeIdx, without: usize) {
         "{name}: with its joints the save is {joints}; {height:.3} m, {pieces} pieces, {detail} bytes drawn, {gone} pieces after coarsening; \
          state in memory {state}; save {} bytes, of which the tree {}; read back and drawn again: {}",
         bytes.len(),
-        bytes.len() - without,
+        bytes.len() - without.len(),
         if again == drawn { "identical, bit for bit" } else { "DIFFERENT" }
     );
     if again != drawn {
@@ -71,13 +84,19 @@ fn kept(name: &str, w: &mut World, tree: NodeIdx, without: usize) {
         println!("  worst difference in any number {far:.3e}; {} numbers against {}", again.len(), drawn.len());
         println!("  by kind: {:?}", which.iter().zip(worst).map(|(n, v)| format!("{n} {v:.2e}")).collect::<Vec<_>>());
     }
+    let clock = std::time::Instant::now();
+    w.tree.refine(tree);
+    let drawing = clock.elapsed();
+    let clock = std::time::Instant::now();
+    w.tree.coarsen(tree);
+    println!("  drawn in {drawing:.1?}, let go in {:.1?}; the node is a ball of {:.2} m", clock.elapsed(), w.tree.nodes[tree.get()].matter.radius);
     let here = bits(w.tree.refine(tree));
     println!("  drawn again in the running world: {}", if here == drawn { "identical" } else { "DIFFERENT" });
 }
 
 fn main() {
     let (mut w, planet) = an_earth();
-    let without = encode(w.view()).len();
+    let without = encode(w.view());
     let tree = w.tree.promote(planet, 0, default_spec(Tier::Continuum));
     let n = &mut w.tree.nodes[tree.get()];
     n.matter = Matter::neutral(60000.0, 6.0, 291.0, Composition::organic());
@@ -90,12 +109,12 @@ fn main() {
         w.grow_node(tree, 0.1 * YEAR);
     }
     println!("gravity {:.3} m/s2", w.tree.gravity_at(tree).norm());
-    kept("grown", &mut w, tree, without);
-    kept("grown, forgotten once already", &mut w, tree, without);
+    kept("grown", &mut w, tree, &without);
+    kept("grown, forgotten once already", &mut w, tree, &without);
     for k in 1..=3 {
         w.tree.refine(tree);
         let entry = (w.tree.nodes[tree.get()].topology.as_ref().unwrap().joints.iter().filter(|j| j.radius > 0.0).count() as f64 * 0.45) as u32;
         w.damage(tree, &[weather::lightning(2.0e9, entry)]);
-        kept(&format!("struck {k}"), &mut w, tree, without);
+        kept(&format!("struck {k}"), &mut w, tree, &without);
     }
 }
