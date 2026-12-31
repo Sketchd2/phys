@@ -37,7 +37,7 @@
   let PAL = {};
   function readPalette() {
     PAL = {
-      member: hexToRgb(css("--member")), warn: hexToRgb(css("--warn")),
+      leaf: hexToRgb(css("--leaf")), member: hexToRgb(css("--member")), warn: hexToRgb(css("--warn")),
       crit: hexToRgb(css("--crit")), skyA: css("--sky-a"), skyB: css("--sky-b"),
       ground: hexToRgb(css("--rule")),
     };
@@ -75,8 +75,10 @@
     const { n, data } = geometry();
     if (n === 0) return;
 
+    // By what stands, and not by a twig the wind has carried a hundred metres.
+    const standing = Math.min(n, readouts()[3] || n);
     let top = 0, span = 0;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < standing; i++) {
       const o = i * 8;
       top = Math.max(top, data[o + 2], data[o + 5]);
       span = Math.max(span, Math.abs(data[o]), Math.abs(data[o + 1]));
@@ -139,6 +141,18 @@
       const a = project(data[o], data[o + 1], data[o + 2]);
       const b = project(data[o + 3], data[o + 4], data[o + 5]);
       if (!a || !b) continue;
+      if (data[o + 7] < 0) {
+        // A leaf: broad in the middle and pointed at both ends, lit from above.
+        const half = Math.max(data[o + 6] * a[3], 0.5 * dpr);
+        const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy) || 1;
+        const nx = -dy / long * half, ny = dx / long * half, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        const lit = 0.75 + 0.25 * Math.sin(o * 12.9898);
+        ctx.fillStyle = `rgb(${(PAL.leaf[0] * lit) | 0},${(PAL.leaf[1] * lit) | 0},${(PAL.leaf[2] * lit) | 0})`;
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]);
+        ctx.quadraticCurveTo(mx + 2 * nx, my + 2 * ny, b[0], b[1]);
+        ctx.quadraticCurveTo(mx - 2 * nx, my - 2 * ny, a[0], a[1]); ctx.fill();
+        continue;
+      }
       const px = Math.max(data[o + 6] * a[3] * 2, 0.6 * dpr);
       const shade = Math.max(0.4, 1 - (a[2] / (extent * 8)));
       ctx.strokeStyle = stressColour(data[o + 7], shade);

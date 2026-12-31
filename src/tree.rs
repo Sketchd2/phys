@@ -914,6 +914,46 @@ impl Tree {
         self.promote(parent, slot, spec)
     }
 
+    /// Some of what `from` holds, `body`, becomes a node beside it: a limb that came off a tree and lies on the ground.
+    ///
+    /// `body` is in the axes of the node both are in. The matter is what `from` held, so nothing above them is any heavier for
+    /// it and `from` is lighter by it, with the heat it takes.
+    pub fn part_from(&mut self, from: NodeIdx, body: Body, spec: SampleSpec) -> NodeIdx {
+        let parent = self.nodes[from.get()].parent;
+        if parent.is_none() || !(body.mass > 0.0) || body.mass > self.nodes[from.get()].matter.mass {
+            return NodeIdx::NONE;
+        }
+        self.sync_children(parent);
+        let had: Vec<(NodeIdx, f64, Vec3)> = std::iter::successors(Some(parent), |u| {
+            let up = self.nodes[u.get()].parent;
+            (!up.is_none()).then_some(up)
+        })
+        .map(|u| (u, self.nodes[u.get()].matter.mass, self.nodes[u.get()].matter.momentum))
+        .collect();
+        let mut body = body;
+        {
+            let f = &self.nodes[from.get()].matter;
+            (body.composition, body.temperature) = (f.composition, f.temperature);
+            body.internal_energy = f.internal_energy * (body.mass / f.mass);
+        }
+        let child = self.place(parent, body, spec);
+        for (u, mass, momentum) in had {
+            let m = &mut self.nodes[u.get()].matter;
+            (m.mass, m.momentum) = (mass, momentum);
+        }
+        if child.is_none() {
+            return child;
+        }
+        let made_of = self.nodes[from.get()].matter.mixture;
+        let c = &mut self.nodes[child.get()].matter;
+        (c.mixture, c.internal_energy) = (made_of, body.internal_energy);
+        let f = &mut self.nodes[from.get()].matter;
+        f.mass -= body.mass;
+        f.internal_energy -= body.internal_energy;
+        self.sync_children(parent);
+        child
+    }
+
     /// Take back what [`Tree::place`] put in: a node stated into the scene as
     /// something loose among its parent's contents, with its mass and
     /// momentum counted out of every node above it again and its slot left
@@ -1283,6 +1323,8 @@ impl Tree {
             self.persisted.insert(key, bodies);
         } else {
             self.stats.bodies_discarded += bodies.len() as u64;
+            // How they were joined is drawn again with them.
+            self.nodes[i.get()].topology = None;
         }
 
         // If the detail did not actually change the matter — the usual case
