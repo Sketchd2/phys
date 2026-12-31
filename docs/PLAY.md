@@ -6186,6 +6186,18 @@ the start of the phase, ahead of the renderer**. In order:
    - **Gas gathering on a core** as fast as it can cool: giants. It asks what gas takes
      up of light, the optics law, which is in Phase 7 and is wanted here.
    - **Its end:** what the star takes and what its light drives off.
+   *Decided* (*the owner, 2026-12-31, on `docs/GAS.md`*):
+   - **The magnetism is derived too** ("Yes to the magnetism"), after the plain gas
+     works: the field that threads the disc is stated at the start as the gas's mass
+     is, and what it does follows. No number for the stirring is stated.
+   - **Drag on rocks larger than some 10 cm** goes by the measured number, 0.44, "for now,
+     until we replace it". The engine's own flow past a ball is to replace it.
+   - **How warm the gas is** goes by a grain's own shadow, a stand-in for the optics
+     law, which is to replace it.
+   - **Neither of those two may stand in the final planet**: "note that as a limit before
+     we can publish the final planet". Both are replaced, and the world made again
+     with what replaces them, before the last video goes out. What is run till then
+     says on it that they are in it.
    *Held against:* closed forms where there are any (a layer's thickness, a grain's
    drift, a ring that spreads), and then real young discs: how long their gas lasts and
    how it thins with distance. *Order:* after items 14 and 15, whose nodes it lives in.
