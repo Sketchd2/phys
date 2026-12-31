@@ -6019,6 +6019,33 @@ the start of the phase, ahead of the renderer**. In order:
    since no two runs of a disc agree rock by rock; and the years a second at 100,
    300 and 1,000 rocks.
 
+16. **Each rock of a disc is made of what condensed where it formed.** *The owner to
+   the planet session, 2026-12-31: "can they have different compositions, like a
+   real stellar disc? The earth is not 100% silica after all"; put on the plan at
+   the owner's word the same day.* *What it is:* a rock carries its mixture (D17),
+   and a merger adds them. What it begins with follows from how hot the disc was at
+   its distance, by what is solid there, and not from a list of what rocks are like.
+   The solver for hits takes a material for each of its pieces, so that iron sinks
+   through melted rock by its own weight and a core forms with no rule for one.
+   *What it needs:* iron (E12); a magnesium silicate, which the engine has not (it
+   has iron, silica, calcium carbonate, water and cellulose), with its melting and
+   boiling (E11's oxides); and when each substance goes from vapour to solid at a
+   disc's thin pressures, which is E11's sublimation curve. *Order:* before the
+   planet run that is meant to be kept.
+
+17. **Ores.** *The owner to the planet session, 2026-12-31: "Also need to figure out
+   things like ore veins etc, during the planets formation"; put on the plan with
+   item 16.* Most of an ore is made after its planet: melt that sets one mineral
+   at a time as it cools, and hot water through cracks that takes metal up in one
+   place and drops it in another. *What it is:* the planet keeps how much of each
+   element it has and where (core, mantle, crust), which item 16 gives it; those two
+   laws move them; and what is left is in the node's description (item 12), so that
+   a vein is there when somebody digs and is the same vein each time. *What is
+   there:* what dissolves in what (`chem`), conduction, and breaking. *What is
+   not:* flow through cracks, and settling out of a melt. No table of where ores
+   are found. *Order:* after items 11 to 13. Phase 12's smiths need copper, tin and
+   iron to be somewhere.
+
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
 229), and one tree node was given room (900 -> 1100 kg); each is in its commit.
