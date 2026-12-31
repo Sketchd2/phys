@@ -1,4 +1,10 @@
 # How a gas answers a field: its polarisability averaged over the ways it lies, and how much more it is one way than another, bohr cubed.
-# From its own electrons, MP2 in uniform fields at the shape PBE brings it to rest in (examples/gas_polar.rs, functions up to top4; with top3 nitrogen has 11.600 4.232, hydrogen 5.311 1.929).
+# From its own electrons, MP2 in uniform fields at the shape PBE brings it to rest in (examples/gas_polar.rs). The functions go up to top4, or
+# top3 where that is said; what that step is worth: nitrogen 11.600 4.232 with top3, hydrogen 5.311 1.929, water as below.
+# (water with top3: 9.9743 0.5026)
 N2 11.5476 4.2227
 H2 5.2781 1.8951
+H2O 9.8808 0.5138
+H3N 14.5622 1.7666 top3
+CO2 18.1650 14.9274 top3
+CH4 16.8393 0.0000 top3
