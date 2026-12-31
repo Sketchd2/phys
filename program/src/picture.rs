@@ -14,12 +14,13 @@ use phys::ids::PathKey;
 use phys::math::{v3, Quat, Vec3};
 use phys::recipe::{cube_to_sphere, face_axes, Tiled, WHOLE_BALL};
 use phys::state::BodyKind;
-use phys::units::{Tier, G, M_SUN};
-use phys::view::{Described, GroundView, Place, SheetView, Speck};
+use phys::units::{CoarseElement, Tier, G, M_SUN};
+use phys::view::{Described, DiscView, GroundView, Place, SheetView, Speck};
 
 use crate::camera::{Camera, Thing};
 use crate::client::{Held, Known};
 use crate::crowd::{Cell, Crowd, Met};
+use crate::disc::{self, Disc, Piece};
 use crate::optics::{glow, surface_temperature, Optics, Rgb, Stuff, Surface};
 
 /// The Sun's light at the Earth, W/m^2, which is what a surface is lit by when
@@ -210,6 +211,8 @@ pub struct Picture {
     pub seas: Vec<Sea>,
     pub holes: Vec<Hole>,
     pub airs: Vec<Air>,
+    /// Young stars' discs, the furthest first.
+    pub discs: Vec<Disc>,
     pub light: Option<Light>,
     /// Metres from the camera to the nearest surface of anything.
     pub nearest: f64,
@@ -461,6 +464,10 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
     let mut shining: Vec<(f64, Vec3, f64, f64)> = Vec::new();
     let mut points: Vec<Point> = Vec::new();
     let edges = Edges::of(choose);
+    // Pieces of discs, by whose disc they are of.
+    let mut pieces: std::collections::BTreeMap<PathKey, Vec<(&Held, &DiscView)>> = Default::default();
+    // What holds a disc is a star with that round it, and no ball of gas.
+    let with_disc: std::collections::HashSet<PathKey> = known.iter().filter(|(_, h)| matches!(h.described, Some(Described::Disc(_)))).map(|(_, h)| h.facts.parent).collect();
     // Which bodies of which nodes are nodes themselves.
     let mut stood: std::collections::HashMap<PathKey, Vec<u32>> = std::collections::HashMap::new();
     for (node, slot) in known.promoted.keys() {
@@ -544,6 +551,10 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
                 });
                 continue;
             }
+            Some(Described::Disc(v)) => {
+                pieces.entry(h.facts.parent).or_default().push((h, v));
+                continue;
+            }
             None => {}
         }
 
@@ -555,7 +566,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
             0.0
         };
         let stuff = stuff_of(known, h, hot);
-        let gas = is_gas(&stuff);
+        let gas = is_gas(&stuff) && !with_disc.contains(&key);
         let ground = h.ground().is_some();
         if gas && inside_air(known, h) {
             // A planet's air at a planet's density, which its own description
@@ -576,7 +587,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
         // where there is and it cannot be seen for the glare.
         let thick = thickness(&stuff, r, optics);
         let solid = !gas || is_opaque(h, &stuff, r, optics);
-        let whole = !ground && (h.specks.is_empty() || (gas && solid && d > r));
+        let whole = !ground && !with_disc.contains(&key) && (h.specks.is_empty() || (gas && solid && d > r));
         if whole {
             if solid {
                 match Look::clear(r, &stuff, optics).filter(|_| !gas) {
@@ -733,6 +744,7 @@ pub fn compose(known: &Known, camera: &Camera, optics: &dyn Optics, choose: &Cho
     }
     out.exposure = (1.0 / (1.0 + 3.0 * glare)).max(1e-9) as f32;
     out.under = under(known, &eye, optics);
+    discs(&mut out, known, &eye, optics, &pieces, &shining);
     light(&mut out, shining, choose);
     out.middle = pick_past(known, &pose, v3(0.0, 0.0, -1.0), Some(optics));
     if !out.nearest.is_finite() {
@@ -1112,11 +1124,72 @@ fn points_of_light(out: &mut Picture, points: Vec<Point>, choose: &Choices) {
     }
 }
 
+/// The discs round young stars, each gathered from its pieces.
+///
+/// Lit by the brightest thing within its inner edge, and against what the eye is
+/// used to: what the star's light is where the camera is.
+fn discs(out: &mut Picture, known: &Known, eye: &Eye, optics: &dyn Optics, pieces: &std::collections::BTreeMap<PathKey, Vec<(&Held, &DiscView)>>, shining: &[(f64, Vec3, f64, f64)]) {
+    let used_to = shining.iter().map(|s| s.0).fold(0.0, f64::max);
+    for of in pieces.values() {
+        let (h, v) = of[0];
+        let turned = |h: &Held, v: Vec3| h.place.turn.rotate(v);
+        let middle = h.place.at + turned(h, v.middle);
+        let up = turned(h, v.up).unit();
+        let x = {
+            let s = turned(h, v.start);
+            (s - up.scale(s.dot(up))).unit()
+        };
+        let y = up.cross(x);
+        let gathered: Vec<Piece> = of
+            .iter()
+            .map(|(h, v)| {
+                let node = stuff_of(known, h, h.facts.temperature);
+                let mut elements = [0.0; phys::units::COARSE_ELEMENTS];
+                for e in [CoarseElement::Hydrogen, CoarseElement::Helium] {
+                    elements[e as usize] = node.elements[e as usize];
+                }
+                let gas = Stuff {
+                    elements,
+                    pools: node.pools.iter().filter(|p| p.1 == Phase::Gas).cloned().collect(),
+                    density: v.gas / (v.thickness * std::f64::consts::TAU.sqrt()).max(1e-300),
+                    temperature: node.temperature,
+                };
+                let grains = v
+                    .grains
+                    .iter()
+                    .map(|g| {
+                        let pools: Vec<_> = g.of.iter().filter_map(|(id, share)| Some((known.substances.get(id)?, Phase::Solid, *share as f64))).collect();
+                        if pools.is_empty() { disc::grains_of(&node) } else { Stuff { pools, temperature: node.temperature, ..Default::default() } }
+                    })
+                    .collect();
+                let glow = if used_to > 0.0 { glow(node.temperature).map(|g| g * SUNLIGHT / used_to) } else { glow(node.temperature) };
+                Piece { view: v, from: v.from + disc::angle_of(turned(h, v.start), x, y), gas, grains, glow }
+            })
+            .collect();
+        let Some(mut d) = Disc::of(&gathered, optics) else { continue };
+        let at = eye.see(middle);
+        d.at = f3(at);
+        d.axes = [x, y, up].map(|a| f3(eye.dir(a)));
+        let star = shining.iter().filter(|s| (s.1 - at).norm() < (d.inner as f64).max(2.0 * s.3)).max_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((flux, to, t, _)) = star {
+            let c = glow(*t);
+            let top = c.iter().cloned().fold(0.0, f64::max).max(1e-300);
+            d.light = rgb(c.map(|x| x / top * flux / used_to * to.norm2()));
+        }
+        out.nearest = out.nearest.min((at.norm() - d.outer as f64).max(0.02 * at.norm()).max(1.0));
+        out.discs.push(d);
+    }
+    let far = |d: &Disc| v3(d.at[0] as f64, d.at[1] as f64, d.at[2] as f64).norm();
+    out.discs.sort_by(|a, b| far(b).total_cmp(&far(a)));
+}
+
 /// What it is all lit by: the brightest thing in the sky, if it is bright
 /// enough here to see by, or the viewer's lamp.
 fn light(out: &mut Picture, mut shining: Vec<(f64, Vec3, f64, f64)>, choose: &Choices) {
     shining.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let sun = shining.first().filter(|s| s.0 > 1e-3 * SUNLIGHT).copied();
+    // A disc is lit by its star however far off it is looked at from.
+    let least = if out.discs.is_empty() { 1e-3 * SUNLIGHT } else { 0.0 };
+    let sun = shining.first().filter(|s| s.0 > least).copied();
     // Water takes some of it on the way down, and the eye opens to what is left.
     let mut here = 1.0;
     if let (Some(u), Some((_, to, ..))) = (&mut out.under, sun) {
@@ -1129,7 +1202,7 @@ fn light(out: &mut Picture, mut shining: Vec<(f64, Vec3, f64, f64)>, choose: &Ch
     let lamp = match choose.lamp {
         Lamp::On => true,
         Lamp::Off => false,
-        Lamp::IfDark => sun.is_none_or(|s| s.0 * here < 1e-3 * SUNLIGHT),
+        Lamp::IfDark => sun.is_none_or(|s| s.0 * here < least),
     };
     if lamp {
         if let Some(u) = &mut out.under {
@@ -1781,6 +1854,7 @@ fn pick_past(known: &Known, pose: &Place, ray: Vec3, optics: Option<&dyn Optics>
                 }
             }
             Some(Described::Ground(_)) | Some(Described::Air(_)) => {}
+            Some(Described::Disc(_)) => continue,
             Some(Described::Sea(s)) => {
                 if let Some((t, p)) = known.get(h.facts.parent).and_then(|p| Some((meets(p.place.at - pose.at, s.radius, ray)?, p))) {
                     let at = p.place.turn.conjugate().rotate(pose.at + ray.scale(t) - p.place.at);

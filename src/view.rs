@@ -630,6 +630,7 @@ pub enum Described {
     Sheet(SheetView),
     Sea(SeaView),
     Air(AirView),
+    Disc(DiscView),
 }
 
 /// A piece of a planet's surface: its address on the sphere and how far each of
@@ -709,6 +710,41 @@ pub struct AirView {
     pub base: f64,
     pub density: f64,
     pub height: f64,
+}
+
+/// A piece of the disc of gas and grains round a young star: a ring of it, or a
+/// sector of a ring. Every vector is in the node's own axes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiscView {
+    /// Where the middle the disc goes round is, from the node's centre, m.
+    pub middle: Vec3,
+    /// Up out of the disc, and the way angles in it are counted from.
+    pub up: Vec3,
+    pub start: Vec3,
+    /// How far the piece reaches from the middle, m, and round it, rad: from
+    /// `from`, over `span`, which is the whole of a turn for a ring not cut.
+    pub inner: f64,
+    pub outer: f64,
+    pub from: f64,
+    pub span: f64,
+    /// Gas, kg/m^2 seen from above, and the height it falls to `exp(-1/2)` at, m:
+    /// `exp(-z^2 / 2 h^2)`.
+    pub gas: f64,
+    pub thickness: f64,
+    pub grains: Vec<GrainsView>,
+}
+
+/// The grains of one size in a piece of a disc.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GrainsView {
+    /// Radius, m.
+    pub size: f64,
+    /// kg/m^2 seen from above, and the height they lie to, as the gas's, m.
+    pub mass: f64,
+    pub settled: f64,
+    /// Of what: substances by number, and their shares. Empty where nobody has
+    /// said, and they are then of what the node is of.
+    pub of: Vec<(u32, f32)>,
 }
 
 /// What a client needs to know about a substance: what it is made of and what
@@ -1281,11 +1317,31 @@ fn put_described(w: &mut Writer, d: &Described) {
             w.f64(a.density);
             w.f64(a.height);
         }
+        Described::Disc(d) => {
+            w.u8(4);
+            for v in [d.middle, d.up, d.start] {
+                w.vec3(v);
+            }
+            for x in [d.inner, d.outer, d.from, d.span, d.gas, d.thickness] {
+                w.f64(x);
+            }
+            w.seq(d.grains.len());
+            for g in &d.grains {
+                for x in [g.size, g.mass, g.settled] {
+                    w.f64(x);
+                }
+                w.seq(g.of.len());
+                for (id, share) in &g.of {
+                    w.u32(*id);
+                    w.u32(share.to_bits());
+                }
+            }
+        }
     }
 }
 
 fn get_described(r: &mut Reader) -> Result<Described> {
-    Ok(match r.tag("described", 4)? {
+    Ok(match r.tag("described", 5)? {
         0 => Described::Ground(GroundView {
             sphere: r.f64()?,
             face: r.u8()?,
@@ -1326,7 +1382,20 @@ fn get_described(r: &mut Reader) -> Result<Described> {
             }
             Described::Sea(SeaView { n, radius, depth, g, density, tension, cells })
         }
-        _ => Described::Air(AirView { base: r.f64()?, density: r.f64()?, height: r.f64()? }),
+        3 => Described::Air(AirView { base: r.f64()?, density: r.f64()?, height: r.f64()? }),
+        _ => {
+            let (middle, up, start) = (r.vec3()?, r.vec3()?, r.vec3()?);
+            let (inner, outer, from, span, gas, thickness) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+            let count = r.seq("grains", 28)?;
+            let mut grains = Vec::with_capacity(count);
+            for _ in 0..count {
+                let (size, mass, settled) = (r.f64()?, r.f64()?, r.f64()?);
+                let n = r.seq("what grains are of", 8)?;
+                let of = (0..n).map(|_| Ok((r.u32()?, f32::from_bits(r.u32()?)))).collect::<Result<_>>()?;
+                grains.push(GrainsView { size, mass, settled, of });
+            }
+            Described::Disc(DiscView { middle, up, start, inner, outer, from, span, gas, thickness, grains })
+        }
     })
 }
 
@@ -1886,7 +1955,7 @@ impl crate::engine::World {
             let detail = match &described {
                 // Nothing drawn, and what would be drawn is the ground itself.
                 Some(Described::Ground(_)) if !n.is_materialised() => Detail::Unchanged,
-                Some(Described::Sheet(_) | Described::Sea(_) | Described::Air(_)) => Detail::Unchanged,
+                Some(Described::Sheet(_) | Described::Sea(_) | Described::Air(_) | Described::Disc(_)) => Detail::Unchanged,
                 _ => self.detail_of(c.idx, req, held, want, c.angle, first),
             };
             let (first, stride) = match &detail {

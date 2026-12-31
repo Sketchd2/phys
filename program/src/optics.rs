@@ -69,6 +69,19 @@ pub trait Optics: Send + Sync {
     fn surface(&self, m: &Stuff) -> Surface;
     /// A liquid or a gas.
     fn medium(&self, m: &Stuff) -> Medium;
+    /// Loose grains of this radius, m, with nothing between: what a kilogram of them
+    /// takes and sends on, square metres. The axiom's answer comes with the optics
+    /// law; until then **a stand-in**: a grain stops what falls on it, and the less
+    /// of it the more the light's wave is longer than the way round the grain; and of
+    /// that it sends on what its surface would.
+    fn grains(&self, m: &Stuff, size: f64) -> Medium {
+        let s = self.surface(m);
+        let solid: f64 = m.pools.iter().map(|(v, _, w)| w / v.density.max(1.0)).sum::<f64>();
+        // Of what nobody has said: as dense as stone.
+        let density = if solid > 0.0 { m.pools.iter().map(|p| p.2).sum::<f64>() / solid } else { 3000.0 };
+        let stops = BANDS.map(|l| 3.0 / (4.0 * density * size.max(1e-12)) * (std::f64::consts::TAU * size / l).min(1.0));
+        Medium { absorbs: std::array::from_fn(|k| stops[k] * (1.0 - s.albedo[k])), scatters: std::array::from_fn(|k| stops[k] * s.albedo[k]), index: 1.0 }
+    }
     /// The least optical depth a gas is drawn with. A true law's is none: this
     /// is for seeing where something is that nobody could see.
     fn least_haze(&self) -> f64 {

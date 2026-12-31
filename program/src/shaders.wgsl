@@ -765,6 +765,184 @@ fn air_fs(i: AirAt) -> @location(0) vec4f {
 }
 
 // ---------------------------------------------------------------------------
+// a young star's disc
+// ---------------------------------------------------------------------------
+
+struct Disc {
+    // its middle, and the inner edge, metres; its own axes, the last up out of it; its
+    // outer edge; and the thinnest and thickest it lies, over the distance
+    at: vec4f,
+    x: vec4f,
+    y: vec4f,
+    z: vec4f,
+    // the star's light at a metre; and where the tables begin
+    light: vec4f,
+};
+
+@group(2) @binding(0) var<uniform> disc: Disc;
+@group(2) @binding(1) var pieces: texture_2d<f32>;
+@group(2) @binding(2) var shade: texture_2d<f32>;
+
+// `disc.rs`'s
+const DISC_ROWS: i32 = 4;
+const DISC_STEEPEST: f32 = 1.0;
+
+struct DiscAt {
+    @builtin(position) clip: vec4f,
+    @location(0) ray: vec3f,
+};
+
+@vertex
+fn disc_vs(@builtin(vertex_index) k: u32) -> DiscAt {
+    var o: DiscAt;
+    let c = CORNER[k];
+    o.ray = vec3f(c.x / g.lens.x, c.y / g.lens.y, 1.0);
+    o.clip = vec4f(c, 0.5, 1.0);
+    return o;
+}
+
+// The tables' row for a distance from the middle, or none.
+fn disc_ring(r: f32) -> i32 {
+    if (r < disc.at.w || r > disc.x.w) {
+        return -1;
+    }
+    let n = f32(textureDimensions(shade).y);
+    return i32(clamp(n * log(r / disc.light.w) / log(disc.x.w / disc.light.w), 0.0, n - 1.0));
+}
+
+// What is said of a piece: `row` of the four there are.
+fn disc_piece(ring: i32, round: f32, row: i32) -> vec4f {
+    let n = i32(textureDimensions(pieces).x);
+    let y = ring * DISC_ROWS + row;
+    if (n == 1) {
+        return textureLoad(pieces, vec2i(0, y), 0);
+    }
+    let a = round * f32(n) - 0.5;
+    let k = i32(floor(a));
+    let one = textureLoad(pieces, vec2i((k + n) % n, y), 0);
+    let two = textureLoad(pieces, vec2i((k + 1) % n, y), 0);
+    var m = mix(one, two, a - f32(k));
+    if (one.w == 0.0 || two.w == 0.0) {
+        m.w = max(one.w, two.w);
+    }
+    return m;
+}
+
+fn layer(z: f32, h: f32) -> f32 {
+    if (h <= 0.0) {
+        return 0.0;
+    }
+    let x = z / h;
+    return 0.39894228 / h * exp(-0.5 * x * x);
+}
+
+// How far up or down to go at a time through a layer `h` thick, from `z`: what is over
+// a place there falls by the same share for each step, and past six of it is nothing.
+fn stride(z: f32, h: f32) -> f32 {
+    if (h <= 0.0) {
+        return 1e30;
+    }
+    let x = z / h;
+    return select(0.45 * h / (1.0 + x), max(z - 5.9 * h, 0.05 * h), x > 6.0);
+}
+
+@fragment
+fn disc_fs(i: DiscAt) -> @location(0) vec4f {
+    let clear = vec4f(0, 0, 0, 1);
+    let ray = normalize(i.ray);
+    let nearest = max(textureLoad(depth, vec2i(i.clip.xy), 0), textureLoad(wet, vec2i(i.clip.xy), 0));
+    let c = -disc.at.xyz;
+    let o = vec3f(dot(c, disc.x.xyz), dot(c, disc.y.xyz), dot(c, disc.z.xyz));
+    let d = vec3f(dot(ray, disc.x.xyz), dot(ray, disc.y.xyz), dot(ray, disc.z.xyz));
+    let outer = disc.x.w;
+    // In and out of a box round it: a drum five times as high as it is thick.
+    let top = 5.0 * disc.z.w * outer;
+    var start = 0.0;
+    var end = 1e30;
+    if (nearest > 0.0) {
+        end = g.lens.z / nearest / max(ray.z, 1e-6);
+    }
+    let rise = select(d.z, select(-1e-12, 1e-12, d.z >= 0.0), abs(d.z) < 1e-12);
+    let t0 = (-top - o.z) / rise;
+    let t1 = (top - o.z) / rise;
+    start = max(start, min(t0, t1));
+    end = min(end, max(t0, t1));
+    let a = dot(d.xy, d.xy);
+    if (a > 1e-12) {
+        // By how near it goes, for the square of a far camera's distance has no room.
+        let mid = -dot(o.xy, d.xy) / a;
+        let miss = length(o.xy + d.xy * mid);
+        if (miss >= outer) {
+            return clear;
+        }
+        let half = sqrt((outer - miss) * (outer + miss) / a);
+        start = max(start, mid - half);
+        end = min(end, mid + half);
+    }
+    if (end <= start) {
+        return clear;
+    }
+    var seen = vec3f(0);
+    var through = vec3f(1);
+    var t = start;
+    let slopes = i32(textureDimensions(shade).x);
+    for (var k = 0; k < 220; k++) {
+        if (t >= end) {
+            break;
+        }
+        // As far at a time as things stay much the same: a share of the distance to the
+        // middle, and up through each layer of what it falls away over at that height.
+        var p = o + d * t;
+        var r = length(p.xy);
+        var step = 0.1 * max(length(p), disc.light.w);
+        let here = disc_ring(r);
+        var high = vec2f(max(r, disc.light.w) * disc.y.w);
+        if (here >= 0) {
+            let round = fract(atan2(p.y, p.x) / 6.2831853 + 1.0);
+            high = vec2f(disc_piece(here, round, 0).w, disc_piece(here, round, 2).w);
+        }
+        step = min(step, min(stride(abs(p.z), high.x), stride(abs(p.z), high.y)) / abs(rise));
+        step = min(max(step, 1e-4 * r), end - t);
+        if (k == 0) {
+            // Each dot of the screen from a place of its own, or the steps would be seen.
+            step *= fract(52.982919 * fract(dot(i.clip.xy, vec2f(0.06711056, 0.00583715))));
+        }
+        p = o + d * (t + 0.5 * step);
+        t += step;
+        r = length(p.xy);
+        let ring = disc_ring(r);
+        if (ring < 0) {
+            continue;
+        }
+        let round = fract(atan2(p.y, p.x) / 6.2831853 + 1.0);
+        let grains = disc_piece(ring, round, 0);
+        let gas = disc_piece(ring, round, 2);
+        let of_grains = layer(p.z, grains.w) * step;
+        let sends = grains.rgb * of_grains + gas.rgb * layer(p.z, gas.w) * step;
+        let takes = disc_piece(ring, round, 1).rgb * of_grains;
+        let stops = sends + takes;
+        if (max(stops.r, max(stops.g, stops.b)) < 1e-7) {
+            continue;
+        }
+        // The star's light, along its own slope.
+        let x = sqrt(min(abs(p.z) / max(r, 1.0) / DISC_STEEPEST, 1.0)) * f32(slopes - 1);
+        let j = min(i32(x), slopes - 2);
+        let way = mix(textureLoad(shade, vec2i(j, ring), 0).rgb, textureLoad(shade, vec2i(j + 1, ring), 0).rgb, x - f32(j));
+        let far = length(p);
+        let lit = disc.light.rgb / far / far * exp(-way);
+        // A wall sends back over half a round what this sends over a whole one.
+        let source = (sends * lit * 0.25 * SKY + takes * disc_piece(ring, round, 3).rgb) / max(stops, vec3f(1e-20));
+        let gone = exp(-stops);
+        seen += through * (1.0 - gone) * source;
+        through *= gone;
+        if (max(through.r, max(through.g, through.b)) < 0.002) {
+            break;
+        }
+    }
+    return vec4f(seen, dot(through, vec3f(0.3333)));
+}
+
+// ---------------------------------------------------------------------------
 // under water
 // ---------------------------------------------------------------------------
 
