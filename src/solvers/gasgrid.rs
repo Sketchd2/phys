@@ -18,7 +18,8 @@
 //! where nothing differs, nothing changes.
 //!
 //! **Left out:** what goes on round the disc (all is the same round it), the gas's own weight,
-//! magnetism, and light: a cell comes back to the warmth it should have in a stated time.
+//! and magnetism. A cell comes back to the warmth it should have in a stated time, or light warms it
+//! ([`crate::solvers::gaslight`]).
 //!
 //! Units are the caller's: any in which `gm`, lengths, speeds and densities agree.
 
@@ -73,6 +74,63 @@ pub enum Edge {
     Joined,
 }
 
+/// How a grid lies.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Shape {
+    /// No axis.
+    Flat,
+    /// Distance from the axis, and height.
+    Round,
+    /// The logarithm of the distance from the star, and the angle up from the middle plane: cells that widen
+    /// as a disc does.
+    Wedge,
+}
+
+impl Shape {
+    /// Distance from the axis and height of a place on the grid.
+    fn at(self, x: f64, y: f64) -> [f64; 2] {
+        match self {
+            Shape::Wedge => [x.exp() * y.cos(), x.exp() * y.sin()],
+            _ => [x, y],
+        }
+    }
+}
+
+/// What a grid's cells measure, for each radian round.
+#[derive(Debug, Clone)]
+pub(crate) struct Size {
+    /// Room in each.
+    pub room: Vec<f64>,
+    /// Of the faces across each way; `n + 1` of them along it.
+    pub face: [Vec<f64>; 2],
+    /// Across it each way.
+    pub across: [Vec<f64>; 2],
+    /// The way out from the axis, in the grid's own two ways there.
+    out: Vec<[f64; 2]>,
+}
+
+impl Size {
+    /// A wedge cut at these distances and these angles up.
+    pub fn wedge(far: &[f64], up: &[f64]) -> Size {
+        let n = [far.len() - 1, up.len() - 1];
+        let over = |a: usize, b: usize| (0..b).flat_map(move |j| (0..a).map(move |i| (i, j)));
+        let turn = |j: usize| up[j + 1].sin() - up[j].sin();
+        let mid = |i: usize| (far[i] * far[i + 1]).sqrt();
+        Size {
+            room: over(n[0], n[1]).map(|(i, j)| (far[i + 1].powi(3) - far[i].powi(3)) / 3.0 * turn(j)).collect(),
+            face: [
+                over(n[0] + 1, n[1]).map(|(i, j)| far[i].powi(2) * turn(j)).collect(),
+                over(n[0], n[1] + 1).map(|(i, j)| 0.5 * (far[i + 1].powi(2) - far[i].powi(2)) * up[j].cos()).collect(),
+            ],
+            across: [
+                over(n[0], n[1]).map(|(i, _)| far[i + 1] - far[i]).collect(),
+                over(n[0], n[1]).map(|(i, j)| mid(i) * (up[j + 1] - up[j])).collect(),
+            ],
+            out: over(n[0], n[1]).map(|(_, j)| { let a = 0.5 * (up[j] + up[j + 1]); [a.cos(), -a.sin()] }).collect(),
+        }
+    }
+}
+
 /// The grid, and what is in it.
 #[derive(Debug, Clone)]
 pub struct Slice {
@@ -84,8 +142,14 @@ pub struct Slice {
     pub edges: [Edge; 2],
     from: [f64; 2],
     step: [f64; 2],
-    n: [usize; 2],
-    cells: Vec<Cell>,
+    pub(super) n: [usize; 2],
+    shape: Shape,
+    pub(super) size: Size,
+    /// No cell is let fall below this share of what it has at rest; none, where nought.
+    pub least: f64,
+    /// Mass put in to keep to that.
+    pub made: f64,
+    pub(super) cells: Vec<Cell>,
     middles: Vec<Still>,
     /// At the edges between cells, along each way; `n + 1` of them.
     sides: [Vec<Still>; 2],
@@ -110,28 +174,63 @@ fn slope(a: f64, b: f64, c: f64) -> f64 {
 impl Slice {
     /// `n` cells between `from` and `to`, outward and upward, at rest.
     pub fn new(rest: Rest, gamma: f64, from: [f64; 2], to: [f64; 2], n: [usize; 2], edges: [Edge; 2]) -> Slice {
+        let shape = if matches!(rest, Rest::Disc { .. }) { Shape::Round } else { Shape::Flat };
+        Slice::shaped(shape, rest, gamma, from, to, n, edges)
+    }
+
+    /// A wedge of a disc from `inner` to `outer` from the star and `high` radians up and down, at rest, between walls.
+    pub fn wedge(rest: Rest, gamma: f64, inner: f64, outer: f64, high: f64, n: [usize; 2]) -> Slice {
+        Slice::shaped(Shape::Wedge, rest, gamma, [inner.ln(), -high], [outer.ln(), high], n, [Edge::Wall; 2])
+    }
+
+    fn shaped(shape: Shape, rest: Rest, gamma: f64, from: [f64; 2], to: [f64; 2], n: [usize; 2], edges: [Edge; 2]) -> Slice {
         let step = [(to[0] - from[0]) / n[0] as f64, (to[1] - from[1]) / n[1] as f64];
         let mid = |k: usize, i: usize| from[k] + (i as f64 + 0.5) * step[k];
-        let middles: Vec<Still> = (0..n[1]).flat_map(|j| (0..n[0]).map(move |i| (i, j))).map(|(i, j)| rest.there(mid(0, i), mid(1, j))).collect();
-        let out = (0..n[1]).flat_map(|j| (0..=n[0]).map(move |i| (i, j))).map(|(i, j)| rest.there(from[0] + i as f64 * step[0], mid(1, j))).collect();
-        let up = (0..=n[1]).flat_map(|j| (0..n[0]).map(move |i| (i, j))).map(|(i, j)| rest.there(mid(0, i), from[1] + j as f64 * step[1])).collect();
+        let end = |k: usize, i: usize| from[k] + i as f64 * step[k];
+        let there = |x: f64, y: f64| {
+            let [r, z] = shape.at(x, y);
+            let mut s = rest.there(r, z);
+            if shape == Shape::Wedge {
+                // All of it is along the way in.
+                s.pull = [s.pull[0].hypot(s.pull[1]), 0.0];
+            }
+            s
+        };
+        let over = |a: usize, b: usize| (0..b).flat_map(move |j| (0..a).map(move |i| (i, j)));
+        let middles: Vec<Still> = over(n[0], n[1]).map(|(i, j)| there(mid(0, i), mid(1, j))).collect();
+        let out = over(n[0] + 1, n[1]).map(|(i, j)| there(end(0, i), mid(1, j))).collect();
+        let up = over(n[0], n[1] + 1).map(|(i, j)| there(mid(0, i), end(1, j))).collect();
+        let size = if shape == Shape::Wedge {
+            Size::wedge(&(0..=n[0]).map(|i| end(0, i).exp()).collect::<Vec<_>>(), &(0..=n[1]).map(|j| end(1, j)).collect::<Vec<_>>())
+        } else {
+            let wide = |x: f64| if shape == Shape::Round { x } else { 1.0 };
+            Size {
+                room: over(n[0], n[1]).map(|(i, _)| wide(mid(0, i)) * step[0] * step[1]).collect(),
+                face: [
+                    over(n[0] + 1, n[1]).map(|(i, _)| wide(end(0, i)) * step[1]).collect(),
+                    over(n[0], n[1] + 1).map(|(i, _)| wide(mid(0, i)) * step[0]).collect(),
+                ],
+                across: [vec![step[0]; n[0] * n[1]], vec![step[1]; n[0] * n[1]]],
+                out: vec![[1.0, 0.0]; n[0] * n[1]],
+            }
+        };
         let cells = middles.iter().map(|s| [s.density, 0.0, 0.0, s.density * s.turning, s.pressure / (gamma - 1.0)]).collect();
-        Slice { rest, gamma, sheds: vec![None; n[0]], edges, from, step, n, cells, middles, sides: [out, up], time: 0.0 }
+        Slice { rest, gamma, sheds: vec![None; n[0]], edges, from, step, n, shape, size, least: 0.0, made: 0.0, cells, middles, sides: [out, up], time: 0.0 }
     }
 
     pub fn size(&self) -> [usize; 2] {
         self.n
     }
-    /// Where a cell's middle is.
+    /// Where a cell's middle is: distance from the axis, and height.
     pub fn place(&self, i: usize, j: usize) -> [f64; 2] {
-        [self.from[0] + (i as f64 + 0.5) * self.step[0], self.from[1] + (j as f64 + 0.5) * self.step[1]]
+        self.shape.at(self.from[0] + (i as f64 + 0.5) * self.step[0], self.from[1] + (j as f64 + 0.5) * self.step[1])
+    }
+    /// Room in a cell, for each radian round; cells are counted outward, then up.
+    pub fn room(&self, k: usize) -> f64 {
+        self.size.room[k]
     }
     fn round(&self) -> bool {
-        matches!(self.rest, Rest::Disc { .. })
-    }
-    /// Distance from the axis, or one where there is no axis.
-    fn wide(&self, x: f64) -> f64 {
-        if self.round() { x } else { 1.0 }
+        self.shape != Shape::Flat
     }
 
     /// Density, speed outward and up, turning a kilogram, pressure.
@@ -152,7 +251,7 @@ impl Slice {
     pub fn books(&self) -> [f64; 2] {
         let mut b = [0.0; 2];
         for (k, u) in self.cells.iter().enumerate() {
-            let v = self.wide(self.place(k % self.n[0], 0)[0]) * self.step[0] * self.step[1];
+            let v = self.size.room[k];
             b[0] += u[0] * v;
             b[1] += u[3] * v;
         }
@@ -165,7 +264,7 @@ impl Slice {
     pub fn stress(&self, from: usize, to: usize) -> [f64; 2] {
         let (mut carried, mut presses, mut up, mut warm) = (0.0, 0.0, 0.0, 0.0);
         for i in from..to {
-            let r = self.wide(self.place(i, 0)[0]);
+            let r = if self.round() { self.place(i, self.n[1] / 2)[0] } else { 1.0 };
             let (mut m, mut out) = (0.0, 0.0);
             for j in 0..self.n[1] {
                 let w = self.gas(i, j);
@@ -186,10 +285,10 @@ impl Slice {
 
     /// The longest step that no wave crosses a cell in.
     pub fn may_step(&self) -> f64 {
-        let most = self.cells.iter().map(|u| {
+        let most = self.cells.iter().enumerate().map(|(k, u)| {
             let w = self.open(u);
             let c = (self.gamma * w[4] / w[0]).sqrt();
-            (w[1].abs() + c) / self.step[0] + (w[2].abs() + c) / self.step[1]
+            (w[1].abs() + c) / self.size.across[0][k] + (w[2].abs() + c) / self.size.across[1][k]
         }).fold(0.0, f64::max);
         0.6 / most
     }
@@ -201,12 +300,43 @@ impl Slice {
         for (u, d) in self.cells.iter_mut().zip(&one) {
             (0..5).for_each(|k| u[k] += dt * d[k]);
         }
+        self.hold_up();
         let two = self.changes();
         for ((u, w), (a, b)) in self.cells.iter_mut().zip(&was).zip(one.iter().zip(&two)) {
             (0..5).for_each(|k| u[k] = w[k] + 0.5 * dt * (a[k] + b[k]));
         }
+        self.hold_up();
         self.shed(dt);
         self.time += dt;
+    }
+
+    /// Where next to nothing is left, something is put, as warm as what is there.
+    fn hold_up(&mut self) {
+        if !(self.least > 0.0) {
+            return;
+        }
+        let nx = self.n[0];
+        for k in 0..self.cells.len() {
+            let least = self.least * self.middles[k].density;
+            let w = self.open(&self.cells[k]);
+            // A cell emptied past nought has no warmth of its own to go by.
+            let still = &self.middles[k];
+            let coldest = 1e-3 * still.pressure / still.density;
+            // Nothing here is thrown faster than it takes to leave the star: next to empty cells are, by what is beside them.
+            let most = std::f64::consts::SQRT_2 * still.turning / if self.round() { self.place(k % nx, k / nx)[0] } else { 1.0 };
+            let over = if self.round() { (w[1].hypot(w[2]) / most).max(1.0) } else { 1.0 };
+            if w[0] >= least && w[4] >= coldest * w[0] && over <= 1.0 {
+                continue;
+            }
+            let (d, sane) = (w[0].max(least), w[0] > 0.0);
+            self.made += (d - w[0]) * self.size.room[k];
+            let c2 = if sane && w[4] > 0.0 { (w[4] / w[0]).max(coldest) } else { still.pressure / still.density };
+            // What is put in goes only round.
+            let own = if sane { w[0] / d } else { 0.0 };
+            let slow = own / over;
+            let (a, b, l) = if sane { (w[1] * slow, w[2] * slow, w[3] * own + still.turning * (1.0 - own)) } else { (0.0, 0.0, still.turning) };
+            self.put(k % nx, k / nx, [d, a, b, l, d * c2]);
+        }
     }
 
     /// Heat given off and taken in, at the density it has: exactly, however long the step.
@@ -272,31 +402,37 @@ impl Slice {
     fn changes(&self) -> Vec<Cell> {
         let apart = self.apart();
         let (out, up) = (self.traffic(&apart, 0), self.traffic(&apart, 1));
-        let (n, [dr, dz]) = (self.n, self.step);
+        let (n, size) = (self.n, &self.size);
         let mut d = vec![[0.0; 5]; self.cells.len()];
         for j in 0..n[1] {
             for i in 0..n[0] {
                 let k = j * n[0] + i;
-                let r = self.wide(self.place(i, j)[0]);
-                let (near, far) = (self.wide(self.from[0] + i as f64 * dr), self.wide(self.from[0] + (i + 1) as f64 * dr));
-                let (a, b) = (&out[j * (n[0] + 1) + i], &out[j * (n[0] + 1) + i + 1]);
-                let (lo, hi) = (&up[j * n[0] + i], &up[(j + 1) * n[0] + i]);
+                let (e, room) = (j * (n[0] + 1) + i, size.room[k]);
+                let (a, b, lo, hi) = (&out[e], &out[e + 1], &up[k], &up[k + n[0]]);
+                let (near, far, under, over) = (size.face[0][e] / room, size.face[0][e + 1] / room, size.face[1][k] / room, size.face[1][k + n[0]] / room);
                 for v in 0..5 {
-                    d[k][v] = (near * a[v] - far * b[v]) / (r * dr) + (lo[v] - hi[v]) / dz;
+                    d[k][v] = (near * a[v] - far * b[v]) + (under * lo[v] - over * hi[v]);
                 }
-                d[k][1] -= (b[5] - a[5]) / dr;
-                d[k][2] -= (hi[5] - lo[5]) / dz;
+                d[k][1] -= (b[5] - a[5]) / size.across[0][k];
+                d[k][2] -= (hi[5] - lo[5]) / size.across[1][k];
                 if self.round() {
                     let (u, s) = (&self.cells[k], &self.middles[k]);
                     let w = self.open(u);
                     let extra = w[0] - s.density;
                     // What throws outward, and the star's pull: over what they are at rest.
-                    let r3 = r * r * r;
+                    let r3 = self.place(i, j)[0].powi(3);
                     let more = (w[3] - s.turning) * (w[3] + s.turning) / r3;
-                    let held = s.turning * s.turning / r3 - s.pull[0];
-                    d[k][1] += w[0] * more + extra * held;
-                    d[k][2] -= extra * s.pull[1];
-                    d[k][4] += u[1] * (more + held) - u[2] * s.pull[1];
+                    for v in 0..2 {
+                        let held = s.turning * s.turning / r3 * size.out[k][v] - s.pull[v];
+                        d[k][1 + v] += w[0] * more * size.out[k][v] + extra * held;
+                        d[k][4] += u[1 + v] * (more * size.out[k][v] + held);
+                    }
+                    if self.shape == Shape::Wedge {
+                        // What goes over the star goes outward by itself.
+                        let far = w[0] * w[2] / self.shape.at(self.from[0] + (i as f64 + 0.5) * self.step[0], 0.0)[0];
+                        d[k][1] += far * w[2];
+                        d[k][2] -= far * w[1];
+                    }
                 }
             }
         }

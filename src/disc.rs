@@ -6,7 +6,8 @@
 //!
 //! * **Why the gas moves inward.** [`spread`] is given each ring's stress and says
 //!   what follows; nothing here says what the stress is. With none, no gas moves.
-//! * **How warm it is.** That wants what dust takes up of light.
+//! * **What a grain smaller than light's wave takes up of it.** The owner, the same day: "Use the stand in light law as
+//!   well, same limit for the final planet." [`Ring::opacity`] uses it, and a world that has says so.
 //! * **Drag where the flow past a ball breaks up** ([`drag`] says `None`). The owner, 2026-12-31: "Use the 0.44 for the
 //!   drag for now, until we replace it, but note that as a limit before we can publish the final planet." So it is used
 //!   ([`drag_on_rock`]), and a world that has used it says so for good ([`World::stand_ins`]).
@@ -16,12 +17,14 @@
 //! **In a world** each ring is a node ([`Piece`]), as a sea or an air is: a child of
 //! what holds the star, centred on it and going where it goes.
 
-use crate::induction::erf;
 use crate::engine::World;
 use crate::ids::NodeIdx;
+use crate::induction::erf;
 use crate::math::Vec3;
+use crate::solvers::gasgrid::Size;
+use crate::solvers::gaslight::{Lies, A, SKY};
 use crate::state::{Body, Composition, Matter};
-use crate::units::{G, K_B};
+use crate::units::{C, G, H_PLANCK, K_B, SIGMA_SB};
 use crate::wire::{Reader, Result, Writer};
 use std::f64::consts::PI;
 
@@ -77,6 +80,8 @@ pub struct Ring {
     pub inward: f64,
     pub around: f64,
     pub grains: Vec<Grains>,
+    /// How warm it is at each depth, over how warm it is on the whole, from its faces in.
+    pub layers: [f64; LAYERS],
 }
 
 impl Ring {
@@ -102,11 +107,261 @@ impl Ring {
         let h = self.thickness(star);
         self.gas / ((2.0 * PI).sqrt() * h) * (-0.5 * (up / h).powi(2)).exp()
     }
+    /// How much of light as a thing at `kelvin` gives off its grains stand in the way of, going straight up through all of it:
+    /// it is let through by `exp(-this)`. And whether that is a law's to say.
+    ///
+    /// A grain wider than the light's wave takes what falls on its shadow. **A smaller one takes less, here as `2 pi a / wave`,
+    /// which stands in** until it is worked out from what the grain is made of. The wave is the one most of the light has
+    /// (Wien's). Gas with no grains in it lets all through.
+    pub fn opacity(&self, kelvin: f64) -> (f64, bool) {
+        let wave = WIEN / kelvin;
+        self.grains.iter().filter(|g| g.mass > 0.0).fold((0.0, true), |(all, law), g| {
+            let takes = 2.0 * PI * g.size / wave;
+            (all + 0.75 * g.mass / (g.density * g.size) * takes.min(1.0), law && takes >= 1.0)
+        })
+    }
     /// How it resists sliding, Pa s: Chapman and Enskog's hard spheres, as
     /// [`crate::transport::gas_conductivity`].
     pub fn viscosity(&self) -> f64 {
         5.0 / 16.0 * (PI * self.molecule * K_B * self.temperature).sqrt() / (PI * self.width * self.width)
     }
+}
+
+/// Wave of the most of the light a thing gives off, times how warm it is, m K: `h c / (4.965 k)`.
+const WIEN: f64 = H_PLANCK * C / (4.965_114_231_744_276 * K_B);
+
+/// A star, for what it lights.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shine {
+    /// W.
+    pub light: f64,
+    pub radius: f64,
+}
+
+impl Shine {
+    /// How hot its face is, by what it sends out.
+    pub fn kelvin(&self) -> f64 {
+        (self.light / (4.0 * PI * self.radius * self.radius * SIGMA_SB)).powf(0.25)
+    }
+}
+
+/// Where a ring's warmth is kept apart by how deep it lies: shares of its weight, on one side of the middle, with less than this above.
+const DEEP: [f64; 16] = [0.0, 1e-6, 1e-5, 1e-4, 1e-3, 3e-3, 0.01, 0.02, 0.04, 0.08, 0.15, 0.25, 0.4, 0.6, 0.8, 1.0];
+/// How many of them.
+pub const LAYERS: usize = DEEP.len() - 1;
+/// Even all through.
+pub const EVEN: [f64; LAYERS] = [1.0; LAYERS];
+
+/// Rings cut into cells by how far up they lie, above the middle plane: below it is the same, upside down.
+struct Fan {
+    n: [usize; 2],
+    size: Size,
+    far: Vec<f64>,
+    /// Edges of the rows, in how far up over how far out.
+    up: Vec<f64>,
+    /// Which ring a column is; none where there is a gap between two.
+    of: Vec<Option<usize>>,
+    edges: Vec<f64>,
+    /// Of all a ring has over a square metre, how much a metre of height there has.
+    lies: Vec<f64>,
+    /// The share of its half of the ring in each cell, and how much of that half lies above.
+    share: Vec<f64>,
+    above: Vec<f64>,
+    kelvin: Vec<f64>,
+}
+
+impl Fan {
+    /// Every ring at rest under its own warmth, each part of it keeping its own.
+    fn of(star: f64, rings: &[Ring]) -> Fan {
+        let (mut edges, mut of) = (vec![rings[0].place.inner], Vec::new());
+        for (k, r) in rings.iter().enumerate() {
+            let last = *edges.last().unwrap();
+            if r.place.inner > last * (1.0 + 1e-9) {
+                edges.push(r.place.inner);
+                of.push(None);
+            }
+            edges.push(r.place.outer);
+            of.push(Some(k));
+        }
+        let far: Vec<f64> = edges.windows(2).map(|e| (e[0] * e[1]).sqrt()).collect();
+        let (thin, fat) = rings.iter().fold((f64::INFINITY, 0.0f64), |(a, b), r| {
+            let x = r.thickness(star) / r.place.at();
+            (a.min(x), b.max(x * r.layers.iter().fold(1.0f64, |a, &t| a.max(t)).sqrt()))
+        });
+        let top = (6.0 * fat).min(1.2);
+        let mut up = vec![0.0];
+        while up[up.len() - 1] < top {
+            let u = up[up.len() - 1];
+            up.push(u + (0.3 * thin).max(0.06 * u));
+        }
+        let n = [of.len(), up.len() - 1];
+        let size = Size::wedge(&edges, &up);
+        let none = vec![0.0; n[0] * n[1]];
+        let mut fan = Fan { n, size, far, up, of, edges, lies: none.clone(), share: none.clone(), above: none.clone(), kelvin: vec![SKY; n[0] * n[1]] };
+        for i in 0..n[0] {
+            let Some(r) = fan.of[i].map(|k| &rings[k]) else { continue };
+            // Heat above a depth, evenly within each layer.
+            let mut heat = [0.0; LAYERS + 1];
+            for l in 0..LAYERS { heat[l + 1] = heat[l] + (DEEP[l + 1] - DEEP[l]) * r.layers[l]; }
+            let within = |m: f64| { let l = DEEP[1..].partition_point(|&e| e < m).min(LAYERS - 1); heat[l] + (m - DEEP[l]) * r.layers[l] };
+            let falls = G * star / fan.far[i] * r.molecule / (K_B * r.temperature);
+            let mut t = vec![1.0; n[1]];
+            let (mut share, mut above) = (vec![0.0; n[1]], vec![0.0; n[1]]);
+            for go in 0..200 {
+                let (mut p, mut last) = (1.0f64, 0.0f64);
+                for j in 0..n[1] {
+                    let mid = 0.5 * (fan.up[j] + fan.up[j + 1]);
+                    let held = if j == 0 { t[0] } else { 0.5 * (t[j - 1] + t[j]) };
+                    p *= (-falls * (last.cos() / mid.cos()).ln() / held).exp();
+                    share[j] = p / t[j] * fan.size.room[j * n[0] + i];
+                    last = mid;
+                }
+                let all: f64 = share.iter().sum();
+                let (mut m, mut most) = (0.0f64, 0.0f64);
+                for j in (0..n[1]).rev() {
+                    share[j] /= all;
+                    above[j] = m;
+                    let to = (m + share[j]).min(1.0);
+                    let new = if to - m > 1e-15 { (within(to) - within(m)) / (to - m) } else { r.layers[0] };
+                    most = most.max((new / t[j] - 1.0).abs());
+                    t[j] = if go < 199 && most > 1e-9 { 0.5 * (t[j] + new) } else { new };
+                    m = to;
+                }
+                if most < 1e-9 { break; }
+            }
+            let half = 0.25 * (fan.edges[i + 1].powi(2) - fan.edges[i].powi(2));
+            for j in 0..n[1] {
+                let k = j * n[0] + i;
+                (fan.share[k], fan.above[k], fan.kelvin[k]) = (share[j], above[j], t[j] * r.temperature);
+                fan.lies[k] = share[j] * half / fan.size.room[k];
+            }
+        }
+        fan
+    }
+
+    /// The star's light stopped in each cell, W for each radian round, on one side of the middle.
+    ///
+    /// **Followed outward along straight lines**, each losing to every cell it goes through what stands in its way there. So
+    /// a ring lies in the shadow of those within it, one that swells more than they do rises into the light, and all of them
+    /// together take no more than there is. Half the light comes from above the middle plane, on the whole from `4 R / 3 pi`
+    /// up: this is how a flat disc is lit at all. The other half is the same, upside down, so a line is folded at the middle.
+    fn falls(&self, rings: &[Ring], sun: Shine) -> Vec<f64> {
+        let [nr, nz] = self.n;
+        let mut takes = vec![0.0; nr * nz];
+        if !(sun.light > 0.0 && sun.radius > 0.0) {
+            return takes;
+        }
+        let kelvin = sun.kelvin();
+        let stops: Vec<f64> = self.of.iter().map(|k| k.map_or(0.0, |k| rings[k].opacity(kelvin).0)).collect();
+        let high = 4.0 / (3.0 * PI) * sun.radius;
+        let top = self.up[nz].tan();
+        let far = top + high / self.edges[0];
+        let n = (2.0 * far / (0.3 * self.up[1])).ceil().clamp(64.0, 20_000.0) as usize;
+        let step = 2.0 * far / n as f64;
+        // Both sides' rows, from the bottom up.
+        let both: Vec<f64> = self.up[1..].iter().rev().map(|u| -u).chain(self.up.iter().copied()).collect();
+        for i in 0..n {
+            let rise = -far + (i as f64 + 0.5) * step;
+            // A half of the cosine is the share of all ways out that lie at this angle; half of the light is on this side.
+            let mut left = sun.light / (2.0 * PI) * 0.25 * step / (1.0 + rise * rise).powf(1.5);
+            let whole = left;
+            for c in 0..nr {
+                let (a, b) = (self.edges[c], self.edges[c + 1]);
+                let long = (b - a) * (1.0 + rise * rise).sqrt();
+                let (u, v) = ((high / a + rise).atan(), (high / b + rise).atan());
+                // Seen from the middle it comes down as it goes out; each row it goes through stops it for its part of the way.
+                let mut j = both.partition_point(|&e| e < u);
+                while j > 0 {
+                    if j < both.len() {
+                        let part = if u > v { (u.min(both[j]) - v.max(both[j - 1])).max(0.0) / (u - v) } else { 1.0 };
+                        let k = (if j > nz { j - 1 - nz } else { nz - j }) * nr + c;
+                        let took = -left * (-stops[c] * self.lies[k] * long * part).exp_m1();
+                        takes[k] += took;
+                        left -= took;
+                    }
+                    if both[j - 1] <= v { break; }
+                    j -= 1;
+                }
+                if !(left > 1e-12 * whole) {
+                    break;
+                }
+            }
+        }
+        takes
+    }
+}
+
+/// Of the star's light, what each ring takes up, W, both faces. The rings from the innermost out.
+pub fn lit(star: f64, rings: &[Ring], sun: Shine) -> Vec<f64> {
+    let mut takes = vec![0.0; rings.len()];
+    if rings.is_empty() {
+        return takes;
+    }
+    let fan = Fan::of(star, rings);
+    for (k, q) in fan.falls(rings, sun).into_iter().enumerate() {
+        if let Some(r) = fan.of[k % fan.n[0]] {
+            takes[r] += 2.0 * rings[r].place.span * q;
+        }
+    }
+    takes
+}
+
+/// What the light did in a [`warm`].
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Warmed {
+    /// J, from the star and to the sky.
+    pub took: f64,
+    pub sent: f64,
+}
+
+/// Rings, from the innermost out, warmed by their star and giving it off again for `dt`, where `holds` is what warms each by a degree, J/K.
+///
+/// The star's light stops in the grains where it meets them; theirs goes from one to the next, up, down and along, until it is out
+/// ([`crate::solvers::gaslight`]). Each ring lies as its warmth holds it, and what is deep in it keeps its own ([`Ring::layers`]): warmth
+/// is thousands of years getting there from the faces, where fine grains lie thick. The light is taken at the step's end, the way the rings lie at its beginning.
+///
+/// **It does not fall into shadows**, as discs do that are reckoned with light going only up and down (Watanabe and Lin 2008; Wu and Lithwick 2021):
+/// `docs/experiments/gaslit`. Not counted: what lifting the gas costs as it swells.
+pub fn warm(star: f64, rings: &mut [Ring], sun: Shine, holds: &[f64], dt: f64) -> Warmed {
+    if !(dt > 0.0) || rings.is_empty() {
+        return Warmed::default();
+    }
+    let mut fan = Fan::of(star, rings);
+    let nr = fan.n[0];
+    // What warmth cannot be put in is not there, to light.
+    fan.of.iter_mut().for_each(|k| *k = k.filter(|&k| holds[k] > 0.0));
+    let q = fan.falls(rings, sun);
+    let had = fan.kelvin.clone();
+    let mut t = had.clone();
+    let mut own: Vec<f64> = t.iter().map(|t| A * t.powi(4)).collect();
+    let heat: Vec<f64> = (0..t.len()).map(|c| fan.of[c % nr].map_or(0.0, |k| 0.5 * holds[k] / rings[k].place.span * fan.share[c])).collect();
+    {
+        let way = |c: usize, t: f64| fan.of[c % nr].map_or(0.0, |k| rings[k].opacity(t).0 * fan.lies[c]);
+        Lies { n: fan.n, size: &fan.size, far: &fan.far, way: &way, holds: &heat, open: [true, true, false, true], tries: 60 }.settle(&mut own, &mut t, &q, dt);
+    }
+    let mut done = Warmed::default();
+    for i in 0..nr {
+        let Some(k) = fan.of[i] else { continue };
+        let r = &mut rings[k];
+        // What each layer gained, by what of each cell lies in it.
+        let (mut layers, mut mean) = ([0.0; LAYERS], 0.0);
+        for (l, to) in layers.iter_mut().enumerate() {
+            let (a, b) = (DEEP[l], DEEP[l + 1]);
+            let more: f64 = (0..fan.n[1]).map(|j| {
+                let c = j * nr + i;
+                let (from, all) = (fan.above[c], fan.share[c]);
+                (b.min(from + all) - a.max(from)).max(0.0) * (t[c] - had[c])
+            }).sum::<f64>() / (b - a);
+            *to = (r.layers[l] * r.temperature + more).max(SKY);
+            mean += (b - a) * *to;
+        }
+        let took: f64 = (0..fan.n[1]).map(|j| q[j * nr + i]).sum::<f64>() * 2.0 * r.place.span * dt;
+        done.took += took;
+        done.sent += took - holds[k] * (mean - r.temperature);
+        r.temperature = mean;
+        r.layers = layers.map(|t| t / mean);
+    }
+    done
 }
 
 /// Radians a second of a round orbit.
@@ -342,16 +597,19 @@ pub fn drag(density: f64, warmth: f64, viscosity: f64, radius: f64, v: f64) -> O
 pub enum StandIn {
     /// [`drag_on_rock`]'s 0.44.
     RockDrag,
+    /// [`Ring::opacity`]'s `2 pi a / wave`.
+    SmallGrains,
 }
 
 impl StandIn {
-    const ALL: [StandIn; 1] = [StandIn::RockDrag];
+    const ALL: [StandIn; 2] = [StandIn::RockDrag, StandIn::SmallGrains];
     fn bit(self) -> u32 {
         1 << self as u32
     }
     pub fn says(self) -> &'static str {
         match self {
             StandIn::RockDrag => "the gas's drag on large rocks went by 0.44, a measured number, and not by the flow behind them",
+            StandIn::SmallGrains => "what grains smaller than light's wave take up of it went by their size over the wave, and not by what they are made of",
         }
     }
 }
@@ -464,6 +722,7 @@ impl Piece {
                 w.f64(x);
             }
         }
+        r.layers.iter().for_each(|&x| w.f64(x));
     }
 
     pub fn get(r: &mut Reader) -> Result<Piece> {
@@ -472,7 +731,9 @@ impl Piece {
         let (gas, temperature, molecule, width, inward, around) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
         let n = r.seq("grains", 40)?;
         let grains = (0..n).map(|_| Ok(Grains { size: r.f64()?, density: r.f64()?, mass: r.f64()?, inward: r.f64()?, around: r.f64()? })).collect::<Result<_>>()?;
-        Ok(Piece { ring: Ring { place, gas, temperature, molecule, width, inward, around, grains }, up, start, star })
+        let mut layers = EVEN;
+        for x in &mut layers { *x = r.f64()?; }
+        Ok(Piece { ring: Ring { place, gas, temperature, molecule, width, inward, around, grains, layers }, up, start, star })
     }
 
     /// A star that has grown pulls harder, and what goes round it keeps its turning by
@@ -597,7 +858,11 @@ impl World {
         let all: f64 = wind.given.iter().map(|g| g.abs()).sum();
         for (c, g) in wind.pieces.iter().zip(&wind.given) {
             if all > 0.0 {
-                self.tree.nodes[c.get()].matter.internal_energy += heat * g.abs() / all;
+                let n = &mut self.tree.nodes[c.get()];
+                n.matter.add_heat(heat * g.abs() / all);
+                if let Some(d) = n.disc.as_mut() {
+                    d.ring.temperature = n.matter.temperature;
+                }
             }
         }
         // A disc does not tip: what would tip it is the star's.
@@ -635,9 +900,9 @@ impl World {
         }
     }
 
-    /// Every disc, `dt` on: each stays with its star, and its grains drift.
+    /// Every disc, `dt` on: each stays with its star, which warms it, and its grains drift.
     ///
-    /// Nothing here stirs gas or warms it yet: see the head of `disc.rs`.
+    /// Nothing here stirs gas yet: see the head of `disc.rs`.
     pub(crate) fn flow_discs(&mut self, dt: f64) {
         for i in 0..self.tree.nodes.len() {
             if !self.tree.nodes[i].alive {
@@ -662,6 +927,25 @@ impl World {
             }
         }
         let mut rings: Vec<Ring> = pieces.iter().filter_map(|c| self.tree.nodes[c.get()].disc.as_ref()).map(|d| d.ring.clone()).collect();
+        // Its light is what its surface sends out: what is a star's own node says so, and a piece of one has a warmth.
+        let light = if star.node.is_none() {
+            crate::state::stefan_boltzmann(star.radius, self.tree.nodes[parent.get()].bodies[star.slot].temperature)
+        } else {
+            self.tree.nodes[star.node.get()].matter.luminosity
+        };
+        let sun = Shine { light, radius: star.radius };
+        let holds: Vec<f64> = pieces.iter().map(|c| self.tree.nodes[c.get()].matter.heat_capacity()).collect();
+        let had: Vec<f64> = rings.iter().map(|r| r.temperature).collect();
+        self.stats.radiated += warm(star.mass, &mut rings, sun, &holds, dt).sent;
+        for ((c, r), (holds, had)) in pieces.iter().zip(&mut rings).zip(holds.iter().zip(&had)) {
+            let m = &mut self.tree.nodes[c.get()].matter;
+            m.add_heat(holds * (r.temperature - had));
+            // One warmth, in both places.
+            r.temperature = m.temperature;
+        }
+        if rings.iter().any(|r| !r.opacity(r.temperature).1) || light > 0.0 && rings.iter().any(|r| !r.opacity(sun.kelvin()).1) {
+            self.stood_in |= StandIn::SmallGrains.bit();
+        }
         let slow = headwind(star.mass, &rings);
         for (r, w) in rings.iter_mut().zip(&slow) {
             r.inward = 0.0;

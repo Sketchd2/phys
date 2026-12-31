@@ -32,7 +32,7 @@ fn world(n: usize, gas: f64, frame: f64) -> (World, NodeIdx, NodeIdx, Vec<NodeId
         let r = Sector::ring(a, b).at() / AU;
         let gas = gas / r;
         let grains = [1e-6, 1e-3, 1e-2].map(|size| Grains { size, density: 1600.0, mass: 0.003 * gas, inward: 0.0, around: 0.0 }).to_vec();
-        Ring { place: Sector::ring(a, b), gas, temperature: 138.0 * r.powf(-3.0 / 7.0), molecule: H2, width: 2.7e-10, inward: 0.0, around: 0.0, grains }
+        Ring { place: Sector::ring(a, b), gas, temperature: 138.0 * r.powf(-3.0 / 7.0), molecule: H2, width: 2.7e-10, inward: 0.0, around: 0.0, grains, layers: phys::disc::EVEN }
     }).collect();
     let rings = w.lay_disc(s, rings, v3(0.0, 0.0, 1.0), Composition::solar());
     assert_eq!(rings.len(), n);
@@ -145,6 +145,12 @@ fn a_disc_is_told_to_who_looks() {
 fn a_rock_is_dragged_in() {
     let go = |radius: f64, years: f64, lean: f64| {
         let (mut w, star, e, rings) = world(40, 17_000.0, 5.0 * DAY);
+        // With no grains the light goes through and the gas stays as warm as it was: the drag alone is looked at.
+        for c in &rings {
+            let r = &mut w.tree.nodes[c.get()].disc.as_mut().unwrap().ring;
+            // It weighs what it did.
+            r.gas += r.grains.drain(..).map(|g| g.mass).sum::<f64>();
+        }
         let mass = 4.0 / 3.0 * std::f64::consts::PI * radius.powi(3) * 3000.0;
         let ring = rings.iter().map(|c| w.tree.nodes[c.get()].disc.as_ref().unwrap().ring.clone()).find(|r| r.place.inner < AU && r.place.outer > AU).unwrap();
         // The gas within its orbit holds it as well.

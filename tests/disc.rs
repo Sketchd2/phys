@@ -1,6 +1,6 @@
 //! The gas of a disc against what is known in closed form.
 
-use phys::disc::{carry_grains, drag, drift, headwind, spread, stopping, turns, Grains, Ring, Sector};
+use phys::disc::{lit, warm, Shine, carry_grains, drag, drift, headwind, spread, stopping, turns, Grains, Ring, Sector};
 use phys::units::{G, K_B};
 use std::f64::consts::PI;
 
@@ -10,7 +10,7 @@ const YEAR: f64 = 3.15576e7;
 const H2: f64 = 2.34 * 1.6605e-27;
 
 fn ring(inner: f64, outer: f64, gas: f64, temperature: f64) -> Ring {
-    Ring { place: Sector::ring(inner, outer), gas, temperature, molecule: H2, width: 2.7e-10, inward: 0.0, around: 0.0, grains: Vec::new() }
+    Ring { place: Sector::ring(inner, outer), gas, temperature, molecule: H2, width: 2.7e-10, inward: 0.0, around: 0.0, grains: Vec::new(), layers: phys::disc::EVEN }
 }
 
 /// Gas as 1/r, 17,000 kg/m^2 and 138 K at the Earth's distance.
@@ -192,4 +192,90 @@ fn drag_is_epsteins_newtons_and_stokess() {
     let big = drag(rho, c, eta, 2.0, 0.5).unwrap();
     assert!((big / (6.0 * PI * eta * 2.0 * 0.5) - 1.0).abs() < 1e-12);
     assert!(drag(1e-6, c, eta, 1e4, 40.0).is_none(), "a rock's wake is not known");
+}
+
+/// The Sun as it is, on rings with a hundredth of their gas in grains of a micrometre.
+const LIGHT: f64 = 3.828e26;
+const WIDE: f64 = 6.957e8;
+
+fn dusty(n: usize, inner: f64, outer: f64, size: f64, share: f64) -> Vec<Ring> {
+    let mut rings = disc(n, inner, outer);
+    for r in &mut rings {
+        r.grains = vec![Grains { size, density: 2600.0, mass: share * r.gas, inward: 0.0, around: 0.0 }];
+    }
+    rings
+}
+
+/// J to warm each a degree, as the engine counts it.
+fn holds(rings: &[Ring]) -> Vec<f64> {
+    rings.iter().map(|r| 1.5 * K_B * r.mass() / r.molecule).collect()
+}
+
+/// A flat disc is lit only for the star's being wide: `2/(3 pi) (R/r)^3` of what leaves its face, on each side.
+#[test]
+fn a_flat_disc_is_lit_by_a_wide_star() {
+    let mut rings = dusty(60, 0.1, 3.0, 1e-3, 1.0);
+    rings.iter_mut().for_each(|r| r.temperature = 1e-5 * AU / r.place.at());
+    let takes = lit(SUN, &rings, Shine { light: LIGHT, radius: WIDE });
+    let face = LIGHT / (4.0 * PI * WIDE * WIDE);
+    for k in [15, 25, 35] {
+        let p = &rings[k].place;
+        // Over the ring: the integral of 2 faces times 2 pi r dr.
+        let due = 2.0 * 2.0 / (3.0 * PI) * face * WIDE.powi(3) * 2.0 * PI * (1.0 / p.inner - 1.0 / p.outer);
+        println!("{:.2} AU: {:.4} of what it should", p.at() / AU, takes[k] / due);
+        assert!((takes[k] / due - 1.0).abs() < 0.03);
+    }
+}
+
+/// Left long enough a disc gives off all it takes, takes no more than there is, and its inner edge, which faces the star,
+/// stands high and shades what is behind it.
+#[test]
+fn a_disc_gives_off_what_it_takes() {
+    let sun = Shine { light: LIGHT, radius: WIDE };
+    let mut rings = dusty(48, 0.1, 60.0, 1e-6, 0.01);
+    let c = holds(&rings);
+    let (mut took, mut sent) = (0.0, 0.0);
+    let heat = |r: &[Ring]| r.iter().zip(&c).map(|(r, c)| r.temperature * c).sum::<f64>();
+    let was = heat(&rings);
+    for _ in 0..80 {
+        let w = warm(SUN, &mut rings, sun, &c, 5.0 * YEAR);
+        (took, sent) = (took + w.took, sent + w.sent);
+    }
+    println!("takes {:.4} of the light, gives off {:.5} of that; {:.1} K at the edge, {:.1} K at {:.2} AU", took / (LIGHT * 400.0 * YEAR), sent / took, rings[0].temperature, rings[4].temperature, rings[4].place.at() / AU);
+    assert!(took < LIGHT * 400.0 * YEAR && ((took - sent - heat(&rings) + was) / took).abs() < 1e-12);
+    assert!(rings[0].temperature > 500.0 && rings[4].temperature < 0.5 * rings[0].temperature);
+}
+
+/// A wisp of large grains with nothing in the way is as warm as any small thing in sunlight: 278 K at the Earth's distance.
+#[test]
+fn a_wisp_is_as_warm_as_a_ball_there() {
+    let mut r = dusty(1, 0.98, 1.02, 1e-3, 1e-7);
+    let c = holds(&r);
+    for _ in 0..50 { warm(SUN, &mut r, Shine { light: LIGHT, radius: WIDE }, &c, 1e6 * YEAR); }
+    println!("{:.2} K", r[0].temperature);
+    assert!((r[0].temperature / 278.3 - 1.0).abs() < 0.01);
+}
+
+/// Reckoned with light going only up and down, a disc falls into humps that shade what is behind them and walk inward for as long as one looks.
+/// With light going every way it comes to rest, smooth, and the length of the steps makes no odds.
+#[test]
+fn no_shadows_walk_through_a_disc() {
+    let sun = Shine { light: LIGHT, radius: WIDE };
+    let go = |steps: usize, dt: f64| {
+        let mut rings = dusty(24, 1.0, 12.0, 1e-6, 0.01);
+        let c = holds(&rings);
+        let mut was = Vec::new();
+        for k in 0..steps {
+            if k == steps / 2 { was = rings.iter().map(|r| r.temperature).collect(); }
+            warm(SUN, &mut rings, sun, &c, dt * YEAR);
+        }
+        (was, rings.iter().map(|r| r.temperature).collect::<Vec<f64>>())
+    };
+    let ((was, now), (_, other)) = (go(60, 1000.0), go(150, 400.0));
+    println!("{:?}", now.iter().map(|t| t.round()).collect::<Vec<_>>());
+    let most = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| (a / b - 1.0).abs()).fold(0.0, f64::max);
+    println!("moved by {:.1e} in its second half; by {:.1e} with other steps", most(&was, &now), most(&other, &now));
+    assert!(most(&was, &now) < 0.01 && most(&other, &now) < 0.01);
+    // The ends face nothing.
+    for k in 2..22 { assert!((now[k] / (now[k - 1] * now[k + 1]).sqrt() - 1.0).abs() < 0.1, "a stair at {k}"); }
 }
