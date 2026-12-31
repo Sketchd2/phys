@@ -5755,6 +5755,14 @@ the start of the phase, ahead of the renderer**. In order:
      experiment mode"), which does the same work each frame on any machine. *To be settled when it is built:* what becomes of
      the energy in a substance whose rule changes under it, which has to stay in the
      books.
+     **A metal's own resistance is derived and no share of its stiffness** (*the
+     owner, 2026-12-31: "the strength should be axiom derived, whereas that 1/100th
+     is an approximation that needs to be overridden"*). `Material::yield_stress`
+     says `G/100` for every metal. The engine's own slip box, one half of the
+     crystal slid over the other, says it for each, and takes the place of the
+     share as each metal's box is solved: copper and bronze first, iron with E12.
+     What still stands on `G/100` till then is an approximation to be got rid of,
+     and not a law. How many slip lines hammering has made is Phase 12's.
      **Where two grains meet is part of the metals' strength** (*the owner to Bell,
      2026-12-31: "For metals, a simple repeating box may be insufficient. We may
      need to figure out how the forces work where two grains meet, so we may need a
@@ -6183,6 +6191,21 @@ the start of the phase, ahead of the renderer**. In order:
    how it thins with distance. *Order:* after items 14 and 15, whose nodes it lives in.
    *Until then* the disc runs of rocks alone are practice.
 
+21. **One law for a gas, at every size.** *The owner, 2026-12-31: "These gas rules
+   should be fairly universal, so I'm not sure why it works in one frame of reference
+   and not another."* It did not: the engine chooses what it works out by how large a
+   region is (`solvers::for_tier`). Up to 10 km gas has its pressure and not its own
+   weight; from there to a planet's orbit it had its weight and no pressure, though
+   `PHYSICS.md`'s table says both; and a gas cut into pieces gave them all its heat as
+   motion, which was then all that held it up. *Measured:* a ball of gas of 1e27 kg and
+   2e8 m that should stand still was 3.2 times its size in eight of its own times as
+   64 pieces and 5.9 times as 512.
+   *To be:* what presses is decided by what a thing is, heat and room, and not by the
+   size of the node it is in; the pieces keep their heat as heat; weight and pressure are stepped
+   together. *Held against:* a ball that should stand still stands, pressure that pushes
+   out no more than it is given, one gas in a small node and a large one answering alike.
+   *Order:* now, by December; giants (item 20) stand on it.
+
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
 229), and one tree node was given room (900 -> 1100 kg); each is in its commit.
@@ -6595,6 +6618,11 @@ and alloys, which are to give iron its melting point and its strength. *Moved he
 needs iron's second crystal or its trapped carbon. What they need of the list above: smelting ore with charcoal, casting, hot metal giving way, and **working it
 cold**, which is how a bronze edge is hardened and so comes before iron's laws and not after. One law is theirs and not yet named: **what tin does in copper**, which
 makes it melt lower and hold harder than either by itself.
+
+**Hammering is lines in the crystal, and they are to be counted here** (*the owner, 2026-12-31: "Add those hammered slip lines over with the blacksmithing, it
+shouldn't matter much until then"*). A metal gives way along lines where one half of a crystal has slid a step over the other; working it cold makes more of them, they
+stand in one another's way, and it is harder; warming it lets them go. The engine keeps no number for how many there are. Till this phase E11's strength law
+takes the least there can be, one line across a grain.
 
 *Done when*, for the smith's part: the owner's to state when the phase starts.
 
