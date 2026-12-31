@@ -1,0 +1,189 @@
+//! The gas of a disc against what is known in closed form.
+
+use phys::disc::{carry_grains, drag, drift, headwind, spread, stopping, turns, Grains, Ring, Sector};
+use phys::units::{G, K_B};
+use std::f64::consts::PI;
+
+const SUN: f64 = 1.989e30;
+const AU: f64 = 1.496e11;
+const YEAR: f64 = 3.15576e7;
+const H2: f64 = 2.34 * 1.6605e-27;
+
+fn ring(inner: f64, outer: f64, gas: f64, temperature: f64) -> Ring {
+    Ring { place: Sector::ring(inner, outer), gas, temperature, molecule: H2, width: 2.7e-10, inward: 0.0, around: 0.0, grains: Vec::new() }
+}
+
+/// Gas as 1/r, 17,000 kg/m^2 and 138 K at the Earth's distance.
+fn disc(n: usize, inner: f64, outer: f64) -> Vec<Ring> {
+    let q = (outer / inner).powf(1.0 / n as f64);
+    (0..n).map(|k| {
+        let (a, b) = (inner * AU * q.powi(k as i32), inner * AU * q.powi(k as i32 + 1));
+        let r = Sector::ring(a, b).at() / AU;
+        ring(a, b, 17_000.0 / r, 138.0 * r.powf(-3.0 / 7.0))
+    }).collect()
+}
+
+fn books(rings: &[Ring]) -> (f64, f64) {
+    rings.iter().fold((0.0, 0.0), |(m, l), r| (m + r.mass(), l + r.mass() * (G * SUN * r.place.at()).sqrt()))
+}
+
+/// A layer whose weight is held up by its pressure, summed from the middle up.
+#[test]
+fn a_layer_lies_as_thick_as_its_warmth_holds() {
+    let r = ring(0.99 * AU, 1.01 * AU, 17_000.0, 138.0);
+    let (h, w, c2) = (r.thickness(SUN), turns(SUN, r.place.at()), K_B * 138.0 / H2);
+    let dz = h / 2000.0;
+    let (mut rho, mut all) = (r.density(SUN, 0.0), 0.0);
+    for k in 0..20_000 {
+        let z = (k as f64 + 0.5) * dz;
+        let next = rho * (1.0 - 0.5 * w * w * z * dz / c2) / (1.0 + 0.5 * w * w * z * dz / c2);
+        all += (rho + next) * dz;
+        rho = next;
+    }
+    println!("h/r {:.4}, held up {:.6} of what is there", h / AU, all / r.gas);
+    assert!((all / r.gas - 1.0).abs() < 1e-5);
+}
+
+/// One thin ring with a fixed viscosity spreads as Lynden-Bell and Pringle (1974)
+/// solved it: most of it inward, and a little far out with the turning.
+#[test]
+fn a_ring_spreads_as_it_should() {
+    let nu = 1e10;
+    let at = |x: f64, t: f64| {
+        // exp(-(1+x^2)/t) I_1/4(2x/t), the integral with the exponentials together.
+        let z = 2.0 * x / t;
+        let n = 20_000;
+        let mut s = 0.0;
+        for k in 0..n { let a = PI * (k as f64 + 0.5) / n as f64; s += (z * (a.cos() - 1.0)).exp() * (0.25 * a).cos() * PI / n as f64; }
+        let mut tail = 0.0;
+        for k in 0..n { let u = 20.0 * (k as f64 + 0.5) / n as f64; tail += (-z * (u.cosh() + 1.0) - 0.25 * u).exp() * 20.0 / n as f64; }
+        let i = (s - (0.25 * PI).sin() * tail) / PI;
+        i * (-(1.0 - x) * (1.0 - x) / t).exp() / (t * x.powf(0.25))
+    };
+    let go = |n: usize, steps: usize| {
+        let mut b: Vec<Ring> = (0..n).map(|k| {
+            let (a, c) = (AU * (0.02 + 3.0 * k as f64 / n as f64), AU * (0.02 + 3.0 * (k + 1) as f64 / n as f64));
+            let x = Sector::ring(a, c).at() / AU;
+            ring(a, c, 1000.0 * at(x, 0.016), 100.0)
+        }).collect();
+        let (from, to) = (0.016, 0.128);
+        let time = |t: f64| t * AU * AU / (12.0 * nu);
+        let (m0, l0) = books(&b);
+        let (mut m, mut l) = (0.0, 0.0);
+        let on: Vec<f64> = b.iter().map(|r| 1.5 * nu * turns(SUN, r.place.at())).collect();
+        for _ in 0..steps {
+            let left = spread(SUN, &mut b, time(to - from) / steps as f64, |k| on[k]);
+            m += left.mass;
+            l += left.turning;
+        }
+        let (m1, l1) = books(&b);
+        let most = 1000.0 * (1..30).map(|k| at(0.1 * k as f64, to)).fold(0.0, f64::max);
+        // The closed form goes on to no distance at all, and these end at 0.02: what is
+        // next to that edge differs by where the edge is.
+        let bad = |low: f64| b.iter().filter(|r| r.place.at() > low * AU).map(|r| (r.gas - 1000.0 * at(r.place.at() / AU, to)).abs()).fold(0.0, f64::max) / most;
+        let off = bad(0.3);
+        println!("{n} rings, {steps} steps: off by {:.1e} from 0.02, {:.1e} from 0.1, {off:.1e} from 0.3", bad(0.0), bad(0.1));
+        (off, (m1 + m) / m0 - 1.0, (l1 + l) / l0 - 1.0, m / m0)
+    };
+    let (coarse, fine) = (go(75, 100), go(300, 1600));
+    println!("off by {:.1e}, finer {:.1e} of the highest; mass {:.1e}, turning {:.1e}, {:.1e} into the star", coarse.0, fine.0, fine.1, fine.2, fine.3);
+    assert!(fine.0 < 5e-3 && fine.0 < 0.2 * coarse.0);
+    for x in [coarse, fine] { assert!(x.1.abs() < 1e-12 && x.2.abs() < 1e-12, "{x:?}"); }
+    // However long the step, the books hold and nothing goes below nought.
+    let long = go(75, 1);
+    println!("one step: mass {:.1e}, turning {:.1e}, star {:.2e}", long.1, long.2, long.3);
+    assert!(long.1.abs() < 1e-12 && long.2.abs() < 1e-12);
+}
+
+/// With no stress nothing moves.
+#[test]
+fn unstirred_gas_stays() {
+    let mut b = disc(45, 0.3, 30.0);
+    let was = b.clone();
+    let left = spread(SUN, &mut b, 1e6 * YEAR, |_| 0.0);
+    assert_eq!((left.mass, b), (0.0, was));
+}
+
+/// Gas goes a little slower than a round orbit, and by as much as its thinning asks.
+#[test]
+fn the_headwind_is_what_the_pressure_leaves() {
+    let b = disc(45, 0.3, 30.0);
+    let w = headwind(SUN, &b);
+    for (k, r) in b.iter().enumerate().skip(1).take(43) {
+        // Pressure as r^-(1 + 3/2 + (3/7)/2).
+        let should = 0.5 * (2.5 + 1.5 / 7.0) * r.warmth().powi(2) / (turns(SUN, r.place.at()) * r.place.at());
+        assert!((w[k] / should - 1.0).abs() < 1e-9, "{} {should}", w[k]);
+    }
+    println!("{:.1} m/s at {:.2} AU", w[12], b[12].place.at() / AU);
+}
+
+/// One size is the published answer; many keep what they give each other.
+#[test]
+fn grains_drift_in_and_the_gas_out() {
+    let mut r = disc(45, 0.3, 30.0)[12].clone();
+    let g = |size: f64, mass: f64| Grains { size, density: 1600.0, mass, inward: 0.0, around: 0.0 };
+    r.grains = vec![g(0.05, 0.3 * r.gas)];
+    let s = stopping(SUN, &r, &r.grains[0]).unwrap() * turns(SUN, r.place.at());
+    drift(SUN, &mut r, 40.0);
+    let should = 2.0 * 40.0 * s / (s * s + 1.3 * 1.3);
+    println!("stops in {s:.3} of a radian; in at {:.4} m/s for {should:.4}", r.grains[0].inward);
+    assert!((r.grains[0].inward / should - 1.0).abs() < 1e-12);
+
+    r.inward = 0.0;
+    r.grains = [1e-6, 1e-4, 1e-3, 1e-2, 0.1].map(|s| g(s, 0.002 * r.gas)).to_vec();
+    drift(SUN, &mut r, 40.0);
+    let push = r.gas * r.inward + r.grains.iter().map(|g| g.mass * g.inward).sum::<f64>();
+    println!("gas {:.2e} in, grains {:?}", r.inward, r.grains.iter().map(|g| (g.inward * 1e4).round() * 1e-4).collect::<Vec<_>>());
+    assert!(r.inward < 0.0 && push.abs() < 1e-12 * r.gas * 40.0);
+    // With no headwind they go with the gas: fine ones wholly.
+    r.inward = 1.0;
+    drift(SUN, &mut r, 0.0);
+    assert!((r.grains[0].inward - 1.0).abs() < 1e-6);
+}
+
+/// Carried over many rings nothing is lost, and what falls in fell from somewhere.
+#[test]
+fn grains_are_carried_and_counted() {
+    let mut b = disc(45, 0.3, 30.0);
+    for r in &mut b { r.grains = vec![Grains { size: 1e-3, density: 1600.0, mass: 0.01 * r.gas, inward: 0.0, around: 0.0 }]; }
+    let all = |b: &[Ring]| b.iter().map(|r| r.grains[0].mass * r.place.area()).sum::<f64>();
+    let (was, mut lost) = (all(&b), 0.0);
+    for _ in 0..200 {
+        let w = headwind(SUN, &b);
+        for (r, w) in b.iter_mut().zip(&w) { r.inward = 0.0; drift(SUN, r, *w); }
+        lost += carry_grains(&mut b, 1000.0 * YEAR);
+    }
+    println!("millimetre grains, 200,000 years: {:.3} of them in the star, {:.1e} unaccounted for", lost / was, (all(&b) + lost) / was - 1.0);
+    assert!(((all(&b) + lost) / was - 1.0).abs() < 1e-12 && lost > 0.0 && b.iter().all(|r| r.grains[0].mass >= 0.0));
+}
+
+/// Drag at its ends, and across the seam in its own arithmetic.
+#[test]
+fn drag_is_epsteins_newtons_and_stokess() {
+    let (rho, c, eta) = (1e-6, 700.0, 7e-6);
+    let mean = (8.0 / PI).sqrt() * c;
+    let slow = drag(rho, c, eta, 1e-4, 1.0).unwrap();
+    assert!((slow / (4.0 / 3.0 * PI * 1e-8 * rho * mean) - 1.0).abs() < 1e-6);
+    let fast = drag(rho, c, eta, 1e-4, 3e5).unwrap();
+    assert!((fast / (PI * 1e-8 * rho * 9e10) - 1.0).abs() < 1e-4);
+    let v = 0.02 * 2f64.sqrt() * c;
+    let (a, b) = (drag(rho, c, eta, 1e-4, v * (1.0 - 1e-9)).unwrap(), drag(rho, c, eta, 1e-4, v * (1.0 + 1e-9)).unwrap());
+    assert!((a / b - 1.0).abs() < 1e-7, "{a} {b}");
+    // Each molecule by itself: summed over their speeds, a tenth of a million of them.
+    let s = 1.0f64;
+    let v = s * 2f64.sqrt() * c;
+    let (n, top) = (400, 6.0);
+    let (mut f, d) = (0.0, 2.0 * top / n as f64);
+    for i in 0..n { for k in 0..n / 2 {
+        // Speed along, and across; the ball's own added; off a ball it carries away what it brought.
+        let (x, y) = (-top + (i as f64 + 0.5) * d, (k as f64 + 0.5) * d);
+        let (u, g) = (x + s, ((x + s).powi(2) + y * y).sqrt());
+        f += (-x * x - y * y).exp() * 2.0 * y * g * u * d * d / PI.sqrt();
+    } }
+    let summed = f * rho * 2.0 * c * c * PI * 1e-8;
+    println!("at {v:.0} m/s: {:.6} of the sum over molecules", drag(rho, c, eta, 1e-4, v).unwrap() / summed);
+    assert!((drag(rho, c, eta, 1e-4, v).unwrap() / summed - 1.0).abs() < 2e-3);
+    let big = drag(rho, c, eta, 2.0, 0.5).unwrap();
+    assert!((big / (6.0 * PI * eta * 2.0 * 0.5) - 1.0).abs() < 1e-12);
+    assert!(drag(1e-6, c, eta, 1e4, 40.0).is_none(), "a rock's wake is not known");
+}
