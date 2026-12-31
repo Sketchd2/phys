@@ -26,3 +26,5 @@ error least: `w = C^-1 1 / (1' C^-1 1)`, `C` being how the draw's errors go toge
 | the molecule itself | `lone_count.py`'s, and a third of its step from MP2's third to fourth set |
 
 If the answers of the five, with these weights or without, scatter by more than twice what the draw says, something is left out and the answer is not to be believed: that is the check in place of the old rule 6.
+
+**Which pairs top3 is tried on** (31 December, before any result was looked at): the first two of each kind, in the draw's order, that have a `few` (`shares/8.jobs`). What is compared is coupled clusters less MP2, both in top3, with the same in top2, both with few orbitals.
