@@ -128,4 +128,11 @@ part of a turn. In the middle plane, with micrometre grains, the longest that do
 from about 3 AU out. Grains all of a millimetre or more are too few to let the heat go, and it stirs nowhere. How hard it stirs, which our runs have not settled, therefore matters only far out and high up; near the star it is for the magnetism.
 And what size the grains are decides it as much as anything: grains that stick are wanted before a stress table is.
 
+**Where a field can grip it, reckoned the same day** (`docs/experiments/disc-field-grips-where.py`). A field stirs gas only where enough of it is charged. With all the potassium in the gas, the usual rays from space and grains as they
+are, the middle at 1 AU falls short of the least that is held to be needed by 100,000 times with micrometre grains and by 150 with centimetre ones. Heat would do it only above 1,000 K, and it is at 138. The middle is gripped from about 5 to 10 AU
+outward; at 1 AU at most a skin some four thicknesses up. **So where rock planets form the middle of the gas is still, by warmth and by field both**, while the star alone warms it. The approved field is still wanted: for the outer disc, for the skin, and for the wind
+off it, which may be what brings the inner gas in. But a slice in the grid solver would show nothing at 1 AU, and all round the star alike a field there cannot keep itself up, so its strength needs all three directions.
+
+What follows for the order: in still gas grains sink to the middle and stick, and their size decides both reckonings. **Grains settling and sticking come first, then the field.**
+
 **An order that waits for no decision:** rings with warmth, thickness and drag; grains that drift; the grid solver, plain; the stress table; then the decision, with our own measurement of how little stirs.
