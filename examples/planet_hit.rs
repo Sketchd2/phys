@@ -155,7 +155,7 @@ fn step(b: &mut Vec<Body>, x: &mut [Bit], rock: &Rock, h: f64, still: f64) -> f6
         a + (f - w.scale(q)).scale(bb[j].mass)
     }));
     let acc: Vec<Vec3> = { if !weighs() { own } else if few { own.iter().zip(&weight).map(|(a, w)| *a + *w).collect() } else {
-        let tree = || Octree::build(bb, GravityParams { theta: opening(n), softening: 0.3 * h, retarded: false, post_newtonian: false, quadrupole: true });
+        let tree = || Octree::build(bb, GravityParams { theta: opening(n), softening: 0.3 * h, post_newtonian: false, quadrupole: true });
         let own = &own;
         spread(n, tree, |t, i| own[i] + t.acceleration(bb[i].pos, bb[i].vel, i as i32))
     } };
@@ -211,7 +211,7 @@ fn settle(x: &mut Bit, rock: &Rock) {
 }
 
 fn energy(b: &[Body], x: &[Bit], h: f64) -> f64 {
-    let mut t = Octree::build(b, GravityParams { theta: 0.3, softening: 0.3 * h, retarded: false, post_newtonian: false, quadrupole: true });
+    let mut t = Octree::build(b, GravityParams { theta: 0.3, softening: 0.3 * h, post_newtonian: false, quadrupole: true });
     b.iter().zip(x).map(|(b, x)| b.mass * (0.5 * b.vel.norm2() + x.u)).sum::<f64>() + if weighs() { t.potential_energy(b) } else { 0.0 }
 }
 
