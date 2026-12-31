@@ -9,7 +9,7 @@ that nobody drew, formed out of a young star's gas. The owner has a plan of five
 **The title is "Re: Creation"**, as in *regarding creation* (*the owner, 2026-12-31*). It is what the videos say on screen; the repository and the code are still `phys`.
 
 **YouTube Shorts come first** (*the owner, 2026-12-31*: "YT shorts first, given the length. The planet one will probably be some shorts, then a full video with more details,
-maybe nice high res or something"). So each short is made tall. The planet is one short of both tries (*the owner, later that day*), before one longer video at a higher resolution, for which it has to be
+maybe nice high res or something"). So each short is made tall. The planet is one short of both tries (*the owner, later that day, who has approved it*), before one longer video at a higher resolution, for which it has to be
 run and filmed again.
 
 **The look** (*the owner's, 2026-12-31*). A thing's detail goes with **distance** from the camera, never with which way anybody is looking, and it is shown going: the
