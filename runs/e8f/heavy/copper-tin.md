@@ -4,7 +4,7 @@ Started 30 December 2026, branch `claude/copper-tin`. PBE, relativity on (the ex
 untouched). Cells are solved by `examples/metal_cell.rs`, a cell a block of a text file.
 
 **Where it stands** (31 December): tin's two crystals are fitted (section 1). Copper's law is taught twice and its crystal searched for (sections 3 and 4), and the electrons put the same packing lowest at all three sizes asked.
-**Next step:** tin's search on its first law (running, by `law/sn-rules.md`), its finds to the electrons, and the hot cells for copper's next law.
+**Next step:** the electrons on what tin's first search found (`law/found-sn.sh`, running), its second law and search, and the hot cells for copper's next law.
 
 **Settings used and not yet answered by the owner** (`solver.md`, section 9): 200 radial points at 2 bohr, 24 angles and lmax 16 off the crystal
 (16 and 12 in a perfect one), diffuse primitives cut at 0.1, levels filled over 0.01 hartree with the cold energy.
@@ -233,3 +233,20 @@ The rules of its search were written first (`law/sn-rules.md`). 28 cells taught,
 | unlike crystals | **387** | 111 |
 
 It is a weaker law than copper's was, and worst where a search needs it: the two crystals kept back are off by -479 (packed cubic at twice its room, which it thinks far too low) and +263 (simple cubic). The cells it was taught it holds to 1.5. So its search is a first round, whose finds teach it, and its order of crystals is not to be believed.
+
+### Tin's search, first round (31 December, `law/sn-search-1.txt`, `law/sn-asked-1.txt`)
+
+Two minutes for the first seed, which ended at 4 atoms; 52 for the second, which went to 8. The five lowest of the first:
+
+| meV an atom above the lowest | A³ an atom | atoms | what it is | cell |
+|---|---|---|---|---|
+| 0 | 27.95 | 2 | packed hexagonal | f35 |
+| 2.5 | 28.18 | 1 | packed cubic (met 17 and 15 times) | f36 |
+| 4.6 | 27.43 | 3 | 10 neighbours | f37 |
+| 6.4 | 27.67 | 2 | 7 neighbours nearest, 12 near | f38 |
+| 16.1 | 27.89 | 4 | body-centred | f39 |
+
+**This is not tin's crystal, and the search says so of itself.** The two seeds' lowest were not the same one, two thirds and more of what each start came to had been met by no other, and five crystals within 16 meV on a law that is 387 off unlike crystals are in no order. The law draws nearly the same energy for anything packed to about 28 A³. It also has an atom with nothing
+near it only 394 meV above the crystal, which is far too little for any metal: no cell taught it atoms far apart.
+
+So the five lowest, the lone atom and four odd ones go to the electrons (`law/sn-2.txt`), and then the law is taught again.
