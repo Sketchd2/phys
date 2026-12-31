@@ -5712,7 +5712,19 @@ the start of the phase, ahead of the renderer**. In order:
      pressure and share) are derived once, written with the settings, seeds, version
      of the code and range they came from, and from then on read and never derived
      again in place. A better derivation, or a wider range, is a new version beside
-     the old; a world says which version it runs on and keeps it.
+     the old; a world says which version it runs on and keeps it, **until an admin
+     moves it to a newer one by hand** (*the owner, 2026-12-31: "I should be able to
+     admin override the parameters if new better ones become available, but we
+     should refrain from doing that too often, to not hamper the societal
+     development of npcs in the simulation"*). So nothing moves a world by itself;
+     a move is one event at one moment of the world's time, written down as what an
+     admin authors is (`Interaction::Author`, the one audited way a value is set by
+     hand), and a run repeated with the same moves at the same moments comes out the
+     same. It says beforehand what would change and by how much, since what the
+     people of a world have learned (at what heat bronze pours) is true only of the
+     version they learned it in. *To be settled when it is built:* what becomes of
+     the energy in a substance whose rule changes under it, which has to stay in the
+     books.
      *What is stored:* **the melting and boiling points as formulas per compound,
      which the world uses without ever running the molecular simulation** - the
      'derive once, store the shortcut' axiom, at intern and memoised by the
