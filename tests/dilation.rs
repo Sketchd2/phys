@@ -524,7 +524,6 @@ fn round_trip(tier: Tier) -> (f64, f64) {
             let params = phys::solvers::gravity::GravityParams {
                 theta: 0.5,
                 softening: radius / (count as f64).cbrt() * 0.3,
-                retarded: true,
                 post_newtonian: tier == Tier::Planetary,
                 quadrupole: tier >= Tier::Planetary,
             };

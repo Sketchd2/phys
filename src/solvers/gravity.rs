@@ -1,33 +1,25 @@
-//! Gravity: Barnes-Hut with retardation, and a symplectic integrator.
+//! Gravity: Barnes-Hut with relativity's first order, and a symplectic
+//! integrator.
 //!
-//! # Retarded gravity
+//! # That a pull is late
 //!
 //! Newtonian gravity is instantaneous, which contradicts the engine's premise.
-//! Full numerical relativity is out of the question at 20 frames a second. The
-//! middle path taken here is to evaluate each source at its *retarded*
-//! position, expanded to first order:
+//! It does not follow that a body is pulled towards where the other one *was*:
+//! the field of a mass also depends on how it moves, and in general relativity
+//! what lateness does at order v/c cancels whole (Laplace's objection,
+//! resolved). A step that keeps any of it feeds a stretched orbit energy at
+//! every turn. This one did, along the line of sight, until 2026-12-31: 9e-5 of
+//! Mercury's a turn.
 //!
-//! ```text
-//!     x_src(t - d/c)  ~=  x_src(t) - v_src * d/c
-//! ```
-//!
-//! This is not a cosmetic change. It reproduces, to first post-Newtonian order,
-//! the gravitomagnetic force that a moving mass exerts — frame dragging,
-//! and the leading term of orbital decay. It also makes gravity causal in
-//! exactly the sense the scheduler assumes, so the two systems agree.
-//!
-//! The naive version of this idea is famously wrong: retarding the *position*
-//! alone in a two-body orbit produces a tangential force that pumps energy into
-//! the orbit and unbinds it within a few hundred periods. Real retarded
-//! gravity does not, because the field also carries a velocity-dependent term
-//! that cancels the leading aberration — Laplace's objection, resolved.
-//! `retarded_offset` below includes that cancellation, which is why the
-//! two-body test in `tests/solvers.rs` stays bound.
+//! What is left is of order (v/c)^2 and is the first post-Newtonian correction
+//! ([`relativity`]): how each source moves, how fast the pulled one goes, and how
+//! deep both are. It turns Mercury's orbit by 43 arc seconds a century. What
+//! gravity waves carry off comes at (v/c)^5 and is not here.
 
 use crate::math::{v3, Vec3};
 use crate::solvers::SolveReport;
 use crate::state::Body;
-use crate::units::{C, C2, G};
+use crate::units::{C2, G};
 
 /// Barnes-Hut opening angle. 0.5 is the standard accuracy/speed compromise;
 /// 0.3 is used when an observer is close enough to resolve the difference.
@@ -41,9 +33,7 @@ pub struct GravityParams {
     /// physically meaningful, since a super-particle is a smeared-out
     /// distribution and not a point.
     pub softening: f64,
-    /// Include the first-order retardation / gravitomagnetic term.
-    pub retarded: bool,
-    /// Include the 1PN correction. Only worth its cost near compact objects.
+    /// Include relativity's first order ([`relativity`]).
     pub post_newtonian: bool,
     /// Include the quadrupole term. Buys about a factor of two in force
     /// accuracy at the same opening angle, for one extra cache line per
@@ -57,7 +47,6 @@ impl Default for GravityParams {
         GravityParams {
             theta: THETA_DEFAULT,
             softening: 0.0,
-            retarded: true,
             post_newtonian: false,
             quadrupole: false,
         }
@@ -69,7 +58,7 @@ impl Default for GravityParams {
 /// Force evaluation touches one cell per interaction, in essentially random
 /// order, so the cell is a cache line and nothing more. Everything the
 /// traversal does not need every time — the geometric centre and half-width
-/// (build only), the mean velocity (retarded evaluation only), the quadrupole
+/// (build only), the mean velocity (relativity only), the quadrupole
 /// (internal cells only) — lives in parallel arrays. Keeping them inline was
 /// costing 152 bytes per interaction against 56 here, and the force loop is
 /// memory-bound, so that ratio is very nearly the speedup.
@@ -117,10 +106,12 @@ pub struct Octree {
     order: Vec<u32>,
     scratch: Vec<u32>,
     /// Cold, parallel to `cells`: geometry (build only), mean velocity
-    /// (retarded evaluation only), quadrupole (internal cells only).
+    /// (relativity only), quadrupole (internal cells only).
     geom: Vec<(Vec3, f64)>,
     vel: Vec<Vec3>,
     quad: Vec<[f64; 6]>,
+    /// Each body's own mass (relativity only).
+    own: Vec<f64>,
 }
 
 impl Octree {
@@ -137,6 +128,7 @@ impl Octree {
             geom: Vec::with_capacity(n.max(1) * 2),
             vel: Vec::with_capacity(n.max(1) * 2),
             quad: Vec::with_capacity(n.max(1) * 2),
+            own: if params.post_newtonian { bodies.iter().map(|b| b.mass).collect() } else { Vec::new() },
         };
         if bodies.is_empty() {
             tree.push_cell(Vec3::ZERO, 1.0);
@@ -295,10 +287,12 @@ impl Octree {
         c.com = com;
     }
 
-    /// Acceleration at `pos` (with velocity `vel`, needed for the retarded and
-    /// post-Newtonian terms), excluding the body at index `skip`.
+    /// Acceleration at `pos` (with velocity `vel`, needed for relativity),
+    /// excluding the body at index `skip`, whose pull on the rest is relativity's
+    /// too: a body of no weight where there is none.
     pub fn acceleration(&mut self, pos: Vec3, vel: Vec3, skip: i32) -> Vec3 {
         let mut acc = Vec3::ZERO;
+        let own = self.own.get(skip as usize).copied().unwrap_or(0.0);
         let mut stack = std::mem::take(&mut self.stack);
         stack.clear();
         stack.push(0);
@@ -312,8 +306,8 @@ impl Octree {
             if c.body >= 0 && c.body == skip {
                 continue;
             }
-            let mut d = c.com - pos;
-            let mut r2 = d.norm2();
+            let d = c.com - pos;
+            let r2 = d.norm2();
             let opened = c.first_child >= 0 && c.size2 > theta2 * r2;
             if opened {
                 for o in 0..c.nchild as u32 {
@@ -323,10 +317,6 @@ impl Octree {
             }
             if r2 <= 0.0 && c.body < 0 {
                 continue;
-            }
-            if self.params.retarded {
-                d = retarded_offset(d, self.vel[ci as usize] - vel);
-                r2 = d.norm2();
             }
             let r2s = r2 + eps2;
             if r2s <= 0.0 {
@@ -352,13 +342,7 @@ impl Octree {
             }
 
             if self.params.post_newtonian {
-                // Leading 1PN term: the correction responsible for perihelion
-                // precession. Enough to make an orbit near a black hole look
-                // right without a metric solve.
-                let v2 = vel.norm2();
-                let gm = G * c.mass;
-                let corr = (4.0 * gm / r2s.sqrt() - v2) / C2;
-                acc += d.scale(gm * inv_r3 * corr);
+                acc += relativity(own, vel, c.mass, self.vel[ci as usize], d, r2s.sqrt());
             }
             self.interactions += 1;
         }
@@ -433,27 +417,17 @@ fn octant(p: Vec3, centre: Vec3) -> usize {
         | (((p.z >= centre.z) as usize) << 2)
 }
 
-/// First-order retarded separation.
-///
-/// The naive `d - v*d/c` is Laplace's aberrated gravity, and it is wrong: it
-/// gives a tangential force component that does net work on a bound orbit and
-/// unbinds it. The physical field of a uniformly moving source points at the
-/// source's *instantaneous* position, not its retarded one — the retardation is
-/// exactly cancelled by the velocity-dependent part of the field. What survives
-/// is the term proportional to *relative* velocity along the line of sight,
-/// which is the gravitomagnetic piece.
-fn retarded_offset(d: Vec3, rel_v: Vec3) -> Vec3 {
-    let r = d.norm();
-    if r <= 0.0 {
-        return d;
-    }
-    let n = d.scale(1.0 / r);
-    let v_radial = rel_v.dot(n);
-    // Keep only the component that does not cancel: a radial correction of
-    // order (v_r/c), which produces the correct leading-order energy loss for
-    // an inspiralling binary and vanishes for uniform relative motion.
-    let tau = r / C;
-    d + n.scale(v_radial * tau)
+/// What general relativity adds to one mass's pull on another, to first order
+/// in (v/c)^2, m/s^2: Einstein, Infeld and Hoffmann's equation for two bodies,
+/// of any two masses. `d` is from the pulled one (`m1`, going at `v1`) to the
+/// other (`m2`, `v2`), `r` how far. What a third mass does to the pull between
+/// two is left out: of the same order, by that mass's share of the depth.
+pub fn relativity(m1: f64, v1: Vec3, m2: f64, v2: Vec3, d: Vec3, r: f64) -> Vec3 {
+    let n = d.scale(-1.0 / r);
+    let g = G * m2 / (r * r * C2);
+    let (n1, n2) = (n.dot(v1), n.dot(v2));
+    let along = -v1.norm2() - 2.0 * v2.norm2() + 4.0 * v1.dot(v2) + 1.5 * n2 * n2 + G * (5.0 * m1 + 4.0 * m2) / r;
+    n.scale(g * along) + (v1 - v2).scale(g * (4.0 * n1 - 3.0 * n2))
 }
 
 /// Kick-drift-kick leapfrog: symplectic, time-reversible, and second order.
@@ -481,10 +455,19 @@ pub fn step_leapfrog(bodies: &mut [Body], dt: f64, params: GravityParams) -> Sol
         b.vel += a.scale(half);
         b.pos += b.vel.scale(dt);
     }
+    // Relativity's part goes by the speed, and the step is the same run backwards
+    // only if this kick has the speed at the step's end as the first had the one
+    // at its start: foretold by the first kick, or a stretched orbit leaks.
+    let there: Vec<Vec3> = bodies.iter().map(|b| b.vel).collect();
+    if params.post_newtonian {
+        for (b, a) in bodies.iter_mut().zip(&acc) {
+            b.vel += a.scale(half);
+        }
+    }
     let mut tree2 = Octree::build(bodies, params);
     let acc2 = tree2.accelerate_all(bodies);
-    for (b, a) in bodies.iter_mut().zip(&acc2) {
-        b.vel += a.scale(half);
+    for ((b, a), v) in bodies.iter_mut().zip(&acc2).zip(there) {
+        b.vel = v + a.scale(half);
     }
     let interactions = tree.interactions + tree2.interactions;
     let after = crate::solvers::measure(bodies, 0.0);

@@ -1,0 +1,47 @@
+# The first goal: a set of videos, and the world they end on
+
+*The owner, 2026-12-31: "Our first sub goal is to reach a published set of videos [t]alking about this development process, and
+showcasing the formed world at the end. That is our end goal. The world does not have to be cooled fully for that to happen."*
+
+So the first thing this project finishes is a series that people can watch: how the engine came to be, what went wrong and how it was found, and at the end a world
+that nobody drew, formed out of a young star's gas. The owner has a plan of five short ones from what runs already; they can go out before the rest.
+
+## What the last one needs
+
+The world of `PLAY.md` Phase 6, item 19: a star, its gas and dust, and all that comes of them. It may still glow.
+
+| needed | item | where it stands, 31 December |
+|---|---|---|
+| planets stay on their orbits whatever the budget | 14 | built, its tests running |
+| rocks at their own pace; the disc in sectors | 15 | designed |
+| the gas: how it lies, drifts, slows, gathers, goes | 20 | on the plan; how it is stirred is the open law |
+| what condenses where, and rocks of more than silica | 16, with E11 and E12 | on the plan; iron and a magnesium silicate are wanted |
+| what a hit does | 12 | depths settled; what motion is lost not yet |
+| giants: how gas on a core cools | 20, and the optics law | not begun |
+| something to film it with | Phase 7 | the viewer draws a galaxy, an Earth, a planet falling together and a disc of gas and grains; the engine does not yet have such a disc to give it (15) |
+
+**Not needed for it:** a cooled world, water on it, that water could lie there (item 19's search for one can come after), ores (17), the creep of rock (13), copper and
+bronze, and the substances' boiling points. They go on beside it and are for living in the world and not for showing it. Where machines are short, what the table says goes first.
+
+## What to keep as it happens
+
+- **Films of runs that show something,** at the time: `PHYS_FILM`, `planet-disc-film.py`. A run that is over cannot be filmed.
+- **The wrong turns.** They are the story. One line in the list below when one is found: what was believed, what gave it away, what it was.
+- **A number on screen is one that was measured,** and said to be the engine's or the real one. What does not exist yet is called a goal.
+
+## Moments
+
+| day | what |
+|---|---|
+| 30 Dec | Two runs of forming planets had moons, and they were not to be believed: the small steps had been rounding stretched orbits into circles. |
+| 31 Dec | Water's electrons, solved twice as carefully, boil it at 393 K as before and freeze it at 346 where the first way said 227. Ice is 273. Neither way is right, and choosing the one that lands nearer would be cheating. |
+| 31 Dec | A trial that chose blind missed by 22 degrees, and showed why all seven methods miss alike: each makes a molecule too easy to stretch, so comparing them could never show it. |
+| 31 Dec | The same world, from the same start, came out differently when the computer was busy. |
+| 31 Dec | Mercury was leaving the Sun: the engine kept a lateness in gravity that relativity cancels. Mended, its orbit turns by 42.98 seconds of arc a century, and it should by 42.98. |
+| 31 Dec | No planet could be hotter than the Earth. One number, 1,400, had capped the sunlight since August. Taking it out sent a rock to 122,000 degrees, which was the next fault. |
+| 31 Dec | Day and night, the seasons and a blue sky came out of a star, a turning planet and how nitrogen's electrons give. |
+| 31 Dec | A planet drifted out to six times its distance because its star was too much to work out in a frame. |
+| 31 Dec | Most of the heat of two rocks meeting was the arithmetic's own. The first mending of it was wrong too, and two slabs worked out by hand caught it within the hour. |
+| 31 Dec | Copper's crystal found from random starts, twice, by a law taught on 28 small boxes. |
+| 31 Dec | The star that forgot to be pulled: its planet's orbit was right to a hundred-thousandth, and the star stood still every second frame. Only asking whether the near side was pulled harder than the far side showed it. |
+| 31 Dec | A rocket could not leave its planet on a busy computer. The planet was coming apart as fast as the rocket climbed: at that scale nothing had ever given a gas its pressure. |

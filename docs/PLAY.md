@@ -2609,6 +2609,12 @@ discovered:
 
 ## 7. The order of work
 
+**The first goal is a published set of videos** about how this was made, ending on a
+world the engine formed (*the owner, 2026-12-31; it "does not have to be cooled
+fully"*). `docs/VIDEOS.md` says what that takes, which is Phase 6's items 14 to 16
+and 20 and something to film them with, and what can wait. Where machines or
+hands are short, that goes first.
+
 Each phase ends with a test that fails today. A phase is not done because its
 code exists.
 
@@ -5922,7 +5928,7 @@ the start of the phase, ahead of the renderer**. In order:
    1 m and 50 km alike. So a hit well under the speed of sound (8.3 km/s) already
    heats deep, by crushing and shearing and not by a shock, and the depth goes
    by the speed over that of sound. Below some 0.3 km/s the depth is that run's
-   own coarseness and an upper bound. (*Wanted, the owner, 2026-12-31: to be looked into.* Run again the same day to the end of the hit, which a slow one reaches only after some radii over its speed: half and nine tenths of the heat within 0.2 to 0.3 and 0.8 to 0.9 radii at 0.1 km/s, 0.36 and 0.93 at 0.3, 0.4 and 1.0 at 1, 0.5 and 1.1 at 3. **These take the place of the slow rows above.** They hardly move with fineness or damping. How much of the motion is lost is not settled at 1 and 3 km/s, and 66 to 98% of the heat is the arithmetic's damping: what loses it in a rock, rubbing between grains and the closing of the pores that crushing opened, is a law still to be decided.) Of two unequal rocks, 1 to 4 in radius, the
+   own coarseness and an upper bound. (*Wanted, the owner, 2026-12-31: to be looked into.* Run again the same day to the end of the hit, which a slow one reaches only after some radii over its speed: half and nine tenths of the heat within 0.2 to 0.3 and 0.8 to 0.9 radii at 0.1 km/s, 0.36 and 0.93 at 0.3, 0.4 and 1.0 at 1, 0.5 and 1.1 at 3. **These take the place of the slow rows above.** They hardly move with fineness or damping. How much of the motion is lost was mostly the arithmetic's damping, 0.5 to 0.8 of it. *With the damping let go but in a shock, and pores that take work to close* (agreed to by the owner; `crushed-rock.md`, `planet_hit`), it is less: 0.2 to 0.5 at 0.3 to 3 km/s, a range and not a figure, for it still falls as the bits get finer. The damping is held to two slabs that meet, whose heat behind the shock is known by hand (Rankine and Hugoniot): at 12 km/s 0.96 of what must be gained, 1.02 of the heat. The first build of it gave 0.73 of the heat there and was caught by that. Two numbers in the damping are chosen, by the slabs alone. The pores hardly counted in one hit, and that is to be judged again.) Of two unequal rocks, 1 to 4 in radius, the
    small one took 24% of the heat with 1/65 of the mass, so sharing it by heat
    capacity is wrong too. (Two faults in those runs' gravity were mended
    later; it was off in these, and the four at 1 m run again came out the same.) A thing to check a law with, not to fit one to.
@@ -5997,8 +6003,9 @@ the start of the phase, ahead of the renderer**. In order:
    word:* the step in its place has its relativity wrong. A part of a pull's
    lateness is kept that general relativity has not, and gives Mercury 9.1e-5 of
    its orbit's energy every turn; and the correction that turns an orbit has its
-   sign the wrong way about and wants a term (14 arc seconds a century for 43). So
-   what this is held to is the textbook and Mercury and not that step. And a planet
+   sign the wrong way about and wants a term (14 arc seconds a century for 43). That step is
+   mended (Mercury 42.98 of 42.98), and what this is held to is the textbook and
+   Mercury. And a planet
    whose star has more to do than a frame holds is carried for the whole frame and
    pulled for the part that was solved, and leaves its orbit: it must not.
 
@@ -6039,6 +6046,31 @@ the start of the phase, ahead of the renderer**. In order:
    solver picks its long step by what it costs (five times faster at 300 already);
    each close pair at its own pace; bands as nodes; and a close group as a node for
    as long as it is one.
+   *As it is to be built* (2026-12-31, the planet session's design): each rock has a
+   clock of its own, a power of two of the disc's shortest step, by its own years a
+   turn, and two of different clocks pull at the quicker one's moments. Reckoned for
+   1,000 rocks: nothing gained between 0.7 and 1.0 AU, 2 to 3 times from 0.3 to 3, 8
+   to 24 from 0.3 to 30. *The tree of it* (the owner, the same day: "Everything is a
+   node, based on the axioms I believe, so the big rocks must be in a sub node under
+   the solar system one correct?" and "would it not be better to have the sub nodes as
+   sectors of the ring, that are moving similarly"):
+   - **The solar system is a node, and what it holds are nodes:** the star, each world,
+     each rock large enough to matter to its neighbours, followed by itself, and the
+     parts of the disc. The star is one of them and not what holds the others.
+   - **The disc's parts are sectors of rings.** A sector goes round with its ring, so
+     what it holds moves alike and it is about as long as it is wide: a ball round it
+     is mostly full, where one round a ring is hollow, and what the engine asks of
+     every node by its ball it can ask of it. It holds its gas (item 20) and the dust
+     and small stones too many to follow. Rings turn at their own speeds, the inner
+     faster, so sectors slide past the next ring's, at a rate known beforehand; a
+     sector as wide as a tenth of its distance would else be drawn out by its own
+     length within a turn or so.
+   - **As fine as it need be:** where nothing sets one part of a ring apart from the
+     rest one description serves all of it, and a ring is cut into sectors where
+     something does, a world going through it or a clump gathering, as a planet's
+     ground is cut where somebody stands.
+   A large rock is not put in a sector: on a stretched orbit it would change sectors
+   many times a turn, for nothing; it asks the one it is passing through for its drag.
 
 16. **Each rock of a disc is made of what condensed where it formed.** *The owner to
    the planet session, 2026-12-31: "can they have different compositions, like a
@@ -6075,19 +6107,81 @@ the start of the phase, ahead of the renderer**. In order:
    0.31 AU, 447 at 0.39, 327 at 0.72, 278 at 1 and 122 at 5.2, as `T sqrt(R / 2d)` has
    it to a tenth of a kelvin (`tests/light.rs`); and the heat balance ends a frame at
    the temperature it radiates at, for in strong light it overshot thirtyfold.
-   *What is to do:* **the star's light on a planet's ground.** A node is lit by its
-   parent, so a patch of ground is lit by its planet's own glow and not by the star.
-   Every star the thing can see is to count, by how high it stands over the ground:
-   that is day and night, and the seasons.
+   *Done the same day too* (`World::starlight`, `src/air.rs`, `tests/light.rs`): **the star's
+   light on a planet's ground.** A node was lit by its parent, so a patch of ground had
+   its planet's own glow and not the star. Every star further up counts now, by how
+   high it stands over the ground: that is day and night, and the seasons (at 50
+   degrees north 17 hours of light in summer and 7 in winter).
    **What the air takes from it.** Each gas scatters as Rayleigh's law has it, from
    the polarisability of its molecules, which the electrons say (`electrons::hf`'s
    finite fields; derived once for each gas and stored), by how many of them stand
    over the ground (`World::atmosphere_of`) and the star's own spectrum; what is
    scattered goes half back out and half on down, as light from the whole sky. No
-   constant fitted. A sky's colour comes out of the same numbers for Phase 7.
+   constant fitted. Nitrogen, hydrogen, water, ammonia, carbon dioxide and methane are
+   there; oxygen is not, whose electrons are not all paired, and is counted as not
+   known. A sky's colour comes out of the same numbers for Phase 7.
    *Not in it, and part of the optics law (Phase 7):* what a gas takes up, which is
    what keeps the Earth some 30 K warmer than its light alone would; clouds and
    dust; and what the ground sends back.
+
+19. **The reference world is a solar system the engine made.** *The owner,
+   2026-12-31: "We can use a mercury and earth standin for checks, but the simulated
+   reference world must be a fully generated solar system, from initial stellar
+   conditions. I can accept starting post star formation, just to speed things along,
+   and ensure a world actually forms though in the goldilocks zone of the star. It
+   doesn't have to be exactly our sun, but it does need to be a stable star."*
+   *So:* a stated Earth or Mercury stays what a test is held against, and is never the
+   world that is lived in. That one begins with a young star that has formed and the
+   disc round it, of what condensed at each distance (item 16), and everything after
+   is worked out: who meets, what sticks, what melts and sinks, what is left.
+   *The star* holds itself up and burns steadily for as long as a world needs,
+   billions of years, by the engine's own burning and not by being told; which rules
+   out the heaviest.
+   *A world where water can lie:* made sure of by **running discs until one has it, and
+   never by helping one along**. Discs differ by their draw and by how heavy they are;
+   the first that ends with a world whose own light, air and weight let water lie on
+   its ground is kept, with its seed, and how many were tried is said. A disc is
+   dropped early when it can no longer have one.
+   *What it stands on:* items 14 to 17 (orbits, the disc's nodes, what rocks are made
+   of, ores), item 12's law of hits, iron (E12), a magnesium silicate and the
+   sublimation curves (E11), and what an air takes up of light, which is the optics
+   law's and in Phase 7: without it a world like the Earth comes out some 30 K too
+   cold, frozen where it should not be. Once kept it is locked, as E11 has it, and
+   lived in from there. The rehearsals of the planet session are practice.
+   *What it costs today* (the planet session, the same day): a disc of 100 rocks
+   between 0.7 and 1.0 AU goes 0.2 to 0.6 million years an hour, and rocky worlds are
+   put at 30 to 100 million, so days to weeks for one; a whole system has more
+   bodies, a shorter innermost orbit and far more years to go at its edge. So item 15
+   comes first, each band going at a step of its own; and running disc after disc
+   waits for it.
+   *With its gas from the start* (*the owner, 2026-12-31: "Simulate the gas from the
+   start. It's a lot of work now, but then we won't have planets popping in adjusting
+   things later"*): item 20. So what is stated is the star, how much gas goes round
+   it, how far out and of what, with its dust still mixed in it; and no rock.
+
+20. **The gas of a young star's disc.** *The owner, 2026-12-31, as in item 19.* What
+   the engine has not, in the order it is wanted; each is a law, and one with a choice
+   in it comes to the owner before it is built:
+   - **The gas itself:** bands round the star, nodes like any others (item 15's), each
+     with how much it holds, how warm the star's light and its own rubbing make it,
+     and how thick it lies by its weight against its warmth (as `World::atmosphere_of`
+     does it for a planet).
+   - **How it drifts in and spreads,** which goes by how it is stirred. The number
+     others put there is fitted (Shakura and Sunyaev's alpha); that is not allowed
+     here, so what stirs it is to be found: *the hardest of these, and the owner's.*
+   - **What condenses where,** as it cools: E11's sublimation curves at thin pressures,
+     and item 16.
+   - **Dust to rocks:** grains that stick, grow, drift in through the gas by its drag,
+     and gather where they outweigh it, till they hold themselves together.
+   - **Drag on rocks, and the pull of the waves they raise** in the gas, which moves
+     whole worlds inward or out.
+   - **Gas gathering on a core** as fast as it can cool: giants. It asks what gas takes
+     up of light, the optics law, which is in Phase 7 and is wanted here.
+   - **Its end:** what the star takes and what its light drives off.
+   *Held against:* closed forms where there are any (a layer's thickness, a grain's
+   drift, a ring that spreads), and then real young discs: how long their gas lasts and
+   how it thins with distance. *Order:* after items 14 and 15, whose nodes it lives in.
+   *Until then* the disc runs of rocks alone are practice.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
@@ -6150,6 +6244,195 @@ stays on decoded bytes.
 
 *The program is its own crate* (`program/`, a workspace member), so that the
 core crate keeps no dependencies and its wasm32 build.
+
+*Asked for by the owner on 28 December 2026, ahead of the chemistry:* a real-time
+camera that moves around, from the continuum scale up, with tests such as the
+lake watchable through it, even slower than real time; the first version may
+approximate colours, and the intent stays that they are derived. **Built:**
+`phys-view`, whose design, commands and choices are in `docs/VIEWING.md`. The
+three scenarios are drawn through one path from decoded bytes and asserted on by
+their pixels in `program/tests/watched.rs`. *Asked for the same day:* the window on
+one machine and the simulation on another, over the owner's VPN. **Built:**
+`phys-view ... --serve ADDRESS` and `phys-view connect ADDRESS`
+(`docs/VIEWING.md`, "From another machine"). What is left of the phase is the
+optics law below, and the frame rate it must hold, which is still not stated.
+
+**What the viewer found in the engine, put on the plan by the owner on 28
+December 2026.** None of it was caused by the viewer; watching is what showed
+it. Each is written with what was measured, what finishing takes, and which part
+is the owner's to decide. They are items of this phase, because a picture of any
+of these is a picture of something that is not there.
+
+1. **A ground patch advanced by hand flies apart.** In `tests/beach.rs`
+   (`waves_flow_through_a_channel_carved_in_the_sand`) `advance_node(patch, 0.05)`
+   leaves the sand pieces at 899 m/s after two steps, 90 m away after three and
+   1.6e79 m away by the eleventh, and reports the whole 0.05 s as covered. The
+   test passes because its water never reads the pieces. `step_frame` does not
+   show it, because ground at rest is carried and not integrated. The cause is
+   **not measured**. *Finishing it:* find which solver runs away and why it
+   reports the span as covered, then a test that the pieces stay where the
+   recipe puts them.
+2. **Matter stated without its own gravity is heated by it at the first sum.**
+   `Matter::neutral` states a gravitational binding of zero. The first time a
+   planet's detail is summed, which includes a save, the binding is measured,
+   the total is conserved, and the heat pays for the difference:
+
+   ```text
+                            before     after one save   binding found
+     Earth, sea on it       290 K      40,220 K         -1.488e32 J
+     Earth, dry, disturbed  290 K      40,265 K         -1.488e32 J
+     Earth, dry, untouched  290 K         290 K         (the early return)
+     moon, dry, disturbed   250 K       2,053 K         -8.252e28 J
+     Earth, sea, -1.488e32 J stated to begin with: 290 K -> 278 K
+   ```
+
+   So a stated binding removes the jump, but for what the drawing's own
+   potential differs by, which is the open entry in `BACKLOG.md` ("A body leaves
+   the sampler with a temperature and an energy that disagree") and wants the
+   same decision. *The owner's:* whether a planet's binding is derived from its
+   mass and radius when its matter is stated, and which account wins when a
+   drawing disagrees. The viewer keeps its Earth's moon a body to avoid it.
+3. **The sampler enlarges a drawing to relieve a deficit that enlarging makes
+   worse.** `sampler.rs`, step 3: while `U + B - phi <= 0` the positions are
+   scaled by 1.5, up to 32 times. `phi` is negative and goes to zero as the
+   drawing grows, so each turn takes from the budget it means to fill. The
+   "Rocky planet" of `phys::scenario` is drawn with half its 2000 pieces beyond
+   1.5e5 of its radii and one at 1.4e6, moving at 6.7e8 m/s, which is 2.2 times
+   the speed of light; 1.5^32 is 4.3e5. It happens at 1000 pieces and above and
+   not at 512 and below, on every seed tried; without the stated binding, or
+   with a uniform profile, the drawing is sound. *The owner's:* what a drawing
+   does when its matter's energy cannot hold it, since making it bigger is not
+   an answer. *Finishing it:* that, and a test over every scenario that nothing
+   is drawn far outside its node or faster than light. Then the planet goes
+   among the viewer's worlds.
+4. **The ball in `a_ball_loose_in_a_box` is drawn far from itself.** Its eight
+   pieces reach 2.5e4 m from a ball 0.4 m in radius, at 1.3e13 m/s, so the
+   viewer shows a box with no proper ball in it. The test reads the node's
+   motion and not its pieces, so it passes. The same ball stated by itself is
+   drawn inside 0.36 m, so it comes of how the scene is put together. Whether it
+   is item 3's loop is **not measured**; `SampleReport::relaxations` will say.
+5. **The lake, a year on**, is Phase 6's item 9 and stays there. Measured again
+   while watching it: 8.58 kg of water lying flat for the first ten minutes,
+   25.8 kg after a year. The owner's word on 28 December is to leave it for now.
+6. **Six tests fail for want of what they are run with**, apart from the three
+   under Phase 6. `zz_scan` and `zz_wallcheck` panic unless their environment
+   variables are set. On the software graphics driver,
+   `the_gpu_solve_is_the_reference_and_is_repeatable` gives an energy that does
+   not repeat, and `ions_bind_a_water_molecule_with_about_the_right_energy`
+   stops at a wgpu validation error; both did so before this work. Both tests of
+   `gpu/tests/fock.rs` stop at the same kind of error. Not tried on
+   the owner's card. They belong to the electron work.
+
+*Found the same way and already fixed:* ground at rest on a turning planet was
+being stepped as if it were moving (`tests/turning.rs`).
+
+**A sky kept from picture to picture**, the owner's proposal: what is far enough off
+is drawn once into a box round the camera and looked up after that, since far stars do
+not change from one frame to the next, and what they did would be years in arriving.
+Not built. What was measured, after the crowds were given an octree
+(`docs/VIEWING.md`, "How much is drawn"):
+
+- In a galaxy it is most of what is left. Among its clusters a picture 1600 by 1000
+  takes 9 ms on the processor and has the card fill 718 million pixels, nearly all of
+  it the galaxy's soft light, and does so again when nothing but the camera's
+  heading has changed. A kept sky needs neither.
+- How far is far is not a number to choose: a thing stays in the sky while the camera
+  has moved less than a pixel's worth of the way to it since the sky was drawn, 1/1500
+  of its distance on that screen. Standing on a planet that is always. Flying among the
+  clusters it is not, and how often it would be drawn again was not measured.
+- It saves nothing over the Earth as it is, whose world has a sun and a moon and no
+  stars.
+- To be as sharp as the screen, six faces of 2400 pixels square are 276 MB on the card.
+  Less is softer.
+
+*Open:* what a kept sky is where things are seen by the light that has arrived, which
+is the next item: every place then has its own.
+
+**Things where they are, or where the light arriving shows them**, the owner's proposal
+of 28 December: *"Can the viewer have two modes: real position, and light delayed
+position? The final version should also take into account any space time effects on the
+light delay (warping etc)"*. The two modes are built (`docs/VIEWING.md`, "Two ways to
+see"), in flat space. What the final version still needs, none of it done:
+
+**Settled by the owner, 28 December:** *"final version should handle light in any valid
+space time situation."* So it is to be right beside a black hole as well as past a sun,
+and a rule for small bends is not enough.
+
+1. **Light bent and held up by mass, and its colour and strength changed on the way.**
+   What does all of it at once, in any spacetime, is to follow each ray back from the
+   camera along the path light takes there. Where it goes, how long it was on the way
+   and how its colour and strength changed all come of the one path, and so do the
+   cases a rule for each would miss: one thing seen twice or as a ring, light that goes
+   round before it gets away, light that never does.
+   *What it is checked by:* formulas. Far from a mass, the bend `4GM/(c^2 b)`, the delay
+   that goes as the logarithm of it, the ratio of the two places' clocks, and
+   `coords::doppler` for a source that moves; past our sun that is 1.75 seconds of arc, a
+   hundredth of a pixel here. Close to one, the edge of a black hole's shadow at `3
+   sqrt(3) GM/c^2`, and the turned one's formulas beside it.
+   *What the engine does not have:* a spacetime to follow a ray through. It has a
+   potential and what clocks do in it (`(1/γ) · √(1+2Φ/c²) · bubble`), which says nothing
+   of how space is curved, and is the wrong law close to a black hole. One mass by
+   itself has an exact answer, turning or not (Schwarzschild's and Kerr's), out of the
+   mass and spin a node already holds. *Open:* what holds for several at once, where
+   there is no exact answer: a sum of weak ones is right far from all of them, and two
+   black holes close together is a calculation of its own.
+   *Not measured:* what it costs. Every pixel has a path of its own near such a mass,
+   where now a thing is put in one place and drawn there; far from one a straight line is
+   right to under a pixel, and which it is follows from the bend and not from a setting.
+2. **What a time bubble does to light.** `Node::bubble` slows what is in it by decree
+   and has no metric, so nothing says whether light crossing one is held up, bent or
+   changed in colour. What is seen of a thing inside is already slowed, since what is
+   kept is what it did by the world's clock. *The owner's:* whether a bubble counts as a
+   valid spacetime, and if it does, what its metric is.
+3. **The light on things.** A picture has one light, as strong as the camera sees it to
+   be. When a star goes out, a planet it lit goes dark with it on the screen, though the
+   last light still has to go by way of the planet: early by as much longer as that way
+   is. It wants the strength of the light to be worked out for each thing it falls on.
+4. **What happened before the viewer came.** The past is kept by the viewer, so one that
+   connects after a star has gone out does not see it shine on. The engine keeps a past
+   (`World::histories`), for nodes at `Residency::Causal` and as many frames as
+   `history_depth`: at real time, seconds, where the sun's light needs 499 s. The rule
+   the viewer keeps its own by (`program/src/past.rs`) would do there, and it would
+   have to be sent.
+5. **A change in a body that is not a node** is seen when light from the nearest edge of
+   its node comes, and not its own. Where it is seen is by its own light.
+
+*Found on the way, in the engine:* **`World::look` and `World::measure` say things are
+where they are not** wherever the observer is linked to another node than the target's
+parent. The target's kept past is measured from its own parent's centre, the observer's
+offset from the node it is linked to, and one is taken from the other (`engine.rs`, both
+calls of `History::retarded`). Measured: two planets under one star, looked at from one
+to the other, 6.0002e11 m apart, are said to be 3.0002e11 m apart, with half the delay
+and everything a reading takes from them. *Finishing it:* the past put into one frame
+with the observer, as `Known::then` does here, and a test with a formula like those of
+`program/tests/light.rs`. The viewer does not use either call.
+
+**What is seen through clear things**, put on the plan by the owner on 28 December, who
+had asked that the viewer *"draw stuff behind translucent things, as that is still
+'visible'"*. Liquid does (`docs/VIEWING.md`, "What was decided in the building"): water from both sides of its
+surface, and drops. What is left, none of it done:
+
+1. **Clear solids: ice and glass.** Drawn as solid. One crystal of ice is clear and snow
+   is white, of the same substance: which it is comes of how light scatters at the edges
+   of its grains and bubbles. *What it needs:* the optics law below, for how much each
+   substance bends and takes light; and the size and spacing of what scatters in it, which
+   the engine has where a layout was derived (`Recipe::Granular`) and has not for bubbles.
+   *What it is checked by:* a stone behind a pane of one crystal is seen, and behind the
+   same depth of fine grains is not. Drawing it is the lesser part: a drop is a ball, and
+   a box or a slab wants the way through it worked out as well.
+2. **What the bend would bring onto the screen from off it.** Light is bent both ways by a
+   water surface and by drops, by Snell's law, and each ray is followed over the picture
+   already drawn straight on. What is not in that is not seen: off the edge of the screen,
+   and behind something nearer. Most of what a real drop shows is off the screen.
+
+*Already built, asked for by the owner on 28 December:* the bend on the way into water and
+through a drop, which was the second item here. What was written of it was wrong in one
+thing: into water light was bent already, by a rule of thumb that was out by up to 0.16
+radians.
+
+For 2 the general answer is the one the item above needs for mass, each ray followed
+along the way it goes, with a surface as one more thing that turns it: what is built for
+the one should serve the other. *Not measured:* what following rays costs.
 
 **An optics law**, moved here from the chemistry (it was item 10 there) —
 the owner's answer is that the law to use is whichever gives the most accurate
