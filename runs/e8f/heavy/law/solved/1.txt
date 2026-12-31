@@ -27,3 +27,4 @@ cell m18 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 18
   0.00988891 0.01651610 -0.02943599
   0.02558075 -0.00538408 0.02372966
   -0.00839816 0.00881003 0.00881020
+cell c05 | 1e-4 0.1 0.01 200,24,16 apart:0.35@half relativistic denser apart:0.15@0.5 | atoms 4 ways 18 free -6621.92203612 cold -6621.91506142 heat 0.013949 fermi 0.59358 settled true full 3 coarse 13 left 2.0e-7 functions 560 kept 524 2333 s 6.2 GB | denser waves 45 free -6621.91758089 cold -6621.91104411 heat 0.013074 fermi 0.60008
