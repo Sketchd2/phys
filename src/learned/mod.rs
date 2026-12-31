@@ -27,6 +27,7 @@ pub mod crystal;
 pub mod free;
 pub mod freezing;
 pub mod large;
+pub mod loose;
 pub mod network;
 pub mod other;
 pub mod own;

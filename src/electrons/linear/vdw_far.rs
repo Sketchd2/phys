@@ -27,6 +27,7 @@
 use super::super::scf::parallel_interleaved;
 use super::super::linalg::{eigh, Matrix};
 use super::super::vdw::{own, Fade, KernelTable, OwnPoint, OwnRow, RowPoint, RowSums, OWN_REACH};
+use super::periodic::Cell;
 use std::f64::consts::PI;
 
 /// How finely the far part is made.
@@ -79,7 +80,7 @@ fn bessel(x: f64) -> (f64, f64) {
     }
 }
 
-/// The mesh along one axis: its points, its waves, and what the window does to each.
+/// The mesh along one side: its points, its waves, and what the window does to each.
 struct Axis {
     edge: f64,
     mesh: usize,
@@ -92,8 +93,9 @@ struct Axis {
 }
 
 impl Axis {
-    fn new(edge: f64, spec: &FarSpec) -> Axis {
-        let most = (spec.k_max * edge / (2.0 * PI)) as usize;
+    /// `edge` is what a place along the side is measured against ([`Cell::upright`]) and `side` how long it is.
+    fn new(edge: f64, side: f64, spec: &FarSpec) -> Axis {
+        let most = (spec.k_max * side / (2.0 * PI)) as usize;
         let mesh = ((2.0 * spec.finer * (most + 1) as f64).ceil() as usize).max(spec.window);
         let beta = steepness(spec);
         let top = bessel(beta).0;
@@ -194,16 +196,19 @@ struct Mesh<'a> {
     axes: [Axis; 3],
     /// Every `k^2` there is, in order.
     lengths: Vec<f64>,
-    volume: f64,
+    cell: Cell,
 }
 
 impl<'a> Mesh<'a> {
-    fn new(edges: [f64; 3], spec: &'a FarSpec) -> Mesh<'a> {
-        let mut mesh = Mesh { spec, axes: edges.map(|l| Axis::new(l, spec)), lengths: Vec::new(), volume: edges.iter().product() };
+    fn new(cell: &Cell, spec: &'a FarSpec) -> Mesh<'a> {
+        let sides = cell.sides();
+        let mut mesh = Mesh { spec, axes: std::array::from_fn(|k| Axis::new(cell.lengths[k], sides[k], spec)), lengths: Vec::new(), cell: *cell };
         let [kx, ky, kz] = [0, 1, 2].map(|e| mesh.axes[e].most as i64);
         let mut lengths = Vec::new();
-        for a in 0..=kx {
-            for b in 0..=ky {
+        // Waves that differ by signs alone are as long only where the corners are square.
+        let least = |k: i64| if cell.is_square() { 0 } else { -k };
+        for a in least(kx)..=kx {
+            for b in least(ky)..=ky {
                 lengths.extend((0..=kz).map(|c| mesh.length(a, b, c)).filter(|k| *k <= spec.k_max * spec.k_max));
             }
         }
@@ -215,11 +220,14 @@ impl<'a> Mesh<'a> {
 
     /// `k^2` of a wave.
     fn length(&self, a: i64, b: i64, c: i64) -> f64 {
+        if !self.cell.is_square() {
+            return self.cell.wave_of([a, b, c]).iter().map(|k| k * k).sum();
+        }
         [a, b, c].iter().zip(&self.axes).map(|(m, x)| (*m as f64 * 2.0 * PI / x.edge).powi(2)).sum()
     }
 
     fn place(&self, r: [f64; 3]) -> Placed {
-        let w = self.spec.window;
+        let (w, r) = (self.spec.window, self.cell.upright(r));
         let mut p = Placed { first: [0; 3], window: vec![0.0; 6 * w] };
         for (k, axis) in self.axes.iter().enumerate() {
             let (v, s) = p.window[2 * k * w..2 * (k + 1) * w].split_at_mut(w);
@@ -348,6 +356,12 @@ impl<'a> Mesh<'a> {
             let plane = &mesh[(p.first[0] + a) % mx * my * mz * n..][..my * mz * n];
             take(&mut sums, plane, (my, mz), (p.first[1], p.first[2]), [win(0)[a], win(1)[a]], [win(2), win(3), win(4), win(5)], with_c);
         }
+        if with_c && !self.cell.is_square() {
+            for i in 0..n {
+                let slope = self.cell.leaned([1, 2, 3].map(|e| sums[e * n + i]));
+                (0..3).for_each(|e| sums[(e + 1) * n + i] = slope[e]);
+            }
+        }
         sums
     }
 
@@ -357,7 +371,7 @@ impl<'a> Mesh<'a> {
         let (x, wx) = super::super::grid::gauss_legendre(24);
         let stretches = (end - fade.from).max(1.0).ceil() as usize;
         let long = (end - fade.from) / stretches as f64;
-        (0..stretches).flat_map(|s| x.iter().zip(&wx).map(move |(x, w)| (fade.from + long * (s as f64 + 0.5 * (1.0 + x)), 0.5 * long * w)).collect::<Vec<_>>()).map(|(r, w)| (r, w * r * r * (1.0 - fade.at(r).0) * 4.0 * PI / self.volume)).collect()
+        (0..stretches).flat_map(|s| x.iter().zip(&wx).map(move |(x, w)| (fade.from + long * (s as f64 + 0.5 * (1.0 + x)), 0.5 * long * w)).collect::<Vec<_>>()).map(|(r, w)| (r, w * r * r * (1.0 - fade.at(r).0) * 4.0 * PI / self.cell.volume())).collect()
     }
 
     /// The waves of functions of the distance, `m` of them given at each of `radii`, one
@@ -400,11 +414,11 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-/// The far part of every row: over `points`, kept points of a cell of `edges`, and
+/// The far part of every row: over `points`, kept points of `cell`, and
 /// their images to the spec's cutoff. As [`RowSums`]; `c` only when `with_c`.
-pub fn far_rows(points: &[RowPoint], edges: [f64; 3], fade: &Fade, table: &KernelTable, spec: &FarSpec, with_c: bool) -> Vec<RowSums> {
+pub fn far_rows(points: &[RowPoint], cell: &Cell, fade: &Fade, table: &KernelTable, spec: &FarSpec, with_c: bool) -> Vec<RowSums> {
     let n = spec.nodes;
-    let mesh = Mesh::new(edges, spec);
+    let mesh = Mesh::new(cell, spec);
     let nodes = Nodes::new(points.iter().map(|p| p.q), n);
     // The kernel between nodes at each distance, and the few combinations of nodes it
     // is of.
@@ -440,21 +454,21 @@ pub fn far_rows(points: &[RowPoint], edges: [f64; 3], fade: &Fade, table: &Kerne
     })
 }
 
-/// The far part of every row of [`Own`]'s sums, `points` of a cell of `edges` with
+/// The far part of every row of [`Own`]'s sums, `points` of `cell` with
 /// their weights `w`, over them and their images as far as each term goes: `psi` ends
 /// of itself, so there is no cutoff in it. `psi(q r)` is a function of one point's `q` and
 /// the distance, so one side of each sum is a single charge: the weights, felt at every
 /// node, for `s`; every node's `w n^2`, felt as one, for `t`. What is interpolated is
 /// `q^6 psi`: a term is `n^2` times `psi`, `n^2` is a hundred thousand in a core, and at most
 /// some `q^6`, so that an error is as large in one point's term as in another's.
-pub fn far_own_rows(points: &[OwnPoint], w: &[f64], edges: [f64; 3], fade: &Fade, spec: &FarSpec, with_c: bool) -> Vec<OwnRow> {
+pub fn far_own_rows(points: &[OwnPoint], w: &[f64], cell: &Cell, fade: &Fade, spec: &FarSpec, with_c: bool) -> Vec<OwnRow> {
     // Where `psi` has ended before the step begins there is no far part.
     let has = |p: &OwnPoint| p.n2 > 0.0 && p.q * fade.from < OWN_REACH;
     if !points.iter().any(has) {
         return vec![OwnRow::default(); points.len()];
     }
     let n = spec.own_nodes;
-    let mesh = Mesh::new(edges, spec);
+    let mesh = Mesh::new(cell, spec);
     let nodes = Nodes::new(points.iter().filter(|p| has(p)).map(|p| p.q), n);
     let radii = mesh.radii(fade, (OWN_REACH / nodes.from.exp()).max(fade.to));
     let full: Vec<Vec<f64>> = radii.iter().map(|(r, _)| (0..n).map(|i| nodes.q(i)).map(|q| if q * r < OWN_REACH { q.powi(6) * own().at(q * r).0 } else { 0.0 }).collect()).collect();

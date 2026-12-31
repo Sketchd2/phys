@@ -14,35 +14,62 @@ fn two_body(sep: f64, m1: f64, m2: f64) -> Vec<Body> {
     ]
 }
 
-/// Retarded gravity must not unbind a bound orbit.
-///
-/// This is Laplace's objection to finite-speed gravity, and a naive
-/// implementation really does fail it: aberrating the source position alone
-/// produces a tangential force that pumps the orbit. Fifty orbits is enough for
-/// that failure to be unmistakable.
+/// A round orbit stays where it is, and one that is not round keeps its size
+/// and stretch: nothing of a pull's lateness is left at order v/c.
 #[test]
-fn retarded_gravity_keeps_orbits_bound() {
-    let sep = AU;
-    let period = std::f64::consts::TAU * (sep.powi(3) / (G * (M_SUN + M_EARTH))).sqrt();
-    let params = gravity::GravityParams { theta: 0.0, softening: 0.0, retarded: true, post_newtonian: false, quadrupole: false };
-    let mut b = two_body(sep, M_SUN, M_EARTH);
-    let e0 = gravity::total_energy(&b, params);
-    let l0 = total_spin(&b, Vec3::ZERO);
-    let mut worst_radius = 0.0f64;
-    let steps = 2000;
-    for _ in 0..(steps * 50) {
-        gravity::step_leapfrog(&mut b, period / steps as f64, params);
-        let r = (b[1].pos - b[0].pos).norm();
-        worst_radius = worst_radius.max((r - sep).abs() / sep);
+fn relativity_keeps_orbits_bound() {
+    let params = gravity::GravityParams { theta: 0.0, softening: 0.0, post_newtonian: true, quadrupole: false };
+    for stretch in [0.0, 0.2056, 0.6] {
+        let mut b = two_body(AU, M_SUN, M_EARTH);
+        for x in &mut b {
+            x.vel = x.vel.scale(1.0f64 - stretch).scale((1.0 / (1.0 - stretch) as f64).sqrt());
+        }
+        // Begun at its farthest, at 1 AU.
+        let a = AU / (1.0 + stretch);
+        let period = std::f64::consts::TAU * (a.powi(3) / (G * (M_SUN + M_EARTH))).sqrt();
+        let (e0, l0) = (gravity::total_energy(&b, params), total_spin(&b, Vec3::ZERO));
+        for _ in 0..(4000 * 50) {
+            gravity::step_leapfrog(&mut b, period / 4000.0, params);
+        }
+        let de = (gravity::total_energy(&b, params) - e0).abs() / e0.abs();
+        let dl = (total_spin(&b, Vec3::ZERO) - l0).norm() / l0.norm();
+        println!("stretch {stretch}, 50 orbits: dE/E={de:.3e} dL/L={dl:.3e}");
+        // Both swing by the field's depth, 1e-8, within a turn, and are looked at
+        // after whole ones.
+        assert!(de < 1e-9, "energy drift {de:.3e}");
+        assert!(dl < 1e-11, "angular momentum drift {dl:.3e}");
     }
-    let e1 = gravity::total_energy(&b, params);
-    let l1 = total_spin(&b, Vec3::ZERO);
-    let de = (e1 - e0).abs() / e0.abs();
-    let dl = (l1 - l0).norm() / l0.norm();
-    println!("50 orbits: dE/E={de:.3e} dL/L={dl:.3e} worst radius drift={worst_radius:.3e}");
-    assert!(de < 1e-6, "energy drift {de:.3e}");
-    assert!(dl < 1e-10, "angular momentum drift {dl:.3e}");
-    assert!(worst_radius < 1e-3, "orbit radius drifted {worst_radius:.3e}");
+}
+
+/// How far an orbit's nearest point turns in a turn, against general
+/// relativity's 6 pi G M / (c^2 a (1 - e^2)): the sum of the two masses is all
+/// it knows of them, so two alike turn as a star and a mote of the same sum do.
+#[test]
+fn orbits_turn_as_relativity_says() {
+    let (a, e) = (5.7909e10f64, 0.2056f64);
+    let year = std::f64::consts::TAU * (a.powi(3) / (G * M_SUN)).sqrt();
+    for share in [0.0, 0.3, 0.5] {
+        let turned = |post_newtonian: bool| {
+            let params = gravity::GravityParams { theta: 0.0, softening: 0.0, post_newtonian, quadrupole: false };
+            let v = (G * M_SUN / a * (1.0 + e) / (1.0 - e)).sqrt();
+            let (q, u) = (v3(a * (1.0 - e), 0.0, 0.0), v3(0.0, v, 0.0));
+            let body = |mass, k| Body { mass, pos: q.scale(k), vel: u.scale(k), ..Default::default() };
+            let mut b = vec![body(M_SUN * (1.0 - share), -share), body(M_SUN * share, 1.0 - share)];
+            for _ in 0..(20 * 5000) {
+                gravity::step_leapfrog(&mut b, year / 5000.0, params);
+            }
+            let (r, v) = (b[1].pos - b[0].pos, b[1].vel - b[0].vel);
+            let l = v.cross(r.cross(v)).scale(1.0 / (G * M_SUN)) - r.scale(1.0 / r.norm());
+            (l.y.atan2(l.x) / 20.0, l.norm())
+        };
+        // The steps' own error turns it too: taken off.
+        let ((with, long), (without, plain)) = (turned(true), turned(false));
+        let known = 6.0 * std::f64::consts::PI * G * M_SUN / (C2 * a * (1.0 - e * e));
+        let century = 3.15576e9 / year * 206264.8;
+        println!("share {share}: {:.3} arc seconds a century against {:.3}; stretch {:+.2e} a turn", (with - without) * century, known * century, (long - plain) / 20.0);
+        assert!(((with - without) / known - 1.0).abs() < 1e-3);
+        assert!(((long - plain) / 20.0).abs() < 1e-12, "relativity stretches it");
+    }
 }
 
 /// Leapfrog is second order: halving the step must quarter the error.
@@ -50,7 +77,7 @@ fn retarded_gravity_keeps_orbits_bound() {
 fn integrator_is_second_order() {
     let sep = AU;
     let period = std::f64::consts::TAU * (sep.powi(3) / (G * (M_SUN + M_EARTH))).sqrt();
-    let params = gravity::GravityParams { theta: 0.0, softening: 0.0, retarded: false, post_newtonian: false, quadrupole: false };
+    let params = gravity::GravityParams { theta: 0.0, softening: 0.0, post_newtonian: false, quadrupole: false };
     let mut errs = Vec::new();
     for div in [100usize, 200, 400] {
         let mut b = two_body(sep, M_SUN, M_EARTH);
