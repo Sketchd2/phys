@@ -31,7 +31,11 @@ fn energy(l: &Law, a: &[(Vec3, usize)], b: &[(Vec3, usize)]) -> f64 {
 
 #[test]
 fn scan() {
-    let names: Vec<String> = std::env::var("SCAN_LAWS").unwrap().split(',').map(|x| x.to_string()).collect();
+    let Ok(laws) = std::env::var("SCAN_LAWS") else {
+        eprintln!("SKIPPED, nothing was scanned: `scan` is a tool and wants SCAN_LAWS=law files, commas between");
+        return;
+    };
+    let names: Vec<String> = laws.split(',').map(|x| x.to_string()).collect();
     let laws: Vec<(String, Law)> = names.iter().map(|n| (n.clone(), load(n))).collect();
     let r = 1.8499284924411517;
     let th = 104.078f64.to_radians();

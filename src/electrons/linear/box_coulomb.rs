@@ -930,7 +930,7 @@ impl BoxCoulomb {
     }
 
     pub fn volume(&self) -> f64 {
-        self.cell.lengths.iter().product()
+        self.cell.volume()
     }
 
     /// These electrostatics for a density that has functions turning along the sides
@@ -1039,7 +1039,7 @@ impl BoxCoulomb {
             let f = scale / (w.norm * w.norm);
             [c[0] * f, c[1] * f]
         }).collect();
-        let lengths = self.cell.lengths;
+        let cell = self.cell;
         let pts = &self.egrid.points;
         let sum = Octant::new(waves, span, &coef);
         let blocks = pts.len().div_ceil(LANES);
@@ -1048,7 +1048,7 @@ impl BoxCoulomb {
             it.map(|b| {
                 let here = &pts[b * LANES..((b + 1) * LANES).min(pts.len())];
                 // The last block's empty lanes repeat a point.
-                (b, sum.at(&std::array::from_fn(|q| here[q.min(here.len() - 1)]), lengths, &mut turns))
+                (b, sum.at(&std::array::from_fn(|q| cell.upright(here[q.min(here.len() - 1)])), cell.lengths, &mut turns))
             }).collect::<Vec<_>>()
         });
         let mut v = vec![0.0; pts.len()];
@@ -1270,6 +1270,9 @@ impl BoxCoulomb {
     /// which holds the only large values, is done here in double
     /// ([`super::images`]). `None` where the engine cannot.
     fn by_engine(&self, engine: &dyn ImageEngine, shorts: &[Short], weights: Option<&[f64]>) -> Option<Pulled> {
+        if !self.cell.is_square() {
+            return None;
+        }
         let l = self.cell.lengths;
         let order: Vec<usize> = self.ebatches.indices.iter().flatten().copied().collect();
         let points: Vec<[f64; 3]> = order.iter().map(|&i| self.egrid.points[i]).collect();
@@ -1343,7 +1346,6 @@ impl BoxCoulomb {
     /// in one block. The points are a batch, near one another, so an image
     /// out of reach of the box round them is passed over once for all.
     fn near_images<'a>(&self, pts: &[[f64; 3]], shorts: &'a [Short], mut with: impl FnMut(usize, &'a Short, [f64; 3], &Block)) {
-        let l = self.cell.lengths;
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
         for p in pts {
@@ -1356,39 +1358,34 @@ impl BoxCoulomb {
             if s.reach == 0.0 {
                 continue;
             }
-            let from: [i64; 3] = std::array::from_fn(|e| ((lo[e] - s.reach - s.centre[e]) / l[e]).floor() as i64);
-            let to: [i64; 3] = std::array::from_fn(|e| ((hi[e] + s.reach - s.centre[e]) / l[e]).ceil() as i64);
-            for i in from[0]..=to[0] {
-                for j in from[1]..=to[1] {
-                    for k in from[2]..=to[2] {
-                        let c = [s.centre[0] + i as f64 * l[0], s.centre[1] + j as f64 * l[1], s.centre[2] + k as f64 * l[2]];
-                        let gap: f64 = (0..3).map(|e| (lo[e] - c[e]).max(c[e] - hi[e]).max(0.0).powi(2)).sum();
-                        if gap > s.reach * s.reach * (1.0 + 1e-9) {
-                            continue;
-                        }
-                        let mut block = Block::new();
-                        for (p, y) in pts.iter().enumerate() {
-                            let d = [y[0] - c[0], y[1] - c[1], y[2] - c[2]];
-                            let r = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-                            if r > s.reach {
-                                continue;
-                            }
-                            let q = block.n;
-                            block.point[q] = p;
-                            block.r[q] = r;
-                            for e in 0..3 {
-                                block.d[e][q] = d[e];
-                            }
-                            block.n += 1;
-                            if block.n == LANES {
-                                with(b, s, c, &block);
-                                block = Block::new();
-                            }
-                        }
-                        if block.n > 0 {
-                            with(b, s, c, &block);
-                        }
+            let (from, to) = (std::array::from_fn(|e| lo[e] - s.reach - s.centre[e]), std::array::from_fn(|e| hi[e] + s.reach - s.centre[e]));
+            for t in self.cell.between(from, to) {
+                let c = [s.centre[0] + t[0], s.centre[1] + t[1], s.centre[2] + t[2]];
+                let gap: f64 = (0..3).map(|e| (lo[e] - c[e]).max(c[e] - hi[e]).max(0.0).powi(2)).sum();
+                if gap > s.reach * s.reach * (1.0 + 1e-9) {
+                    continue;
+                }
+                let mut block = Block::new();
+                for (p, y) in pts.iter().enumerate() {
+                    let d = [y[0] - c[0], y[1] - c[1], y[2] - c[2]];
+                    let r = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                    if r > s.reach {
+                        continue;
                     }
+                    let q = block.n;
+                    block.point[q] = p;
+                    block.r[q] = r;
+                    for e in 0..3 {
+                        block.d[e][q] = d[e];
+                    }
+                    block.n += 1;
+                    if block.n == LANES {
+                        with(b, s, c, &block);
+                        block = Block::new();
+                    }
+                }
+                if block.n > 0 {
+                    with(b, s, c, &block);
                 }
             }
         }
@@ -2038,7 +2035,7 @@ impl BoxCoulomb {
                     let own = egrid.owner[gi];
                     // The smooth potential: the point moving, and the weights'
                     // structure factor for the centres and the adjoint.
-                    phases.at(*y, cell.lengths);
+                    phases.at(cell.upright(*y), cell.lengths);
                     let (both, slope) = smooth_series.sum::<true>(&phases, a[p], &mut structure);
                     for e in 0..3 {
                         g[own][e] += a[p] * slope[e];
@@ -2296,7 +2293,9 @@ fn reciprocal_vectors(cell: &Cell, sigma: f64, lmax: usize) -> (Vec<Wave>, [i64;
     }
     let g_max = x / sigma;
     let two_pi = 2.0 * std::f64::consts::PI;
-    let span: [i64; 3] = [0, 1, 2].map(|k| (g_max * cell.lengths[k] / two_pi).ceil() as i64);
+    // A wave turns along a side at most as often as one that runs along it.
+    let sides = cell.sides();
+    let span: [i64; 3] = [0, 1, 2].map(|k| (g_max * sides[k] / two_pi).ceil() as i64);
     let mut waves = Vec::new();
     for i in 0..=span[0] {
         for j in -span[1]..=span[1] {
@@ -2304,7 +2303,7 @@ fn reciprocal_vectors(cell: &Cell, sigma: f64, lmax: usize) -> (Vec<Wave>, [i64;
                 if i == 0 && (j < 0 || (j == 0 && k <= 0)) {
                     continue;
                 }
-                let g = [two_pi * i as f64 / cell.lengths[0], two_pi * j as f64 / cell.lengths[1], two_pi * k as f64 / cell.lengths[2]];
+                let g = cell.wave_of([i, j, k]);
                 let norm = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
                 if norm <= g_max {
                     waves.push(Wave { index: [i, j, k], g, norm });
@@ -2324,7 +2323,7 @@ fn ewald_repulsion(cell: &Cell, atoms: &[[f64; 3]], charges: &[f64], sigma: f64,
     let reach = ERFC_REACH / omega;
     let pi = std::f64::consts::PI;
     let na = atoms.len();
-    let volume: f64 = cell.lengths.iter().product();
+    let volume = cell.volume();
     let mut e = 0.0;
     let mut g = vec![[0.0; 3]; na];
     for a in 0..na {

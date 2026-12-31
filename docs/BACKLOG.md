@@ -18,7 +18,9 @@ done about it and in what order.
 
 ---
 
-## The frame's cost model over-reads on this container, so a budget test fails on and off
+## ~~The frame's cost model over-reads on this container, so a budget test fails on and off~~ — done
+
+**Closed:** Phase 6, 2026-12-31, by learning each sort of work's cost apart; `PLAY.md` Phase 8 says what it was.
 
 **Noticed:** Phase 5, item 7b, running the suite. **Owner's call:** the backlog,
 with a trigger, rather than the plan.
@@ -2953,6 +2955,10 @@ is Phase 9's quadruped. Until then nothing in the engine traverses a surface.
 ---
 
 ## A body leaves the sampler with a temperature and an energy that disagree
+
+**Now on the plan**, by the owner on 28 December 2026: `PLAY.md` §7, Phase 7,
+item 2 of what the viewer found, where the same step takes a stated Earth from
+290 K to 40,220 K.
 
 **Noticed:** asking why `World::view` settles, at the end of Phase 4.
 **Where:** `sampler.rs` — `close_books` §6.4; `state.rs` — `temperature_of`.

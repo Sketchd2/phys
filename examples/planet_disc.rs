@@ -131,7 +131,7 @@ impl Meetings for Hits {
 struct Run { orbits: Orbits, made: Vec<f64>, e0: f64, l0: Vec3, next: f64, said: f64, hits: u64, passes: u64, marked: u64, gone: u64, sizes: [u64; 3] }
 
 impl Kept for Run {
-    const KIND: &'static str = "planet_disc 1";
+    const KIND: &'static str = "planet_disc 2";
     fn put(&self, w: &mut wire::Writer) {
         self.orbits.put(w);
         w.seq(self.made.len());

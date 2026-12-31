@@ -1,0 +1,20 @@
+{'g32': 88.64, 'g34': 25.01, 'g36': 0.0, 'g38': 2.79, 'g40': 25.95, 'w26-0.54': 72.85, 'w27-0.54': 48.95, 'w28-0.52': 46.06, 'w28-0.54': 39.15, 'w28-0.56': 42.96, 'w28-0.58': 53.96, 'w29-0.54': 40.3, 'w30-0.52': 56.94, 'w30-0.54': 50.82, 'w30-0.56': 53.04, 'w30-0.58': 60.8, 'w31-0.54': 68.99}
+grey: 36.74 A^3, a 6.649 A, -1.77 meV, B 36.2 GPa, furthest off 0.03
+white: 28.43 A^3, a 5.944 A, c 3.219, c/a 0.5416, +38.47 meV, B 46.6 GPa, furthest off 0.78
+grey without g32: 36.77 A^3, a 6.651 A, -1.74 meV, B 36.0 GPa, furthest off 0.15
+grey without g34: 36.79 A^3, a 6.652 A, -1.82 meV, B 36.8 GPa, furthest off 0.32
+grey without g36: 36.78 A^3, a 6.651 A, -2.24 meV, B 37.2 GPa, furthest off 0.56
+grey without g38: 36.78 A^3, a 6.651 A, -2.36 meV, B 37.2 GPa, furthest off 0.44
+grey without g40: 36.73 A^3, a 6.648 A, -2.03 meV, B 37.9 GPa, furthest off 0.27
+white without w26-0.54: 28.44 A^3, a 5.944 A, c 3.220, c/a 0.5418, +38.75 meV, B 43.7 GPa, furthest off 0.56
+white without w27-0.54: 28.46 A^3, a 5.944 A, c 3.221, c/a 0.5419, +38.65 meV, B 46.7 GPa, furthest off 0.61
+white without w28-0.52: 28.36 A^3, a 5.946 A, c 3.209, c/a 0.5396, +38.29 meV, B 46.8 GPa, furthest off 0.28
+white without w28-0.54: 28.43 A^3, a 5.943 A, c 3.220, c/a 0.5418, +38.61 meV, B 46.3 GPa, furthest off 0.84
+white without w28-0.56: 28.43 A^3, a 5.948 A, c 3.215, c/a 0.5406, +38.52 meV, B 46.5 GPa, furthest off 0.81
+white without w28-0.58: 28.41 A^3, a 5.942 A, c 3.218, c/a 0.5416, +38.42 meV, B 47.0 GPa, furthest off 0.54
+white without w29-0.54: 28.43 A^3, a 5.944 A, c 3.219, c/a 0.5415, +38.38 meV, B 46.8 GPa, furthest off 0.77
+white without w30-0.52: 28.37 A^3, a 5.939 A, c 3.218, c/a 0.5418, +38.24 meV, B 46.9 GPa, furthest off 0.28
+white without w30-0.54: 28.44 A^3, a 5.945 A, c 3.219, c/a 0.5414, +38.29 meV, B 46.8 GPa, furthest off 0.76
+white without w30-0.56: 28.44 A^3, a 5.941 A, c 3.223, c/a 0.5425, +38.45 meV, B 46.4 GPa, furthest off 0.81
+white without w30-0.58: 28.41 A^3, a 5.938 A, c 3.223, c/a 0.5429, +38.35 meV, B 47.0 GPa, furthest off 0.54
+white without w31-0.54: 28.38 A^3, a 5.941 A, c 3.216, c/a 0.5414, +38.72 meV, B 44.3 GPa, furthest off 0.73

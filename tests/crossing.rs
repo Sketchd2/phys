@@ -56,6 +56,14 @@ fn a_system_on(climb: f64, solid: bool) -> (World, NodeIdx, NodeIdx, NodeIdx, No
     {
         let n = &mut w.tree.nodes[planet.get()];
         n.matter = Matter::neutral(EARTH_MASS, EARTH_RADIUS, 290.0, Composition::primordial());
+        // Held together by its own gravity, as the star is. `Matter::neutral` states no binding, and a planet that
+        // states none is a cloud with more motion in it than its gravity can hold: its pieces were drawn with
+        // 2.99e32 J of motion against 2.65e32 J of binding and went outward faster than the rocket did, so whether
+        // the rocket ever got outside them depended on how much of a frame was solved, which is how fast the
+        // machine was.
+        let held = G * EARTH_MASS * EARTH_MASS / EARTH_RADIUS;
+        n.matter.internal_energy = 0.3 * held;
+        n.matter.gravitational_binding = -0.6 * held;
         n.spec.count = 8;
         n.motion.offset = v3(AU, 0.0, 0.0);
         n.motion.velocity = v3(0.0, 29_780.0, 0.0);
