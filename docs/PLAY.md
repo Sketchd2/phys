@@ -5606,6 +5606,28 @@ the start of the phase, ahead of the renderer**. In order:
      coupling. Whether hot iron, whose spins are in disorder above some 1,040 K and
      are still there, can be had from cells with the spins up and down at random is
      to be measured when it is reached.
+   - **E14, how strongly molecules hold each other is worked out, and no functional
+     is chosen for it.** *The owner, 2026-12-31: "go ahead through those 3 steps, and
+     use methanol for the new substance. The definition of 'cheating' you gave is
+     accurate too. And within 3K across the different compounds is a good target."*
+     *Why:* two functionals that boil water alike (392 and 393 K, measured 373)
+     freeze it 120 K apart, and choosing the one that lands right is being told the
+     answer. The report is `runs/e8f/hogg/blind-match.md`: a trial that chose blind
+     foretold 395 K for water and 251 for ammonia (measured 373 and 240), and found
+     that all seven functionals make a molecule too cheap to stretch, by the same
+     amount, which comparing them can never show.
+     *What it is:* a functional only moves the molecules; the hold is put on the
+     finished boxes in four parts by methods with no constant fitted: the molecule
+     itself, two at a time, what many do together, and the dispersion of three.
+     *Not allowed, and settled:* a measured property of anything, or a constant
+     fitted to molecules, used to choose, weigh or tune; constants of exact theory
+     are allowed (the report's section 1).
+     *The three stages:* water and ammonia, no longer blind; ice, and ammonia's
+     crystal; then **methanol, blind**: its rule, settings and answer are pushed
+     before anybody opens a table. *Done when:* the compounds boil within 3 K, with
+     the error stated beforehand holding the truth. One degree stays the aim. What
+     comes after, a tenfold speed-up first of all, is decided on how methanol comes
+     out. *Not in it:* metals, which have no molecules to take apart (E11, E12).
    - **E13, which crystal a substance takes, found and not given.** *The owner,
      2026-12-31: "We should try to figure out the crystals structure ourselves."*
      (Numbered after E12 and put before E11, which stands on it.) *Why:* a crystal's
