@@ -628,6 +628,13 @@ pub fn sample_in(
     // spiral galaxy, which is what a correctly relaxed configuration looks
     // like. `Matter::cohesive_binding` is the term that is deliberately absent
     // here.
+    //
+    // **And where no size will do, the size it says.** What is held by its strength and not by
+    // its heat, a planet of rock, says less energy than its pieces have by lying where they do,
+    // and spread out for ever it says less still. Left as the loop leaves it, the scenario
+    // shelf's rocky planet was drawn four hundred thousand times too large, its pieces going
+    // at 7.5e8 m/s: more than light. The books are closed in the pieces' own accounts.
+    let (stated, stated_phi) = (pos.clone(), phi);
     let mut guard = 0;
     while random_ke_target <= 0.0 && guard < 32 {
         for p in pos.iter_mut() {
@@ -641,6 +648,11 @@ pub fn sample_in(
         guard += 1;
     }
     if random_ke_target <= 0.0 {
+        if guard > 0 {
+            pos = stated;
+            phi = stated_phi;
+            scale /= 1.5f64.powi(guard);
+        }
         random_ke_target = matter.internal_energy.abs().max(1e-30);
         report.relaxations += 1;
     }
@@ -711,7 +723,7 @@ pub fn sample_in(
     // is stated by its surface's, which is a thousandth of what is in it; and what was
     // stirring when it was folded has come to rest in it, for a stir dies in the time
     // it takes to cross.
-    let gas = parcels_press(matter, spec.kind);
+    let gas = parcels_press(matter, &spec);
     let thermal = if gas { f64::INFINITY } else { matter.thermal_energy() };
     if gas || (!matter.gas_law_applies() && thermal <= matter.internal_energy) {
         let equipartition = 1.5 * n as f64 * crate::units::K_B * matter.temperature.max(0.0);
@@ -1045,17 +1057,18 @@ fn is_impenetrable(kind: BodyKind) -> bool {
 /// Whether what this matter is drawn as is parcels of one gas, that press on one
 /// another with the heat they hold.
 ///
-/// Not where the pieces are things of their own (stars, molecules, rocks), whose
-/// going about *is* the heat of the whole or is no heat at all; nor past the size of
-/// a star's surroundings, where what is called a temperature is how fast stars go.
-/// Below ten kilometres a gas nobody has said more of is drawn as grains, and the
-/// solver there presses them as the gas they stand for.
-pub fn parcels_press(matter: &Matter, kind: BodyKind) -> bool {
+/// Not where the pieces are things of their own, stars or rocks or molecules, whose going
+/// about *is* the heat of the whole or is no heat at all; nor past the size of a star's
+/// surroundings, where what is called a temperature is how fast stars go. **What a piece
+/// is called does not make it one:** below ten kilometres a gas is drawn as grains or as
+/// molecules by how its node was asked for, and eight thousand of them in 21 tonnes are
+/// neither. A piece that stands for more than a thousand molecules is a parcel.
+pub fn parcels_press(matter: &Matter, spec: &SampleSpec) -> bool {
     matter.is_pressing_gas()
-        && match kind {
+        && match spec.kind {
+            BodyKind::Star | BodyKind::CompactObject | BodyKind::Planet | BodyKind::Photon => false,
             BodyKind::GasParcel | BodyKind::Super => true,
-            BodyKind::Grain => Tier::containing(matter.radius) == Tier::Continuum,
-            _ => false,
+            _ => Tier::containing(matter.radius) == Tier::Continuum && matter.particle_count() > 1e3 * spec.count.max(1) as f64,
         }
 }
 

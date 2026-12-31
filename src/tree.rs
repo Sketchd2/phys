@@ -719,7 +719,7 @@ impl Tree {
         let n = &mut self.nodes[i.get()];
         // And a gas is drawn at rest, with its pull and its pressure not yet weighed
         // against each other.
-        let gas = crate::sampler::parcels_press(&n.matter, n.spec.kind);
+        let gas = crate::sampler::parcels_press(&n.matter, &n.spec);
         n.unrest = if gas || (n.gravity != Vec3::ZERO && loose == Some(true)) { f64::INFINITY } else { 0.0 };
         n.bodies = bodies;
         n.topology = topo;
@@ -2714,7 +2714,7 @@ impl Tree {
         // to fill the room between. Asked by the resolution alone, a planet at rest in eight
         // parcels was two regions whenever a gap opened among them, and came apart.
         let node = &self.nodes[i.get()];
-        if crate::sampler::parcels_press(&node.matter, node.spec.kind) {
+        if crate::sampler::parcels_press(&node.matter, &node.spec) {
             let parcels: Vec<(usize, Vec3, f64)> = (0..n)
                 .filter_map(|x| match nb.occupants()[x] {
                     crate::neighbourhood::Occupant::Body(k) => node.bodies.get(k as usize).map(|b| (x, b.pos, b.radius)),
