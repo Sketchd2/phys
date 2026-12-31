@@ -18,8 +18,11 @@ while read -r kind names; do
     grep -q "^cell $c " $OUT && continue
     if [ $((SECONDS - BEGAN + $(long $c))) -gt $ROOM ]; then left=$((left + 1)); continue; fi
     t=$SECONDS
+    # Seven of cu-3's fall just past what gives 2, 3 and 3 waves along the sides and got 16 or 18 ways for the others' 9: over two hours, and l45 gave nothing. All have 2, 3 and 3
+    # now, their waves no further apart than 0.322 where 0.3 was asked.
+    W=apart:0.3@half; case $CELLS/$c in cu-3.txt/l45|cu-3.txt/l47|cu-3.txt/l51|cu-3.txt/l57|cu-3.txt/l59|cu-3.txt/l61|cu-3.txt/l69) W=2,3,3@half;; esac
     case "$kind" in
-      forces) FORCES=1 target/fast/examples/metal_cell $H/$CELLS $OUT 1e-4 0.1 0.01 200,24,16 apart:0.3@half $c 9>&- < /dev/null;;
+      forces) FORCES=1 target/fast/examples/metal_cell $H/$CELLS $OUT 1e-4 0.1 0.01 200,24,16 $W $c 9>&- < /dev/null;;
       energy) DENSER=apart:0.15@0.5 target/fast/examples/metal_cell $H/$CELLS $OUT 1e-4 0.1 0.01 200,24,16 apart:0.35@half $c 9>&- < /dev/null;;
     esac
     grep -q "^cell $c " $OUT || { echo "$c gave nothing"; left=$((left + 1)); continue; }
