@@ -331,6 +331,20 @@ impl Fragment {
             .collect()
     }
 
+    /// Its leaves where they are, no more than a whole plant's `most`.
+    pub fn leaves(&self, foliage: &crate::dna::Foliage, most: usize) -> Vec<crate::dna::Leaf> {
+        let wood = (0..self.topo.support.len()).filter(|&k| self.topo.joints[k].radius > 0.0);
+        let lie = |p: Vec3| {
+            let p = self.place(p);
+            Vec3 { z: p.z.max(0.0), ..p }
+        };
+        let mut out = foliage.on(wood.map(|k| (self.topo.site[k], self.topo.base[k], self.topo.tip[k])), most);
+        for l in &mut out {
+            (l.base, l.tip) = (lie(l.base), lie(l.tip));
+        }
+        out
+    }
+
     /// The piece as it lies, for a node to be made of: its parts about where it is, the way they lie, each joined to what held it.
     ///
     /// A member is a bar as long as it and with as much wood across it. What is not one, the leaves a twig carries, goes with
@@ -354,7 +368,7 @@ impl Fragment {
         for (k, (a, b)) in self.members().into_iter().enumerate().filter(|(k, _)| wood(*k)) {
             let (along, j) = (b - a, &self.topo.joints[k]);
             let half = 0.5 * j.area().sqrt();
-            let mut part = Body::solid((a + b).scale(0.5) - self.at, Vec3 { x: half, y: half, z: 0.5 * along.norm() }, mass[k], self.bodies[k].substance, parts.len() as u32);
+            let mut part = Body::solid((a + b).scale(0.5) - self.at, Vec3 { x: half, y: half, z: 0.5 * along.norm() }, mass[k], self.bodies[k].substance, self.topo.site[k]);
             part.orientation = Quat::between(UP, along);
             index[k] = parts.len() as u16;
             joins.push(match self.topo.support[k] {

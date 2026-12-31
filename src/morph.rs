@@ -20,7 +20,7 @@
 //! state is then not a million vertices but a few dozen bytes:
 //!
 //! ```text
-//!     structure = program(genome, age, events)
+//!     structure = program(seed, age, events)
 //! ```
 //!
 //! — a pure function, addressed the same way as everything else in `rng.rs`, so
@@ -149,6 +149,14 @@ impl Program {
             Program::Terrain => Habit::Tiled,
             // A plan divided into plots.
             Program::Settlement => Habit::Subdivided,
+        }
+    }
+
+    /// How its kind grows, for what grows. See [`crate::dna`].
+    pub fn dna(self) -> &'static crate::dna::Dna {
+        match self {
+            Program::Coral => &crate::dna::CORAL,
+            _ => &crate::dna::TREE,
         }
     }
 
@@ -324,9 +332,12 @@ pub enum EventKind {
 #[derive(Debug, Clone)]
 pub struct Morphology {
     pub program: Program,
-    /// Per-instance variation. Derived from the node's path key, so two trees
-    /// in the same forest differ but the same tree is always itself.
-    pub genome: [f32; 8],
+    /// **This one's own random value**, and all that is kept of how it differs from others of its kind: what its lean, twist,
+    /// spread and the rest are is what the kind's [`crate::dna::Dna`] makes of it. Drawn once, from where it was first planted,
+    /// and kept: a tree that is moved has another address and is the same tree.
+    pub seed: u64,
+    /// For what was part of a plant and lies there as parts: what its leaves go by. Nothing for anything else.
+    pub shed: Option<crate::dna::Foliage>,
     /// Developmental clock, seconds. Not the same as the node's coordinate
     /// time: a structure that spent a decade in shade is younger than its age.
     pub age: f64,
@@ -395,17 +406,14 @@ struct Left {
 const MEASURING: usize = 256;
 
 impl Morphology {
-    /// Seed a new structure. `genome` is derived from the address, so this is
+    /// Seed a new structure. Its random value is drawn from the address, so this is
     /// as reproducible as everything else.
     pub fn new(program: Program, world_seed: u64, path_key: u128, epoch: u32) -> Morphology {
         let mut st = Stream::at(world_seed, path_key, epoch, Purpose::Structure);
-        let mut genome = [0.0f32; 8];
-        for g in genome.iter_mut() {
-            *g = st.uniform() as f32;
-        }
         let mut m = Morphology {
             program,
-            genome,
+            seed: st.next_u64(),
+            shed: None,
             age: 0.0,
             built: 0.0,
             lost: 0.0,
@@ -452,6 +460,25 @@ impl Morphology {
         taken
     }
 
+    /// What this one's random value says, for its kind's DNA to make something of.
+    pub fn draws(&self) -> crate::dna::Draws {
+        crate::dna::draws(self.seed)
+    }
+
+    /// What its leaves go by, if its kind has any, where `drawn` of its shoots are drawn when none is gone.
+    pub fn foliage(&self, drawn: u32) -> Option<crate::dna::Foliage> {
+        match self.recipe.as_ref()? {
+            crate::recipe::Recipe::Branching(b) => Some(crate::dna::Foliage {
+                leaves: self.program.dna().leaves?,
+                seed: self.seed,
+                forks: b.splits as u32,
+                orders: b.depth(self.growth()) as u32,
+                drawn,
+            }),
+            _ => self.shed,
+        }
+    }
+
     /// What the recipe is a function of, right now.
     pub fn growth(&self) -> crate::recipe::Growth {
         crate::recipe::Growth::new(self.built + self.lost, self.progress)
@@ -472,7 +499,8 @@ impl Morphology {
     pub fn regenerate(&mut self, env: &Environment, material: &crate::material::Material) {
         self.recipe = Some(crate::recipe::generate(
             self.program.habit(),
-            &self.genome,
+            self.program.dna(),
+            &self.draws(),
             self.design_mass.max(self.built + self.lost),
             env,
             material,
@@ -782,16 +810,9 @@ impl Morphology {
             txn.mass_incorporated = 0.0;
         }
         self.events.push(event);
-        // Bound the log. Beyond this the oldest deviations are folded into the
-        // genome as a permanent bias — a checkpoint, so replay stays finite for
-        // a structure someone interacts with for a very long time.
-        if self.events.len() > MAX_EVENTS {
-            let drop = self.events.len() - MAX_EVENTS / 2;
-            let bias: f64 = self.events[..drop].iter().map(|e| e.magnitude).sum::<f64>()
-                / drop as f64;
-            self.genome[7] = (self.genome[7] as f64 * (1.0 - 0.1 * bias)).clamp(0.0, 1.0) as f32;
-            self.compact_events();
-        }
+        // Bound the log, so that replay stays finite for a structure someone
+        // interacts with for a very long time.
+        self.compact_events();
         txn
     }
 
@@ -842,21 +863,38 @@ impl Morphology {
         )
     }
 
+    /// Keep the log short.
+    ///
+    /// What came off a branching thing above a limb that is gone too is gone with the limb, and need not be said. If it is too long
+    /// yet, it is the smallest twigs that are forgotten and drawn again, with the wood that is left spread over them. It used
+    /// to be the oldest, whatever they were: a tree through a second storm got back the limbs it had lost in the first.
     fn compact_events(&mut self) {
-        if self.events.len() > MAX_EVENTS {
-            self.checkpoint_age = self.age;
+        if self.events.len() <= MAX_EVENTS {
+            return;
+        }
+        self.checkpoint_age = self.age;
+        let Some(crate::recipe::Recipe::Branching(b)) = self.recipe.as_ref() else {
             let drop = self.events.len() - MAX_EVENTS / 2;
-            // What is no longer said to be gone is drawn again, and the wood that is left is spread over it.
-            let gone = |e: &[Event]| e.iter().filter(|e| e.kind == EventKind::Severed).count() as f64;
-            let all = gone(&self.events);
             self.events.drain(..drop);
-            if all > 0.0 {
-                self.lost *= gone(&self.events) / all;
-            }
+            return;
+        };
+        let forks = b.splits.max(1) as u32;
+        let below = |site: u32| std::iter::successors(Some(site), move |s| s.checked_sub(1).map(|s| s / forks)).skip(1);
+        let severed = |e: &Event| e.kind == EventKind::Severed;
+        let gone: std::collections::HashSet<u32> = self.events.iter().filter(|e| severed(e)).map(|e| e.site).collect();
+        let mut said = std::collections::HashSet::new();
+        self.events.retain(|e| !severed(e) || (said.insert(e.site) && !below(e.site).any(|s| gone.contains(&s))));
+        // Each fork has an equal part of the wood above the one it comes of.
+        let wood = |e: &[Event]| e.iter().filter(|e| severed(e)).map(|e| (forks as f64).powi(-(below(e.site).count() as i32))).sum::<f64>();
+        let all = wood(&self.events);
+        while self.events.len() > MAX_EVENTS {
+            let twig = (0..self.events.len()).max_by_key(|&k| (severed(&self.events[k]), self.events[k].site)).unwrap();
+            self.events.remove(twig);
+        }
+        if all > 0.0 {
+            self.lost *= wood(&self.events) / all;
         }
     }
-
-
 
     // -- geometry ---------------------------------------------------------
 
@@ -873,6 +911,7 @@ impl Morphology {
             Some(r) => r.render(budget.max(1), self.growth(), &self.field),
             None => Skeleton::default(),
         };
+        sk.whole = sk.len() as u32;
         // A severed limb and everything above it is simply absent. Applied
         // here rather than inside a habit, because it is true of every habit
         // and was only ever implemented for one: `docs/PLAY.md` §5.9 measured
@@ -923,7 +962,7 @@ impl Morphology {
         if keep.iter().all(|k| *k) {
             return sk;
         }
-        let mut out = Skeleton::with_capacity(n);
+        let mut out = Skeleton { whole: sk.whole, ..Skeleton::with_capacity(n) };
         let mut remap = vec![NO_SUPPORT; n];
         for i in 0..n {
             if !keep[i] {
@@ -1009,6 +1048,8 @@ const CONSTRUCTION_EFFICIENCY: f64 = 0.35;
 /// can be loaded, stressed and broken.
 #[derive(Debug, Clone, Default)]
 pub struct Skeleton {
+    /// How many parts it has when none is gone.
+    pub whole: u32,
     /// Midpoint of each part.
     pub pos: Vec<Vec3>,
     pub mass: Vec<f64>,
@@ -1103,6 +1144,7 @@ impl Skeleton {
             free: Vec::with_capacity(n),
             orientation: Vec::with_capacity(n),
             ties: Vec::new(),
+            whole: 0,
         }
     }
 

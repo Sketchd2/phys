@@ -58,6 +58,19 @@ fn on_an_earth(seed: u64, mass: f64, radius: f64, count: usize) -> (World, phys:
 }
 
 
+/// The weakest wind that takes anything off a tree, and what it did.
+fn first_gale(w: &mut World, tree: phys::ids::NodeIdx) -> ([Mechanism; 1], phys::engine::DamageOutcome) {
+    for speed in 30..150 {
+        let gale = [weather::wind(speed as f64, v3(1.0, 0.0, 0.0))];
+        let out = w.damage(tree, &gale);
+        if out.broken_joints > 0 {
+            println!("  it takes {speed} m/s");
+            return (gale, out);
+        }
+    }
+    panic!("no wind broke anything");
+}
+
 /// Earth's surface gravity, stated rather than assumed.
 ///
 /// `docs/PLAY.md` D6 retired `solvers::structure::G_EARTH`: a structure is now
@@ -218,8 +231,10 @@ fn a_falling_limb_damages_what_it_lands_on() {
     // 24.6 m — the same wood, 44% more slender — and a slenderer tree buckles
     // in a lighter wind. Measured now: 4733 kg, 24.6 m, which is what 7.9 m^3
     // of wood standing up actually looks like.
-    let gale = [weather::wind(80.0, v3(1.0, 0.0, 0.0))];
-    let out = world.damage(node, &gale);
+    //
+    // It is looked for now, a step at a time, and not stated: what a tree is like comes of its own random value, and with
+    // another value it was another wind that did it.
+    let (gale, out) = first_gale(&mut world, node);
     println!(
         "  the gale broke {} joints into {} falling pieces",
         out.broken_joints, out.detached_pieces
@@ -585,7 +600,7 @@ fn what_is_left_of_a_tree_is_where_it_was() {
         (0..topo.site.len()).filter(|&i| topo.joints[i].radius > 0.0).map(|i| (topo.site[i], (topo.base[i] - foot, topo.tip[i] - foot))).collect()
     };
     let was = placed(&mut w);
-    let out = w.damage(t, &[weather::wind(80.0, v3(1.0, 0.0, 0.0))]);
+    let (_, out) = first_gale(&mut w, t);
     assert!(out.broken_joints > 0 && out.detached_mass > 0.0);
     let is = placed(&mut w);
     assert!(is.len() > 10 && is.len() < was.len(), "{} of {} left", is.len(), was.len());

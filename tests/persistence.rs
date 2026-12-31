@@ -126,7 +126,7 @@ fn every_field_round_trips() {
             assert_eq!(m.age.to_bits(), n.age.to_bits(), "morphology age");
             assert_eq!(m.built.to_bits(), n.built.to_bits(), "morphology built");
             assert_eq!(m.events.len(), n.events.len(), "morphology events");
-            assert_eq!(m.genome[0].to_bits(), n.genome[0].to_bits(), "genome");
+            assert_eq!((m.seed, m.shed), (n.seed, n.shed), "its random value");
         }
         assert_eq!(a.topology.is_some(), b.topology.is_some(), "node {i} topology");
         if let (Some(t), Some(u)) = (&a.topology, &b.topology) {
@@ -558,7 +558,7 @@ fn an_unpinned_reload_comes_back_coarse() {
 #[test]
 fn the_format_stamp_tracks_the_format() {
     /// Bump `wire::FORMAT_VERSION`, then update this.
-    const REFERENCE_BYTES: usize = 3_971;
+    const REFERENCE_BYTES: usize = 3991;
 
     use phys::chem::{Arrangement, Bond, Element, Lattice, Mixture, Order, Phase};
 

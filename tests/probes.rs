@@ -242,31 +242,30 @@ fn the_embodied_energy_check_has_the_digits() {
 }
 
 // ---------------------------------------------------------------------------
-// D11 — an undesigned genome
+// D11 — a random value nobody chose
 // ---------------------------------------------------------------------------
 
-/// D11's honesty test. A genome nobody designed must still render something
+/// D11's honesty test. A random value nobody chose must still render something
 /// finite; if the space needs hand-tuning to work at all then coefficients have
 /// merely replaced enum variants.
 #[test]
-fn an_undesigned_genome_renders_something_finite() {
+fn any_random_value_renders_something_finite() {
     for program in PROGRAMS {
         let mut st = Stream::at(0x6E0E, 0x99, 0, Purpose::Structure);
         for i in 0..100 {
             let mut m = matured(program, 0x6E0E);
-            for g in m.genome.iter_mut() {
-                *g = st.uniform() as f32;
-            }
+            m.seed = st.next_u64();
+            m.regenerate(&phys::morph::Environment::default(), &program.material());
             let sk = m.render(512);
             assert!(
                 sk.pos.iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()),
-                "{} genome {i}: non-finite position",
+                "{} value {i}: non-finite position",
                 program.name()
             );
             assert!(
                 sk.mass.iter().all(|x| x.is_finite() && *x >= 0.0)
                     && sk.radius.iter().all(|x| x.is_finite() && *x >= 0.0),
-                "{} genome {i}: non-finite mass or radius",
+                "{} value {i}: non-finite mass or radius",
                 program.name()
             );
         }
@@ -278,7 +277,7 @@ fn an_undesigned_genome_renders_something_finite() {
 // ---------------------------------------------------------------------------
 
 /// **Characterisation of what D12 proposes to change.** `render` is pure in
-/// `(genome, age, built, progress, events)` and never sees `Environment`, so a
+/// `(seed, age, built, progress, events)` and never sees `Environment`, so a
 /// tree grown in deep shade and one grown in full sun are the *same shape* once
 /// they are the same size. Conditions reach form only through how much mass they
 /// grew. When D12 lands this must fail.

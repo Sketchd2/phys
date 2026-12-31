@@ -43,7 +43,7 @@
   let PAL = {};
   function readPalette() {
     PAL = {
-      member: hexToRgb(css("--member")), warn: hexToRgb(css("--warn")),
+      leaf: hexToRgb(css("--leaf")), member: hexToRgb(css("--member")), warn: hexToRgb(css("--warn")),
       crit: hexToRgb(css("--crit")), skyA: css("--sky-a"), skyB: css("--sky-b"),
       faint: css("--faint"),
     };
@@ -85,7 +85,9 @@
 
     // Bounds, so the camera always frames whatever is left standing.
     let lo = Infinity, hi = -Infinity, rad = 0;
-    for (let i = 0; i < n; i++) {
+    // By what stands, and not by its leaves nor by a twig the wind has carried off.
+    const standing = Math.min(n, readouts()[3] || n);
+    for (let i = 0; i < standing; i++) {
       const o = i * 8;
       for (const z of [data[o + 2], data[o + 5]]) { if (z < lo) lo = z; if (z > hi) hi = z; }
       rad = Math.max(rad, Math.hypot(data[o], data[o + 1]), Math.hypot(data[o + 3], data[o + 4]));
@@ -133,6 +135,18 @@
       const a = project(data[o], data[o + 1], data[o + 2]);
       const b = project(data[o + 3], data[o + 4], data[o + 5]);
       if (!a || !b) continue;
+      if (data[o + 7] < 0) {
+        // A leaf: broad in the middle and pointed at both ends, lit from above.
+        const half = Math.max(data[o + 6] * a[3], 0.5 * dpr);
+        const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy) || 1;
+        const nx = -dy / long * half, ny = dx / long * half, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        const lit = 0.75 + 0.25 * Math.sin(o * 12.9898);
+        ctx.fillStyle = `rgb(${(PAL.leaf[0] * lit) | 0},${(PAL.leaf[1] * lit) | 0},${(PAL.leaf[2] * lit) | 0})`;
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]);
+        ctx.quadraticCurveTo(mx + 2 * nx, my + 2 * ny, b[0], b[1]);
+        ctx.quadraticCurveTo(mx - 2 * nx, my - 2 * ny, a[0], a[1]); ctx.fill();
+        continue;
+      }
       const px = Math.max(data[o + 6] * a[3] * 2, 0.7 * dpr);
       // Depth shading, so the structure reads as solid rather than as a graph.
       const shade = Math.max(0.45, 1 - (a[2] / (extent * 9)));

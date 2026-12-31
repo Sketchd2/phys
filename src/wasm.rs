@@ -332,7 +332,8 @@ fn refresh(s: &mut Session) {
     }
     s.standing_floats = s.geometry.len();
     let members = (s.geometry.len() / 8) as f32;
-    push_fallen(&mut s.geometry, &s.world, s.world.tree.nodes[s.node.get()].parent, |n| on_page(&s.world, n));
+    push_leaves(&mut s.geometry, &s.world.leaves(node, LEAVES_ALONE, None), foot.scale(-1.0));
+    push_fallen(&mut s.geometry, &s.world, LEAVES_ALONE, s.world.tree.nodes[s.node.get()].parent, |n| on_page(&s.world, n));
 
     let n = &s.world.tree.nodes[node.get()];
     let m = n.morphology.as_ref();
@@ -358,11 +359,24 @@ fn push_member(geometry: &mut Vec<f32>, base: Vec3, tip: Vec3, radius: f64, util
     geometry.extend_from_slice(&[base.x as f32, base.y as f32, base.z as f32, tip.x as f32, tip.y as f32, tip.z as f32, radius as f32, utilisation]);
 }
 
+/// How many leaves a page draws on a plant: on one by itself, and on each of a stand.
+const LEAVES_ALONE: usize = 10_000;
+const LEAVES_IN_A_STAND: usize = 1_000;
+
+/// Leaves, as members told apart by a utilisation of less than nothing: the two ends of each, and half its width.
+fn push_leaves(geometry: &mut Vec<f32>, leaves: &[crate::dna::Leaf], at: Vec3) {
+    for l in leaves {
+        // What is crushed under a fallen crown lies on the ground.
+        let lie = |p: Vec3| Vec3 { z: (p.z + at.z).max(0.0), ..p + at };
+        push_member(geometry, lie(l.base), lie(l.tip), l.half, -1.0);
+    }
+}
+
 /// What came off the structures of `within`, falling and lying. `at` is where on the page a node of it stands.
 ///
 /// Drawn at full utilisation while it falls, which is not a stress reading — it is not carrying anything — but it
 /// is what an observer needs to see: this wood is no longer part of a structure. What lies there is wood again.
-fn push_fallen(geometry: &mut Vec<f32>, world: &World, within: NodeIdx, at: impl Fn(NodeIdx) -> Vec3) {
+fn push_fallen(geometry: &mut Vec<f32>, world: &World, leaves: usize, within: NodeIdx, at: impl Fn(NodeIdx) -> Vec3) {
     for (node, piece) in world.falling() {
         let at = at(*node);
         for ((a, b), j) in piece.members().into_iter().zip(&piece.topo.joints) {
@@ -370,6 +384,9 @@ fn push_fallen(geometry: &mut Vec<f32>, world: &World, within: NodeIdx, at: impl
                 push_member(geometry, a + at, b + at, j.radius, 1.0);
             }
         }
+    }
+    for (node, on_it) in world.leaves_falling(leaves) {
+        push_leaves(geometry, &on_it, at(node));
     }
     for node in world.lying(within) {
         let (at, turn) = (at(node), world.tree.nodes[node.get()].motion.orientation);
@@ -379,6 +396,12 @@ fn push_fallen(geometry: &mut Vec<f32>, world: &World, within: NodeIdx, at: impl
             let end = |d: Vec3| at + turn.rotate(p.pos + d);
             push_member(geometry, end(along.scale(-1.0)), end(along), p.half.x * 2.0 / std::f64::consts::PI.sqrt(), 0.0);
         }
+        let Some(f) = world.tree.nodes[node.get()].morphology.as_ref().and_then(|m| m.shed) else { continue };
+        let shoots = parts.parts.iter().map(|p| {
+            let along = p.orientation.rotate(v3(0.0, 0.0, p.half.z));
+            (p.slot, turn.rotate(p.pos - along), turn.rotate(p.pos + along))
+        });
+        push_leaves(geometry, &f.on(shoots, leaves), at);
     }
 }
 
@@ -525,9 +548,9 @@ pub extern "C" fn shake(seconds: f32) {
         refresh(s);
         return;
     }
-    write_deformed(s);
     s.geometry.truncate(s.standing_floats);
-    push_fallen(&mut s.geometry, &s.world, s.world.tree.nodes[s.node.get()].parent, |n| on_page(&s.world, n));
+    write_deformed(s);
+    push_fallen(&mut s.geometry, &s.world, LEAVES_ALONE, s.world.tree.nodes[s.node.get()].parent, |n| on_page(&s.world, n));
 }
 
 /// Overwrite the geometry buffer with where the structure actually is.
@@ -563,6 +586,7 @@ fn write_deformed(s: &mut Session) {
         s.geometry[base + 4] = t.y as f32;
         s.geometry[base + 5] = t.z as f32;
     }
+    push_leaves(&mut s.geometry, &s.world.leaves(s.node, LEAVES_ALONE, Some(&members)), foot.scale(-1.0));
 }
 
 // ---------------------------------------------------------------------------
@@ -875,11 +899,16 @@ fn refresh_forest(f: &mut Forest) {
     write_debris(f);
 }
 
-/// Append what fell to the geometry buffer.
+/// Append the leaves where the wind has them, and what fell, to the geometry buffer.
 fn write_debris(f: &mut Forest) {
     f.geometry.truncate(f.standing_floats);
+    for t in &f.trees {
+        let Some(topo) = f.world.tree.nodes[t.node.get()].topology.as_ref() else { continue };
+        let swung = f.world.shaken(t.node).map(|ds| ds.deformed_members());
+        push_leaves(&mut f.geometry, &f.world.leaves(t.node, LEAVES_IN_A_STAND, swung.as_deref()), t.at - foot_of(topo));
+    }
     if let Some(t) = f.trees.first() {
-        push_fallen(&mut f.geometry, &f.world, f.world.tree.nodes[t.node.get()].parent, |n| on_page(&f.world, n));
+        push_fallen(&mut f.geometry, &f.world, LEAVES_IN_A_STAND, f.world.tree.nodes[t.node.get()].parent, |n| on_page(&f.world, n));
     }
 }
 

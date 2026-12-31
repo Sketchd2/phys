@@ -1186,7 +1186,7 @@ impl World {
         m.design_mass = mass;
         m.progress = 1.0;
         let mut relief = [0.0f32; 8];
-        relief.copy_from_slice(&m.genome);
+        relief.copy_from_slice(&m.draws());
         // How many cells a patch divides into, from the resolution policy the
         // node already carries. Fixed in the recipe rather than read from
         // whoever is looking, because the address has to mean the same thing at
@@ -2995,7 +2995,7 @@ impl World {
     /// morphology mixes in infinite time (correctly — no amount of waiting
     /// rearranges wood back into a sample), so **no grown or built thing ever
     /// coarsened, ever**. Measured on a thirty-year oak: 2 232 bodies resident
-    /// for the life of the world, against 288 bytes of genome and event log
+    /// for the life of the world, against 288 bytes of its kind, its random value and event log
     /// that regenerate them exactly.
     ///
     /// Three refusals, and each is a different thing that cannot be rebuilt:
@@ -3007,7 +3007,7 @@ impl World {
     /// * **A topology with no morphology to regenerate it** — structure that
     ///   nothing can draw again.
     ///
-    /// Otherwise: a morphology regenerates its bodies from `(matter, genome,
+    /// Otherwise: a morphology regenerates its bodies from `(matter, seed,
     /// age, events)` and may collapse whenever nothing is watching, and
     /// everything else may collapse once it has had a mixing time to forget
     /// what put it there.
@@ -5180,6 +5180,7 @@ impl World {
         field.apply(&st::weather::gravity(self.tree.gravity_at(idx)), &bodies, &topo);
 
         let (loads, indeterminate, iters) = st::analyse_with(&bodies, &topo, &field);
+        let whole = topo.clone();
         let failures = st::apply_failures(&bodies, &mut topo, &loads, &field);
 
         out.peak_utilisation = failures.peak_utilisation;
@@ -5220,19 +5221,23 @@ impl World {
             .collect();
         ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         let mut sites: Vec<u32> = ranked.into_iter().map(|(_, s)| s).collect();
-        sites.dedup();
+        let mut said = std::collections::HashSet::new();
+        sites.retain(|s| said.insert(*s));
         sites.truncate(NOTABLE_BREAKS);
 
         // Everything that lost its support is now its own falling object. What was made of parts loses a part instead, below:
         // that is a node where it is at once.
         let assembled = self.tree.nodes[idx.get()].morphology.as_ref().is_some_and(|m| m.is_assembled());
         if !failures.broken_members.is_empty() && !assembled {
-            let cut = st::detach(&topo, &failures.broken_members);
+            // Cut where the log says, and nowhere else: a twig that is not named is drawn on what it was on still, be that the tree or
+            // the limb that fell with it.
+            let named: Vec<u32> = failures.broken_members.iter().copied().filter(|&m| sites.contains(&topo.site[m as usize])).collect();
+            let cut = st::detach(&whole, &named);
             for piece in &cut.pieces {
                 if self.falling.len() >= MAX_FALLING {
                     break;
                 }
-                if let Some(frag) = Fragment::new(&bodies, &topo, piece, None, ambient) {
+                if let Some(frag) = Fragment::new(&bodies, &whole, piece, None, ambient) {
                     out.detached_pieces += 1;
                     self.falling.push((idx, frag));
                 }
@@ -5428,16 +5433,6 @@ impl World {
         // support forest towards its roots, and a branch still carrying its old
         // support index would be analysed as though the trunk were holding it
         // up — which is exactly what stopped being true.
-        let cut = st::detach(&topo, &members);
-        for piece in &cut.pieces {
-            if self.falling.len() >= MAX_FALLING {
-                break;
-            }
-            if let Some(frag) = Fragment::new(&bodies, &topo, piece, Some(ds), ambient) {
-                out.detached_pieces += 1;
-                self.falling.push((idx, frag));
-            }
-        }
         let mut ranked: Vec<(f64, u32)> = members
             .iter()
             .filter_map(|&m| {
@@ -5447,8 +5442,21 @@ impl World {
             .collect();
         ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         let mut sites: Vec<u32> = ranked.iter().map(|&(_, s)| s).collect();
-        sites.dedup();
+        let mut said = std::collections::HashSet::new();
+        sites.retain(|s| said.insert(*s));
         sites.truncate(NOTABLE_BREAKS);
+        // Cut where the log says, as in `damage`.
+        let named: Vec<u32> = members.iter().copied().filter(|&m| sites.contains(&topo.site[m as usize])).collect();
+        let cut = st::detach(&topo, &named);
+        for piece in &cut.pieces {
+            if self.falling.len() >= MAX_FALLING {
+                break;
+            }
+            if let Some(frag) = Fragment::new(&bodies, &topo, piece, Some(ds), ambient) {
+                out.detached_pieces += 1;
+                self.falling.push((idx, frag));
+            }
+        }
         // All that came away, and not only the members that broke.
         let detached: f64 = cut.pieces.iter().flatten().map(|&m| bodies[m as usize].mass).sum();
 
@@ -5625,12 +5633,42 @@ impl World {
         let (spec, program) = (n.spec, n.morphology.as_ref().map_or(crate::morph::Program::Tree, |m| m.program));
         let child = self.tree.part_from(from, body, SampleSpec { count: parts.len(), ..spec });
         if !child.is_none() {
-            self.tree.assemble(child, program, parts);
+            let grown = self.tree.nodes[from.get()].morphology.as_ref();
+            let shed = grown.and_then(|m| m.foliage(piece.topo.whole));
+            let m = self.tree.assemble(child, program, parts);
+            if let Some(shed) = shed {
+                (m.seed, m.shed) = (shed.seed, Some(shed));
+            }
             self.tree.record_edit(child);
             self.identify(child);
             self.disturb(child);
         }
         child
+    }
+
+    /// The leaves on a plant as it is drawn, no more than some `most` of them, where its shoots are if `placed` says otherwise than its
+    /// drawing. See [`crate::dna::Foliage`].
+    pub fn leaves(&self, idx: NodeIdx, most: usize, placed: Option<&[(Vec3, Vec3)]>) -> Vec<crate::dna::Leaf> {
+        let n = &self.tree.nodes[idx.get()];
+        let (Some(m), Some(t)) = (n.morphology.as_ref(), n.topology.as_ref()) else { return Vec::new() };
+        let Some(f) = m.foliage(t.whole) else { return Vec::new() };
+        let wood = (0..t.support.len()).filter(|&k| t.joints[k].radius > 0.0);
+        f.on(
+            wood.map(|k| {
+                let (a, b) = placed.and_then(|p| p.get(k)).copied().unwrap_or((t.base[k], t.tip[k]));
+                (t.site[k], a, b)
+            }),
+            most,
+        )
+    }
+
+    /// The leaves on the pieces that are falling, each with the node it fell from.
+    pub fn leaves_falling(&self, most: usize) -> Vec<(NodeIdx, Vec<crate::dna::Leaf>)> {
+        let of = |(node, piece): &(NodeIdx, Fragment)| {
+            let f = self.tree.nodes[node.get()].morphology.as_ref()?.foliage(piece.topo.whole)?;
+            Some((*node, piece.leaves(&f, most)))
+        };
+        self.falling.iter().filter_map(of).collect()
     }
 
     /// What has come off the structures of a node and lies there.

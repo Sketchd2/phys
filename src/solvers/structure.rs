@@ -1440,6 +1440,7 @@ pub fn extract(
     }
     let mut out_bodies = Vec::with_capacity(members.len());
     let mut piece = Topology {
+        whole: topo.whole,
         material: topo.material,
         ..Topology::default()
     };
