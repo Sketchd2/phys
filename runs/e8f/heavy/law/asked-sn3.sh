@@ -13,5 +13,6 @@ for c in "$@"; do
   esac
   FORCES=1 DENSER=$D; export FORCES; [ -n "$D" ] && export DENSER || unset DENSER
   "$P" sn-3.txt $O 1e-4 0.1 0.01 200,24,16 $W $c < /dev/null | cut -c1-300
-  git add $O; git commit -qm "Tin's third asking: $c solved" -- $O; git push -q origin HEAD 2>/dev/null
+  git add $O; git commit -qm "Tin's third asking: $c solved" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_016vymdxpbFPwYQ5WqzWRrN4" -- $O; git push -q origin HEAD 2>/dev/null
 done; echo "all done"
