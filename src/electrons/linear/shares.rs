@@ -296,15 +296,19 @@ enum Found {
 impl Partition {
     /// `atoms` are positions in the cell.
     pub fn new(cell: &Cell, atoms: &[[f64; 3]]) -> Partition {
-        let volume: f64 = cell.lengths.iter().product();
+        let volume = cell.volume();
         let apart = (volume / atoms.len().max(1) as f64).cbrt();
-        let cubes: [usize; 3] = cell.lengths.map(|l| ((CUBES * l / apart).ceil() as usize).max(1));
+        let cubes: [usize; 3] = cell.sides().map(|l| ((CUBES * l / apart).ceil() as usize).max(1));
         let reach = apart * (LISTED * 3.0 / (4.0 * std::f64::consts::PI)).cbrt();
         let count = cubes.iter().product();
         let made = super::super::scf::parallel_interleaved(count, &|it: &mut dyn Iterator<Item = usize>| {
             it.map(|c| {
                 let at = [c / (cubes[1] * cubes[2]), c / cubes[2] % cubes[1], c % cubes[2]];
-                let middle: [f64; 3] = std::array::from_fn(|e| (at[e] as f64 + 0.5) * cell.lengths[e] / cubes[e] as f64);
+                let mut middle: [f64; 3] = std::array::from_fn(|e| (at[e] as f64 + 0.5) * cell.lengths[e] / cubes[e] as f64);
+                if !cell.is_square() {
+                    let [_, y, z]: [f64; 3] = std::array::from_fn(|e| middle[e] / cell.lengths[e]);
+                    middle = [middle[0] + y * cell.lean[0] + z * cell.lean[1], middle[1] + z * cell.lean[2], middle[2]];
+                }
                 let mut found = atoms_near(cell, atoms, middle, reach);
                 found.sort_by(|a, b| a.2.total_cmp(&b.2));
                 (c, Nearby { middle, atom: found.iter().map(|x| x.0 as u32).collect(), x: std::array::from_fn(|e| found.iter().map(|x| x.1[e]).collect()), from: found.iter().map(|x| x.2).collect() })
@@ -391,7 +395,8 @@ impl Partition {
     /// Many points' gradients against their weights, added for each atom: by the engine
     /// installed, if it can, and the processor.
     pub fn moved(&self, of: &[Moved]) -> Vec<[f64; 3]> {
-        let engine = ENGINE.lock().expect("the share engine").clone();
+        // What an engine is given is a cell with square corners.
+        let engine = ENGINE.lock().expect("the share engine").clone().filter(|_| self.cell.is_square());
         if let Some((mut g, left)) = engine.and_then(|e| e.moved(&self.lists(), of)) {
             let left: Vec<Moved> = left.iter().map(|&i| of[i as usize]).collect();
             for (a, b) in g.iter_mut().zip(self.moved_here(&left)) {
@@ -446,11 +451,11 @@ impl Partition {
         const A: f64 = STRATMANN_A;
         let q = STRATMANN_RATIO;
         // Into the cell, the owner's image going with the point.
-        let by: [f64; 3] = std::array::from_fn(|e| (p[e] / self.cell.lengths[e]).floor() * self.cell.lengths[e]);
-        let p: [f64; 3] = std::array::from_fn(|e| p[e] - by[e]);
+        let (p, by) = self.cell.brought_in(p);
         let o = self.atoms[owner];
         let o: [f64; 3] = std::array::from_fn(|e| o[e] - by[e]);
-        let at: [usize; 3] = std::array::from_fn(|e| ((p[e] / self.cell.lengths[e] * self.cubes[e] as f64).max(0.0) as usize).min(self.cubes[e] - 1));
+        let up = self.cell.upright(p);
+        let at: [usize; 3] = std::array::from_fn(|e| ((up[e] / self.cell.lengths[e] * self.cubes[e] as f64).max(0.0) as usize).min(self.cubes[e] - 1));
         let l = &self.nearby[(at[0] * self.cubes[1] + at[1]) * self.cubes[2] + at[2]];
         let off = ((p[0] - l.middle[0]).powi(2) + (p[1] - l.middle[1]).powi(2) + (p[2] - l.middle[2]).powi(2)).sqrt();
         let r_own = ((p[0] - o[0]).powi(2) + (p[1] - o[1]).powi(2) + (p[2] - o[2]).powi(2)).sqrt();

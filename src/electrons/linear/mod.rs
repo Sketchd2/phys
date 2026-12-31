@@ -527,7 +527,10 @@ pub fn breakpoint_key(problem: &Problem, settings: &Settings) -> String {
     }
     // Likewise a box.
     let xc = match settings.periodic {
-        Some(p) => xc + &format!(" box {:?} {:?}", p.cell.lengths.map(f64::to_bits), p.width.to_bits()),
+        Some(p) => {
+            let leaning = if p.cell.is_square() { String::new() } else { format!(" leaning {:?}", p.cell.lean.map(f64::to_bits)) };
+            xc + &format!(" box {:?} {:?}{leaning}", p.cell.lengths.map(f64::to_bits), p.width.to_bits())
+        }
         None => xc,
     };
     format!("{} {:?} {:?} {:?} {:?} {:?}", checkpoint::key(problem, settings.filter), settings.purifier, settings.inverse, settings.bound.map(f64::to_bits), settings.local_coulomb.map(|(o, d)| (o.to_bits(), d.to_bits())), PoissonKey(settings.grid_coulomb)) + &xc
