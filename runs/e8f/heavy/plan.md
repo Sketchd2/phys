@@ -33,6 +33,14 @@ and the pair is a small solve of its own. The vapour's free energy is then exact
 **5. Bronze.** Cells with 1, 2 and 4 tins in 8 atoms, crystal and liquid, about 60, taught together with copper's and tin's own. Runs in which copper and tin atoms also change places find how the tin spreads itself.
 Freezing of a mixture is two curves, where it begins and where it ends, and both come from the free energy over the share of tin. *To be built:* the changing of places, and reading the two curves.
 
+*The mixed boxes and bronze's other crystals are both on the list* (the owner, 31 December: "Make sure the mixed ones are on the list, along with those brittle crystals too, as that affects the final values for solid bronze"). So this step gives, beside copper's crystal with tin in it:
+
+- **the crystals that copper and tin make together**, found by the search as any other (E13), at each simple proportion of the two (3 to 1, 1 to 1, 6 to 5 and between), with the metals' own; and the disordered ones, by the changing of places. Those it finds are asked of the electrons and taught;
+- **how much of each there is** at a temperature and share of tin, from which mixture of crystals has the least free energy. That is what slow cooling comes to. Cast bronze cools faster than its atoms can sort themselves, so what is left in it depends on how fast it froze and has to be followed, not read off;
+- **for each: stiffness, density, resistance to sliding, what it takes to break it**, and a seam between it and copper's crystal, by step 6's boxes. Solid bronze is then so much of each, so arranged.
+
+*What may not be reached.* Some of these crystals are said to repeat only after some hundreds of atoms (one brittle one after about 400, from memory, not checked). Random starts will not find such a one. First tried: cooling large boxes on the law, and smaller crystals near it in kind. If neither gives it, that is put to the owner and not passed over: it would have to be given, and be said to be.
+
 **6. Strength.** The stiffness of each crystal, by straining it on the law, with some strains asked of the electrons. `Material` today takes stiffness from the energy that holds the solid together; these would be
 stored in its place for metals. Cast metal is grains lying every way, so their mean is stored. **What tin does to strength has no law in the engine** (question 4).
 
@@ -77,7 +85,7 @@ One cell, measured, four cores: copper, 4 atoms with forces 25 minutes and 7.8 G
 | 1, copper's second round | 60 | half a day | half a day |
 | 2, tin | 120 | a day | half a day |
 | 3, 4, melting and boiling, last corrections | 60 | half a day | a day |
-| 5, bronze | 120 | a day | a day and a half |
+| 5, bronze (without its other crystals, put in since; perhaps as much again) | 120 | a day | a day and a half |
 | 6, strength | 15 | a few hours | half a day |
 | 7, conduction | 60, the least sure | half a day | two days |
 | **in all** | **about 450** | **about four days** | **about six days** |
@@ -95,7 +103,7 @@ The two overlap in part: **about a week with six machines, about three weeks wit
 2. **PBE stays for tin,** and is not changed because tin melts wrong. Only a rule that never saw the measured answer may change it.
 3. **Spin-orbit** is a last correction for every atom, worked out for each, and small where it is small. Not something for tin.
 4. **What tin does to bronze's strength** is elastic theory with every number derived. The usual textbook forms carry prefactors fitted to measured alloys; those are out. A draft goes to the orchestrator before anything is built.
-5. **How much tin:** as recommended, the liquid at every share, the solid as one crystal with the other's atoms in it. Outside what was derived the stored rule says that it does not know.
+5. **How much tin:** every share, liquid and solid. The recommendation had been to leave out the crystals between copper's and tin's; the owner has put them in (step 5). Outside what was derived the stored rule says that it does not know.
 6. **Which crystal: found** (E13), below. No metal is handed its own.
 7. **Settings:** one set for every metal, by convergence. So far one set does for both: tin's checks above were made with copper's.
 
