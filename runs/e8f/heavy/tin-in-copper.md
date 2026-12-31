@@ -1,6 +1,6 @@
 # How tin strengthens copper: a draft, for December and the owner
 
-31 December 2026. **Nothing here is built.** It is the law proposed for step 6 of `plan.md`, sent before building (December has read it; its four remarks are in; the two questions are with the owner) because `PHYSICS.md` is the owner's. It covers tin dissolved in a grain. Seams, and the crystals copper and tin make together, are step 6's
+31 December 2026. **Nothing here is built.** It is the law proposed for step 6 of `plan.md`, sent before building (December has read it; its four remarks are in; the owner has answered its two questions, at the end) because `PHYSICS.md` is the owner's. It covers tin dissolved in a grain. Seams, and the crystals copper and tin make together, are step 6's
 other boxes. What is said of published work is from memory and not checked.
 
 ## What happens
@@ -29,7 +29,7 @@ From steps 1 to 3 alone, `t0` goes as `G^(4/3)`-like in the stiffnesses and as `
 | the line's spread | **the slip box** (one half slid over the other): the push at each slip against the stiffness, solved for the shape (Peierls and Nabarro) | no |
 | `T` | the elastic energy of a bent line, which holds the logarithm of `z` over the spread; solved together with `z` | no |
 | the places' sum `D(w)` | summed over the crystal, not taken from a table | no |
-| `r0` | how often a length `z` tries, by the crystal's own waves, times how much line there is | **see question 2** |
+| `r0` | how often a length `z` tries, by the crystal's own waves, times how much line there is | one line across a grain, the least there can be (question 2) |
 | from one plane to a solid of many grains | the mean over grains turned at random, copper's twelve ways of slipping | no |
 
 A published law of this same shape carries numbers of its own (a line's energy of about `0.12 G b^2`, taken from runs of fitted atoms, and `r0` of about 10^4 a second, by habit). **Those are what is not to be copied**: they are where this draft puts a sum or a box of ours instead.
@@ -48,8 +48,9 @@ A published law of this same shape carries numbers of its own (a line's energy o
 - A tin atom is also softer or stiffer than the copper it replaces, which pulls on the line in second order on whichever side it lies. Step 1 leaves that out; the box above has it in, and says how much it is.
 - Screw lines, which squeeze nothing in this first order. In copper a line splits in two, each part an edge, so they are held too, but less. The slip box says how far apart the parts lie.
 
-## Questions
+## Two questions, answered by the owner (31 December, through December)
 
-1. **What it is added to.** `Material::yield_stress` gives a metal `G / 100` for its lattice, a share said there to be the same for every metal, and a term for the grains. Pure copper's own lattice resistance comes out of the slip box and would be far less than `G / 100`, for soft copper is soft. **Recommendation:** for a metal whose slip box has been solved, the box's number in place of
-   `G / 100`; every other keeps what it has. It moves copper's and bronze's strength in the engine and nobody else's.
-2. **How much line there is.** Strength grows with the lines a metal already holds: that is why hammered bronze is harder than cast. The engine keeps no such number. It enters here only inside a logarithm, but in work hardening it is the whole matter. **Recommendation:** for this law, the least there can be, one line across a grain, said to be a floor; hammering is a thing of its own, to be put to the owner for the plan.
+1. **What it is added to.** `Material::yield_stress` gives a metal `G / 100` for its lattice, a share said there to be the same for every metal, and a term for the grains. Pure copper's own lattice resistance comes out of the slip box and would be far less than `G / 100`, for soft copper is soft. **Answer:** *"Yes the strength should be axiom derived, whereas that 1/100th is an approximation that needs to be overridden."* So the slip box's own number takes the place of
+   `G / 100`, and that is the rule for every metal, not a thing for two: copper and bronze first, each other metal when its box is solved. Until then `G / 100` stands for it, as an approximation still to be replaced.
+2. **How much line there is.** Strength grows with the lines a metal already holds: that is why hammered bronze is harder than cast. The engine keeps no such number. It enters here only inside a logarithm, but in work hardening it is the whole matter. **Answer:** *"Add those hammered slip lines over with the blacksmithing, it shouldn't matter much until then."* So this law takes one line across a grain, said to be a floor, and
+   counting the lines is `PLAY.md`'s Phase 12.
