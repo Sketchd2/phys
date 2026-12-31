@@ -164,6 +164,17 @@ knows nothing there. The five networks part before it happens: their forces diff
 
 So the second round is in two parts. **First eight cells of four atoms with two pushed together**, 2.5 to 3.6 bohr apart (`law/cu-2.txt`, r35 to r42, shares 7 to 10; drawn by `examples/metal_draw.rs`); then the law is taught again; then the crystal and the liquid are run on it and cells drawn from those runs. A wall taken from a published formula was not used: those are fitted to measurement.
 
+**The wall, taught** (31 December, 16:45 AEST; `law/teach-2.txt`). The eight cells rise from 0.6 eV an atom (nearest 3.6 bohr) to 6.2 (2.46). Seven were taught beside the 28, r39 was kept back:
+
+| the mean of five starts | taught, first 28 | kept back: atoms moved | as a liquid | slab | crystals unlike | close pair |
+|---|---|---|---|---|---|---|
+| before (energy, meV an atom) | 2 | 16 | 7.5 | 1 | 111 | |
+| with the close pairs, counted as they are | 23 to 43 by kind | 18 | 31 | 12 | 153 | 6 |
+| with each cell counted by its own forces | 5 to 17 by kind | **6** | **8** | 5 | 99 | 65 |
+
+Forces so large are nearly all that a mean of squares sees, so `Course::even` (off by default; `EVEN=1` for `metal_teach`) counts a cell `t^2 / (t^2 + f^2)`, `f` its own forces' size and `t` the middle cell's. The wall itself is then held less well, 65 meV an atom and 9% of its forces, which is enough for a place no
+run stays in. **Run hot it holds:** eight runs of up to 3 ps at 1,364 to 4,349 K, no two atoms nearer than 3.8 bohr. Two of the eight were ended early, where the networks part, both thinly packed.
+
 ## 4. Finding the crystal
 
 ### The program tried (31 December)
