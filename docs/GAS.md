@@ -123,4 +123,9 @@ a quiet disc, worlds at 1 AU will be made half of ice. So the start has to be ea
 does not: `docs/experiments/gaslit`. Tried with the gas flowing over 1 to 4 AU, and with it only rising and sinking over 1 to 12. `disc::warm` therefore cuts the rings into cells by height and lets light go every way. It holds for grains of a
 micrometre at a hundredth of the gas, mixed through it, and a star as bright as the Sun; settled or larger grains have not been tried.
 
+**Where warmth alone can stir it, reckoned 31 December 2026** (`docs/experiments/disc-stirs-where.py`, a published rule that our own runs in `docs/experiments/gasstir` agree with as to where stirring starts). A ripple stirs only if it loses its heat in a small
+part of a turn. In the middle plane, with micrometre grains, the longest that does is 0.003 of the gas's thickness at 1 AU, 0.1 at 10 and 0.5 at 30: **where rock planets form the layer as a whole cannot stir itself.** Three thicknesses up it can
+from about 3 AU out. Grains all of a millimetre or more are too few to let the heat go, and it stirs nowhere. How hard it stirs, which our runs have not settled, therefore matters only far out and high up; near the star it is for the magnetism.
+And what size the grains are decides it as much as anything: grains that stick are wanted before a stress table is.
+
 **An order that waits for no decision:** rings with warmth, thickness and drag; grains that drift; the grid solver, plain; the stress table; then the decision, with our own measurement of how little stirs.
