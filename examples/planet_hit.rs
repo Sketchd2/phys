@@ -9,8 +9,10 @@
 //! heat (Grueneisen, from expansion, stiffness and heat capacity).
 //! **Fitted, for rehearsal only:** melting, boiling and both latent heats.
 //! **Chosen, not derived:** friction of crushed rock taken as two surfaces';
-//! whole rock bearing `strength_of` plus friction up to `yield_stress`; the
-//! viscosity's 1 and 2. **Missing:** vapour, melting under pressure, a law of cooling
+//! whole rock bearing `strength_of` plus friction up to `yield_stress`; how far
+//! a bit's damping trusts the flow about it (`jump`). **Measured, of balls:** how
+//! close a heap packs (`RANDOM_CLOSE_PACKING`; no hit tried hangs on it). **Left out:**
+//! that grains climb over each other as they slide, and so open under pressure. **Missing:** vapour, melting under pressure, a law of cooling
 //! (`COOL AFTER`, hours, is a stand-in: see where it is used).
 //!
 //! `MASS1 MASS2` (Earths) `SPEED ANGLE` (m/s and degrees at contact) `SHAPE`
@@ -35,6 +37,25 @@ fn opening(n: usize) -> f64 { static T: std::sync::OnceLock<f64> = std::sync::On
 fn weighs() -> bool { WEIGHT.load(std::sync::atomic::Ordering::Relaxed) }
 /// How much of the damping between closing bits is left (`DAMP`): it is the arithmetic's and no rock's, and thins with the bits.
 fn damp() -> f64 { static D: std::sync::OnceLock<f64> = std::sync::OnceLock::new(); *D.get_or_init(|| env("DAMP", 1.0)) }
+/// `PORES=0`: broken rock closes up again for nothing, as it did before.
+fn pores() -> bool { static D: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *D.get_or_init(|| env("PORES", 1.0) > 0.0) }
+/// How the damping knows a shock (`JUMP`): 0, not at all; 1, by what the flow about
+/// two bits leaves unexplained of how they close; 2, the same, trusting the
+/// flow only as far as both bits tell alike of it (van Leer).
+fn jump() -> u8 { static D: std::sync::OnceLock<u8> = std::sync::OnceLock::new(); *D.get_or_init(|| env("JUMP", 2.0) as u8) }
+/// How much of a heap is rock where its grains first carry load: balls packed at
+/// random as close as they go. **Measured, of balls**, and broken grains are
+/// not balls: `D0`, to see what hangs on it. (Poured loose they stand at
+/// `sampler::RANDOM_LOOSE_PACKING`.)
+const RANDOM_CLOSE_PACKING: f64 = 0.64;
+fn packed() -> f64 { static D: std::sync::OnceLock<f64> = std::sync::OnceLock::new(); *D.get_or_init(|| env("D0", RANDOM_CLOSE_PACKING)) }
+/// What it takes to press a heap closer, of which `full` is rock, as a part of the
+/// grains' own yield: grains flattening where they touch, at the hardness 3 Y, or the
+/// last holes yielding through, whichever asks less.
+fn closes(full: f64) -> f64 {
+    if full >= 1.0 { return f64::INFINITY }
+    (3.0 * full * full * (full - packed()) / (1.0 - packed())).max(0.0).min(-2.0 / 3.0 * (1.0 - full).ln())
+}
 /// `WHOLE=1`: rock that bears anything, to see what of a hit is not its breaking.
 fn unbreaking() -> bool { static D: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *D.get_or_init(|| env("WHOLE", 0.0) > 0.0) }
 fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|p| p.parse().ok()).unwrap_or(d) }
@@ -87,6 +108,7 @@ impl Rock {
     fn split(&self, x: &Bit) -> (f64, f64) {
         let bent = x.s.iter().map(|q| q * q).sum::<f64>() / (4.0 * self.g * x.rho);
         let push = |q: f64| self.gamma * self.rho * (q - self.warm[300]);
+        if pores() { let q = (x.u - bent - self.spring(x.rho / x.full)).max(0.0); return (q, x.full * (self.cold(x.rho / x.full) + push(q))) }
         let mut q = x.u - bent - self.spring(x.rho);
         if x.broken { for _ in 0..4 {
             let open = self.rho * (1.0 - self.stiffening * push(q) / self.k).max(0.05).powf(1.0 / self.stiffening);
@@ -94,13 +116,33 @@ impl Rock {
         } }
         (q.max(0.0), self.cold(x.rho) + push(q.max(0.0)))
     }
+    /// Broken rock that is let go opens, and does not stretch; and what has opened
+    /// closes as the pressure on it asks, and gives nothing back.
+    fn give(&self, x: &mut Bit) {
+        let at = |full: f64, x: &Bit| { let y = Bit { full, ..*x }; self.split(&y) };
+        let (q, p) = at(x.full, x);
+        let (low, high) = if p < 0.0 && x.broken { (0.01f64.min(x.full), x.full) } else if x.full < 1.0 {
+            // At the grains' own heat, as `settle` has their strength.
+            let (t, melt, _) = self.read(q);
+            let y = self.yields * self.mat.strength_at(t) * (1.0 - melt);
+            if p <= y * closes(x.full) { return }
+            let (mut lo, mut hi) = (x.full, 1.0);
+            for _ in 0..60 { let m = 0.5 * (lo + hi); if at(m, x).1 > y * closes(m) { lo = m } else { hi = m } }
+            // Closed to the last digit is whole.
+            x.full = if hi > 1.0 - 1e-12 { 1.0 } else { hi };
+            return
+        } else { return };
+        let (mut lo, mut hi) = (low, high);
+        for _ in 0..60 { let m = 0.5 * (lo + hi); if at(m, x).1 < 0.0 { hi = m } else { lo = m } }
+        x.full = lo;
+    }
     fn cold(&self, rho: f64) -> f64 { self.k / self.stiffening * ((rho / self.rho).powf(self.stiffening) - 1.0) }
     /// Energy stored by squeezing or stretching from rest, J/kg.
     fn spring(&self, rho: f64) -> f64 { let (n, x) = (self.stiffening, rho / self.rho); self.k / (n * self.rho) * ((x.powf(n - 1.0) - 1.0) / (n - 1.0) + 1.0 / x - 1.0) }
 }
 
 #[derive(Clone, Copy)]
-struct Bit { rho: f64, u: f64, s: M, broken: bool, weld: bool, runny: bool, of: u8, size: f64, t: f64, melt: f64, vap: f64, p: f64, damped: f64 }
+struct Bit { rho: f64, u: f64, s: M, broken: bool, weld: bool, runny: bool, of: u8, size: f64, t: f64, melt: f64, vap: f64, p: f64, damped: f64, full: f64, flow: M }
 
 fn shear(s: &M) -> f64 { (1.5 * s.iter().map(|x| x * x).sum::<f64>()).sqrt() }
 
@@ -121,8 +163,19 @@ fn step(b: &mut Vec<Body>, x: &mut [Bit], rock: &Rock, h: f64, still: f64) -> f6
     let push: Vec<M> = (0..n).map(pull).collect();
     let visc = |i: usize, j: usize| -> f64 {
         let (d, v) = (bb[i].pos - bb[j].pos, bb[i].vel - bb[j].vel);
-        let vr = v.dot(d);
+        let mut vr = v.dot(d);
         if vr >= 0.0 { return 0.0 }
+        let n = rock.stiffening;
+        if jump() > 0 {
+            // How the flow about each says the two should close. Two rocks that
+            // first touch know nothing of each other's, and it is all jump.
+            let (a, b) = (d.dot(on(&xx[i].flow, d)), d.dot(on(&xx[j].flow, d)));
+            let trust = if jump() == 1 { 1.0 } else if a * b <= 0.0 { 0.0 } else { 4.0 * a * b / (a + b).powi(2) };
+            vr = (vr - 0.5 * trust * (a + b)).clamp(vr, 0.0);
+            // A shock's own pressure: rho c dv + rho (n + 1)/4 dv^2.
+            let mu = h * vr / (d.norm2() + 0.01 * h * h);
+            return damp() * (-sound * mu + 0.25 * (n + 1.0) * mu * mu) / (0.5 * (xx[i].rho + xx[j].rho));
+        }
         let mu = h * vr / (d.norm2() + 0.01 * h * h);
         damp() * (-sound * mu + 2.0 * mu * mu) / (0.5 * (xx[i].rho + xx[j].rho))
     };
@@ -150,6 +203,7 @@ fn step(b: &mut Vec<Body>, x: &mut [Bit], rock: &Rock, h: f64, still: f64) -> f6
         let mut x = xx[i];
         // The gradient made exact for a turning or straining rock.
         let l = match inverse(&fix) { Some(f) => mul(&l, &f), None => l };
+        x.flow = l;
         let div = -(l[0] + l[4] + l[8]);
         x.rho = (x.rho * (1.0 + div * dt)).clamp(0.3 * rock.rho, 6.0 * rock.rho);
         let mut e = [0.0; 9]; let mut w = [0.0; 9];
@@ -173,6 +227,7 @@ fn step(b: &mut Vec<Body>, x: &mut [Bit], rock: &Rock, h: f64, still: f64) -> f6
 
 /// What a piece can bear as it now is, and what gives if it is asked for more.
 fn settle(x: &mut Bit, rock: &Rock) {
+    if pores() { rock.give(x); }
     let (q, p) = rock.split(x);
     (x.t, x.melt, x.vap) = rock.read(q);
     // Melt that has wholly set is whole rock, in the shape it had come to.
@@ -186,6 +241,7 @@ fn settle(x: &mut Bit, rock: &Rock) {
     if !x.broken && (p < -whole || s > (whole + rock.mu * p.max(0.0)).min(cap).max(whole)) { x.broken = true; }
     let bears = if x.broken { (rock.mu * p.max(0.0)).min(cap) } else { (whole + rock.mu * p.max(0.0)).min(cap).max(whole) };
     if s > bears { let k = if s > 0.0 { bears / s } else { 0.0 }; for q in x.s.iter_mut() { *q *= k; } }
+    if pores() && x.broken { rock.give(x); }
     x.p = if x.broken { rock.split(x).1.max(0.0) } else { p };
 }
 
@@ -289,7 +345,7 @@ fn main() {
         let draw = (each / rock.rho).cbrt() / gap;
         for b in b.iter_mut() { b.mass = each; b.pos = b.pos.scale(draw); b.radius *= draw; }
         let u = rock.warm[env("T0", 300.0) as usize];
-        let fresh = Bit { rho: rock.rho, u, s: [0.0; 9], broken: false, weld: false, runny: false, of, size: r, t: env("T0", 300.0), melt: 0.0, vap: 0.0, p: 0.0, damped: 0.0 };
+        let fresh = Bit { rho: rock.rho, u, s: [0.0; 9], broken: false, weld: false, runny: false, of, size: r, t: env("T0", 300.0), melt: 0.0, vap: 0.0, p: 0.0, damped: 0.0, full: 1.0, flow: [0.0; 9] };
         let mut x = vec![fresh; b.len()];
         // Let it take its own weight, held back so that it does not ring.
         let ring = 2.0 * r / (rock.k / rock.rho).sqrt();
@@ -349,6 +405,7 @@ fn main() {
             if env("TELL", 0.0) > 0.0 && t >= told { println!("  {:+.2} radii over sound: closing {:+.4} of what it was, cracked {:.3}", (t - met) * sound / r1.max(r2), closing(&b, &x) / v, cracked(&x)); told += end / 24.0; }
         }
         let hot: f64 = b.iter().zip(&x).zip(&q0).map(|((b, x), q)| b.mass * (rock.split(x).0 - q)).sum();
+        println!("HOLES | {:.4} of the space at most in one bit, {:.4} over all", 1.0 - x.iter().map(|x| x.full).fold(1.0, f64::min), 1.0 - b.len() as f64 / x.iter().map(|x| 1.0 / x.full).sum::<f64>());
         println!("AFTER | closing {:+.4} of what it was | cracked {:.3} | heat {:.4} of the motion | damping's {:.3} of that", closing(&b, &x) / v, cracked(&x), hot / k0, b.iter().zip(&x).map(|(b, x)| b.mass * x.damped).sum::<f64>() / hot);
         let q: Vec<f64> = x.iter().zip(&q0).zip(&b).map(|((x, q), b)| b.mass * (rock.split(x).0 - q)).collect();
         let all: f64 = q.iter().sum();
