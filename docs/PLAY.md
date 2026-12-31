@@ -5990,8 +5990,15 @@ the start of the phase, ahead of the renderer**. In order:
    over to it."* `src/solvers/orbits.rs` is built and tested and not chosen by
    anything. *What it lacks of what the step in its place has:* the first
    relativistic corrections, and that a pull is late by the time light takes. When
-   it has both, and agrees with that step where the two should agree, the engine
-   chooses it for such nodes, with the whole suite run on the change.
+   it has both, the engine chooses it for such nodes, with the whole suite run on
+   the change. *Found on the way, 2026-12-31, and mended with it at the owner's
+   word:* the step in its place has its relativity wrong. A part of a pull's
+   lateness is kept that general relativity has not, and gives Mercury 9.1e-5 of
+   its orbit's energy every turn; and the correction that turns an orbit has its
+   sign the wrong way about and wants a term (14 arc seconds a century for 43). So
+   what this is held to is the textbook and Mercury and not that step. And a planet
+   whose star has more to do than a frame holds is carried for the whole frame and
+   pulled for the part that was solved, and leaves its orbit: it must not.
 
 15. **A disc of rocks is a node of smaller nodes, each looked at when something in
    it is due.** *The owner, 2026-12-31: "The disc should be made of sub nodes, and
