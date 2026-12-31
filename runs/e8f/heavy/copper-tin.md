@@ -130,5 +130,5 @@ on 18 cells showed that the program works and nothing more; no score is worth re
 | 266 | 16.1 | 3 | 3, 1 | | no |
 | 448 | 15.6 | 1 | 11, 12 | simple cubic | no |
 
-The electrons themselves gave the packed cube an edge of 3.631 A. **This is not yet a result:** the network is 284 meV an atom off the four cells kept back, and packed cubic and hexagonal cells were among those it was taught, so copper is a weak trial of the search whatever comes out. It ended after three atoms by the rule
+The electrons themselves gave the packed cube an edge of 3.631 A. **This is not yet a result:** the network is 284 meV an atom off the four cells kept back, and packed cubic and hexagonal cells were among those it was taught, so copper is a weak trial of the search whatever comes out. It ended after three atoms by the rule then
 agreed (two sizes running with nothing lower); nothing larger was looked at.

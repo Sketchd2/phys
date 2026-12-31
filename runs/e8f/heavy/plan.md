@@ -105,7 +105,7 @@ the lowest few are asked of the electrons and taught, and it is run again until 
 
 What the other two added: a few crystals least like anything taught are asked of the electrons as well, wherever the law puts them, for it may hold a good one too high; the count of those met once is kept apart for each number of atoms and for with and without symmetry;
 the waves' free energy, zero point included, ranks them and not the still energy; what lies within the errors, the functional's own among them, is given as undecided; and the numbers it stops by are committed before tin's run, and what it found is pushed before it is compared.
-And the orchestrator, who agreed to it: a crystal whose waves do not hold at rest is kept and marked, since heat holds some up, and its free energy beyond the waves decides; the number of atoms grows until two sizes running find nothing lower, or the result says that nothing larger was looked at;
+And the orchestrator, who agreed to it: a crystal whose waves do not hold at rest is kept and marked, since heat holds some up, and its free energy beyond the waves decides; the number of atoms grows until two sizes running find nothing lower, and not before four atoms (the one number here chosen by hand) or twice as many as the lowest crystal so far repeats by, or the result says that nothing larger was looked at;
 the functional's own error between crystals must be had without a measured crystal, by a second functional's ranks beside PBE's if by nothing better; and the seeds are committed, each winner to be found from two sets of them at least.
 What it cannot find is said with it: more atoms than were tried; and a slanted find can be asked of the electrons only when their solver has slanted boxes too (Pebble, begun).
 
