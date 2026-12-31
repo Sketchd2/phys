@@ -16,12 +16,10 @@ function opened(html) {
   };
   swap('const cam = {', 'const cam = window.__cam = {');
   swap('let wasm = null, mem = null, running = true', 'let wasm = null, mem = null, running = true; window.__engine = () => wasm; window.__read = () => Array.from(readouts()); let __n = 0');
-  // What is drawn can be handed in: nothing, while the engine holds nothing, or what a stroke of lightning took off.
-  swap('function geometry() {', 'function geometry() { if (window.__show) return window.__show; return window.__dress ? window.__dress(held()) : held(); }\n  window.__held = () => held(); window.__draw = () => draw();\n  function held() {');
-  // A piece with less than nothing in its last number is a leaf, and the number how much light is on it. One with 2 or more is what a
-  // stroke took off, and what is over 2 is how plainly it is shown.
-  swap('ctx.strokeStyle = stressColour(data[o + 7], shade);', `const lit = -data[o + 7];
-      ctx.strokeStyle = lit > 0 ? 'rgb(' + [150, 176, 84].map((v, q) => Math.round(v * (0.34 + 0.66 * lit) * (0.55 + 0.45 * shade) * (q === 0 ? 0.62 + 0.38 * lit : 1))) + ')' : data[o + 7] >= 2 ? 'rgba(255,90,69,' + (data[o + 7] - 2) + ')' : stressColour(data[o + 7], shade);`);
+  // What is drawn can be handed in: nothing, while the engine holds nothing, or the tree part folded.
+  swap('function geometry() {', 'function geometry() { return window.__show || held(); }\n  window.__held = () => held(); window.__draw = () => draw();\n  function held() {');
+  // Leaves are the engine's; the light on them is this film's: more on the higher ones.
+  swap('const lit = 0.75 + 0.25 * Math.sin(o * 12.9898);', 'const lit = (0.8 + 0.2 * Math.sin(o * 12.9898)) * (0.8 + 0.55 * Math.max(0, Math.min(1, (data[o + 2] - 8) / 4)));');
   html = html.replace(/const centre = (\[.*?\]);\n(\s*)const extent = (.*?);\n/, (_, c, s, e) =>
     `const __f = window.__fix;\n${s}const centre = __f ? __f.centre : ${c};\n${s}const extent = __f ? __f.extent : ${e};\n${s}window.__auto = { centre, extent };\n`);
   if (!html.includes('__auto')) throw new Error('the page frames its picture another way now');

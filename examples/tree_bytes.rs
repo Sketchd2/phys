@@ -14,7 +14,7 @@ use phys::math::v3;
 use phys::morph::{Environment, Program};
 use phys::persist::{decode, encode};
 use phys::solvers::structure::weather;
-use phys::state::{Body, Composition, Matter};
+use phys::state::{Body, BodyKind, Composition, Matter};
 use phys::units::{Tier, YEAR};
 
 const RADIUS: f64 = 6.371e6;
@@ -27,6 +27,7 @@ fn an_earth() -> (World, NodeIdx) {
     let n = &mut w.tree.nodes[planet.get()];
     n.matter = Matter::neutral(5.972e24, RADIUS, 290.0, Composition::crustal());
     n.spec.count = 8;
+    n.spec.kind = BodyKind::Grain;
     w.tree.refine(planet);
     (w, planet)
 }
@@ -46,10 +47,6 @@ fn kept(name: &str, w: &mut World, tree: NodeIdx, without: &[u8]) {
     let detail = pieces * std::mem::size_of::<Body>();
     let state = w.tree.nodes[tree.get()].morphology.as_ref().unwrap().state_bytes();
     w.tree.coarsen(tree);
-    // Coarsening keeps the list of joints, and a save writes it. A drawing makes it again and never reads it, so it goes
-    // too: what is left is what the tree really comes back from.
-    let joints = encode(w.view()).len();
-    w.tree.nodes[tree.get()].topology = None;
     let gone = w.tree.nodes[tree.get()].bodies.len();
     let bytes = encode(w.view());
     if let Some(dir) = std::env::args().nth(1) {
@@ -68,7 +65,7 @@ fn kept(name: &str, w: &mut World, tree: NodeIdx, without: &[u8]) {
     let again = bits(back.tree.refine(tree));
     let height = back.tree.nodes[tree.get()].morphology.as_ref().unwrap().height();
     println!(
-        "{name}: with its joints the save is {joints}; {height:.3} m, {pieces} pieces, {detail} bytes drawn, {gone} pieces after coarsening; \
+        "{name}: {height:.3} m, {pieces} pieces, {detail} bytes drawn, {gone} pieces after coarsening; \
          state in memory {state}; save {} bytes, of which the tree {}; read back and drawn again: {}",
         bytes.len(),
         bytes.len() - without.len(),
@@ -97,12 +94,13 @@ fn kept(name: &str, w: &mut World, tree: NodeIdx, without: &[u8]) {
 fn main() {
     let (mut w, planet) = an_earth();
     let without = encode(w.view());
-    let tree = w.tree.promote(planet, 0, default_spec(Tier::Continuum));
+    // As the page does it: `plot` in src/wasm.rs.
+    let of = Composition::organic();
+    let plot = Body { pos: v3(0.0, 0.0, RADIUS), mass: 60000.0, radius: 6.0, temperature: 291.0, composition: of, kind: BodyKind::GasParcel, ..Body::default() };
+    let tree = w.tree.place(planet, plot, default_spec(Tier::Continuum));
     let n = &mut w.tree.nodes[tree.get()];
-    n.matter = Matter::neutral(60000.0, 6.0, 291.0, Composition::organic());
+    n.matter = Matter::neutral(60000.0, 6.0, 291.0, of);
     n.spec.count = 4000;
-    n.motion.offset = v3(0.0, 0.0, RADIUS);
-    n.motion.velocity = v3(0.0, 0.0, 0.0);
     w.plant(tree, Program::Tree, Some(Environment::default()));
     // The film's tree: 0.1 of a year a picture, and as many pictures.
     for _ in 0..299 {
@@ -114,7 +112,16 @@ fn main() {
     for k in 1..=3 {
         w.tree.refine(tree);
         let entry = (w.tree.nodes[tree.get()].topology.as_ref().unwrap().joints.iter().filter(|j| j.radius > 0.0).count() as f64 * 0.45) as u32;
-        w.damage(tree, &[weather::lightning(2.0e9, entry)]);
+        let out = w.damage(tree, &[weather::lightning(2.0e9, entry)]);
+        println!("  broke {} joints", out.broken_joints);
+        println!("  in the air {}", w.falling().len());
+        for _ in 0..1200 {
+            if w.falling().is_empty() {
+                break;
+            }
+            w.drop_fragments_in(1.0 / 60.0, &[]);
+        }
+        println!("  lying: {} limbs", w.lying(planet).len());
         kept(&format!("struck {k}"), &mut w, tree, &without);
     }
 }

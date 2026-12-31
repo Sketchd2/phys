@@ -1,0 +1,25 @@
+diff --git a/src/wasm.rs b/src/wasm.rs
+index 0241b8d..8e9f23a 100644
+--- a/src/wasm.rs
++++ b/src/wasm.rs
+@@ -1435,3 +1435,20 @@ pub extern "C" fn scene_trail_scale(up: u32) -> f32 {
+     let idx = e.path[len - 1 - up as usize];
+     e.world.tree.nodes[idx.get()].matter.radius as f32
+ }
++
++/// For a film: the bytes a save of this world has more than a save of the bare planet, which is what the tree is kept in,
++/// with whatever of it is lying on the ground.
++#[unsafe(no_mangle)]
++pub extern "C" fn kept_bytes(seed: u32) -> u32 {
++    let mut bare = World::new(galaxy(seed as u64 | 0x5EED_0000, 1e9), 20.0);
++    ground(&mut bare);
++    let bare = crate::persist::encode(bare.view()).len();
++    (crate::persist::encode(session().world.view()).len() - bare) as u32
++}
++
++/// For a film: how many pieces that came off lie on the ground, as nodes of their own.
++#[unsafe(no_mangle)]
++pub extern "C" fn lying_count() -> u32 {
++    let s = session();
++    s.world.lying(s.world.tree.nodes[s.node.get()].parent).len() as u32
++}
