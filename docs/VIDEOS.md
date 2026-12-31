@@ -21,6 +21,8 @@ Every video says who does what as "directed by me, coded by AI" on the picture, 
 The channel (*the owner, 2026-12-31*): Re: Creation, `@ReCreationSim` on YouTube. "Engine" is kept out of the name, because "RE ENGINE" is a registered mark of Capcom's. The icon is "Re:" alone, and the banner is the name beside the second try's planet, with "Building a world from physical laws. Wrong turns included." `videos/brand/make.py` draws both
 (`icon-1.png`, `banner.png`).
 
+Posted by the owner: the planet, both tries, 2026-12-31 UTC, https://youtube.com/shorts/LQjzKQUJ8pw
+
 Sound (*the owner, 2026-12-31*): the planet short has music made here, with a rumble and ticks that follow the rocks (`videos/sound_planet.py --rocks`), and its description says the sound is made up. Some later videos
 will have the owner's own voice over them.
 
