@@ -6240,6 +6240,32 @@ the start of the phase, ahead of the renderer**. In order:
    1 per cent. What nobody described counts as a gas, so rock that is meant as rock is to
    say so. The rocket's test passes on however little of a frame it is given.
 
+22. **What makes a kind of plant: its DNA.** *The owner to the video session, 2026-12-31:*
+   "Essentially we need something like dna that controls how a plant behaves. Obviously we
+   cannot simulate the dna of every plant and animal in a galaxy, but a simplified
+   instruction set should suffice, with a random seed stored within each promoted tree to
+   give it distinctiveness. This random seed would interact with the 'dna' in the Program to
+   give the plant a fixed outcome." And: "I think broad concepts apply to every plant, such
+   as a leaf cell, and a trunk cell, but the way each type of plant grows would depend on a
+   set of rules about where leaves grow and when etc. leaves would need to be on the tree as
+   it grows"; "the surrounding also have an effect. The values that are derived already, I.e.
+   lean, twist etc, should be values that are output by the dna from the single random value.
+   So only a single random value is required to be stored"; "write the DNA by hand for now".
+   *So:* the kind's DNA, once for the kind; one random value, kept with each plant (and not
+   worked out again from its address, which changes when it moves); and what it stands in and
+   has been through. The three together are the plant, the same every time, and a drought or
+   a shade still reaches it. A kind is data and no new variant of `Program` (D11). That a kind's
+   DNA is written by hand is the owner's exception to "derived, never tabulated", **for now**.
+   *The first version, for the video of the tree:* one kind of tree. Its DNA says how a
+   shoot forks, how much thinner and shorter what comes of it is, how it is turned from the one before,
+   between which bounds lean, twist, spread and slenderness are drawn from the one value,
+   and where leaves stand: on the outermost shoots at every age, so that wood they
+   have grown past is bare, how many to a shoot, how each is turned from the last, how long and
+   how wide. The eight numbers kept with a tree today go. A leaf goes with its limb. Seen from
+   far off, fewer and larger leaves of the same area stand for those not drawn.
+   *Not yet:* what leaves weigh, the light and wind they take, and seasons ("Grow and break
+   only for this video").
+
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
 229), and one tree node was given room (900 -> 1100 kg); each is in its commit.
