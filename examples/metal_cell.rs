@@ -3,7 +3,8 @@
 //! ```sh
 //! RELATIVISTIC=1 cargo run --profile fast --example metal_cell -- CELLS.txt OUT.txt TOLERANCE CUT WIDTH RADIAL,ANGULAR,LMAX WAVES [NAME..]
 //! ```
-//! `CELLS.txt` holds, for each cell, a line `cell NAME A B C` (sides, bohr) and a line `Z X Y Z` (bohr) an atom.
+//! `CELLS.txt` holds, for each cell, a line `cell NAME A B C` (sides, bohr), or `cell NAME A B C XY XZ YZ` of one that leans
+//! (`Cell::leaning`), and a line `Z X Y Z` (bohr) an atom.
 //! `WAVES` is `i,j,k@q`, the waves `(n + q) / i` of a turn along each side (`smeared::waves`), `none` for functions that repeat,
 //! or `apart:D@q`: along each side as many as keep neighbouring waves no further apart than `D` radians a bohr, so that cells of different sizes are
 //! asked as finely. With `@half` the grid is `(n + 1/2) / i`, less the waves that are others' turned about: a way
@@ -22,8 +23,13 @@ use phys::electrons::linear::{solve, solve_with_gradient, Inverse, Periodic, Set
 use phys::electrons::molecule::{use_basis, Molecule};
 use std::io::Write;
 
-/// The waves asked for, for a cell of these sides.
-fn waves_of(said: &str, sides: [f64; 3]) -> Vec<[f64; 3]> {
+/// How many waves along each side are no further apart than `apart`: the planes a side goes between say how far they are.
+fn no_further(apart: f64, cell: &Cell) -> [usize; 3] {
+    cell.apart().map(|a| (2.0 * std::f64::consts::PI / (a * apart) - 1e-9).ceil().max(1.0) as usize)
+}
+
+/// The waves asked for, for this cell.
+fn waves_of(said: &str, cell: &Cell) -> Vec<[f64; 3]> {
     if said == "none" {
         return Vec::new();
     }
@@ -31,10 +37,11 @@ fn waves_of(said: &str, sides: [f64; 3]) -> Vec<[f64; 3]> {
     let times: [usize; 3] = if let Some(apart) = times.strip_prefix("apart:") {
         let apart: f64 = apart.parse().unwrap();
         let whole = if by == "half" { 1.0 } else { 2.0 };
-        let mut times = sides.map(|a| (2.0 * std::f64::consts::PI / (a * whole * apart) - 1e-9).ceil().max(1.0) as usize);
+        let mut times = no_further(whole * apart, cell);
         // With an odd number along every side one wave is its own opposite, which none may be (below).
         if by == "half" && times.iter().all(|n| n % 2 == 1) && times != [1; 3] {
-            let k = (0..3).min_by(|&a, &b| sides[a].total_cmp(&sides[b])).expect("three");
+            let between = cell.apart();
+            let k = (0..3).min_by(|&a, &b| between[a].total_cmp(&between[b])).expect("three");
             times[k] += 1;
         }
         times
@@ -61,14 +68,14 @@ fn main() {
     let (said, only) = (&a[6], &a[7..]);
     let forces = std::env::var_os("FORCES").is_some();
     let relativistic = common::relativistic();
-    let mut cells: Vec<(String, [f64; 3], Vec<(u32, [f64; 3])>)> = Vec::new();
+    let mut cells: Vec<(String, Cell, Vec<(u32, [f64; 3])>)> = Vec::new();
     for line in text.lines() {
         let w: Vec<&str> = line.split_whitespace().collect();
         let three = |w: &[&str]| -> [f64; 3] { std::array::from_fn(|k| w[k].parse().expect("a number")) };
         match w.first() {
             None => {}
             Some(x) if x.starts_with('#') => {}
-            Some(&"cell") => cells.push((w[1].to_string(), three(&w[2..]), Vec::new())),
+            Some(&"cell") => cells.push((w[1].to_string(), if w.len() > 5 { Cell::leaning(three(&w[2..]), three(&w[5..])) } else { Cell::of(three(&w[2..])) }, Vec::new())),
             Some(z) => cells.last_mut().expect("a cell first").2.push((z.parse().expect("an element"), three(&w[1..]))),
         }
     }
@@ -80,7 +87,7 @@ fn main() {
     }
     let asked = std::env::var("DENSER").map_or(String::new(), |d| format!(" denser {d}"));
     let head = format!("{tolerance:e} {cut} {width} {} {said}{}{asked}", a[5], if relativistic { " relativistic" } else { "" });
-    for (name, sides, atoms) in &cells {
+    for (name, cell, atoms) in &cells {
         if !only.is_empty() && !only.contains(name) {
             continue;
         }
@@ -93,21 +100,21 @@ fn main() {
         let mut p = Molecule { z: atoms.iter().map(|x| x.0).collect(), positions: atoms.iter().map(|x| x.1).collect(), charge: 0, unpaired: 0 }.problem_of(Functional::Pbe, None, None, relativistic);
         p.without_primitives_below(cut);
         (p.radial, p.theta, p.sizes) = (grid[0], grid[1], vec![2.0; n]);
-        let ways = waves_of(said, *sides);
+        let ways = waves_of(said, cell);
         let denser: Vec<(String, Vec<([f64; 3], f64)>)> = std::env::var("DENSER").unwrap_or_default().split_whitespace().map(|d| {
             let (times, by) = d.split_once('@').expect("i,j,k@q");
-            let times: Vec<usize> = match times.strip_prefix("apart:") {
-                Some(apart) => sides.iter().map(|a| (2.0 * std::f64::consts::PI / (a * apart.parse::<f64>().unwrap()) - 1e-9).ceil().max(1.0) as usize).collect(),
-                None => times.split(',').map(|x| x.parse().unwrap()).collect(),
+            let times: [usize; 3] = match times.strip_prefix("apart:") {
+                Some(apart) => no_further(apart.parse().unwrap(), cell),
+                None => times.split(',').map(|x| x.parse().unwrap()).collect::<Vec<_>>().try_into().expect("three"),
             };
             let of: Vec<(f64, [f64; 3])> = atoms.iter().map(|(z, x)| (*z as f64, *x)).collect();
-            (d.to_string(), standing([times[0], times[1], times[2]], by.parse().unwrap(), *sides, &of))
+            (d.to_string(), standing(times, by.parse().unwrap(), cell, &of))
         }).collect();
         assert!(denser.len() < 2, "one finer grid a solve");
         let settings = Settings {
             inverse: Inverse::WithoutRedundant(1e-8),
             grid_coulomb: Some(PoissonSpec { radial: grid[0], theta: grid[1], lmax: grid[2], matrix_radial: grid[0], ..PoissonSpec::default() }),
-            periodic: Some(Periodic::new(Cell::of(*sides), 1.5)),
+            periodic: Some(Periodic::new(*cell, 1.5)),
             waves: ways.clone(),
             smearing: width,
             together: !ways.is_empty() && std::env::var_os("APART").is_none(),

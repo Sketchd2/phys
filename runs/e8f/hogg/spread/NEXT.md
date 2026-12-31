@@ -3,10 +3,9 @@
 **31 December 2026, 07:52 AEST: water with rev-vdW-DF2, relativity and the finer basis boils at 393.2 +- 1.6 K and freezes at 346 +- 7** (measured 372.8 and 273.15). Written up in `../cheaper.md`,
 "What came of it". It is no better than vdW-DF2 at boiling and as far off at freezing on the other side, so **the engine's defaults stay as they are**.
 
-Waiting on the owner (asked 31 December, 07:55 AEST):
+**Plumb's five, answered 31 December, 11:35 AEST: go on through the three stages, methanol for the blind one, 3 K the target, the list of what is outside influence stands** (PLAY.md section 7, E14). Nobody looks up anything measured of methanol till its answer is pushed. Stage 1: Plumb times the groups of three, pushes the lists and one command, and December hands them to the helpers.
 
-- **Plumb's five** (`../blind-match.md`, end of section 6; report merged 31 December, 09:50 AEST), the first of all whether how strongly molecules hold is to be worked out in four parts instead of a functional being chosen. The blind trial foretold 394.8 K for water and 250.9 for ammonia
-  (measured 373.1 and 239.8). The other molecules wait on this; stage 1, 2 to 3 days of one machine, begins at a yes and can be split among helpers.
+Waiting on the owner: nothing (31 December, 12:35 AEST). Four faults found today are to be mended, the owner's yes: **the light** a node gets (December: no cap; the star and the distance, "plus atmospheric scattering"), and Pebble's three: `solvers::gravity`'s relativity (first), planets that leave their orbits when their star is too much for a frame (with item 14), and the heat of crushed rock (pores and rubbing, the law brought first). **"Yes, add the experiment mode"** is built: `World::experiment`, on the local branch `experiment` (scratchpad's `exp`), with the frame timing's mending under it.
 
 Answered: **Bell's seven, 31 December: agreed to, if they follow the axioms and what is derived is then locked, so that experiments can be repeated** (PLAY.md section 7, E11). Bell has been told what that changes.
 
@@ -18,11 +17,15 @@ The owner, 31 December, 11:15 AEST: the two October scan tools pass over and say
 
 Under way:
 
-- **Tin's curve cells on this machine**: `sh runs/e8f/heavy/tin/one.sh PROGRAM curves-2.txt NAME 1e-4 0.1 0.01 200,16,12` for w30-0.58, w28-0.58 (begun 09:57 AEST); results in `runs/e8f/heavy/tin/curves-2.txt`, told to Bell. The cell to time, `m13` of `law/sn-1.txt`, went to helper 5 at 10:33 AEST (`runs/e8f/heavy/law/sn-solved.txt` on `claude/spread-5`); the other 34 of tin are shared out when its time is known.
+- **Tin's first 34 cells** in five shares, about 3 hours each (`turn-sn.sh N`, `claude/copper-tin` at `d1ecf7a8`, results in `runs/e8f/heavy/law/solved-sn/N.txt`): 1 on helper 5 since 11:30 AEST, then 2 on helper 2, 3 on 6, 4 on 4, 5 on 1, each when its copper or curve cells are done.
+- **The frame timing's mending and the experiment mode** are on the local branch `experiment` and merged when the whole suite has passed on it (`suite3` in the scratchpad, begun 11:55 AEST). The suite on slanted boxes passed: 814, and the three known failures.
+- **Plumb** makes the threes cheaper before sharing out: lists expected 15:30 to 17:30 AEST. **Pebble**: slow hits, then the electrons' solver with slanted boxes, then the orbit solver's missing parts.
 
 - **Bell's `claude/copper-tin` (to `1e4c1c2c`) and Pebble's `claude/orbits` (to `89acfacd`) are merged and pushed** (31 December, 08:20 AEST). The whole suite on it: 800 passed, 13 passed over, 6 failed: the three known, the two October scan tools, and
   `frames_stay_within_budget`, which is not the merge's: run alone, turn about, it failed 6 of 8 without the merge and 4 of 8 with it (planned frames of 124 ms against 75 taken; the plan is right, 73 against 73, when it passes). Told to the owner, whose it is to say when it is seen to.
   `solvers::orbits` is not chosen by `advance_node`: it has neither the post-Newtonian terms nor the retardation of the step there, so whether it is to is the owner's.
+
+**Copper's 35 cells are all solved and settled**, 31 December, 11:43 AEST; Bell gathers and teaches. How they were shared out is below.
 
 ## After water's last boxes: Bell's copper cells
 

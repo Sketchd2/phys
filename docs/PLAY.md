@@ -5606,6 +5606,28 @@ the start of the phase, ahead of the renderer**. In order:
      coupling. Whether hot iron, whose spins are in disorder above some 1,040 K and
      are still there, can be had from cells with the spins up and down at random is
      to be measured when it is reached.
+   - **E14, how strongly molecules hold each other is worked out, and no functional
+     is chosen for it.** *The owner, 2026-12-31: "go ahead through those 3 steps, and
+     use methanol for the new substance. The definition of 'cheating' you gave is
+     accurate too. And within 3K across the different compounds is a good target."*
+     *Why:* two functionals that boil water alike (392 and 393 K, measured 373)
+     freeze it 120 K apart, and choosing the one that lands right is being told the
+     answer. The report is `runs/e8f/hogg/blind-match.md`: a trial that chose blind
+     foretold 395 K for water and 251 for ammonia (measured 373 and 240), and found
+     that all seven functionals make a molecule too cheap to stretch, by the same
+     amount, which comparing them can never show.
+     *What it is:* a functional only moves the molecules; the hold is put on the
+     finished boxes in four parts by methods with no constant fitted: the molecule
+     itself, two at a time, what many do together, and the dispersion of three.
+     *Not allowed, and settled:* a measured property of anything, or a constant
+     fitted to molecules, used to choose, weigh or tune; constants of exact theory
+     are allowed (the report's section 1).
+     *The three stages:* water and ammonia, no longer blind; ice, and ammonia's
+     crystal; then **methanol, blind**: its rule, settings and answer are pushed
+     before anybody opens a table. *Done when:* the compounds boil within 3 K, with
+     the error stated beforehand holding the truth. One degree stays the aim. What
+     comes after, a tenfold speed-up first of all, is decided on how methanol comes
+     out. *Not in it:* metals, which have no molecules to take apart (E11, E12).
    - **E13, which crystal a substance takes, found and not given.** *The owner,
      2026-12-31: "We should try to figure out the crystals structure ourselves."*
      (Numbered after E12 and put before E11, which stands on it.) *Why:* a crystal's
@@ -5727,6 +5749,23 @@ the start of the phase, ahead of the renderer**. In order:
      experiment mode"), which does the same work each frame on any machine. *To be settled when it is built:* what becomes of
      the energy in a substance whose rule changes under it, which has to stay in the
      books.
+     **Where two grains meet is part of the metals' strength** (*the owner to Bell,
+     2026-12-31: "For metals, a simple repeating box may be insufficient. We may
+     need to figure out how the forces work where two grains meet, so we may need a
+     few different options in the repeating boxes, to simulate a seam", and of the
+     boxes then laid out: "Add those to the metal strength step"*): pure copper,
+     pure tin, copper with tin in it, a seam of copper and copper, and the same seam
+     with tin in it, the grains' angles drawn and not picked. After the crystals are
+     found (E13). It bears on strength, and in part on conduction; not on melting or
+     boiling.
+     **And the crystals copper and tin make together are in** (*the owner to Bell,
+     2026-12-31: "Make sure the mixed ones are on the list, along with those brittle
+     crystals too, as that affects the final values for solid bronze"*), in place of
+     the plan's fifth recommendation, which left them out: found by the search at
+     each simple proportion, how much of each there is, their strength, and their
+     seams with copper's crystal. One is said to repeat only after some 400 atoms,
+     which random starts will not find; if what is tried first fails the owner is
+     asked.
      *What is stored:* **the melting and boiling points as formulas per compound,
      which the world uses without ever running the molecular simulation** - the
      'derive once, store the shortcut' axiom, at intern and memoised by the
@@ -5883,7 +5922,7 @@ the start of the phase, ahead of the renderer**. In order:
    1 m and 50 km alike. So a hit well under the speed of sound (8.3 km/s) already
    heats deep, by crushing and shearing and not by a shock, and the depth goes
    by the speed over that of sound. Below some 0.3 km/s the depth is that run's
-   own coarseness and an upper bound. (*Wanted, the owner, 2026-12-31: to be looked into.*) Of two unequal rocks, 1 to 4 in radius, the
+   own coarseness and an upper bound. (*Wanted, the owner, 2026-12-31: to be looked into.* Run again the same day to the end of the hit, which a slow one reaches only after some radii over its speed: half and nine tenths of the heat within 0.2 to 0.3 and 0.8 to 0.9 radii at 0.1 km/s, 0.36 and 0.93 at 0.3, 0.4 and 1.0 at 1, 0.5 and 1.1 at 3. **These take the place of the slow rows above.** They hardly move with fineness or damping. How much of the motion is lost is not settled at 1 and 3 km/s, and 66 to 98% of the heat is the arithmetic's damping: what loses it in a rock, rubbing between grains and the closing of the pores that crushing opened, is a law still to be decided.) Of two unequal rocks, 1 to 4 in radius, the
    small one took 24% of the heat with 1/65 of the mass, so sharing it by heat
    capacity is wrong too. (Two faults in those runs' gravity were mended
    later; it was off in these, and the four at 1 m run again came out the same.) A thing to check a law with, not to fit one to.
@@ -5953,8 +5992,80 @@ the start of the phase, ahead of the renderer**. In order:
    over to it."* `src/solvers/orbits.rs` is built and tested and not chosen by
    anything. *What it lacks of what the step in its place has:* the first
    relativistic corrections, and that a pull is late by the time light takes. When
-   it has both, and agrees with that step where the two should agree, the engine
-   chooses it for such nodes, with the whole suite run on the change.
+   it has both, the engine chooses it for such nodes, with the whole suite run on
+   the change. *Found on the way, 2026-12-31, and mended with it at the owner's
+   word:* the step in its place has its relativity wrong. A part of a pull's
+   lateness is kept that general relativity has not, and gives Mercury 9.1e-5 of
+   its orbit's energy every turn; and the correction that turns an orbit has its
+   sign the wrong way about and wants a term (14 arc seconds a century for 43). So
+   what this is held to is the textbook and Mercury and not that step. And a planet
+   whose star has more to do than a frame holds is carried for the whole frame and
+   pulled for the part that was solved, and leaves its orbit: it must not.
+
+15. **A disc of rocks is a node of smaller nodes, each looked at when something in
+   it is due.** *The owner, 2026-12-31: "The disc should be made of sub nodes, and
+   processed optimally through that. We should be able to calculate within the node
+   the next expected internal reaction, and when it gets close enough to another
+   node to affect each other. We already have code to handle objects leaving a
+   node, so that should help too".* *Why:* the discs of the planet runs are one
+   list of rocks. In 102 s of computing 100 rocks went 8,227 years, 300 went 202 and
+   1,000 went 4. Not on hits, as was first thought: with none worked out 300 rocks
+   go no faster, for the zones in which a close pair takes small steps are so wide at
+   a step of four days that they chain, and all of them go at the quickest pair's.
+   *What it is:* each node says when the next thing in it is due (two of its rocks
+   near enough to matter) and when it will itself be near enough to another node
+   for either to feel it; until then it is carried in closed form, and nothing is
+   spent on it. The rule is Phase 5's, that what is stable is clocked slowly and an
+   event wakes what it concerns (`World::at_rest`, `wake_around`), with the time of
+   the event foretold; a rock that leaves its node is a crossing (D16), and nodes
+   split and merge as they do now.
+   *What it has to get right:* the foretelling holds only while the orbits do, and
+   the slow pull of everything else bends them, so it carries how long it is good
+   for and is made again; what a node does to a far one is its mass as a whole; and
+   rocks at different distances from their star go round at different speeds, so a
+   clump of them is drawn out along its orbit within some turns: which rocks belong
+   together (a clump, or a band round the star) is to be measured and not assumed.
+   *What to hold it against:* the same disc done rock by rock, in how many bodies
+   are left, their masses and orbits and the energy's drift, over several draws,
+   since no two runs of a disc agree rock by rock; and the years a second at 100,
+   300 and 1,000 rocks.
+   *Measured first* (the planet session, the same day, 2.5 Earths between 0.7 and
+   1.0 AU): **a foretold meeting stays true for about a year**, for rocks so heavy
+   bend each other's orbits by a pair's own hold within one to three; so what is
+   due is foretold anew every long step, and lighter rocks should hold longer. And
+   **who belongs together is a band round the star** past some years, nine tenths of
+   the pairs that met having begun within 6 to 10 holds of each other in distance
+   and anywhere in angle; within a year it is neighbours. *The order from that:* the
+   solver picks its long step by what it costs (five times faster at 300 already);
+   each close pair at its own pace; bands as nodes; and a close group as a node for
+   as long as it is one.
+
+16. **Each rock of a disc is made of what condensed where it formed.** *The owner to
+   the planet session, 2026-12-31: "can they have different compositions, like a
+   real stellar disc? The earth is not 100% silica after all"; put on the plan at
+   the owner's word the same day.* *What it is:* a rock carries its mixture (D17),
+   and a merger adds them. What it begins with follows from how hot the disc was at
+   its distance, by what is solid there, and not from a list of what rocks are like.
+   The solver for hits takes a material for each of its pieces, so that iron sinks
+   through melted rock by its own weight and a core forms with no rule for one.
+   *What it needs:* iron (E12); a magnesium silicate, which the engine has not (it
+   has iron, silica, calcium carbonate, water and cellulose), with its melting and
+   boiling (E11's oxides); and when each substance goes from vapour to solid at a
+   disc's thin pressures, which is E11's sublimation curve. *Order:* before the
+   planet run that is meant to be kept.
+
+17. **Ores.** *The owner to the planet session, 2026-12-31: "Also need to figure out
+   things like ore veins etc, during the planets formation"; put on the plan with
+   item 16.* Most of an ore is made after its planet: melt that sets one mineral
+   at a time as it cools, and hot water through cracks that takes metal up in one
+   place and drops it in another. *What it is:* the planet keeps how much of each
+   element it has and where (core, mantle, crust), which item 16 gives it; those two
+   laws move them; and what is left is in the node's description (item 12), so that
+   a vein is there when somebody digs and is the same vein each time. *What is
+   there:* what dissolves in what (`chem`), conduction, and breaking. *What is
+   not:* flow through cracks, and settling out of a melt. No table of where ores
+   are found. *Order:* after items 11 to 13. Phase 12's smiths need copper, tin and
+   iron to be somewhere.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
