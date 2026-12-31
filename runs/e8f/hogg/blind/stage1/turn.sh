@@ -5,9 +5,10 @@
 N=$1; cd "$(git rev-parse --show-toplevel)" || exit 1
 H=runs/e8f/hogg/blind/stage1; B=$(git branch --show-current); R=target/release/examples; mkdir -p $H/results
 exec 9> /tmp/stage1-$N.lock; flock -n 9 || { echo "already running"; exit 0; }
+export PARTS=/tmp/stage1-parts; mkdir -p $PARTS   # a long group keeps each part as it is through
 BEGAN=$SECONDS; ROOM=$((${MINUTES:-112} * 60)); KEPT=/tmp/stage1-$N.longest; touch $KEPT
 cargo build --release --example blind_reference --example blind_partners 9>&- 2>&1 | tail -1
-long() { local w; w=$(awk -v k="$1" '$1==k && $2>m {m=$2} END {if (m) print int(1.3*m)}' $KEPT); [ -n "$w" ] && echo $w && return; case $1 in *full*) echo 6000;; *) echo 2400;; esac; }
+long() { local w; case $1 in *full*) echo 1800; return;; esac; w=$(awk -v k="$1" '$1==k && $2>m {m=$2} END {if (m) print int(1.3*m)}' $KEPT); echo "${w:-2400}"; }
 push() { for _ in 1 2 3 4 5; do git push -q origin HEAD:$B 2>/dev/null && return; git fetch -q origin $B 2>/dev/null && git merge -q --no-edit FETCH_HEAD >/dev/null 2>&1; sleep 3; done; echo "not pushed yet"; }
 left=0
 while read -r name each what id; do

@@ -1,0 +1,4 @@
+group p010 molecules 2 basis top3 functions 292
+part 01 converged true hf -152.1206743745 mp2 -0.5397577645 same-spin -0.1331645540 seconds 27.2 1.3
+part 1 converged true hf -76.0573477403 mp2 -0.2698155966 same-spin -0.0660059997 seconds 11.2 0.7
+part 0 converged true hf -76.0576190754 mp2 -0.2675690572 same-spin -0.0655290152 seconds 11.6 0.7
