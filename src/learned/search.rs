@@ -217,7 +217,11 @@ pub fn search(of: &(dyn Fn(&Arrangement) -> Answer + Sync), way: &Way, kinds: &[
     found.crystals.sort_by(|a, b| a.energy.total_cmp(&b.energy));
 }
 
-/// [`search`] with one `unit` of atoms in a box, then two, and on until two sizes running have found nothing lower or `most` are in it. Beside what was found, how
+/// The atoms a search looks at in one box at least, before it may stop. Chosen by hand, the one number here that is.
+const LEAST_LOOKED: usize = 4;
+
+/// [`search`] with one `unit` of atoms in a box, then two, and on until two sizes running have found nothing lower or `most` are in it. It does not end before
+/// [`LEAST_LOOKED`] atoms, nor before twice as many as the lowest crystal so far repeats by: one that needs more atoms may hide behind one that needs few. Beside what was found, how
 /// many units were looked at last and whether it ended by itself.
 pub fn grow(of: &(dyn Fn(&Arrangement) -> Answer + Sync), way: &Way, unit: &[usize], starts: usize, most: usize) -> (Found, usize, bool) {
     let mut found = Found::default();
@@ -227,7 +231,8 @@ pub fn grow(of: &(dyn Fn(&Arrangement) -> Answer + Sync), way: &Way, unit: &[usi
         search(of, way, &unit.repeat(many), starts, &mut found);
         let now = found.crystals.first().map_or(f64::INFINITY, |c| c.energy);
         idle = if now < before - way.energy { 0 } else { idle + 1 };
-        if idle == 2 && now.is_finite() {
+        let enough = found.crystals.first().map_or(usize::MAX, |c| LEAST_LOOKED.max(2 * c.at.at.len()));
+        if idle >= 2 && many * unit.len() >= enough {
             return (found, many, true);
         }
     }
@@ -317,13 +322,17 @@ mod tests {
 
     /// Atoms that hold each other two by two, by a law whose rest is 5 bohr apart, gone smoothly by `REACH`.
     fn pulled(a: &Arrangement) -> Answer {
+        pulled_within(a, REACH)
+    }
+
+    fn pulled_within(a: &Arrangement, reach: f64) -> Answer {
         let one = |r: f64| {
-            let (x, t) = ((-1.2 * (r - 5.0)).exp(), 1.0 - (r / REACH).powi(2));
+            let (x, t) = ((-1.2 * (r - 5.0)).exp(), 1.0 - (r / reach).powi(2));
             let (e, de) = (0.02 * (x * x - 2.0 * x), 0.02 * -2.4 * (x * x - x));
-            (e * t * t, de * t * t - e * 4.0 * t * r / (REACH * REACH))
+            (e * t * t, de * t * t - e * 4.0 * t * r / (reach * reach))
         };
         let mut out = Answer { forces: vec![[0.0; 3]; a.at.len()], ..Answer::default() };
-        for p in pairs(a, REACH) {
+        for p in pairs(a, reach) {
             let r = p.d.iter().map(|x| x * x).sum::<f64>().sqrt();
             let (e, de) = one(r);
             out.energy += e;
@@ -368,8 +377,8 @@ mod tests {
         let grown = |by: f64| { let mut b = a.clone(); b.edge *= 1.0 + by; b.at.iter_mut().flatten().for_each(|x| *x *= 1.0 + by); pulled(&b).energy };
         assert!(((grown(h) - grown(-h)) / (2.0 * h) - pulled(&a).stretch).abs() < 1e-6);
         let (found, size, ended) = grow(&pulled, &way(), &[0], 24, 6);
-        // One atom makes the one packing, two the other, and three and four nothing lower than either.
-        assert!((3..6).contains(&size) && ended, "{size} {ended}");
+        // The lowest takes two atoms, so three and four are looked at, find nothing lower and end it.
+        assert_eq!((size, ended), (4, true));
         for c in found.crystals.iter().take(6) {
             println!("{:.7} room {:.2} met {} with {} atoms", c.energy, c.room, c.met.len(), c.at.at.len());
         }
@@ -388,6 +397,17 @@ mod tests {
         let (again, once) = (some(2), some(2));
         assert_eq!(again.crystals.iter().map(|c| (c.energy.to_bits(), c.met.clone())).collect::<Vec<_>>(), once.crystals.iter().map(|c| (c.energy.to_bits(), c.met.clone())).collect::<Vec<_>>());
         assert_ne!(start(&way(), &[0, 0], false, 3), start(&Way { seed: 2, ..way() }, &[0, 0], false, 3));
+    }
+
+    /// Where one atom makes the lowest it is still not done at three; and where the lowest takes four, not before eight.
+    #[test]
+    fn it_does_not_stop_too_soon() {
+        // Felt no further than the nearest, both packings are one energy, and the one of one atom is found first and stays the lowest.
+        let near = |a: &Arrangement| pulled_within(a, 6.5);
+        let (found, size, ended) = grow(&near, &way(), &[0], 6, 5);
+        assert_eq!((found.crystals[0].at.at.len(), size, ended), (1, 4, true));
+        let (_, size, ended) = grow(&|a: &Arrangement| { let mut e = pulled(a); if a.at.len() >= 4 { e.energy -= 0.01 * a.at.len() as f64 } e }, &way(), &[0], 2, 7);
+        assert_eq!((size, ended), (7, false));
     }
 
     /// Under a pressure a crystal comes to rest where its own push outwards is that pressure, and its energy holds the pressure's work.

@@ -55,14 +55,14 @@ struct Here {
 impl Together {
     /// Of the cell's own functions `basis`, each once, on `grids`.
     pub fn new(basis: &Basis, cell: &Cell, grids: &[&Grid]) -> Together {
-        let still = Cell::of(cell.lengths);
+        let still = cell.still();
         let extents: Vec<_> = grids.iter().map(|g| periodic::extent(g)).collect();
         let edge = |far: fn(f64, f64) -> f64, of: fn(&([f64; 3], [f64; 3])) -> [f64; 3]| -> [f64; 3] { std::array::from_fn(|k| extents.iter().map(|e| of(e)[k]).reduce(far).expect("a grid")) };
         let images = periodic::box_basis(basis, &still, edge(f64::min, |e| e.0), edge(f64::max, |e| e.1));
         // Which of the cell's shells each is an image of, by its first function.
         let first: std::collections::HashMap<usize, usize> = basis.offsets.iter().take(basis.shells.len()).enumerate().map(|(s, o)| (*o, s)).collect();
         let of: Vec<usize> = (0..images.basis.shells.len()).map(|i| first[&images.cell_function[images.basis.offsets[i]]]).collect();
-        let away = images.basis.shells.iter().zip(&of).map(|(s, of)| std::array::from_fn(|k| ((s.centre[k] - basis.shells[*of].centre[k]) / cell.lengths[k]).round())).collect();
+        let away = images.basis.shells.iter().zip(&of).map(|(s, of)| cell.index(std::array::from_fn(|k| s.centre[k] - basis.shells[*of].centre[k]))).collect();
         let on = grids.iter().map(|grid| {
             let batches = Batches::of_at_most(PIECE, &images.basis, grid);
             let pieces = batches.batches.iter().map(|b| {
