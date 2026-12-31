@@ -193,6 +193,8 @@ pub struct Node {
     /// The atmosphere this node is, if it is one: where it stands. See
     /// `ocean::Atmosphere`.
     pub atmosphere: Option<crate::ocean::Atmosphere>,
+    /// The piece of the gas round a young star that this node is, if it is one.
+    pub disc: Option<Box<crate::disc::Piece>>,
     /// The world instant this node's *motion* has been carried to, s.
     ///
     /// **Not the same clock as `time`**, which is how far the node's contents
@@ -324,11 +326,11 @@ impl Node {
     /// not, against a reported `structural_parts` of 510 — the same split, from
     /// the half that survives a round trip.
     /// Whether this node's contents are a description of the fluid it is —
-    /// a sea's grid, an atmosphere's profile, a sheet's columns — rather than
+    /// a sea's grid, an atmosphere's profile, a sheet's columns, a ring of a star's disc — rather than
     /// a drawing: it is never drawn as bodies, and its parent's solve leaves
     /// it out. Not a kind of node: any node may carry one.
     pub fn carries_fluid(&self) -> bool {
-        self.ocean.is_some() || self.sheet.is_some() || self.atmosphere.is_some()
+        self.ocean.is_some() || self.sheet.is_some() || self.atmosphere.is_some() || self.disc.is_some()
     }
 
     pub fn structural_mask(&self) -> Option<Vec<bool>> {
@@ -575,6 +577,7 @@ impl Tree {
             ocean: None,
             sheet: None,
             atmosphere: None,
+            disc: None,
             carried: 0.0,
             round: None,
             turning: Vec3::ZERO,
@@ -1155,6 +1158,7 @@ impl Tree {
             ocean: None,
             sheet: None,
             atmosphere: None,
+            disc: None,
             carried: self.nodes[i.get()].time,
             round: None,
             turning: Vec3::ZERO,
@@ -3354,6 +3358,7 @@ impl Tree {
             ocean: None,
             sheet: None,
             atmosphere: None,
+            disc: None,
             carried: time,
             round: None,
             turning: Vec3::ZERO,
@@ -3927,6 +3932,7 @@ impl Tree {
             ocean: None,
             sheet: None,
             atmosphere: None,
+            disc: None,
             carried: n.carried,
             // It goes round what the one it is put above went round.
             round: n.round,

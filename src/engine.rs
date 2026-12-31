@@ -1739,6 +1739,7 @@ impl World {
         // Before anything is solved: a solve may carry its own node on to the
         // frame's instant, and what it goes round would never have its push.
         self.go_round(horizon);
+        self.flow_discs(horizon - self.time);
         let tasks = self.survey(horizon);
         let bytes = self.tree.detail_bytes();
         let plan = self.budget.plan(tasks, bytes);
@@ -5733,16 +5734,32 @@ impl World {
     /// all from under it. That is day and night, and the seasons, and none of them is written down anywhere.
     pub fn starlight(&self, idx: NodeIdx) -> f64 {
         let ground = self.stands_on(idx);
-        let mut star = match ground {
-            Some(p) => self.tree.nodes[p.get()].parent,
-            None => self.tree.nodes[self.tree.nodes[idx.get()].parent.get()].parent,
-        };
+        // What shines: everything above but its own parent, whose light is counted apart,
+        // and what goes beside any of them in a system of stars and worlds, where the
+        // star is one of those and holds none of them.
+        let mut stars = Vec::new();
+        let mut below = ground.unwrap_or(idx);
+        let mut up = self.tree.nodes[below.get()].parent;
+        while !up.is_none() {
+            let n = &self.tree.nodes[up.get()];
+            if ground.is_some() || below != idx {
+                stars.push(up);
+            }
+            if n.tier <= crate::units::Tier::Stellar {
+                // Everything warm shines. What gives less than a ten-thousandth of the brightest beside it is left
+                // out, or a thousand rocks would each be lit by a thousand.
+                let shines = |c: NodeIdx| if c.is_none() || c == below || !self.tree.nodes[c.get()].alive { 0.0 } else { self.tree.nodes[c.get()].matter.luminosity };
+                let most = n.children.iter().map(|c| shines(*c)).fold(0.0, f64::max);
+                stars.extend(n.children.iter().copied().filter(|c| shines(*c) > 1e-4 * most));
+            }
+            (below, up) = (up, n.parent);
+        }
         let mut light = 0.0;
-        while !star.is_none() {
+        for star in stars {
             let s = &self.tree.nodes[star.get()].matter;
             let (shines, r) = (s.luminosity, s.radius);
             if shines > 0.0 && r > 0.0 {
-                let to = self.tree.offset_from(star, idx, crate::math::Vec3::ZERO).value.scale(-1.0);
+                let to = self.tree.separation(star, crate::math::Vec3::ZERO, idx, crate::math::Vec3::ZERO).value.scale(-1.0);
                 let far = to.norm().max(r);
                 let bare = shines / (4.0 * std::f64::consts::PI * far * far);
                 // How hot its surface is by what it sends out, for a star's own temperature is that of its inside.
@@ -5762,7 +5779,6 @@ impl World {
                         }
                     };
             }
-            star = self.tree.nodes[star.get()].parent;
         }
         light
     }
@@ -7385,7 +7401,7 @@ impl World {
         // Its free bodies, and its sea and its air, which go with the ground
         // they are on.
         let goes_with = |c: NodeIdx| {
-            !c.is_none() && self.tree.nodes[c.get()].alive && (self.tree.nodes[c.get()].ocean.is_some() || self.tree.nodes[c.get()].atmosphere.is_some())
+            !c.is_none() && self.tree.nodes[c.get()].alive && (self.tree.nodes[c.get()].ocean.is_some() || self.tree.nodes[c.get()].atmosphere.is_some() || self.tree.nodes[c.get()].disc.is_some())
         };
         let (takers, mass): (Vec<(usize, f64, Vec3)>, f64) = {
             let n = &self.tree.nodes[idx.get()];

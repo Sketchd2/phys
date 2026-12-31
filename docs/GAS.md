@@ -1,6 +1,8 @@
 # The gas of a young star's disc: what can be derived, what others fit, what it costs
 
-*For item 20 of `PLAY.md`, 31 December 2026. Nothing here is built. Numbers marked (r) are reckoned by
+*For item 20 of `PLAY.md`, 31 December 2026. **Built so far** (`src/disc.rs`, `tests/disc.rs`, `tests/disc_world.rs`): rings as nodes beside the star,
+their thickness, headwind and slow-grain drag, grains drifting with the gas taking their turning, their weight on what goes round, saving, and what the viewer is sent.
+Not built: what stirs the gas, what warms it, sectors, grains settling or sticking, drag on rocks. Numbers marked (r) are reckoned by
 `docs/experiments/disc-gas.py`, not simulated: a sun's mass and light, 0.07 suns of gas spread as 1/r out to 60 AU.*
 
 ## Two things to know first
