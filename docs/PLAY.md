@@ -6040,6 +6040,15 @@ the start of the phase, ahead of the renderer**. In order:
    solver picks its long step by what it costs (five times faster at 300 already);
    each close pair at its own pace; bands as nodes; and a close group as a node for
    as long as it is one.
+   *As it is to be built* (2026-12-31, the planet session's design): each rock has a
+   clock of its own, a power of two of the disc's shortest step, by its own years a
+   turn, and two of different clocks pull at the quicker one's moments. Reckoned for
+   1,000 rocks: nothing gained between 0.7 and 1.0 AU, 2 to 3 times from 0.3 to 3, 8
+   to 24 from 0.3 to 30. The sub-nodes are **rings of the disc, by place**, as a sea
+   and an air are shells: each holds its gas (item 20) and the dust and small stones
+   too many to follow. A rock large enough to matter to its neighbours is the star's
+   and is followed by itself, asking the ring it passes through for its drag; one on
+   a stretched orbit would else cross edges twice a turn for nothing.
 
 16. **Each rock of a disc is made of what condensed where it formed.** *The owner to
    the planet session, 2026-12-31: "can they have different compositions, like a
