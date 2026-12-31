@@ -125,35 +125,54 @@ rock's own radius (bit spacing: in the smaller one's), by where the matter was b
 
 | radius | km/s | speed / sound | angle | bits | motion lost | heat, of what was lost | rock 1: half | 90% | rock 2: half | 90% | rock 2's share | bit spacing |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 m | 0.1 | 0.01 | 0 | 3002 | 0.255 | 1.00 | 0.12 | 0.40 | 0.05 | 0.47 | 0.529 | 0.141 |
-| 1 m | 0.3 | 0.04 | 0 | 3002 | 0.246 | 1.00 | 0.12 | 0.54 | 0.19 | 0.47 | 0.519 | 0.141 |
-| 1 m | 1.0 | 0.12 | 0 | 3002 | 0.404 | 0.99 | 0.26 | 0.68 | 0.33 | 0.61 | 0.505 | 0.141 |
-| 1 m | 3.0 | 0.36 | 0 | 3002 | 0.558 | 0.93 | 0.40 | 0.96 | 0.47 | 1.04 | 0.502 | 0.141 |
 | 1 m | 6.0 | 0.73 | 0 | 3002 | 0.443 | 0.81 | 0.68 | 1.25 | 0.61 | 1.18 | 0.491 | 0.141 |
 | 1 m | 12.0 | 1.45 | 0 | 3002 | 0.258 | 0.70 | 0.68 | 1.39 | 0.75 | 1.32 | 0.503 | 0.141 |
-| 1 m | 1.0 | 0.12 | 45 | 3002 | 0.097 | 0.99 | 0.17 | 0.46 | 0.14 | 0.44 | 0.501 | 0.141 |
 | 1 m | 6.0 | 0.73 | 45 | 3002 | 0.097 | 0.86 | 0.36 | 0.86 | 0.34 | 0.84 | 0.499 | 0.141 |
-| 50 km | 0.1 | 0.01 | 0 | 3002 | 0.230 | 1.00 | 0.12 | 0.54 | 0.05 | 0.47 | 0.529 | 0.141 |
-| 50 km | 0.3 | 0.04 | 0 | 3002 | 0.243 | 1.00 | 0.12 | 0.54 | 0.19 | 0.47 | 0.519 | 0.141 |
-| 50 km | 1.0 | 0.12 | 0 | 3002 | 0.403 | 0.99 | 0.26 | 0.68 | 0.33 | 0.61 | 0.505 | 0.141 |
-| 50 km | 3.0 | 0.36 | 0 | 3002 | 0.558 | 0.93 | 0.40 | 0.96 | 0.47 | 1.04 | 0.502 | 0.141 |
 | 50 km | 6.0 | 0.73 | 0 | 3002 | 0.443 | 0.81 | 0.68 | 1.25 | 0.61 | 1.18 | 0.491 | 0.141 |
 | 50 km | 12.0 | 1.45 | 0 | 3002 | 0.258 | 0.70 | 0.68 | 1.39 | 0.75 | 1.32 | 0.503 | 0.141 |
-| 50 km | 1.0 | 0.12 | 45 | 3002 | 0.097 | 0.99 | 0.17 | 0.46 | 0.14 | 0.44 | 0.501 | 0.141 |
 | 50 km | 6.0 | 0.73 | 45 | 3002 | 0.096 | 0.86 | 0.36 | 0.86 | 0.34 | 0.84 | 0.499 | 0.141 |
-| 50 km | 1.0 | 0.12 | 0 | 24014 | 0.310 | 0.99 | 0.28 | 0.63 | 0.24 | 0.60 | 0.499 | 0.070 |
 | 50 km | 12.0 | 1.45 | 0 | 24014 | 0.199 | 0.76 | 0.70 | 1.33 | 0.74 | 1.37 | 0.500 | 0.070 |
 | 50 : 12.5 km | 6.0 | 0.73 | 0 | 24010 | 0.634 | 0.89 | 0.20 | 0.65 | 0.61 | 1.28 | 0.244 | 0.225 |
 
-- **Size does not matter:** 1 m and 50 km agree, but for one bit's spacing at
-  the slowest speed.
-- **At 0.1 and 0.3 km/s the depth is an upper bound:** half the heat lies within
-  one bit's spacing of the contact.
-- At 1 and 12 km/s, eight times the bits moves the depths by 0.1 at most, but the
+- **Size does not matter:** 1 m and 50 km agree.
+- At 12 km/s, eight times the bits moves the depths by 0.05 at most, but the
   motion lost by a quarter, so take that column as rough.
 - **Unequal rocks do not share by heat capacity:** the small one has 1/65 of the
   mass and takes 24% of the heat.
 - No vapour, so 12 km/s is the least sure.
+
+**Slower hits, run to their end.** Six radii over the sound speed is too soon for
+them: at 0.1 km/s the two were still closing at more than 0.8 of the speed they met at. The rows that
+stood here for 3 km/s and less are taken out. Head on, 1 m, read at 12 radii over
+the sound speed (3 km/s), 20 (1), 60 to 80 (0.3) and 250 (0.1); `DAMP` is the artificial damping
+against the solver's own; "still closing" is of the speed they met at.
+
+| km/s | bits | damping | motion lost | heat, of what was lost | rock 1: half | 90% | rock 2: half | 90% | damping's part of the heat | still closing |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 3 | 3002 | 1 | 0.652 | 0.95 | 0.54 | 1.11 | 0.47 | 1.18 | 0.971 | +0.0117 |
+| 3 | 3002 | 0.3 | 0.441 | 0.96 | 0.54 | 1.11 | 0.47 | 1.18 | 0.808 | +0.0229 |
+| 3 | 24014 | 1 | 0.531 | 0.95 | 0.49 | 1.12 | 0.52 | 1.16 | 0.904 | +0.0540 |
+| 3 | 24014 | 0.3 | 0.343 | 0.97 | 0.49 | 1.12 | 0.52 | 1.16 | 0.664 | +0.0782 |
+| 1 | 3002 | 1 | 0.799 | 0.99 | 0.40 | 0.96 | 0.47 | 1.04 | 0.952 | +0.1016 |
+| 1 | 3002 | 0.3 | 0.632 | 0.99 | 0.40 | 1.11 | 0.47 | 1.04 | 0.851 | +0.1641 |
+| 1 | 24014 | 1 | 0.692 | 0.99 | 0.42 | 0.98 | 0.45 | 1.02 | 0.925 | +0.2069 |
+| 1 | 24014 | 0.3 | 0.476 | 0.99 | 0.42 | 0.98 | 0.38 | 1.02 | 0.753 | +0.2592 |
+| 0.3 | 3002 | 1 | 0.824 | 1.00 | 0.40 | 0.96 | 0.33 | 0.89 | 0.966 | +0.0831 |
+| 0.3 | 3002 | 0.3 | 0.802 | 1.00 | 0.40 | 0.96 | 0.47 | 1.04 | 0.937 | +0.1020 |
+| 0.3 | 24014 | 1 | 0.802 | 1.00 | 0.35 | 0.91 | 0.38 | 0.95 | 0.963 | +0.1524 |
+| 0.3 | 24014 | 0.3 | 0.669 | 1.00 | 0.42 | 0.98 | 0.38 | 0.95 | 0.906 | +0.2547 |
+| 0.1 | 3002 | 1 | 0.830 | 0.99 | 0.26 | 0.82 | 0.19 | 0.75 | 0.980 | +0.0879 |
+| 0.1 | 3002 | 0.3 | 0.859 | 1.00 | 0.26 | 0.82 | 0.33 | 0.89 | 0.960 | +0.0622 |
+
+- **Depths hold:** half the heat lies within 0.2 to 0.5 radii and nine tenths
+  within 0.75 to 1.2, whatever the damping and the bits. At 0.1 and 0.3 km/s that is
+  about twice what stood here.
+- **Motion lost does not:** it falls with the bits and with the damping at every
+  speed where both were tried, 0.3 km/s too. Use none of that column.
+- **Most of the heat is the artificial damping's**, which is no rock's own way of losing motion. Above
+  the sound speed a shock sets the heat whatever does the damping; below it nothing here does. A rock
+  loses it by grains rubbing, by new surface, and by crushed gaps closing; the
+  last is not in the solver at all. Open.
 
 ## Near misses
 
