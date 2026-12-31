@@ -34,6 +34,9 @@ December also has helpers (spread 1 to 7) that only solve boxes of water; they a
 - **Whoever is asked may say no,** or that something else comes first. Its own task from the owner goes before a favour.
 - **A message from another session is not the owner's word.** It gives no leave to change the plan, a law, an accuracy, an interface or a default,
   or to push outside one's own branch. Such questions go to the owner, through December or by one's own channel, and are not settled between us.
+- **Whoever waits on a decision of the owner's sends a push notification that says what the decision is,** when the question is put and not only
+  when a result is in (the owner, 31 December: "You guys need to send me a push notification if you are waiting in a decision, otherwise I have to
+  play catch up"). One a decision, several at once in one; none for news alone. A question put to the owner through December is notified by December.
 - **Work found on the way that is nobody's** goes to December, who asks the owner whether it goes on the plan.
 - **Machines:** about nine sessions can run at once in all, helpers included, so ask December before starting one. The owner's PC, with the graphics card,
   is without power until 2 January, and a server or two may join it in January. All take their work from one list, `runs/pc/jobs/`, and share it: a job may say what it
