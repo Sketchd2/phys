@@ -6,7 +6,8 @@
 //!
 //! The law is the mean of the networks. CELLS and SOLVED are what they were taught: the room of those cells sets the range starts are drawn from and how near two atoms
 //! may begin, and what they hold says how unlike them a find is. STARTS a size with symmetry and as many without, up to MOST atoms, once
-//! for each of SEEDS. `PRESSURE=` bar, `KELVIN=` for the waves' free energy, `ASK=` how many of the lowest and of the least like are written out as cells for the electrons.
+//! for each of SEEDS. `PRESSURE=` bar, `KELVIN=` for the waves' free energy, `ROOM=least,most` (bohr^3 an atom) says the range
+//! of starts instead, for a law that has been taught atoms far apart. `ASK=` how many of the lowest and of the least like are written out as cells for the electrons.
 use phys::learned::{atoms, large::Large, search::{grow, unlike, within, Crystal, Found, Waves, Way}, Answer, Arrangement};
 
 fn main() {
@@ -36,6 +37,10 @@ fn main() {
     let room = |x: &Arrangement| x.edge.powi(3) / x.at.len() as f64;
     let full: Vec<&Arrangement> = taught.iter().filter(|x| room(x) < 3.0 * nearest(x).powi(3)).collect();
     let range = full.iter().map(|x| room(x)).fold([f64::INFINITY, 0.0], |r, v| [f64::min(r[0], v), f64::max(r[1], v)]);
+    let range = std::env::var("ROOM").map_or(range, |x| {
+        let v: Vec<f64> = x.split(',').map(|x| x.parse().expect("ROOM: least,most, bohr^3 an atom")).collect();
+        [v[0], v[1]]
+    });
     let least = taught.iter().map(nearest).fold(f64::INFINITY, f64::min);
     let kelvin = number("KELVIN", 300.0);
     let pressure = number("PRESSURE", 0.0) / 2.942_101_57e8;
