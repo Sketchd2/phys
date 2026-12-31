@@ -18,6 +18,9 @@ names it. The words are in IBM Plex Serif and what was measured is in IBM Plex M
 
 Every video says who does what as "directed by me, coded by AI" on the picture, and in full in its description (*the owner, 2026-12-31*).
 
+Sound (*the owner, 2026-12-31*): the planet short has music made here, with a rumble and ticks that follow the rocks (`videos/sound_planet.py --rocks`), and its description says the sound is made up. Some later videos
+will have the owner's own voice over them.
+
 The videos do not link to the code for now (*the owner, 2026-12-31*).
 
 ## What the last one needs
