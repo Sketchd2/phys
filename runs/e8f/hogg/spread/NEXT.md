@@ -2,7 +2,7 @@
 
 **Copper's second part**: share 11 to helper 4 at 01:32 AEST (merged with `-X theirs`); 12 to helper 1 at 02:50, 13 to helper 5 at 02:52, 14 to helper 6 at 03:03; 15 to helper 2 at 03:47: all are given out. Helper 4 does Plumb's share 10 of stage 1 first.
 
-**Stage 1**: shares 1 to 7 are done (4 on `claude/spread-1` at `02004939`; 3 on `claude/spread-4` at `3bbb3eb7`; Plumb split what was left into shares 8, 9 and 10 and expects the end about 05:00 AEST); share 5 (`claude/spread-5` at `062345ef`); helper 5 has share 7 since 01:04. A helper that says ALL DONE gets a share of copper's second part next (11 to 15, `CELLS=cu-3.txt bash runs/e8f/heavy/law/turn.sh N` with `claude/copper-tin` merged in; one a turn, 13.3 GB).
+**Stage 1 is all in** (04:17 AEST, 1 January). Counted by the rule as written it does **not** meet the 3 K: water 389.5 +- 13 K (measured 373.1), ammonia 273 +- 23 K (239.8). The count shows a mistake in the rule: what the shortcut with few orbitals is off by was measured on touching pairs and taken off far ones too, which puts both some 15 K or more too high. Plumb knew both were too high when it looked, and says so. The new rule is in `stage1/RULE.md` on `claude/blind-match`, pushed before it is run; 17 jobs, on Plumb's machine, till about 10:00 to 11:30 AEST; then both numbers. Stage 3's blind methanol stands.
 
 **31 December 2026, 07:52 AEST: water with rev-vdW-DF2, relativity and the finer basis boils at 393.2 +- 1.6 K and freezes at 346 +- 7** (measured 372.8 and 273.15). Written up in `../cheaper.md`,
 "What came of it". It is no better than vdW-DF2 at boiling and as far off at freezing on the other side, so **the engine's defaults stay as they are**.
