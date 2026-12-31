@@ -15,7 +15,8 @@
 use crate::eos::Eos;
 use crate::math::Vec3;
 use crate::solvers::gravity::{GravityParams, Octree};
-use crate::solvers::hydro::{cooling_rate, kernel, kernel_grad, state_of, HydroParams};
+use crate::solvers::hydro::{cooling_rate, holds_its_heat, kernel, kernel_grad, state_of, HydroParams};
+use crate::units::K_B;
 use crate::neighbourhood::NeighbourGrid;
 use crate::solvers::SolveReport;
 use crate::state::Body;
@@ -108,21 +109,29 @@ impl Pressed {
         }
         let mean: Vec<Vec3> = gas.iter().zip(&acc).map(|(b, a)| b.vel + a.scale(0.5 * h)).collect();
         let mut gained = vec![0.0; gas.len()];
+        let mut rubbed = vec![0.0; gas.len()];
         for (p, rub) in self.pairs.iter().zip(&rubs) {
             let (i, j) = (p.i as usize, p.j as usize);
             let going = (mean[i] - mean[j]).dot(p.dir) * p.grad * gas[i].mass * gas[j].mass * h;
             gained[i] += (self.by[i] + 0.5 * rub) * going;
             gained[j] += (self.by[j] + 0.5 * rub) * going;
+            rubbed[i] += 0.5 * rub * going;
+            rubbed[j] += 0.5 * rub * going;
         }
-        for ((b, a), q) in gas.iter_mut().zip(&acc).zip(gained) {
+        for (((b, a), q), rubbed) in gas.iter_mut().zip(&acc).zip(gained).zip(rubbed) {
             b.vel += a.scale(h);
             let was = b.internal_energy;
-            if was > 0.0 {
+            if holds_its_heat(b) {
                 // Colder for what it did, by the same share.
                 b.internal_energy = (was + q).max(1e-3 * was);
                 b.temperature = (b.temperature * b.internal_energy / was).max(2.725);
             } else {
+                // Its heat is in how it goes about, and it is warmer for what it rubbed.
                 b.internal_energy += q;
+                let mu = b.composition.mean_molecular_mass(b.temperature);
+                if mu > 0.0 {
+                    b.temperature = (b.temperature + rubbed / (1.5 * b.mass / mu * K_B)).max(2.725);
+                }
             }
         }
     }
@@ -188,7 +197,7 @@ pub fn step(bodies: &mut [Body], dt: f64, pull: Option<GravityParams>, params: H
                 let loss = cooling_rate(b.temperature, *rho, b.composition.metallicity()) * b.mass / rho * h;
                 let was = b.internal_energy;
                 let gone = loss.min(0.5 * was.max(0.0));
-                if gone > 0.0 {
+                if gone > 0.0 && holds_its_heat(b) {
                     b.internal_energy -= gone;
                     b.temperature = (b.temperature * b.internal_energy / was).max(2.725);
                     out.non_mechanical_energy -= gone;

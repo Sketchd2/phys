@@ -583,6 +583,19 @@ fn eos_at(eos: &[Eos], i: usize) -> Eos {
     eos.get(i).copied().unwrap_or(Eos::Gas)
 }
 
+/// Whether a body of gas has its heat in it, rather than in how it goes about: a parcel
+/// has, and a molecule has not, nor a body whose heat nobody has said. By what its
+/// temperature accounts for: half of that at the least. The rest press by their
+/// temperature, and what is worked out by the share its heat has changed by would be
+/// divided by next to nothing.
+pub(crate) fn holds_its_heat(b: &Body) -> bool {
+    if !(b.internal_energy > 0.0) {
+        return false;
+    }
+    let mu = b.composition.mean_molecular_mass(b.temperature);
+    mu > 0.0 && b.internal_energy > 0.75 * b.mass / mu * K_B * b.temperature
+}
+
 /// Pressure and sound speed of one body at a density.
 pub(crate) fn state_of(b: &Body, rho: f64, eos: Eos, gamma: f64) -> (f64, f64) {
     match eos {
@@ -592,7 +605,7 @@ pub(crate) fn state_of(b: &Body, rho: f64, eos: Eos, gamma: f64) -> (f64, f64) {
             // nobody has said how much that is, by its temperature. The two are one
             // thing for a gas whose temperature is its own, and are not for a star's,
             // which is known by its surface's.
-            let gas = if b.internal_energy > 0.0 {
+            let gas = if holds_its_heat(b) {
                 (gamma - 1.0) * rho * b.internal_energy / b.mass
             } else {
                 let mu = b.composition.mean_molecular_mass(b.temperature);
@@ -810,7 +823,7 @@ pub fn step_indexed(
             // motion reappears as heat. Dropping this term is the classic way
             // to lose 10% of a shock's energy.
             du[i] += 0.5 * bj.mass * visc * grad * v_ij.dot(dir);
-            if matches!(eos_at(eos, i), Eos::Condensed(_)) || bi.internal_energy > 0.0 {
+            if matches!(eos_at(eos, i), Eos::Condensed(_)) || holds_its_heat(&bi) {
                 dw[i] += pressure[i] / (rho[i] * rho[i]) * bj.mass * grad * v_ij.dot(dir);
             }
             interactions += 1;
@@ -889,7 +902,7 @@ pub fn step_indexed(
         let heat = du[i] * dt * b.mass;
         let mu = b.composition.mean_molecular_mass(b.temperature);
         let particles = if mu > 0.0 { b.mass / mu } else { 0.0 };
-        if b.internal_energy > 0.0 && !matches!(eos_at(eos, i), Eos::Condensed(_)) {
+        if !matches!(eos_at(eos, i), Eos::Condensed(_)) && holds_its_heat(b) {
             // A gas that presses with its heat pays for its pushing out of it, and is
             // colder for that by the same share.
             let was = b.internal_energy;
@@ -906,10 +919,11 @@ pub fn step_indexed(
                 * (b.mass / rho[i])
                 * dt;
             let was = b.internal_energy;
+            let holds = holds_its_heat(b);
             let capped = loss.min(was.max(0.0) * 0.5);
             b.internal_energy -= capped;
             radiated += capped;
-            if was > 0.0 {
+            if holds {
                 b.temperature = (b.temperature * b.internal_energy / was).max(2.725);
             } else if particles > 0.0 {
                 b.temperature = (b.temperature - capped / (1.5 * particles * K_B)).max(2.725);
