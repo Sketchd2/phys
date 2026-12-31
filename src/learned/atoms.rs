@@ -4,14 +4,14 @@
 //! metal has neither. What is taken off here is each atom's energy by itself, one number an element, so
 //! that what is learned is what the atoms do to one another; the network is the same one.
 //!
-//! **Two files.** The cells are a text of `cell NAME A B C` (the box's sides, bohr) and a line `Z X Y Z` an atom; what the
+//! **Two files.** The cells are a text of `cell NAME A B C` (the box's sides, bohr; `A B C XY XZ YZ` of one that leans, as [`Arrangement::lean`] has it) and a line `Z X Y Z` an atom; what the
 //! electrons said is what `examples/metal_cell.rs` writes: `cell NAME | SETTINGS | ... free E cold E ...` and, with
 //! forces, a line of three numbers an atom. The energy taken is the free one, for its slope is the forces
 //! (`electrons::linear::sampled::smeared`).
 
 use super::large::{Large, Solved};
 use super::teach::{lessons, Box, Course};
-use super::{sides, Arrangement, CUBE};
+use super::{leaning, Arrangement, CUBE, SQUARE};
 
 /// The cells of a text, their elements numbered by their places in `elements`.
 pub fn cells(text: &str, elements: &[u32]) -> Result<Vec<(String, Arrangement)>, String> {
@@ -26,9 +26,9 @@ pub fn cells(text: &str, elements: &[u32]) -> Result<Vec<(String, Arrangement)>,
         match w.first() {
             None => {}
             Some(x) if x.starts_with('#') => {}
-            Some(&"cell") if w.len() == 5 => {
-                let (edge, sides) = sides(three(&w[2..])?);
-                out.push((w[1].to_string(), Arrangement { edge, sides, kinds: Vec::new().into(), at: Vec::new() }));
+            Some(&"cell") if w.len() == 5 || w.len() == 8 => {
+                let (edge, sides, lean) = leaning(three(&w[2..5])?, if w.len() == 8 { three(&w[5..])? } else { SQUARE });
+                out.push((w[1].to_string(), Arrangement { edge, sides, lean, kinds: Vec::new().into(), at: Vec::new() }));
                 kinds.push(Vec::new());
             }
             Some(z) => {
@@ -46,7 +46,7 @@ pub fn cells(text: &str, elements: &[u32]) -> Result<Vec<(String, Arrangement)>,
 /// Whether every atom's neighbours lie so evenly about it that nothing can pull it, as in a perfect crystal: at each distance they sum to no
 /// direction. An atom of another kind is a distance of its own.
 fn even(a: &Arrangement) -> bool {
-    let reach = 1.5 * a.box_of().into_iter().fold(0.0, f64::max);
+    let reach = 1.5 * a.rows().iter().map(|r| if a.square() { r.iter().sum() } else { r.iter().map(|x| x * x).sum::<f64>().sqrt() }).fold(0.0, f64::max);
     let mut about: Vec<Vec<(usize, f64, [f64; 3])>> = vec![Vec::new(); a.at.len()];
     for p in super::network::pairs(a, reach) {
         let r = p.d.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -112,7 +112,7 @@ pub fn solved(cells: &[(String, Arrangement)], said: &str, alone: &[f64]) -> Res
 /// The large network taught by `boxes`. With `alone` an atom out of every other's reach is a lesson too, of no energy.
 pub fn teach(boxes: &[Box], alone: bool, course: &Course, tell: &mut dyn FnMut(usize, &Large)) -> Large {
     let lone: Vec<Solved> = (0..course.shape.kinds).filter(|_| alone).map(|k| Solved {
-        a: Arrangement { edge: f64::INFINITY, sides: CUBE, kinds: vec![k].into(), at: vec![[0.0; 3]] },
+        a: Arrangement { edge: f64::INFINITY, lean: SQUARE, sides: CUBE, kinds: vec![k].into(), at: vec![[0.0; 3]] },
         energy: 0.0,
         forces: vec![[0.0; 3]],
     }).collect();
@@ -182,7 +182,7 @@ mod tests {
         let boxes: Vec<Box> = (0..24).map(|i| {
             let edge = 6.6 + 0.05 * i as f64;
             let at = [[0.0, 0.0, 0.0], [0.0, 0.5, 0.5], [0.5, 0.0, 0.5], [0.5, 0.5, 0.0]].map(|f| f.map(|x| x * edge + 0.25 * stream.normal())).to_vec();
-            Box { name: i.to_string(), solved: told(&Arrangement { edge, sides: CUBE, kinds: vec![i % 2, 0, i % 3 / 2, 0].into(), at }) }
+            Box { name: i.to_string(), solved: told(&Arrangement { edge, lean: SQUARE, sides: CUBE, kinds: vec![i % 2, 0, i % 3 / 2, 0].into(), at }) }
         }).collect();
         // The cells' own slope, or the lesson is of nothing.
         let moved = |by: f64| { let mut a = boxes[3].solved.a.clone(); a.at[1][0] += by; told(&a).energy };
