@@ -1234,6 +1234,7 @@ impl Tree {
         // salt that dissolved. Those are collected before they are released and
         // blended into the parent by mass.
         let children = self.nodes[i.get()].children.clone();
+        self.meet_goers(i);
         let mut speciation: Option<(crate::chem::Mixture, f64)> = None;
         let mut child_mass = 0.0;
         // Collected before the children are released, because it is measured
@@ -1540,6 +1541,31 @@ impl Tree {
             n.matter.gravitational_binding
         };
         gravity + n.matter.cohesive_binding + n.matter.external_potential + n.matter.chemical_energy
+    }
+
+    /// Before a node is folded: if things go round what it holds, and that is
+    /// late, bring it to where they are — as it lies, its middle where it has got
+    /// to by then. They have pushed it for all of that time (`rounds.rs`).
+    fn meet_goers(&mut self, i: NodeIdx) {
+        let going = |t: &Tree, k: usize| {
+            let c = t.nodes[i.get()].child_of(k);
+            if c.is_none() || !t.nodes[c.get()].alive { None } else { t.nodes[c.get()].round.filter(|r| r.ahead).map(|r| (r, t.nodes[c.get()].carried)) }
+        };
+        let count = self.nodes[i.get()].bodies.len();
+        let Some((round, when)) = (0..count).find_map(|k| going(self, k)) else { return };
+        let rest: Vec<usize> = (0..count).filter(|&k| going(self, k).is_none()).collect();
+        let n = &mut self.nodes[i.get()];
+        if !(when > n.time) {
+            return;
+        }
+        let mass: f64 = rest.iter().map(|&k| n.bodies[k].mass).sum();
+        if mass > 0.0 {
+            let by = round.centre - rest.iter().fold(Vec3::ZERO, |s, &k| s + n.bodies[k].pos.scale(n.bodies[k].mass / mass));
+            for &k in &rest {
+                n.bodies[k].pos += by;
+            }
+        }
+        n.time = when;
     }
 
     /// Write a promoted child's evolved matter back into the parent's body.
@@ -4177,7 +4203,9 @@ impl Tree {
     /// the Earth was solved.
     fn in_parents_frame(&self, c: NodeIdx, t: crate::state::Conserved) -> crate::state::Conserved {
         let n = &self.nodes[c.get()];
-        let instant = self.nodes[n.parent.get()].time;
+        // Or where it is itself, if it goes round what may be late and has
+        // pushed it already: read back then, it would have its push and the other's too.
+        let instant = if n.round.is_some_and(|r| r.ahead) { n.carried } else { self.nodes[n.parent.get()].time };
         let at = self.place_at(c, instant);
         let v = self.motion_at(c, instant);
         let m = n.matter.mass.max(0.0);

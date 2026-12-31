@@ -775,6 +775,8 @@ impl World {
         w.audit = s.audit;
         w.mailbox = crate::causal::Mailbox::restore(s.in_flight, s.delivered, s.in_flight_peak);
         w.stats.sim_time = s.time;
+        // What goes round what is found and not saved, and the books read it.
+        w.look_round();
         w
     }
 
@@ -8218,6 +8220,15 @@ impl World {
     /// behind by every move, and the symptom would be a thrown object arriving
     /// without its chemistry. Add the line with the table.
     pub fn reparent(&mut self, node: NodeIdx, new_parent: NodeIdx) -> bool {
+        // Where all goes round one body, the contents are solved as seldom as that
+        // asks. What comes or goes finds them where it is itself, or the time
+        // between would be solved again with it, or never.
+        let now = self.tree.nodes[node.get()].carried;
+        for side in [self.tree.nodes[node.get()].parent, new_parent] {
+            if self.whole.contains_key(&side) {
+                self.advance_to(side, now, MAX_SUBSTEPS);
+            }
+        }
         let Some(moved) = self.tree.reparent(node, new_parent) else {
             return false;
         };

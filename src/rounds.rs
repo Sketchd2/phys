@@ -22,6 +22,11 @@
 //!   push they give the knot is given to it whole, here; its insides' own
 //!   solve keeps only what is uneven in their pull, which is the tide.
 //!
+//! **Left out:** where a frame holds more than `MAX_SUBSTEPS` of the long steps (six
+//! years a frame for an Earth, a year and a half for a Mercury), children go
+//! by their own ellipses alone and do not pull on each other or on the middle for that
+//! frame. `Stats::ensembled` counts it.
+//!
 //! Between those, wherever something asks where such a child was at another
 //! instant, it is found along its orbit ([`Round`]) and not along a line.
 
@@ -42,6 +47,9 @@ pub struct Round {
     pub gm: f64,
     pub centre: Vec3,
     pub drift: Vec3,
+    /// Whether it has given the middle its push up to where it is itself, so that
+    /// the two belong together there and not where the middle's insides have got.
+    pub ahead: bool,
 }
 
 impl Round {
@@ -170,7 +178,7 @@ impl World {
             let centre = back.rotate(m.at + m.vel.scale(when - from));
             let drift = back.rotate(m.vel) - w.cross(centre);
             let gm = G * (m.mass + self.tree.nodes[c.get()].matter.mass);
-            self.tree.nodes[c.get()].round = Some(Round { gm, centre, drift });
+            self.tree.nodes[c.get()].round = Some(Round { gm, centre, drift, ahead: m.whole.is_none() });
         }
     }
 

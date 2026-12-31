@@ -128,3 +128,140 @@ fn mercury_turns_as_it_should_through_the_engine() {
     assert_eq!(w.tree.nodes[s.get()].time, w.time);
     assert!((century - 42.98).abs() < 0.5, "{century}");
 }
+
+/// A star stated as it is holds its eight pieces together, and the planet keeps its orbit.
+#[test]
+fn a_star_of_eight_pieces_keeps_its_planet() {
+    let r = 7.0e8;
+    let mut m = Matter::neutral(SUN, r, 5800.0, Composition::crustal());
+    m.internal_energy = 0.3 * G * SUN * SUN / r;
+    m.gravitational_binding = -0.6 * G * SUN * SUN / r;
+    let spec = SampleSpec { count: 8, profile: Profile::Uniform, spectrum: MassSpectrum::Equal, kind: BodyKind::Grain, composition_scatter: 0.0, turbulent_fraction: 0.0 };
+    let mut w = World::new(Tree::new(0x5EA_50, m, Tier::Stellar, spec), 20.0);
+    w.pace_fixed(DAY);
+    w.experiment(Some(1_000.0));
+    let s = w.tree.root;
+    w.tree.refine(s);
+    let p = w.tree.promote(s, 0, w.tree.nodes[s.get()].spec);
+    w.tree.nodes[p.get()].matter = Matter::neutral(2.4e9, 500.0, 280.0, Composition::crustal());
+    let (m, x, v) = heart(&w);
+    w.tree.nodes[p.get()].motion.offset = x + v3(AU, 0.0, 0.0);
+    w.tree.nodes[p.get()].motion.velocity = v + v3(0.0, (G * m / AU).sqrt(), 0.0);
+    let (mut near, mut far) = (f64::INFINITY, 0.0f64);
+    for day in 0..=390 {
+        let n = &w.tree.nodes[s.get()];
+        let c = n.bodies.iter().enumerate().filter(|(k, _)| n.child_of(*k).is_none()).fold(Vec3::ZERO, |a, (_, b)| a + b.pos * (b.mass / m));
+        let mut out: Vec<f64> = n.bodies.iter().enumerate().filter(|(k, _)| n.child_of(*k).is_none()).map(|(_, b)| (b.pos - c).norm() / r).collect();
+        out.sort_by(f64::total_cmp);
+        if day % 65 == 0 { println!("day {day}: star solved to {:.2} days, its pieces at {:.2?} radii", n.time / DAY, out); }
+        let r = (w.tree.nodes[p.get()].motion.offset - heart(&w).1).norm() / AU;
+        near = near.min(r);
+        far = far.max(r);
+        w.step_frame(50_000.0);
+    }
+    println!("eight pieces: {near:.6} to {far:.6} AU");
+    assert!(near > 0.99 && far < 1.01);
+}
+
+fn about(w: &World, p: NodeIdx) -> (Vec3, Vec3) {
+    let (_, x, v) = heart(w);
+    let n = &w.tree.nodes[p.get()];
+    (n.motion.offset - x, n.motion.velocity - v)
+}
+
+fn round_a_pair(frame: f64, mass: f64) -> (World, NodeIdx) {
+    star(mass, 7.0e6, v3(AU, 0.0, 0.0), v3(0.0, 1.1 * (G * SUN / AU).sqrt(), 0.0), frame)
+}
+
+/// Saved halfway and taken up again, it goes on as if it had not been.
+#[test]
+fn an_orbit_goes_through_a_save() {
+    let (mut w, p) = round_a_pair(1_000.0, 1.9e27);
+    w.tree.pin(w.tree.root);
+    for _ in 0..100 { w.step_frame(50_000.0); }
+    let bytes = phys::persist::encode(w.view());
+    let mut back = World::from_snapshot(phys::persist::decode(&bytes).unwrap(), 20.0);
+    back.pace_fixed(DAY);
+    back.experiment(Some(1_000.0));
+    let (a, b) = (w.conserved(), back.conserved());
+    println!("save: energy {:+.1e}, momentum {:.1e}", b.energy / a.energy - 1.0, (b.momentum - a.momentum).norm() / 1.9e27 / 3e4);
+    assert!((b.momentum - a.momentum).norm() < 1e-9 * 1.9e27 * 3e4);
+    for _ in 0..200 { w.step_frame(50_000.0); back.step_frame(50_000.0); }
+    let (x, y) = (about(&w, p).0, about(&back, p).0);
+    println!("save: {:.3e} m apart after 200 days more", (x - y).norm());
+    assert!((x - y).norm() < 1.0, "{} m apart", (x - y).norm());
+}
+
+/// Folded up, what the star's node says it is holds what the orbit had.
+#[test]
+fn a_fold_keeps_what_the_orbit_had() {
+    for frame in [1_000.0, 50_000.0] {
+        let (mut w, p) = round_a_pair(frame, 1.9e27);
+        for _ in 0..100 { w.step_frame(50_000.0); }
+        let s = w.tree.root;
+        let had = w.conserved();
+        let n = &w.tree.nodes[p.get()].motion;
+        let l = n.offset.cross(n.velocity).norm() * 1.9e27;
+        w.tree.coarsen(s);
+        let mut has = w.conserved();
+        // A folded node's spin is about its own centre of mass.
+        let m = &w.tree.nodes[s.get()].matter;
+        has.angular_momentum += m.com.cross(m.momentum);
+        println!("fold: momentum {:.1e} of the planet's, turning {:.1e}, energy {:.1e} of the orbit's",
+            (has.momentum - had.momentum).norm() / (1.9e27 * 3e4), (has.angular_momentum - had.angular_momentum).norm() / l, (has.energy - had.energy) / (0.5 * 1.9e27 * 9e8));
+        assert!((has.momentum - had.momentum).norm() < 1e-9 * 1.9e27 * 3e4 + 1e-12 * SUN);
+        assert!((has.angular_momentum - had.angular_momentum).norm() < 1e-6 * l);
+    }
+}
+
+/// Out of the star's node into the one that holds the star, and the orbit is the same.
+#[test]
+fn an_orbit_goes_on_when_its_planet_leaves_the_stars_node() {
+    for frame in [1_000.0, 50_000.0] {
+        let lost = leave(frame);
+        assert!(lost < 1e-6, "{lost} of the planet's momentum");
+    }
+}
+
+fn leave(frame: f64) -> f64 {
+    let spec = |count| SampleSpec { count, profile: Profile::Uniform, spectrum: MassSpectrum::Equal, kind: BodyKind::Grain, composition_scatter: 0.0, turbulent_fraction: 0.0 };
+    let mut w = World::new(Tree::new(3, Matter::neutral(SUN * 1.001, 1.0e13, 300.0, Composition::crustal()), Tier::Stellar, spec(2)), 20.0);
+    w.pace_fixed(DAY);
+    w.experiment(Some(frame));
+    let root = w.tree.root;
+    w.tree.refine(root);
+    (w.tree.nodes[root.get()].bodies[1].mass, w.tree.nodes[root.get()].bodies[1].pos, w.tree.nodes[root.get()].bodies[1].vel) = (1.0e20, v3(0.0, 0.0, 5.0e12), v3(5.0e3, 0.0, 0.0));
+    let s = w.tree.promote(root, 0, spec(3));
+    {
+        let n = &mut w.tree.nodes[s.get()];
+        n.matter = Matter::neutral(SUN, 7.0e8, 5800.0, Composition::crustal());
+        (n.motion.offset, n.motion.velocity, n.motion.spin_rate) = (Vec3::ZERO, Vec3::ZERO, Vec3::ZERO);
+    }
+    w.tree.refine(s);
+    let p = w.tree.promote(s, 0, spec(3));
+    let speed = (G * SUN / AU).sqrt();
+    {
+        let half = 0.5 * SUN;
+        for (k, side) in [(1, 1.0), (2, -1.0)] {
+            let b = &mut w.tree.nodes[s.get()].bodies[k];
+            (b.mass, b.pos, b.vel) = (half, v3(7.0e8 * side, 0.0, 0.0), v3(0.0, side * (G * half / 2.8e9).sqrt(), 0.0));
+        }
+        let n = &mut w.tree.nodes[p.get()];
+        n.matter = Matter::neutral(6.0e24, 6.4e6, 280.0, Composition::crustal());
+        (n.motion.offset, n.motion.velocity) = (v3(AU, 0.0, 0.0), v3(0.0, speed, 0.0));
+    }
+    let had = w.conserved();
+    let (mut near, mut far) = (f64::INFINITY, 0.0f64);
+    for _ in 0..365 {
+        w.step_frame(50_000.0);
+        let n = &w.tree.nodes[p.get()];
+        let x = if n.parent == s { n.motion.offset } else { n.motion.offset - w.tree.nodes[s.get()].motion.offset };
+        near = near.min(x.norm() / AU);
+        far = far.max(x.norm() / AU);
+    }
+    let has = w.conserved();
+    println!("crossing: in the star's node {}, {} crossings, {near:.6} to {far:.6} AU, momentum {:.1e} of the planet's", w.tree.nodes[p.get()].parent == s, w.stats.crossings, (has.momentum - had.momentum).norm() / (6.0e24 * speed));
+    assert!(w.tree.nodes[p.get()].parent != s, "it never left");
+    assert!(near > 0.999 && far < 1.001, "{near} to {far}");
+    (has.momentum - had.momentum).norm() / (6.0e24 * speed)
+}
