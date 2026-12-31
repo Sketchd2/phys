@@ -1,2 +1,30 @@
 cell f36 | 1e-4 0.1 0.01 200,24,16 apart:0.25@half relativistic denser apart:0.15@0.5 | atoms 1 ways 75 free -6180.95154316 cold -6180.94938995 heat 0.004306 fermi 0.49116 settled true full 3 coarse 12 left 9.1e-9 functions 264 kept 258 3301 s 4.1 GB | denser waves 320 free -6180.95002539 cold -6180.94751657 heat 0.005018 fermi 0.48542
 cell f35 | 1e-4 0.1 0.01 200,24,16 apart:0.25@half relativistic denser apart:0.15@0.5 | atoms 2 ways 45 free -12361.90132552 cold -12361.89618085 heat 0.010289 fermi 0.49070 settled true full 3 coarse 10 left 3.7e-7 functions 528 kept 518 3622 s 7.1 GB | denser waves 160 free -12361.90064826 cold -12361.89577828 heat 0.009740 fermi 0.48927
+cell f38 | 1e-4 0.1 0.01 200,24,16 4,4,3@half relativistic denser apart:0.15@0.5 | atoms 2 ways 24 free -12361.90140362 cold -12361.89636186 heat 0.010084 fermi 0.49918 settled true full 3 coarse 11 left 1.2e-7 functions 528 kept 520 2761 s 4.7 GB | denser waves 128 free -12361.89956742 cold -12361.89442397 heat 0.010287 fermi 0.49679
+cell f37 | 1e-4 0.1 0.01 200,24,16 4,4,2@half relativistic denser apart:0.15@0.5 | atoms 3 ways 16 free -18542.85228914 cold -18542.84567323 heat 0.013232 fermi 0.50494 settled true full 3 coarse 13 left 5.0e-7 functions 792 kept 780 3187 s 6.3 GB | denser waves 96 free -18542.84823762 cold -18542.84045197 heat 0.015571 fermi 0.50347
+cell f39 | 1e-4 0.1 0.01 200,24,16 4,4,2@half relativistic denser apart:0.15@0.5 | atoms 4 ways 16 free -24723.80152668 cold -24723.79103486 heat 0.020984 fermi 0.49535 settled true full 3 coarse 12 left 1.5e-7 functions 1056 kept 1042 3301 s 9.7 GB | denser waves 36 free -24723.80031932 cold -24723.79018579 heat 0.020267 fermi 0.49033
+cell f41 | 1e-4 0.1 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -6180.86174719 cold -6180.84785893 heat 0.027777 fermi -0.01494 settled true full 3 coarse 10 left 4.3e-7 functions 264 kept 264 23 s 0.4 GB
+cell f40 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 8 free -24723.76016284 cold -24723.74808343 heat 0.024159 fermi 0.07844 settled true full 4 coarse 17 left 5.6e-8 functions 1056 kept 1056 1647 s 4.4 GB forces
+  -0.00000084 -0.00371980 -0.00355916
+  0.00000102 -0.00355952 0.00371844
+  0.00000039 0.00372015 0.00355940
+  -0.00000057 0.00355917 -0.00371868
+cell f42 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 3 ways 2 free -18542.78048789 cold -18542.76448358 heat 0.032009 fermi -0.11063 settled true full 3 coarse 14 left 8.7e-7 functions 792 kept 792 214 s 1.6 GB forces
+  0.00219876 -0.00047765 -0.00095502
+  0.00220941 0.00053162 0.00092407
+  -0.00440817 -0.00005397 0.00003095
+cell f43 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 6 free -24723.58884502 cold -24723.55749208 heat 0.062706 fermi -0.00662 settled true full 3 coarse 15 left 2.6e-6 functions 1056 kept 1056 932 s 3.5 GB forces
+  -0.00001154 -0.02002558 -0.01324593
+  -0.00001155 0.00096834 0.02386306
+  0.00002782 -0.00057123 -0.00025443
+  -0.00000473 0.01962847 -0.01036270
+cell f44 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 4 free -24723.66116895 cold -24723.64143226 heat 0.039473 fermi 0.00658 settled true full 3 coarse 14 left 7.7e-7 functions 1056 kept 1056 646 s 3.3 GB forces
+  -0.00003605 -0.02304401 -0.00579097
+  0.00026205 0.00516507 0.00127313
+  -0.00302085 0.00479684 0.01952413
+  0.00279485 0.01308210 -0.01500628
+cell f41 | 1e-4 0.1 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -6180.86174719 cold -6180.84785893 heat 0.027777 fermi -0.01494 settled true full 3 coarse 10 left 4.3e-7 functions 264 kept 264 33 s 0.6 GB forces
+  -0.00000000 -0.00000000 0.00000000
+cell f38 | 1e-4 0.1 0.01 200,24,16 4,4,3@half relativistic denser apart:0.15@0.5 | atoms 2 ways 24 free -12361.90140362 cold -12361.89636186 heat 0.010084 fermi 0.49918 settled true full 3 coarse 11 left 1.2e-7 functions 528 kept 520 2871 s 5.4 GB forces | denser waves 128 free -12361.89956742 cold -12361.89442397 heat 0.010287 fermi 0.49679
+  0.00051514 0.00031864 -0.00160305
+  -0.00051514 -0.00031864 0.00160305

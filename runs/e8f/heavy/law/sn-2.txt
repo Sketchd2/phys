@@ -1,4 +1,4 @@
-# what metal_search asks of the electrons after tin's first law: the five lowest (f35 to f39) and the five least like anything taught (f40 to f44, f41 being one atom with nothing near); bohr
+# what metal_search asks of the electrons after tin's first law: the five lowest (f35 to f39) and the five least like anything taught (f40 to f44, f41 being one atom, 11 bohr from the next, which is still near enough to bind; f45 has the next at 18, and is the lone atom); bohr
 cell f35 6.4529620014 5.5889002861 10.4616304075 3.2257608585 0.0049558821 0.0034040039
 50 -0.53637338 3.67890474 5.11559518
 50 5.91396222 -3.77456642 -0.11530993
@@ -37,3 +37,5 @@ cell f44 13.4277161296 15.6234435677 14.4974335224 3.5852819495 5.6878888963 -6.
 50 -4.08191671 -5.36703781 9.39163393
 50 -12.36630929 -4.69831835 6.92087010
 50 -9.22518212 -5.88978041 11.89841810
+cell f45 18.0000000000000 15.5884572681199 14.6969384566991 9.0000000000000 9.0000000000000 5.1961524227066
+50 0.0 0.0 0.0
