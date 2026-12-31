@@ -509,6 +509,7 @@ fn a_world_opened_a_second_time_goes_on_from_where_it_was() {
     let build = || {
         let (mut w, ..) = a_basin();
         w.observers.clear();
+        w.experiment(Some(1.0e6));
         w
     };
     let mut w = build();
