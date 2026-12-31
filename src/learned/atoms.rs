@@ -44,7 +44,8 @@ pub fn cells(text: &str, elements: &[u32]) -> Result<Vec<(String, Arrangement)>,
 }
 
 /// Whether every atom's neighbours lie so evenly about it that nothing can pull it, as in a perfect crystal: at each distance they sum to no
-/// direction. An atom of another kind is a distance of its own.
+/// direction. An atom of another kind is a distance of its own. A crystal come to rest on a law is perfect to some thousandths of a bohr only, and what pulls
+/// it for that is far under what a law can tell.
 fn even(a: &Arrangement) -> bool {
     let reach = 1.5 * a.rows().iter().map(|r| if a.square() { r.iter().sum() } else { r.iter().map(|x| x * x).sum::<f64>().sqrt() }).fold(0.0, f64::max);
     let mut about: Vec<Vec<(usize, f64, [f64; 3])>> = vec![Vec::new(); a.at.len()];
@@ -59,12 +60,12 @@ fn even(a: &Arrangement) -> bool {
     }
     about.iter_mut().all(|near| {
         near.sort_by(|x, y| (x.0, x.1).partial_cmp(&(y.0, y.1)).expect("a length"));
-        near.chunk_by(|x, y| x.0 == y.0 && y.1 - x.1 < 1e-4).all(|shell| (0..3).all(|k| shell.iter().map(|n| n.2[k]).sum::<f64>().abs() < 1e-3 * shell[0].1))
+        near.chunk_by(|x, y| x.0 == y.0 && y.1 - x.1 < 1e-2).all(|shell| (0..3).all(|k| shell.iter().map(|n| n.2[k]).sum::<f64>().abs() < 5e-3 * shell.len() as f64))
     })
 }
 
 /// The cells that `said` has settled answers for, each less `alone`, its atoms' energies by themselves (hartree, one an element).
-/// An answer has forces, or a finer grid of waves asked once for a cell in which nothing can pull an atom: the energy is then that grid's and the forces none.
+/// An answer has forces, or a finer grid of waves asked once for a cell in which nothing can pull an atom: the energy is then that grid's and the forces none. One with both has the finer grid's energy.
 /// Of several answers for a cell the last stands. The second is the names of those left out.
 pub fn solved(cells: &[(String, Arrangement)], said: &str, alone: &[f64]) -> Result<(Vec<Box>, Vec<String>), String> {
     let mut out = Vec::new();
@@ -88,7 +89,10 @@ pub fn solved(cells: &[(String, Arrangement)], said: &str, alone: &[f64]) -> Res
                 continue;
             }
             let mut words = line.split_whitespace().skip_while(|w| *w != "free").skip(1);
-            let energy: f64 = words.next().ok_or(format!("{name}: no energy"))?.parse().map_err(|e| format!("{name}: {e}"))?;
+            let mut energy: f64 = words.next().ok_or(format!("{name}: no energy"))?.parse().map_err(|e| format!("{name}: {e}"))?;
+            if let Some(at) = line.find("| denser waves ") {
+                energy = line[at..].split_whitespace().skip_while(|w| *w != "free").nth(1).ok_or(format!("{name}: no energy"))?.parse().map_err(|e| format!("{name}: {e}"))?;
+            }
             let mut forces = Vec::new();
             while let Some(row) = lines.next_if(|l| l.starts_with(' ')) {
                 let f: Vec<f64> = row.split_whitespace().map(|x| x.parse().map_err(|e| format!("{name}: {e}"))).collect::<Result<_, String>>()?;
@@ -153,6 +157,13 @@ mod tests {
         let (got, without) = solved(&c, &said, &[-10.0]).unwrap();
         assert_eq!(without, vec!["m".to_string(), "n".to_string()]);
         assert_eq!((got[0].solved.energy, &got[0].solved.forces[..]), (-1.5, &[[0.0; 3]; 4][..]));
+        // At rest on a law: perfect to some thousandths of a bohr. And one that is pulled, with the finer grid asked as well.
+        let tall = 5.0 * (8.0f64 / 3.0).sqrt();
+        let c = cells(&format!("cell r {a} {b} {tall}\n{}cell m {a} {b} {tall}\n{}", hexagonal(0.002), hexagonal(0.05)), &[29]).unwrap();
+        let both = "cell m | s denser 1 | atoms 4 free -40.5 cold -1 settled true 1 s forces | denser waves 9 free -41.5 cold -2\n  0 0 3\n  0 0 -3\n  0 0 0\n  0 0 0\n";
+        let (got, without) = solved(&c, &format!("{}{both}", answer("r")), &[-10.0]).unwrap();
+        assert!(without.is_empty());
+        assert_eq!((got[1].solved.energy, got[1].solved.forces[0]), (-1.5, [0.0, 0.0, 3.0]));
         // Body-centred, two cubes long: some neighbours lie at just the distance looked to.
         let b = cells("cell b 11.24435305 5.62217652 5.62217652\n29 0 0 0\n29 2.81108826 2.81108826 2.81108826\n29 5.62217652 0 0\n29 8.43326479 2.81108826 2.81108826\n", &[29]).unwrap();
         assert!(even(&b[0].1));
