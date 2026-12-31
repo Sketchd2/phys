@@ -88,6 +88,24 @@ function helpers(leaves) {
     return { n: data.length / 8, data };
   };
   window.__dress = dress;
+  // What every stroke took, laid on the tree where it was, `plain` from 0 to 1. Each stroke leaves the whole tree a little smaller, so
+  // what an earlier one took is brought to the size the tree is now, about its foot.
+  window.__taken = [];
+  window.__with = (g, some, plain) => {
+    const foot = g.data.slice(0, 3);
+    const parts = [g.data.subarray(0, g.n * 8)];
+    for (const t of some) {
+      const s = Math.hypot(...[0, 1, 2].map((q) => g.data[3 + q] - foot[q])) / t.trunk, d = Float32Array.from(t.data);
+      for (let i = 0; i < d.length; i += 8) {
+        for (const e of [0, 3]) for (let q = 0; q < 3; q++) d[i + e + q] = foot[q] + (d[i + e + q] - t.foot[q]) * s;
+        d[i + 7] = 2 + plain;
+      }
+      parts.push(d);
+    }
+    const data = new Float32Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0;
+    for (const p of parts) { data.set(p, at); at += p.length; }
+    return { n: data.length / 8, data };
+  };
   window.__light = (foot, k, t) => {
     const much = 1 - ease(k * 3.2); if (much <= 0) return;
     const v = document.getElementById('view'), c = v.getContext('2d'), { centre, extent } = window.__fix, { az, el, dist } = window.__cam;
@@ -111,7 +129,7 @@ function helpers(leaves) {
     const t = n / F, k = unfolded(t);
     const what = gone.some((g) => on(n, g[0])) ? 'discard' : gone.some((g) => on(n, g[1])) ? 'back'
       : gone.some((g) => t > g[0] && t < g[1]) ? 'nothing' : strikes.some((s) => on(n, s)) ? 'strike' : null;
-    const s = await page.evaluate(({ what, c, stop, k, t }) => {
+    const s = await page.evaluate(({ what, c, stop, k, t, again }) => {
       window.__fix = c.fix; Object.assign(window.__cam, c.cam);
       const copy = () => { const g = __held(); return { n: g.n, data: Float32Array.from(g.data) }; };
       const pixels = () => document.getElementById('view').toDataURL();
@@ -149,15 +167,12 @@ function helpers(leaves) {
           if (j !== g.n) throw new Error('lost count: ' + j + ' of ' + g.n);
           window.__since = 0; took = window.__lost.length / 8;
           // Its leaves go red with it.
-          const red = __dress({ n: took, data: Float32Array.from(window.__lost) }).data;
-          for (let i = 7; i < red.length; i += 8) red[i] = 1;
-          window.__lost = Array.from(red);
+          const w = before.data;
+          __taken.push({ data: __dress({ n: took, data: Float32Array.from(window.__lost) }).data, foot: Array.from(w.slice(0, 3)), trunk: Math.hypot(w[3] - w[0], w[4] - w[1], w[5] - w[2]) });
         }
-        if (window.__lost && window.__since++ < 36) {
-          const g = __dress(__held()), d = new Float32Array(g.n * 8 + window.__lost.length);
-          d.set(g.data); d.set(window.__lost, g.n * 8);
-          window.__show = { n: d.length / 8, data: d }; window.__draw(); window.__show = null;
-        }
+        if (window.__lost && window.__since++ < 42) {
+          window.__show = __with(__dress(__held()), __taken.slice(-1), Math.min(1, (43 - window.__since) / 14)); window.__draw(); window.__show = null;
+        } else if (again > 0) { window.__show = __with(__dress(__held()), __taken, again); window.__draw(); window.__show = null; }
       }
       // The checks above are over: what follows only draws what is held again, part folded.
       let share = what === 'discard' || what === 'nothing' ? 0 : 1;
@@ -166,9 +181,9 @@ function helpers(leaves) {
         window.__light(window.__foot, k, t);
       }
       const r = __read();
-      return { mass: r[0], height: r[1], members: r[3], state: r[4], broken: r[6], shed: r[7], what, dropped, same, k, share,
+      return { mass: r[0], height: r[1], members: r[3], state: r[4], broken: r[6], shed: r[7], what, dropped, same, k, share, leaves: (__dress(__held()).n - __held().n), 
         lost: took, detail: __engine().detail_bytes() };
-    }, { what, c: camera(t), stop: n === GROW * F, k, t });
+    }, { what, c: camera(t), stop: n === GROW * F, k, t, again: ease((t - 34.8) / 0.4) * (1 - ease((t - 37) / 0.9)) });
     said.push({ n, t, years: Math.min(n, GROW * F - 1) * 0.1, ...s });
     if (!stills || stills.includes(n)) await page.screenshot({ path: `${out}/${String(n).padStart(5, '0')}.png` });
   }

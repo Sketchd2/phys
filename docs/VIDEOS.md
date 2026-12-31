@@ -14,7 +14,7 @@ which the runs have to be filmed again.
 
 **The look** (*the owner's, 2026-12-31*). A thing's detail goes with **distance** from the camera, never with which way anybody is looking, and it is shown going: the
 tree folds up into its recipe and unfolds again, slowed down and marked so, in the order the engine lays it down. That plants the idea the engine saves its room by, before any video
-names it. The words are in IBM Plex Serif and what was measured is in IBM Plex Mono (`videos/fonts`). The tree has leaves, drawn on by the film and marked so until the engine has its own.
+names it. The words are in IBM Plex Serif and what was measured is in IBM Plex Mono (`videos/fonts`). The tree has leaves, drawn on by the film for drafts only: the first short is not made until they are in the engine's own rules, to grow and to break and no more for now (*the owner, the same day*).
 
 The videos do not link to the code for now (*the owner, 2026-12-31*).
 
