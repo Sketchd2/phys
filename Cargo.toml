@@ -3,7 +3,7 @@ name = "phys"
 version = "0.1.0"
 edition = "2021"
 description = "Multiscale galaxy physics engine: lazy, causally-gated materialization from kiloparsecs to femtometres"
-license = "MIT"
+license = "AGPL-3.0-or-later"
 
 [features]
 # Off by default. The core crate has no dependencies and must keep building for
