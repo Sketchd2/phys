@@ -121,7 +121,7 @@ differ in the last figures, which is one more reason why what is stored is read 
 ## The crystal, found
 
 Agreed between the three sessions on 31 December, with the orchestrator for its word before anything large is run (`src/learned/search.rs`): from many random starts (1 to 8 atoms, sides and places drawn) each comes to rest on the taught law; like ones are counted as one; it ends when hardly any crystal has been met only once and the lowest has been met often;
-the lowest few are asked of the electrons and taught, and it is run again until nothing new comes lowest. **Tin is the fair trial:** its first cells (`law/sn-1.txt`, made by copper's own rule) hold no white tin, and the solves of white and grey here are kept out of its teaching.
+the lowest few are asked of the electrons and taught, and it is run again until nothing new comes lowest. **Tin is the fair trial:** its first cells (`law/sn-1.txt`, made by copper's own rule) hold no white tin (they do hold grey's pattern, diamond, stretched: only white is a blind trial; `law/sn-rules.md`), and the solves of white and grey here are kept out of its teaching.
 
 What the other two added: a few crystals least like anything taught are asked of the electrons as well, wherever the law puts them, for it may hold a good one too high; the count of those met once is kept apart for each number of atoms and for with and without symmetry;
 the waves' free energy, zero point included, ranks them and not the still energy; what lies within the errors, the functional's own among them, is given as undecided; and the numbers it stops by are committed before tin's run, and what it found is pushed before it is compared.
