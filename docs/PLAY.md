@@ -6117,8 +6117,15 @@ the start of the phase, ahead of the renderer**. In order:
    law's and in Phase 7: without it a world like the Earth comes out some 30 K too
    cold, frozen where it should not be. Once kept it is locked, as E11 has it, and
    lived in from there. The rehearsals of the planet session are practice.
+   *What it costs today* (the planet session, the same day): a disc of 100 rocks
+   between 0.7 and 1.0 AU goes 0.2 to 0.6 million years an hour, and rocky worlds are
+   put at 30 to 100 million, so days to weeks for one; a whole system has more
+   bodies, a shorter innermost orbit and far more years to go at its edge. So item 15
+   comes first, each band going at a step of its own; and running disc after disc
+   waits for it.
    *Open:* whether the disc has its gas, from which giants gather and which drags on
-   small rocks. Nothing here follows it yet.
+   small rocks. Nothing here follows it yet. A start without it is a start after it is
+   gone, with the rocks it left stated: that is part of what is told and not made.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
