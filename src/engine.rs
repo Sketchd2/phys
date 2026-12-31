@@ -5071,7 +5071,7 @@ impl World {
         let node = &mut self.tree.nodes[idx.get()];
         let morph = node.morphology.as_mut()?;
         let was = (morph.built, morph.progress);
-        let txn = morph.advance(dt, &env);
+        let mut txn = morph.advance(dt, &env);
         if txn.validate().is_err() {
             // A program that cannot balance its books does not get to run. This
             // is a bug in the program, not a condition to be smoothed over.
@@ -5088,9 +5088,23 @@ impl World {
         // number are all unchanged, and only the energy and entropy accounts
         // move. What crosses the boundary is energy, and it is booked.
         node.matter.chemical_energy = stored;
-        // Only the thermalised share stays. What was re-radiated has left the
-        // node, and adding it here would cook a forest in a season.
-        node.matter.internal_energy += txn.heat_released;
+        // Only the thermalised share warms it, and it gives that off again: what it holds over what it has at its surroundings'
+        // warmth falls as it radiates it, while more comes. Kept, it was 231 times all the heat a tree of forty years has, and
+        // was a temperature of a thousand kelvin the moment the tree was measured by what it held.
+        let m = &mut node.matter;
+        let had = m.internal_energy;
+        let over = m.internal_energy - m.thermal_energy();
+        let holds = m.heat_capacity();
+        let sheds = 4.0 * crate::state::stefan_boltzmann(extent, m.temperature) / m.temperature.max(1e-9);
+        if over >= 0.0 && holds > 0.0 && sheds > 0.0 {
+            let stays = (-sheds * dt / holds).exp();
+            m.internal_energy += over * (stays - 1.0) + txn.heat_released / dt * holds / sheds * (1.0 - stays);
+        } else {
+            m.internal_energy += txn.heat_released;
+        }
+        let stayed = m.internal_energy - had;
+        txn.energy_radiated += txn.heat_released - stayed;
+        txn.heat_released = stayed;
         node.matter.entropy += txn.entropy_local;
         node.matter.entropy_exported += txn.entropy_exported;
         node.matter.radius = extent;
@@ -5303,7 +5317,8 @@ impl World {
                     // The atoms stay in the node as combustion products, so mass
                     // and baryon number are untouched; only the energy moves.
                     node.matter.chemical_energy -= burn.energy_released;
-                    node.matter.internal_energy += burn.heat_released;
+                    // A bolt that burns a limb leaves what is round it warmer, and it is to say so.
+                    node.matter.add_heat(burn.heat_released);
                     node.matter.entropy += burn.entropy_local;
                     node.matter.entropy_exported += burn.entropy_exported;
                     out.energy_released = burn.energy_released;
@@ -5619,6 +5634,8 @@ impl World {
         self.falling = falling;
         for (node, piece) in settled {
             self.lay_down(node, &piece);
+            // Its drawing held what came off; whoever looks at it is to find it drawn.
+            self.tree.refine(node);
             report.settled += 1;
         }
         report.still_falling = self.falling.len();
