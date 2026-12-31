@@ -3,8 +3,8 @@
 Started 30 December 2026, branch `claude/copper-tin`. PBE, relativity on (the exact two-component operator, asked for here; the engine's defaults are
 untouched). Cells are solved by `examples/metal_cell.rs`, a cell a block of a text file.
 
-**Where it stands** (31 December): tin's two crystals are fitted (section 1). Copper's law is taught twice and its crystal searched for (sections 3 and 4), and the electrons put the same packing lowest at the first size asked.
-**Next step:** copper's two packings at two more sizes (`law/two.sh`), the hot cells for copper's next law, and the last of `tin/cut.sh`.
+**Where it stands** (31 December): tin's two crystals are fitted (section 1). Copper's law is taught twice and its crystal searched for (sections 3 and 4), and the electrons put the same packing lowest at both sizes asked so far.
+**Next step:** copper's two packings at the third size (`law/two.sh`), the hot cells for copper's next law, and the last of `tin/cut.sh`.
 
 **Settings used and not yet answered by the owner** (`solver.md`, section 9): 200 radial points at 2 bohr, 24 angles and lmax 16 off the crystal
 (16 and 12 in a perfect one), diffuse primitives cut at 0.1, levels filled over 0.01 hartree with the cold energy.
@@ -213,10 +213,10 @@ The same layers stacked two ways, in boxes whose sides and waves lie alike, so t
 | size, A³ an atom | hexagonal above cubic, meV an atom | the same with the electrons' heat at the width of filling |
 |---|---|---|
 | 11.97 | **+9.2** | +8.4 |
-| 11.37 | cubic done (hexagonal running) | |
-| the third | running | |
+| 11.37 | **+8.7** | +7.8 |
+| 12.57 | cubic done, hexagonal running | |
 
-So cubic is the lower at this size, which is copper's own crystal and the one the search found. The law had +2.9: the right order, a third of the size.
+So cubic is the lower at both sizes, which is copper's own crystal and the one the search found. The law had +2.9: the right order, a third of the size.
 
-**How far to trust it.** With the coarser waves the cells settle in, the difference is 5.3 and not 9.2, so it still moves by 4 meV with the waves; whether it moves again with finer ones has not been measured. The sign is the same in both. As a check of the solver on slanted boxes, the cubic crystal at 11.37 A³ was solved in this box and in a plain square one: they differ by 0.27 meV an atom, on different waves. The hexagonal box keeps the shape of ideally packed balls; letting it relax can only lower it, and that has not been done.
+**How far to trust it.** With the coarser waves the cells settle in, the difference is 5.3 and not 9.2 (5.6 and not 8.7 at the smaller size), so it still moves by 4 meV with the waves; whether it moves again with finer ones has not been measured. The sign is the same in both. As a check of the solver on slanted boxes, the cubic crystal at 11.37 A³ was solved in this box and in a plain square one: they differ by 0.27 meV an atom, on different waves. The hexagonal box keeps the shape of ideally packed balls; letting it relax can only lower it, and that has not been done.
 
