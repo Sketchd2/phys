@@ -11,6 +11,13 @@ def changed(p):
 def near(d):
     # The covariance of a mean, by neighbours in the draw's order.
     d=np.atleast_2d(np.asarray(d,float));n=len(d);s=d[1:]-d[:-1];return s.T@s/(2*(n-1)*n)
+def larger(name,where):
+    # What more functions change of coupled clusters less MP2, both with few orbitals, by kind: `few3` less `few`.
+    got={}
+    for p in sorted(glob.glob('%s/%s-few3/*.txt'%(where,name))):
+        q=p.replace('-few3/','-few/')
+        if os.path.exists(q):got.setdefault(os.path.basename(p)[:2],[]).append(changed(p)-changed(q))
+    return got
 def counts(name):return {l.split()[0]:float(l.split()[1]) for l in open('%s/%s-counts.txt'%(H,name)) if l[0]!='#'}
 def off(name,where):
     # What the few empty orbitals are off by: pairs of this substance and threes of whichever have both.
@@ -44,6 +51,7 @@ def together(D,C,T,s):
     C=C[np.ix_(IN,IN)]/s**2+RUN**2*np.eye(len(IN));w=np.linalg.solve(C,np.ones(len(IN)));w/=w.sum();t=T[IN]+D[IN]/s;return w,t,w@t,(w@C@w)**.5
 def main(name,where=None):
     where=where or H+'/results';D,C,rows,done,ladder,few,past,O=ledger(name,where)
+    m=counts(name);up=larger(name,where)
     import io,contextlib,lone_count
     with contextlib.redirect_stdout(io.StringIO()):L=np.array(lone_count.main(name))
     lone={'water':(.016,.04/3),'ammonia':(.12,.03/3)}[name]   # `lone-count-NAME.txt`: its error, and a third of MP2's last step
@@ -52,9 +60,10 @@ def main(name,where=None):
     for k in rows:print('%-10s%5s%5s'%(k,*(done[k][:2] if k in done else ('',''))),''.join('%9.3f'%x for x in rows[k]),'%9.3f'%done[k][2] if k in done else '')
     print('%-20s'%'itself',''.join('%9.3f'%x for x in L));D=D+L;print('%-20s'%'all',''.join('%9.3f'%x for x in D));print('%-20s'%'the draw',''.join('%9.3f'%x for x in np.sqrt(np.diag(C))))
     w,t,got,e=together(D,C,own,s);print('boils, own boxes    ',''.join('%9.1f'%x for x in own));print('put right           ',''.join('%9.1f'%x for x in own+D/s));print('weights             ',''.join('%9.2f'%x for x in w))
-    parts={'the draw and the runs':e,'coupled clusters\' mean':ladder/s,'what few are off by':few/s,'past CCSD(T), a guess':past/s,'the molecule itself':np.hypot(*lone)/s}
+    parts={'the draw and the runs':e,'coupled clusters\' mean':ladder/s,'what few are off by':few/s,'functions too few for them':abs(sum(m[k]*np.mean(v) for k,v in up.items()))/s,'past CCSD(T), a guess':past/s,'the molecule itself':np.hypot(*lone)/s}
     for k,v in parts.items():print('  %-26s%6.1f K'%(k,v))
     print('few less full: pairs',' '.join('%+.4f'%x for x in O['p']),'| threes',' '.join('%+.4f'%x for x in O['t']))
+    print('top3 less top2:',' '.join('%s %s'%(k,' '.join('%+.4f'%x for x in v)) for k,v in up.items()))
     d=C[np.ix_(IN,IN)]/s**2+RUN**2*np.eye(len(IN));r=t-got;P=np.eye(len(IN))-np.outer(np.ones(len(IN)),w);expect=np.trace(P@d@P.T)
     print('the five scatter by %.1f K where the draw says %.1f'%((r@r/len(IN))**.5,(expect/len(IN))**.5));print('FORETOLD %.1f +- %.1f K at 1 atm'%(got,sum(v*v for v in parts.values())**.5))
     return got
