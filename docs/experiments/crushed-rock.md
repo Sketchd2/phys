@@ -102,3 +102,38 @@ Depths: half the heat within 0.3 to 0.45 radii at 3 km/s and less, nine tenths w
 
 The rehearsal discs run on the old laws, so their slow hits lose too much motion and merge too
 readily. How much that changes a planet is not known.
+
+## Corrected the same day: the damping above fails a shock worked out by hand
+
+The table above was made with a damping that **cut too much**, and its point 4 is wrong. Two
+flat slabs face to face (`SLABS=16`) must each gain half the square of the speed they lose,
+whatever the bits. Read in the middle, 16 bits thick, before the edges are heard of; "gained"
+and "heat" are over what the hand gives, "left moving" is speed left where there should be none:
+
+| km/s | damping | gained | heat | left moving |
+|---|---|---|---|---|
+| 12 | old | 1.01 | 1.12 | 0.054 |
+| 12 | as in the table above | 0.81 | 0.73 | 0.132 |
+| 12 | mended | 0.96 | 1.02 | 0.054 |
+| 3 | old | 1.10 | 2.0 | 0.044 |
+| 3 | mended | 0.99 | 1.33 | 0.057 |
+| 1 | old | 1.15 | 5.1 | 0.037 |
+| 1 | as in the table above | 1.01 | 2.0 | 0.101 |
+| 1 | mended | 1.04 | 2.8 | 0.061 |
+
+The hand's *heat* leaves out what the rock's own yielding makes, so at 1 and 3 km/s more than
+1 is to be expected, how much is not worked out; what is *gained* has no such excuse.
+**Mended:** twice the sound's part (`LIN=2`), and no trust in the flow between bits pressed closer
+than they lie at rest (`CLOSE=1`). Two numbers chosen, and judged by this table alone.
+
+Motion lost, head on, with it (damping's part of the heat in brackets):
+
+| km/s | 3,002 | 8,000 |
+|---|---|---|
+| 1 | 0.57 (0.84) | 0.49 (0.78) |
+| 3 | 0.43 (0.84) | 0.37 (0.75) |
+| 12 | 0.17 | 0.14 |
+
+So it lies between the old law and the table above, still falls with the bits, and a line drawn
+on comes to 0.2 to 0.3 at 1 and 3 km/s and 0.09 at 12. Unbroken rock at 0.3 km/s comes away at 0.89 of its
+speed (3,000 bits). **Motion lost is not settled**, and 24,000 bits have not been run with this.

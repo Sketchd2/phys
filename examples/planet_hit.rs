@@ -171,10 +171,17 @@ fn step(b: &mut Vec<Body>, x: &mut [Bit], rock: &Rock, h: f64, still: f64) -> f6
             // first touch know nothing of each other's, and it is all jump.
             let (a, b) = (d.dot(on(&xx[i].flow, d)), d.dot(on(&xx[j].flow, d)));
             let trust = if jump() == 1 { 1.0 } else if a * b <= 0.0 { 0.0 } else { 4.0 * a * b / (a + b).powi(2) };
+            // **Chosen, and held to `SLABS`:** twice the sound's part, and no
+            // trust in bits pressed closer than they lie at rest. Cut without these,
+            // the jump made 0.56 to 0.73 of a 12 km/s shock's heat and left it ringing.
+            static K: std::sync::OnceLock<[f64; 3]> = std::sync::OnceLock::new();
+            let k = K.get_or_init(|| [env("LIN", 2.0), env("QUAD", 1.0), env("CLOSE", 1.0)]);
+            let near = d.norm() / h * 1.3;
+            let trust = trust * if k[2] > 0.0 && near < k[2] { (-((near - k[2]) / 0.2).powi(2)).exp() } else { 1.0 };
             vr = (vr - 0.5 * trust * (a + b)).clamp(vr, 0.0);
             // A shock's own pressure: rho c dv + rho (n + 1)/4 dv^2.
             let mu = h * vr / (d.norm2() + 0.01 * h * h);
-            return damp() * (-sound * mu + 0.25 * (n + 1.0) * mu * mu) / (0.5 * (xx[i].rho + xx[j].rho));
+            return damp() * (-k[0] * sound * mu + k[1] * 0.25 * (n + 1.0) * mu * mu) / (0.5 * (xx[i].rho + xx[j].rho));
         }
         let mu = h * vr / (d.norm2() + 0.01 * h * h);
         damp() * (-sound * mu + 2.0 * mu * mu) / (0.5 * (xx[i].rho + xx[j].rho))
@@ -323,6 +330,42 @@ fn say(t: f64, b: &[Body], x: &[Bit], h: f64, e0: f64) {
     println!("{:>7.2} h  pieces {:>4}  biggest {:.3} {:.3} of the mass  shape 1 : {:.2} : {:.2}  T {:.0} hottest {:.0} K  melted {:.3}  cracked {:.2}  boiling {:.4}  energy {:+.1e}", t / 3600.0, sets.len(), sets[0].len() as f64 / n, sets.get(1).map_or(0.0, |s| s.len() as f64 / n), a[1] / a[0], a[2] / a[0], mean(&|x| x.t), x.iter().map(|x| x.t).fold(0.0, f64::max), mean(&|x| x.melt), mean(&|x| x.broken as u8 as f64), mean(&|x| x.vap), (energy(b, x, h) - e0) / e0.abs());
 }
 
+/// Two flat slabs of the rock, face to face: `SLABS` bits thick each, `SPEED`
+/// (m/s) between them. What is behind a shock follows from what goes in and what
+/// comes out (Rankine and Hugoniot), whatever the damping: each kilogram gains
+/// half the square of the speed it lost. Read in the middle, before the edges are heard of.
+fn slabs(rock: &Rock, thick: i64, speed: f64) {
+    let (gap, up) = (1.0 / thick as f64, 0.5 * speed);
+    let (h, wide) = (1.3 * gap, (1.25 * thick as f64) as i64);
+    let u = rock.warm[300];
+    let (mut b, mut x) = (vec![], vec![]);
+    for i in -thick..thick { for j in -wide..=wide { for l in -wide..=wide {
+        let of = if i < 0 { 1 } else { 2 };
+        b.push(Body { pos: v3(i as f64 + 0.5, j as f64, l as f64).scale(gap), vel: v3(if i < 0 { up } else { -up }, 0.0, 0.0), mass: gap.powi(3) * rock.rho, radius: 0.62 * gap, kind: BodyKind::Grain, ..Default::default() });
+        x.push(Bit { rho: rock.rho, u, s: [0.0; 9], broken: false, weld: false, runny: false, of, size: 1.0, t: 300.0, melt: 0.0, vap: 0.0, p: 0.0, damped: 0.0, full: 1.0, flow: [0.0; 9] });
+    } } }
+    // By hand: the squeeze at which the pressure that stops it is the rock's own.
+    let gain = 0.5 * up * up;
+    let own = |rho: f64| rock.cold(rho) + rock.gamma * rock.rho * (gain - rock.spring(rho)).max(0.0);
+    let asks = |rho: f64| up * up / (1.0 / rock.rho - 1.0 / rho);
+    let (mut lo, mut hi) = (rock.rho * (1.0 + 1e-9), rock.rho * 6.0);
+    for _ in 0..200 { let m = 0.5 * (lo + hi); if own(m) < asks(m) { lo = m } else { hi = m } }
+    let front = up / (1.0 - rock.rho / lo);
+    let from: Vec<Vec3> = b.iter().map(|b| b.pos).collect();
+    let end = 0.7 / front;
+    let (mut t, e0) = (0.0, energy(&b, &x, h));
+    while t < end { t += step(&mut b, &mut x, rock, h, 0.0); }
+    let core = |d: f64, e: f64| -> Vec<usize> { (0..b.len()).filter(|&i| { let p = from[i]; p.y.abs() < 0.3 && p.z.abs() < 0.3 && p.x.abs() >= d && p.x.abs() < e }).collect() };
+    let mean = |who: &[usize], f: &dyn Fn(usize) -> f64| who.iter().map(|&i| f(i)).sum::<f64>() / who.len() as f64;
+    let who = core(0.2, 0.45);
+    let g = mean(&who, &|i| x[i].u - u);
+    let sd = mean(&who, &|i| (x[i].u - u - g).powi(2)).sqrt();
+    // Where the speed has halved, for how fast the shock goes.
+    let at = (0..thick).rev().find(|&k| { let w = core(k as f64 * gap, (k + 1) as f64 * gap); mean(&w, &|i| b[i].vel.x.abs()) < 0.5 * up }).map_or(f64::NAN, |k| (k + 1) as f64 * gap / t);
+    println!("SLABS | {} km/s | {} thick | {} bits | gained over what it must {:.3}, scatter {:.3} | heat {:.3e} by hand {:.3e} | squeezed {:.3} by hand {:.3} | pressure {:.1} GPa by hand {:.1} | shock {:.2} km/s by hand {:.2} | left moving {:.4} | at the meeting {:.3} | damped {:.3} of the gain | energy {:+.0e}",
+        speed / 1e3, thick, b.len(), g / gain, sd / gain, mean(&who, &|i| rock.split(&x[i]).0 - u), gain - rock.spring(lo), mean(&who, &|i| x[i].rho / rock.rho), lo / rock.rho, mean(&who, &|i| x[i].p) / 1e9, asks(lo) / 1e9, at / 1e3, front / 1e3, mean(&who, &|i| b[i].vel.norm()) / up, mean(&core(0.0, 0.1), &|i| x[i].u - u) / gain, mean(&who, &|i| x[i].damped) / g, (energy(&b, &x, h) - e0) / e0);
+}
+
 fn main() {
     let (m1, m2) = (env("MASS1", 0.0125) * 5.972e24, env("MASS2", 0.0125) * 5.972e24);
     let count = env("COUNT", 4000.0);
@@ -331,6 +374,7 @@ fn main() {
     println!("conducts {:.2} W/m/K solid at 300 K, {:.2} at 1500 K, {:.2} melted", rock.conducts[0], rock.conducts[1], rock.conducts[2]);
     println!("rest {:.0} kg/m3  bulk {:.2e}  shear {:.2e}  Grueneisen {:.2}  heat at 300 K {:.0} J/kg/K  yield {:.1e} Pa", rock.rho, rock.k, rock.g, rock.gamma, rock.warm[301] - rock.warm[300], rock.yields);
     assert!(rock.warm.iter().all(|x| x.is_finite()));
+    if env("SLABS", 0.0) > 0.0 { return slabs(&rock, env("SLABS", 0.0) as i64, env("SPEED", 12000.0)); }
     let gap = ((m1 + m2) / count / rock.rho).cbrt();
     let h = 1.3 * gap;
     let axes: Vec<f64> = std::env::var("SHAPE").unwrap_or("1,1,1".into()).split(',').map(|x| x.parse().unwrap()).collect();
