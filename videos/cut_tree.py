@@ -29,7 +29,7 @@ lines = [
     (h + 13.3, h + 15.4, 'Go far away, and the engine\nlets the detail go.'),
     (h + 15.6, h + 17.3, f'It keeps only the recipe:\n{WHOLE} bytes.'),
     (h + 17.5, h + 21.4, 'Come back: the same tree,\nevery piece in its place.'),
-    (h + 21.9, h + 30.8, 'Three bolts of lightning.\nWhat breaks off falls, and lies there.'),
+    (h + 21.9, h + 30.8, 'Three bolts of lightning.\nWhat falls stays where it lands.'),
     (h + 31.4, h + 33.4, 'Go far away again.'),
     (h + 33.6, h + 35.0, f'{STRUCK:,} bytes now, with every\nscar and fallen limb in them.'),
     (h + 35.2, h + 39.0, 'Come back: still broken,\nin the same places.'),

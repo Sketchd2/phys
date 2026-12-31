@@ -41,9 +41,8 @@ const unfolded = (t) => Math.min(...away.map(([a, b, c, d]) => (t < c ? 1 - ease
 // Height of the middle of the picture, and half of how much is in it, in metres. The detail goes with distance, never with which way
 // anybody is looking (the owner's), so the camera draws back, to 7 times as far, and does not turn.
 function camera(t) {
-  const near = ease((t - 19.6) / 2.2) * (1 - ease((t - 29.4) / 2)) + ease((t - 37.3) / 1.6);
   const far = Math.max(...away.map(([a, b, c, d]) => ease((t - a + 0.3) / (b - a + 0.5)) * (1 - ease((t - c + 0.2) / (d - c + 0.4)))));
-  const z = (tall ? 4.4 : 5.2) - (tall ? 0.6 : 0.9) * near, r = (tall ? 9.2 : 7.6) - (tall ? 0 : 0.5) * near;
+  const z = tall ? 3.6 : 3.3, r = tall ? 11 : 8.4; // the tree and what lies under it, above the words
   return { fix: { centre: [0, 0, z], extent: r * (1 + 6 * far) }, cam: { az: 0.75 + 0.035 * t, el: 0.08, dist: 0.8 } };
 }
 
