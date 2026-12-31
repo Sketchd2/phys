@@ -1,0 +1,3786 @@
+diff --git a/src/dna.rs b/src/dna.rs
+new file mode 100644
+index 00000000..8a25c31e
+--- /dev/null
++++ b/src/dna.rs
+@@ -0,0 +1,185 @@
++//! What makes a kind of plant.
++//!
++//! *The owner, 2026-12-31:* "Essentially we need something like dna that controls how a plant behaves. Obviously we cannot simulate the dna
++//! of every plant and animal in a galaxy, but a simplified instruction set should suffice, with a random seed stored within each
++//! promoted tree to give it distinctiveness." And: "lean, twist etc, should be values that are output by the dna from the single
++//! random value."
++//!
++//! So a plant is three things: the [`Dna`] of its kind, said once for the kind; one random value of its own
++//! (`Morphology::seed`); and what it stands in and has been through. The same three give the same plant.
++//!
++//! **Written by hand for now**, at the owner's word ("write the DNA by hand for now"): it is the one place where a kind's
++//! numbers are stated and not worked out (`docs/PLAY.md`, Phase 6, item 22). A kind is what is here, and is not
++//! a variant of `Program`.
++
++use crate::math::Vec3;
++use crate::rng::{Purpose, Stream};
++
++/// Between which bounds an individual's own value lies, and which of its draws says where.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Drawn {
++    pub from: f64,
++    pub to: f64,
++    /// Which draw from the individual's random value.
++    pub draw: usize,
++}
++
++impl Drawn {
++    pub fn of(&self, draws: &Draws) -> f64 {
++        self.from + (self.to - self.from) * draws[self.draw % DRAWS] as f64
++    }
++}
++
++/// How many things about an individual its random value says.
++pub const DRAWS: usize = 8;
++pub type Draws = [f32; DRAWS];
++
++/// What an individual's one random value says, in order: evenly between nothing and one.
++pub fn draws(seed: u64) -> Draws {
++    let mut st = Stream::at(seed, 0, 0, Purpose::Structure);
++    std::array::from_fn(|_| st.uniform() as f32)
++}
++
++/// How a kind of plant grows.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Dna {
++    /// Shoots that come of a shoot's end.
++    pub forks: u8,
++    /// How thick each of them is, of what it comes from, where a plant carries its own weight.
++    pub taper: f64,
++    /// How long each is, of what it comes from; and how much longer in one that spreads.
++    pub shorter: f64,
++    pub longer_spread: f64,
++    /// How far each fork is turned from the one before it, radians.
++    pub turn: f64,
++    pub lean: Drawn,
++    pub twist: Drawn,
++    pub spread: Drawn,
++    /// How tall for its mass, against the middle of the kind.
++    pub slenderness: Drawn,
++    pub leaves: Option<Leaves>,
++}
++
++/// Where leaves stand, and what they are like.
++///
++/// On the outermost shoots, at every age: as a plant grows, what were its outermost shoots carry others, and are bare.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Leaves {
++    /// To a shoot.
++    pub each: u32,
++    /// How far each is turned about the shoot from the one before it, radians.
++    pub turn: f64,
++    /// How far it stands out from the shoot, radians.
++    pub rise: f64,
++    /// The part of the shoot that is bare, from its foot.
++    pub bare: f64,
++    /// A grown one, m; and none is longer than the shoot it stands on.
++    pub long: f64,
++    /// How wide, of how long.
++    pub wide: f64,
++}
++
++/// A broad-leaved tree.
++pub const TREE: Dna = Dna {
++    forks: 3,
++    taper: 0.62,
++    shorter: 0.62,
++    longer_spread: 0.12,
++    turn: 0.7,
++    lean: Drawn { from: -0.12, to: 0.12, draw: 2 },
++    twist: Drawn { from: 0.0, to: std::f64::consts::TAU, draw: 3 },
++    spread: Drawn { from: 0.45, to: 0.85, draw: 4 },
++    slenderness: Drawn { from: 0.8, to: 1.25, draw: 0 },
++    leaves: Some(Leaves {
++        each: 4,
++        // The angle that never lets one stand over another: the full turn cut in the golden ratio.
++        turn: 2.399_963_229_728_653,
++        rise: 0.9,
++        bare: 0.3,
++        long: 0.15,
++        wide: 0.5,
++    }),
++};
++
++/// What branches in water: the same, and no leaves.
++pub const CORAL: Dna = Dna { leaves: None, ..TREE };
++
++/// One leaf, from where it is held to its point.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Leaf {
++    pub base: Vec3,
++    pub tip: Vec3,
++    /// Half as wide as it is, m.
++    pub half: f64,
++}
++
++/// Everything about one plant that says what leaves its shoots carry.
++///
++/// Leaves are not kept, and are not bodies: they come of the shoots there are, each time they are asked for. So they go
++/// with a limb that goes, are on it as it falls, and cost nothing to save.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Foliage {
++    pub leaves: Leaves,
++    pub seed: u64,
++    pub forks: u32,
++    /// How many times it has forked, at most, whether so much of it is drawn or not.
++    pub orders: u32,
++    /// How many of its shoots are drawn when none is gone: they are named in the order they are drawn in.
++    pub drawn: u32,
++}
++
++impl Foliage {
++    /// Whether a shoot is one of the outermost there are: none that come of it are drawn when all are there. One whose
++    /// own shoots have broken off is not.
++    fn outermost(&self, site: u32) -> bool {
++        site < self.drawn && site as u64 * self.forks as u64 + 1 >= self.drawn as u64
++    }
++
++    /// How many forks up a shoot is.
++    fn order(&self, site: u32) -> u32 {
++        let (mut first, mut many, mut order) = (0u64, 1u64, 0);
++        while site as u64 >= first + many {
++            first += many;
++            many *= self.forks.max(2) as u64;
++            order += 1;
++        }
++        order
++    }
++
++    /// The leaves on some of its shoots, of which `shoots` gives the name and two ends: no more than some `most` of them.
++    ///
++    /// Where the outermost twigs are too many to draw, or their leaves are, fewer and larger ones stand for them: the
++    /// area of them all is the same.
++    pub fn on(&self, shoots: impl Iterator<Item = (u32, Vec3, Vec3)>, most: usize) -> Vec<Leaf> {
++        // By how many outermost shoots the whole plant has, so that a limb's leaves do not change when it comes off.
++        let ends = (self.drawn as f64 * (1.0 - 1.0 / self.forks.max(2) as f64)).max(1.0);
++        let l = &self.leaves;
++        let mut out = Vec::new();
++        for (site, base, tip) in shoots.filter(|s| self.outermost(s.0)) {
++            let along = tip - base;
++            let long = along.norm();
++            if long <= 0.0 {
++                continue;
++            }
++            let along = along.scale(1.0 / long);
++            let stands_for = (self.forks as f64).powi(self.orders.saturating_sub(self.order(site)) as i32) * l.each as f64;
++            let many = (most as f64 / ends).floor().clamp(1.0, stands_for);
++            let larger = (stands_for / many).sqrt();
++            let aside = if along.x.abs() < 0.8 { Vec3 { x: 1.0, y: 0.0, z: 0.0 } } else { Vec3 { x: 0.0, y: 1.0, z: 0.0 } };
++            let u = along.cross(aside).unit();
++            let v = along.cross(u);
++            let mut st = Stream::at(self.seed, site as u128, 0, Purpose::Structure);
++            let first = st.uniform() * std::f64::consts::TAU;
++            for k in 0..many as usize {
++                let round = first + k as f64 * l.turn;
++                let out_of = u.scale(round.cos()) + v.scale(round.sin());
++                let at = base + along.scale(long * (l.bare + (1.0 - l.bare) * (k as f64 + 0.5) / many));
++                // No two alike, by a fifth.
++                let size = l.long.min(long) * larger * (0.8 + 0.4 * st.uniform());
++                let way = along.scale(l.rise.cos()) + out_of.scale(l.rise.sin());
++                out.push(Leaf { base: at, tip: at + way.scale(size), half: 0.5 * l.wide * size });
++            }
++        }
++        out
++    }
++}
+diff --git a/src/engine.rs b/src/engine.rs
+index fd1cd1e9..f81f0c81 100644
+--- a/src/engine.rs
++++ b/src/engine.rs
+@@ -24,6 +24,7 @@ use crate::math::Vec3;
+ use crate::observe::*;
+ use crate::sampler::SampleSpec;
+ use crate::rng::{Purpose, Stream};
++use crate::solvers::fall::Fragment;
+ use crate::solvers::{self, SolverKind};
+ use crate::state::{Matter, Body};
+ use crate::tree::{Residency, Tree};
+@@ -115,8 +116,6 @@ pub struct FallReport {
+     pub secondary_breaks: usize,
+     /// Mass those breaks brought down, kg.
+     pub secondary_mass: f64,
+-    /// Members that failed inside a piece while it was falling.
+-    pub broken_while_falling: usize,
+     /// Pieces that came to rest this step.
+     pub settled: usize,
+     /// Pieces still in the air.
+@@ -128,36 +127,11 @@ pub struct FallReport {
+     pub largest_impulse: f64,
+ }
+ 
+-/// Where the ground is, in a structure's own frame.
+-///
+-/// Not zero. A generated structure is recentred on its own centre of mass, so
+-/// its foundations sit at whatever negative height that put them; assuming zero
+-/// makes debris fall through the floor or land in mid-air depending on the
+-/// structure. What anchors a structure is what it is standing on.
+-fn ground_of(topo: &crate::topology::Topology) -> f64 {
+-    let mut lowest = f64::INFINITY;
+-    for i in 0..topo.support.len() {
+-        if topo.support[i] == crate::morph::NO_SUPPORT && topo.joints[i].radius > 0.0 {
+-            lowest = lowest.min(topo.base[i].z.min(topo.tip[i].z));
+-        }
+-    }
+-    if lowest.is_finite() {
+-        lowest
+-    } else {
+-        topo.base.iter().map(|p| p.z).fold(f64::INFINITY, f64::min)
+-    }
+-}
+-
+-/// How long a piece may fall before it is written off as litter. A limb that
+-/// has been in the air for this long has either landed somewhere the collision
+-/// search cannot see or is falling forever, and neither is worth a frame.
+-pub const MAX_FALL_SECONDS: f64 = 12.0;
+-
+ /// How many pieces may be falling at once. A crown fire breaks thousands of
+ /// joints; simulating every twig's descent would spend the whole budget on
+ /// debris nobody is looking at, and the mass is already accounted for whether
+ /// its fall is drawn or not.
+-pub const MAX_FALLING: usize = 24;
++pub const MAX_FALLING: usize = 512;
+ 
+ /// What a run of dynamics did.
+ #[derive(Debug, Clone, Default)]
+@@ -616,7 +590,7 @@ pub struct World {
+     shaking: Vec<(NodeIdx, crate::solvers::structure::DynamicStructure)>,
+     /// Pieces that have come away and are still falling, with the node they
+     /// fell from.
+-    falling: Vec<(NodeIdx, crate::solvers::structure::Fragment)>,
++    falling: Vec<(NodeIdx, Fragment)>,
+     history_depth: usize,
+     /// Patches of ground already asked whether the sea stands over them, by
+     /// address, with the epoch they were asked at: measuring a floor is not
+@@ -1217,7 +1191,7 @@ impl World {
+         m.design_mass = mass;
+         m.progress = 1.0;
+         let mut relief = [0.0f32; 8];
+-        relief.copy_from_slice(&m.genome);
++        relief.copy_from_slice(&m.draws());
+         // How many cells a patch divides into, from the resolution policy the
+         // node already carries. Fixed in the recipe rather than read from
+         // whoever is looking, because the address has to mean the same thing at
+@@ -3026,7 +3000,7 @@ impl World {
+     /// morphology mixes in infinite time (correctly — no amount of waiting
+     /// rearranges wood back into a sample), so **no grown or built thing ever
+     /// coarsened, ever**. Measured on a thirty-year oak: 2 232 bodies resident
+-    /// for the life of the world, against 288 bytes of genome and event log
++    /// for the life of the world, against 288 bytes of its kind, its random value and event log
+     /// that regenerate them exactly.
+     ///
+     /// Three refusals, and each is a different thing that cannot be rebuilt:
+@@ -3038,7 +3012,7 @@ impl World {
+     /// * **A topology with no morphology to regenerate it** — structure that
+     ///   nothing can draw again.
+     ///
+-    /// Otherwise: a morphology regenerates its bodies from `(matter, genome,
++    /// Otherwise: a morphology regenerates its bodies from `(matter, seed,
+     /// age, events)` and may collapse whenever nothing is watching, and
+     /// everything else may collapse once it has had a mixing time to forget
+     /// what put it there.
+@@ -5104,7 +5078,8 @@ impl World {
+             self.rejected_growth_steps += 1;
+             return None;
+         }
+-        let extent = morph.extent().max(1e-30);
++        // Nothing left standing leaves the ground it stood on, and no smaller a node.
++        let extent = if morph.height() > 0.0 { morph.extent().max(1e-30) } else { node.matter.radius };
+         let stored = morph.stored_energy();
+         let (morph_built, morph_progress) = (morph.built, morph.progress);
+ 
+@@ -5215,6 +5190,7 @@ impl World {
+         field.apply(&st::weather::gravity(self.tree.gravity_at(idx)), &bodies, &topo);
+ 
+         let (loads, indeterminate, iters) = st::analyse_with(&bodies, &topo, &field);
++        let whole = topo.clone();
+         let failures = st::apply_failures(&bodies, &mut topo, &loads, &field);
+ 
+         out.peak_utilisation = failures.peak_utilisation;
+@@ -5255,17 +5231,23 @@ impl World {
+             .collect();
+         ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+         let mut sites: Vec<u32> = ranked.into_iter().map(|(_, s)| s).collect();
+-        sites.dedup();
++        let mut said = std::collections::HashSet::new();
++        sites.retain(|s| said.insert(*s));
+         sites.truncate(NOTABLE_BREAKS);
+ 
+-        // Everything that lost its support is now its own falling object.
+-        if !failures.broken_members.is_empty() {
+-            let cut = st::detach(&topo, &failures.broken_members);
++        // Everything that lost its support is now its own falling object. What was made of parts loses a part instead, below:
++        // that is a node where it is at once.
++        let assembled = self.tree.nodes[idx.get()].morphology.as_ref().is_some_and(|m| m.is_assembled());
++        if !failures.broken_members.is_empty() && !assembled {
++            // Cut where the log says, and nowhere else: a twig that is not named is drawn on what it was on still, be that the tree or
++            // the limb that fell with it.
++            let named: Vec<u32> = failures.broken_members.iter().copied().filter(|&m| sites.contains(&topo.site[m as usize])).collect();
++            let cut = st::detach(&whole, &named);
+             for piece in &cut.pieces {
+                 if self.falling.len() >= MAX_FALLING {
+                     break;
+                 }
+-                if let Some(frag) = st::Fragment::new(&bodies, &topo, piece) {
++                if let Some(frag) = Fragment::new(&bodies, &whole, piece, None, ambient) {
+                     out.detached_pieces += 1;
+                     self.falling.push((idx, frag));
+                 }
+@@ -5323,7 +5305,10 @@ impl World {
+                 }
+             }
+             node.matter.chemical_energy = m.stored_energy();
+-            node.matter.radius = m.extent().max(1e-30);
++            // With nothing left standing the node is still the ground it stood on, and no smaller.
++            if m.height() > 0.0 {
++                node.matter.radius = m.extent().max(1e-30);
++            }
+         }
+         // The structure it would generate has changed.
+         node.bodies.clear();
+@@ -5458,16 +5443,6 @@ impl World {
+         // support forest towards its roots, and a branch still carrying its old
+         // support index would be analysed as though the trunk were holding it
+         // up — which is exactly what stopped being true.
+-        let cut = st::detach(&topo, &members);
+-        for piece in &cut.pieces {
+-            if self.falling.len() >= MAX_FALLING {
+-                break;
+-            }
+-            if let Some(frag) = st::Fragment::new(&bodies, &topo, piece) {
+-                out.detached_pieces += 1;
+-                self.falling.push((idx, frag));
+-            }
+-        }
+         let mut ranked: Vec<(f64, u32)> = members
+             .iter()
+             .filter_map(|&m| {
+@@ -5477,9 +5452,23 @@ impl World {
+             .collect();
+         ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+         let mut sites: Vec<u32> = ranked.iter().map(|&(_, s)| s).collect();
+-        sites.dedup();
++        let mut said = std::collections::HashSet::new();
++        sites.retain(|s| said.insert(*s));
+         sites.truncate(NOTABLE_BREAKS);
+-        let detached: f64 = ranked.iter().map(|&(m, _)| m).sum();
++        // Cut where the log says, as in `damage`.
++        let named: Vec<u32> = members.iter().copied().filter(|&m| sites.contains(&topo.site[m as usize])).collect();
++        let cut = st::detach(&topo, &named);
++        for piece in &cut.pieces {
++            if self.falling.len() >= MAX_FALLING {
++                break;
++            }
++            if let Some(frag) = Fragment::new(&bodies, &topo, piece, Some(ds), ambient) {
++                out.detached_pieces += 1;
++                self.falling.push((idx, frag));
++            }
++        }
++        // All that came away, and not only the members that broke.
++        let detached: f64 = cut.pieces.iter().flatten().map(|&m| bodies[m as usize].mass).sum();
+ 
+         let structural_mass = self.tree.nodes[idx.get()]
+             .morphology
+@@ -5495,7 +5484,10 @@ impl World {
+                 out.detached_mass = txn.mass_detached;
+             }
+             node.matter.chemical_energy = m.stored_energy();
+-            node.matter.radius = m.extent().max(1e-30);
++            // With nothing left standing the node is still the ground it stood on, and no smaller.
++            if m.height() > 0.0 {
++                node.matter.radius = m.extent().max(1e-30);
++            }
+         }
+         node.bodies.clear();
+         node.topology = None;
+@@ -5512,12 +5504,17 @@ impl World {
+     }
+ 
+     /// Pieces currently falling from a node.
+-    pub fn falling(&self) -> &[(NodeIdx, crate::solvers::structure::Fragment)] {
++    pub fn falling(&self) -> &[(NodeIdx, Fragment)] {
+         &self.falling
+     }
+ 
+     /// Advance every falling piece, and hand what they hit to the structures
+-    /// they hit it with.
++    /// they hit it with, in air that is still.
++    pub fn drop_fragments(&mut self, dt: f64) -> FallReport {
++        self.drop_fragments_in(dt, &[])
++    }
++
++    /// Advance every falling piece in a wind.
+     ///
+     /// This is what makes a break more than a bookkeeping entry. A limb that
+     /// comes away is re-rooted into its own object — its old support index
+@@ -5526,157 +5523,73 @@ impl World {
+     /// mechanism vocabulary, so what happens next is the same stress
+     /// calculation that decides everything else, and a limb heavy enough to
+     /// break what it lands on produces another falling limb.
+-    pub fn drop_fragments(&mut self, dt: f64) -> FallReport {
+-        use crate::solvers::frame::Dof;
++    pub fn drop_fragments_in(&mut self, dt: f64, weather: &[crate::solvers::structure::Mechanism]) -> FallReport {
++        use crate::solvers::fall::Standing;
+         use crate::solvers::structure as st;
+         let mut report = FallReport::default();
+         if self.falling.is_empty() || dt <= 0.0 {
+             return report;
+         }
++        let mut nodes: Vec<NodeIdx> = self.falling.iter().map(|(n, _)| *n).collect();
++        nodes.sort_unstable_by_key(|n| n.get());
++        nodes.dedup();
+ 
+-        // What the debris is falling onto has to exist. `damage` clears a
+-        // node's detail when it breaks something, so without this the
+-        // collision test runs against nothing and every piece falls through
+-        // the tree it came off.
+-        let nodes: Vec<NodeIdx> = {
+-            let mut v: Vec<NodeIdx> = self.falling.iter().map(|(n, _)| *n).collect();
+-            v.sort_unstable_by_key(|n| n.get());
+-            v.dedup();
+-            v
+-        };
+-        let mut struck: HashMap<usize, (Vec<crate::state::Body>, crate::topology::Topology)> =
+-            HashMap::new();
+-        // The field each of them is actually falling in, derived from what they
+-        // are inside rather than assumed. `PLAY.md` D6: the constant goes, and g
+-        // comes from the mass and radius of the thing underneath. Gathered here
+-        // because the loop below holds `self.falling` mutably.
+-        let mut field: HashMap<usize, crate::math::Vec3> = HashMap::new();
+-        for node in nodes {
+-            let bodies = self.tree.refine(node).to_vec();
+-            if let Some(topo) = self.tree.nodes[node.get()].topology.clone() {
+-                struck.insert(node.get(), (bodies, topo));
+-            }
+-            field.insert(node.get(), self.tree.gravity_at(node));
+-        }
+-
+-        // What else a piece falling out of each node could reach. `docs/PLAY.md`
+-        // Phase 1 asks for "a branch lands on the next tree", and until this a
+-        // piece could strike only the structure it came off: `struck` was keyed
+-        // by the falling piece's own node and nothing else was tested. Measured,
+-        // on two trees 8 m apart whose crowns overlap by two metres — radius
+-        // 10.4 and 10.5 — nine limbs came off one in a gale, made 225 contacts
+-        // and struck 160 members, every one of them in the tree they fell from.
+-        //
+-        // The candidates are the node's siblings, which is where D3's adjacency
+-        // index earns its place: the parent already knows what is next to what,
+-        // and a sibling with a topology is a thing that can be landed on. Each
+-        // carries the offset into the falling piece's frame, so the geometry is
+-        // compared in one frame rather than two.
+-        //
+-        // Index 0 is always the node itself, which is what makes the ground
+-        // test — a property of one structure — stay attached to the right one.
+-        let mut targets: HashMap<usize, Vec<(NodeIdx, crate::math::Vec3)>> = HashMap::new();
+-        for node in self.falling.iter().map(|(n, _)| *n).collect::<Vec<_>>() {
+-            if targets.contains_key(&node.get()) {
+-                continue;
+-            }
+-            let mut list = vec![(node, crate::math::Vec3::ZERO)];
++        // What a piece falling out of each node could reach: that node first, and those beside it that hold a structure
++        // (`docs/PLAY.md` Phase 1, "a branch lands on the next tree"), each with how far off it stands. A node with
++        // nothing left standing is still there, for the ground is under its foot.
++        let mut reached: HashMap<usize, Vec<(NodeIdx, Vec3)>> = HashMap::new();
++        for &node in &nodes {
++            let mut list = vec![(node, Vec3::ZERO)];
+             let parent = self.tree.nodes[node.get()].parent;
+             if !parent.is_none() {
+                 let nb = self.tree.neighbourhood(parent);
+                 let reach = nb.reach();
+-                if let Some(near) = nb.near(self.tree.nodes[node.get()].motion.offset, reach) {
+-                    for occ in near {
+-                        let crate::neighbourhood::Occupant::Child(c) = occ else { continue };
+-                        if c == node || c.is_none() || !self.tree.nodes[c.get()].alive {
+-                            continue;
+-                        }
+-                        if self.tree.nodes[c.get()].topology.is_none()
+-                            && self.tree.nodes[c.get()].morphology.is_none()
+-                        {
+-                            continue;
+-                        }
+-                        // Where the neighbour sits, seen from the falling
+-                        // piece's frame.
+-                        let offset = self.tree.separation(node, crate::math::Vec3::ZERO, c, crate::math::Vec3::ZERO);
+-                        list.push((c, offset.value));
++                for occ in nb.near(self.tree.nodes[node.get()].motion.offset, reach).into_iter().flatten() {
++                    let crate::neighbourhood::Occupant::Child(c) = occ else { continue };
++                    if c == node || c.is_none() || !self.tree.nodes[c.get()].alive || self.tree.nodes[c.get()].morphology.is_none() {
++                        continue;
+                     }
++                    list.push((c, self.tree.separation(node, Vec3::ZERO, c, Vec3::ZERO).value));
+                 }
+             }
+-            for (c, _) in list.iter().skip(1).map(|(c, o)| (*c, *o)).collect::<Vec<_>>() {
+-                let bodies = self.tree.refine(c).to_vec();
+-                if let Some(topo) = self.tree.nodes[c.get()].topology.clone() {
+-                    struck.insert(c.get(), (bodies, topo));
+-                }
++            reached.insert(node.get(), list);
++        }
++        let mut drawn: HashMap<usize, (crate::topology::Topology, f64)> = HashMap::new();
++        for &(c, _) in reached.values().flatten() {
++            if !drawn.contains_key(&c.get()) {
++                // `damage` clears a node's detail when it breaks something.
++                self.tree.refine(c);
++                let n = &self.tree.nodes[c.get()];
++                drawn.insert(c.get(), (n.topology.clone().unwrap_or_default(), n.matter.temperature));
+             }
+-            targets.insert(node.get(), list);
+-        }
+-
+-        let mut strikes: Vec<(NodeIdx, u32, crate::math::Vec3)> = Vec::new();
+-        for (node, frag) in self.falling.iter_mut() {
+-            frag.age += dt;
+-            let n = frag.dynamics.dynamics.frame.joints.len();
+-            let mut load = vec![Dof::default(); n];
+-            // A piece falls in the field of whatever it is inside: Earth's
+-            // surface on Earth, a sixth of it on a moon, and essentially nothing
+-            // adrift between stars. It used to be 9.80665 m/s^2 down the
+-            // structure's own negative z, everywhere.
+-            let g = field.get(&node.get()).copied().unwrap_or(crate::math::Vec3::ZERO);
+-            for i in 0..n {
+-                let m = frag.dynamics.dynamics.frame.lumped[i].t.z;
+-                load[i].t = g.scale(m);
+-            }
+-            let rep = frag.dynamics.dynamics.step(&load, dt);
+-            report.broken_while_falling += rep.broken.len();
+-
+-            let candidates = targets.get(&node.get()).cloned().unwrap_or_default();
+-            let mut contacts = Vec::new();
+-            for (k, (target, offset)) in candidates.iter().enumerate() {
+-                match struck.get(&target.get()) {
+-                    Some((bodies, topo)) => contacts.extend(frag.contacts_on(
+-                        bodies,
+-                        topo,
+-                        ground_of(topo),
+-                        k as u32,
+-                        *offset,
+-                    )),
+-                    None if k == 0 => contacts.extend(frag.contacts_on(
+-                        &[],
+-                        &crate::topology::Topology::default(),
+-                        0.0,
+-                        0,
+-                        crate::math::Vec3::ZERO,
+-                    )),
+-                    None => {}
++        }
++        // A structure that stands has its foot where its node is. What was made of parts, and what fell and lies there is, is
++        // where its parts say it is.
++        for list in reached.values_mut() {
++            for (c, apart) in list.iter_mut() {
++                if self.tree.nodes[c.get()].morphology.as_ref().is_some_and(|m| m.is_assembled()) {
++                    *apart += crate::solvers::fall::foot_of(&drawn[&c.get()].0);
+                 }
+             }
+-            report.contacts += contacts.len();
+-            // Derived, not chosen. This was `0.15` with the comment "Wood on
+-            // wood: it does not bounce", which is true at the speed it was
+-            // tuned at and less true at every other one — the same two pieces
+-            // of timber return a third of the approach at a walking pace and a
+-            // seventh of it at twenty metres a second. `docs/PLAY.md` D3 is
+-            // partly about this constant.
+-            //
+-            // The speed is the fastest of the contacts rather than the mean:
+-            // `resolve` takes one restitution for the whole set, and it is the
+-            // hardest contact that decides whether the piece bounces or stays.
+-            let closing = contacts
+-                .iter()
+-                .map(|c| c.closing.abs())
+-                .fold(0.0f64, f64::max);
+-            let mine = crate::neighbourhood::Resilience::of(&frag.topo.material);
+-            let theirs = struck
+-                .get(&node.get())
+-                .map(|(_, t)| crate::neighbourhood::Resilience::of(&t.material))
+-                .unwrap_or(mine);
+-            let e = crate::neighbourhood::restitution(&mine, &theirs, closing);
+-            for (target, member, impulse) in frag.resolve(&contacts, e) {
+-                let hit = candidates
+-                    .get(target as usize)
+-                    .map(|(n, _)| *n)
+-                    .unwrap_or(*node);
+-                strikes.push((hit, member, impulse));
++        }
++
++        let mut strikes: HashMap<usize, (NodeIdx, Vec<st::Mechanism>)> = HashMap::new();
++        for &node in &nodes {
++            // A piece falls in the field of whatever it is inside: Earth's surface on Earth, a sixth of it on a moon, and
++            // essentially nothing adrift between stars.
++            let g = self.tree.gravity_at(node);
++            let near = &reached[&node.get()];
++            let standing: Vec<Standing> = near.iter().map(|(c, apart)| { let (t, k) = &drawn[&c.get()]; Standing::new(t, *apart, *k) }).collect();
++            for (_, frag) in self.falling.iter_mut().filter(|(n, _)| *n == node) {
++                let fell = frag.step(g, weather, &standing, dt);
++                report.contacts += fell.contacts;
++                for g in fell.gave {
++                    // What a struck member has to bear is the hardest it was pushed.
++                    let hit = near[g.target as usize].0;
++                    strikes.entry(hit.get()).or_insert_with(|| (hit, Vec::new())).1.push(st::Mechanism::PointImpulse { at: g.member, impulse: g.force });
++                    report.largest_impulse = report.largest_impulse.max(g.impulse.norm());
++                    report.struck_members += 1;
++                }
+             }
+         }
+ 
+@@ -5685,24 +5598,7 @@ impl World {
+         // structure to answer for them one at a time is both wrong — each
+         // answer regenerates the structure and renumbers the members the next
+         // impulse was aimed at — and unaffordable, at ninety contacts a step.
+-        //
+-        // An impulse is also not a force. The mechanism takes a force, and what
+-        // a struck member feels is the impulse spread over the step it arrived
+-        // in: at fifty steps a second that is fifty times what handing the
+-        // impulse over unconverted would suggest, and it is the difference
+-        // between a limb that breaks what it lands on and one that settles into
+-        // it without a sound.
+-        let mut by_node: HashMap<usize, (NodeIdx, Vec<st::Mechanism>)> = HashMap::new();
+-        for (node, member, impulse) in strikes {
+-            let entry = by_node.entry(node.get()).or_insert_with(|| (node, Vec::new()));
+-            entry.1.push(st::Mechanism::PointImpulse {
+-                at: member,
+-                impulse: impulse.scale(1.0 / dt),
+-            });
+-            report.largest_impulse = report.largest_impulse.max(impulse.norm());
+-            report.struck_members += 1;
+-        }
+-        let mut ordered: Vec<(usize, (NodeIdx, Vec<st::Mechanism>))> = by_node.into_iter().collect();
++        let mut ordered: Vec<(usize, (NodeIdx, Vec<st::Mechanism>))> = strikes.into_iter().collect();
+         ordered.sort_by_key(|(k, _)| *k);
+         for (_, (node, mechanisms)) in ordered {
+             let out = self.damage(node, &mechanisms);
+@@ -5711,18 +5607,91 @@ impl World {
+             report.secondary_mass += out.detached_mass;
+         }
+ 
+-        // Pieces that have landed and stopped stop being simulated: a branch
+-        // lying on the ground is litter, and the node already accounts for its
+-        // mass. Keeping it would spend a frame budget on something that has
+-        // finished happening.
+-        let before = self.falling.len();
+-        self.falling
+-            .retain(|(_, f)| !f.at_rest() && f.age < MAX_FALL_SECONDS);
+-        report.settled = before - self.falling.len();
++        // What has come to rest is a thing of its own, where it lies.
++        let (settled, falling) = std::mem::take(&mut self.falling).into_iter().partition(|(_, f)| f.at_rest());
++        self.falling = falling;
++        for (node, piece) in settled {
++            self.lay_down(node, &piece);
++            report.settled += 1;
++        }
+         report.still_falling = self.falling.len();
+         report
+     }
+ 
++    /// A piece that has come to rest becomes a node beside what it fell from, made of its parts as they lie, and what it fell from
++    /// holds that much less.
++    ///
++    /// *The owner's axiom:* everything is a node or a body. It used to be in neither, on a list of its own for twelve seconds
++    /// and then gone, with its wood still counted in the tree it had left.
++    fn lay_down(&mut self, from: NodeIdx, piece: &Fragment) -> NodeIdx {
++        let parts = piece.parts();
++        if parts.is_empty() {
++            return NodeIdx::NONE;
++        }
++        let n = &self.tree.nodes[from.get()];
++        let turn = n.motion.orientation;
++        // The structure stands with its foot where its node is.
++        let body = Body {
++            pos: n.motion.offset + turn.rotate(piece.at),
++            vel: n.motion.velocity,
++            mass: parts.mass(),
++            radius: parts.extent(),
++            orientation: turn,
++            kind: crate::state::BodyKind::Grain,
++            ..Body::default()
++        };
++        let (spec, program) = (n.spec, n.morphology.as_ref().map_or(crate::morph::Program::Tree, |m| m.program));
++        let child = self.tree.part_from(from, body, SampleSpec { count: parts.len(), ..spec });
++        if !child.is_none() {
++            let grown = self.tree.nodes[from.get()].morphology.as_ref();
++            let shed = grown.and_then(|m| m.foliage(piece.topo.whole));
++            let m = self.tree.assemble(child, program, parts);
++            if let Some(shed) = shed {
++                (m.seed, m.shed) = (shed.seed, Some(shed));
++            }
++            self.tree.record_edit(child);
++            self.identify(child);
++            self.disturb(child);
++        }
++        child
++    }
++
++    /// The leaves on a plant as it is drawn, no more than some `most` of them, where its shoots are if `placed` says otherwise than its
++    /// drawing. See [`crate::dna::Foliage`].
++    pub fn leaves(&self, idx: NodeIdx, most: usize, placed: Option<&[(Vec3, Vec3)]>) -> Vec<crate::dna::Leaf> {
++        let n = &self.tree.nodes[idx.get()];
++        let (Some(m), Some(t)) = (n.morphology.as_ref(), n.topology.as_ref()) else { return Vec::new() };
++        let Some(f) = m.foliage(t.whole) else { return Vec::new() };
++        let wood = (0..t.support.len()).filter(|&k| t.joints[k].radius > 0.0);
++        f.on(
++            wood.map(|k| {
++                let (a, b) = placed.and_then(|p| p.get(k)).copied().unwrap_or((t.base[k], t.tip[k]));
++                (t.site[k], a, b)
++            }),
++            most,
++        )
++    }
++
++    /// The leaves on the pieces that are falling, each with the node it fell from.
++    pub fn leaves_falling(&self, most: usize) -> Vec<(NodeIdx, Vec<crate::dna::Leaf>)> {
++        let of = |(node, piece): &(NodeIdx, Fragment)| {
++            let f = self.tree.nodes[node.get()].morphology.as_ref()?.foliage(piece.topo.whole)?;
++            Some((*node, piece.leaves(&f, most)))
++        };
++        self.falling.iter().filter_map(of).collect()
++    }
++
++    /// What has come off the structures of a node and lies there.
++    pub fn lying(&self, within: NodeIdx) -> Vec<NodeIdx> {
++        let made = |c: &NodeIdx| !c.is_none() && self.tree.nodes[c.get()].morphology.as_ref().is_some_and(|m| m.is_assembled());
++        self.tree.nodes[within.get()].children.iter().copied().filter(made).collect()
++    }
++
++    /// Stop what stands from swaying, as when it has grown: what falls goes on falling.
++    pub fn stop_swaying(&mut self) {
++        self.shaking.clear();
++    }
++
+     /// Stop integrating everything, releasing the dynamic state.
+     pub fn stop_dynamics(&mut self) {
+         self.shaking.clear();
+diff --git a/src/lib.rs b/src/lib.rs
+index c40fa751..de754879 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -52,6 +52,7 @@ pub mod coords;
+ pub mod crossing;
+ pub mod dilation;
+ pub mod disc;
++pub mod dna;
+ pub mod engine;
+ pub mod electrons;
+ pub mod eos;
+diff --git a/src/math.rs b/src/math.rs
+index 154b6491..ba4bb376 100644
+--- a/src/math.rs
++++ b/src/math.rs
+@@ -338,6 +338,18 @@ impl Quat {
+         Quat { w: half.cos(), v: axis.scale(half.sin() / n) }
+     }
+ 
++    /// The shortest turn that brings one direction to another.
++    pub fn between(from: Vec3, to: Vec3) -> Quat {
++        let (a, b) = (from.unit(), to.unit());
++        let w = 1.0 + a.dot(b);
++        if w > 1e-12 {
++            return Quat { w, v: a.cross(b) }.unit();
++        }
++        // Straight back: about anything across it.
++        let aside = if a.x.abs() < 0.8 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) };
++        Quat { w: 0.0, v: a.cross(aside).unit() }
++    }
++
+     /// The rotation an angular velocity produces in `dt` seconds. Exact for
+     /// constant `omega`, which is what a rigid body has between torques.
+     pub fn from_rate(omega: Vec3, dt: f64) -> Quat {
+diff --git a/src/morph.rs b/src/morph.rs
+index fc605285..9239443f 100644
+--- a/src/morph.rs
++++ b/src/morph.rs
+@@ -20,7 +20,7 @@
+ //! state is then not a million vertices but a few dozen bytes:
+ //!
+ //! ```text
+-//!     structure = program(genome, age, events)
++//!     structure = program(seed, age, events)
+ //! ```
+ //!
+ //! — a pure function, addressed the same way as everything else in `rng.rs`, so
+@@ -152,6 +152,14 @@ impl Program {
+         }
+     }
+ 
++    /// How its kind grows, for what grows. See [`crate::dna`].
++    pub fn dna(self) -> &'static crate::dna::Dna {
++        match self {
++            Program::Coral => &crate::dna::CORAL,
++            _ => &crate::dna::TREE,
++        }
++    }
++
+     /// Emergent growth (target unknown, rule-driven) versus planned
+     /// construction (target known, progress-driven). The two need different
+     /// state and different advance laws, and conflating them is how you end up
+@@ -324,14 +332,23 @@ pub enum EventKind {
+ #[derive(Debug, Clone)]
+ pub struct Morphology {
+     pub program: Program,
+-    /// Per-instance variation. Derived from the node's path key, so two trees
+-    /// in the same forest differ but the same tree is always itself.
+-    pub genome: [f32; 8],
++    /// **This one's own random value**, and all that is kept of how it differs from others of its kind: what its lean, twist,
++    /// spread and the rest are is what the kind's [`crate::dna::Dna`] makes of it. Drawn once, from where it was first planted,
++    /// and kept: a tree that is moved has another address and is the same tree.
++    pub seed: u64,
++    /// For what was part of a plant and lies there as parts: what its leaves go by. Nothing for anything else.
++    pub shed: Option<crate::dna::Foliage>,
+     /// Developmental clock, seconds. Not the same as the node's coordinate
+     /// time: a structure that spent a decade in shade is younger than its age.
+     pub age: f64,
+-    /// Structural mass accumulated, kg.
++    /// Structural mass accumulated, kg: what stands.
+     pub built: f64,
++    /// Structural mass that has come off, kg: limbs the event log says are gone.
++    ///
++    /// The rule for its shape is run at the size it *grew to*, which is both together, and what is gone is
++    /// then left out. Run at what stands, a tree that lost a limb came back smaller all over: one of 16.4 m that
++    /// lost a quarter of its wood was 15.2 m the moment after.
++    pub lost: f64,
+     /// Completion fraction for planned programs, 0..1. Unused for growth.
+     pub progress: f64,
+     /// Deviations from the nominal program, replayed at render time.
+@@ -377,20 +394,29 @@ pub struct Morphology {
+     pub substrate: Composition,
+ }
+ 
++/// What is left of a shape some of which is gone, as shares of the whole of it.
++struct Left {
++    height: f64,
++    /// Of its furthest from its foot.
++    reach: f64,
++    wood: f64,
++}
++
++/// Parts enough to say how high a structure is and how much of it is gone.
++const MEASURING: usize = 256;
++
+ impl Morphology {
+-    /// Seed a new structure. `genome` is derived from the address, so this is
++    /// Seed a new structure. Its random value is drawn from the address, so this is
+     /// as reproducible as everything else.
+     pub fn new(program: Program, world_seed: u64, path_key: u128, epoch: u32) -> Morphology {
+         let mut st = Stream::at(world_seed, path_key, epoch, Purpose::Structure);
+-        let mut genome = [0.0f32; 8];
+-        for g in genome.iter_mut() {
+-            *g = st.uniform() as f32;
+-        }
+         let mut m = Morphology {
+             program,
+-            genome,
++            seed: st.next_u64(),
++            shed: None,
+             age: 0.0,
+             built: 0.0,
++            lost: 0.0,
+             progress: 0.0,
+             events: Vec::new(),
+             checkpoint_age: 0.0,
+@@ -434,9 +460,28 @@ impl Morphology {
+         taken
+     }
+ 
++    /// What this one's random value says, for its kind's DNA to make something of.
++    pub fn draws(&self) -> crate::dna::Draws {
++        crate::dna::draws(self.seed)
++    }
++
++    /// What its leaves go by, if its kind has any, where `drawn` of its shoots are drawn when none is gone.
++    pub fn foliage(&self, drawn: u32) -> Option<crate::dna::Foliage> {
++        match self.recipe.as_ref()? {
++            crate::recipe::Recipe::Branching(b) => Some(crate::dna::Foliage {
++                leaves: self.program.dna().leaves?,
++                seed: self.seed,
++                forks: b.splits as u32,
++                orders: b.depth(self.growth()) as u32,
++                drawn,
++            }),
++            _ => self.shed,
++        }
++    }
++
+     /// What the recipe is a function of, right now.
+     pub fn growth(&self) -> crate::recipe::Growth {
+-        crate::recipe::Growth::new(self.built, self.progress)
++        crate::recipe::Growth::new(self.built + self.lost, self.progress)
+     }
+ 
+     /// Write down the rule for placing this thing's bodies.
+@@ -454,8 +499,9 @@ impl Morphology {
+     pub fn regenerate(&mut self, env: &Environment, material: &crate::material::Material) {
+         self.recipe = Some(crate::recipe::generate(
+             self.program.habit(),
+-            &self.genome,
+-            self.design_mass.max(self.built),
++            self.program.dna(),
++            &self.draws(),
++            self.design_mass.max(self.built + self.lost),
+             env,
+             material,
+         ));
+@@ -562,7 +608,7 @@ impl Morphology {
+     /// `crate::recipe`'s module documentation for the measurement.
+     pub fn extent(&self) -> f64 {
+         match self.recipe.as_ref() {
+-            Some(r) => r.extent(self.growth()).max(1e-9),
++            Some(r) => (r.extent(self.growth()) * self.left().reach).max(1e-9),
+             None => 1e-9,
+         }
+     }
+@@ -570,17 +616,33 @@ impl Morphology {
+     /// Overall height of the structure, whatever kind it is.
+     pub fn height(&self) -> f64 {
+         match self.recipe.as_ref() {
+-            Some(r) => r.height(self.growth()),
++            Some(r) => r.height(self.growth()) * self.left().height,
+             None => 0.0,
+         }
+     }
+ 
++    /// How much of the shape its rule states is still there: all of it for a thing nothing has come off.
++    fn left(&self) -> Left {
++        let whole = Left { height: 1.0, reach: 1.0, wood: 1.0 };
++        let (Some(r), true) = (self.recipe.as_ref(), self.events.iter().any(|e| e.kind == EventKind::Severed)) else { return whole };
++        let all = r.render(MEASURING, self.growth(), &self.field);
++        let foot = all.base.first().copied().unwrap_or(crate::math::Vec3::ZERO);
++        let of = |s: &Skeleton| {
++            let ends = || s.base.iter().chain(&s.tip).map(|p| *p - foot);
++            (ends().map(|p| p.z).fold(0.0, f64::max), ends().map(|p| p.norm()).fold(0.0, f64::max), s.mass.iter().sum::<f64>())
++        };
++        let had = of(&all);
++        let has = of(&self.without_severed(all));
++        let share = |a: f64, b: f64| if b > 0.0 { a / b } else { 0.0 };
++        Left { height: share(has.0, had.0), reach: share(has.1, had.1), wood: share(has.2, had.2) }
++    }
++
+     /// Light-intercepting area, m^2. Crown projection, not total leaf area —
+     /// what limits a thing growing into a field is the ground it shades, not
+     /// the foliage it carries. Zero for anything that is not growing into one.
+     pub fn capture_area(&self) -> f64 {
+         match self.recipe.as_ref() {
+-            Some(crate::recipe::Recipe::Branching(b)) => b.capture_area(self.growth()),
++            Some(crate::recipe::Recipe::Branching(b)) => b.capture_area(self.growth()) * self.left().wood,
+             _ => 0.0,
+         }
+     }
+@@ -625,6 +687,10 @@ impl Morphology {
+ 
+     fn advance_growth(&mut self, dt: f64, env: &Environment) -> GrowthStep {
+         let program = self.program;
++        // What has all come off is dead, and does not begin again as what it was.
++        if self.lost > 0.0 && self.built <= 0.0 {
++            return GrowthStep::none();
++        }
+         // Seed mass: a structure has to start somewhere, and a zero-mass tree
+         // has zero capture area and can never grow.
+         if self.built <= 0.0 {
+@@ -731,6 +797,7 @@ impl Morphology {
+         if event.kind == EventKind::Severed {
+             let lost = (self.built * event.magnitude.clamp(0.0, 1.0)).max(0.0);
+             self.built -= lost;
++            self.lost += lost;
+             txn = GrowthStep::build(
+                 -lost,
+                 self.made_of(node),
+@@ -743,16 +810,9 @@ impl Morphology {
+             txn.mass_incorporated = 0.0;
+         }
+         self.events.push(event);
+-        // Bound the log. Beyond this the oldest deviations are folded into the
+-        // genome as a permanent bias — a checkpoint, so replay stays finite for
+-        // a structure someone interacts with for a very long time.
+-        if self.events.len() > MAX_EVENTS {
+-            let drop = self.events.len() - MAX_EVENTS / 2;
+-            let bias: f64 = self.events[..drop].iter().map(|e| e.magnitude).sum::<f64>()
+-                / drop as f64;
+-            self.genome[7] = (self.genome[7] as f64 * (1.0 - 0.1 * bias)).clamp(0.0, 1.0) as f32;
+-            self.compact_events();
+-        }
++        // Bound the log, so that replay stays finite for a structure someone
++        // interacts with for a very long time.
++        self.compact_events();
+         txn
+     }
+ 
+@@ -766,6 +826,7 @@ impl Morphology {
+     pub fn sever_many(&mut self, sites: &[u32], fraction: f64, node: Composition) -> GrowthStep {
+         let lost = (self.built * fraction.clamp(0.0, 1.0)).max(0.0);
+         self.built -= lost;
++        self.lost += lost;
+         for &site in sites {
+             self.events.push(Event {
+                 at: self.age,
+@@ -802,16 +863,39 @@ impl Morphology {
+         )
+     }
+ 
++    /// Keep the log short.
++    ///
++    /// What came off a branching thing above a limb that is gone too is gone with the limb, and need not be said. If it is too long
++    /// yet, it is the smallest twigs that are forgotten and drawn again, with the wood that is left spread over them. It used
++    /// to be the oldest, whatever they were: a tree through a second storm got back the limbs it had lost in the first.
+     fn compact_events(&mut self) {
+-        if self.events.len() > MAX_EVENTS {
+-            self.checkpoint_age = self.age;
++        if self.events.len() <= MAX_EVENTS {
++            return;
++        }
++        self.checkpoint_age = self.age;
++        let Some(crate::recipe::Recipe::Branching(b)) = self.recipe.as_ref() else {
+             let drop = self.events.len() - MAX_EVENTS / 2;
+             self.events.drain(..drop);
++            return;
++        };
++        let forks = b.splits.max(1) as u32;
++        let below = |site: u32| std::iter::successors(Some(site), move |s| s.checked_sub(1).map(|s| s / forks)).skip(1);
++        let severed = |e: &Event| e.kind == EventKind::Severed;
++        let gone: std::collections::HashSet<u32> = self.events.iter().filter(|e| severed(e)).map(|e| e.site).collect();
++        let mut said = std::collections::HashSet::new();
++        self.events.retain(|e| !severed(e) || (said.insert(e.site) && !below(e.site).any(|s| gone.contains(&s))));
++        // Each fork has an equal part of the wood above the one it comes of.
++        let wood = |e: &[Event]| e.iter().filter(|e| severed(e)).map(|e| (forks as f64).powi(-(below(e.site).count() as i32))).sum::<f64>();
++        let all = wood(&self.events);
++        while self.events.len() > MAX_EVENTS {
++            let twig = (0..self.events.len()).max_by_key(|&k| (severed(&self.events[k]), self.events[k].site)).unwrap();
++            self.events.remove(twig);
++        }
++        if all > 0.0 {
++            self.lost *= wood(&self.events) / all;
+         }
+     }
+ 
+-
+-
+     // -- geometry ---------------------------------------------------------
+ 
+     /// Place the structure's bodies, in metres, in the node's own frame.
+@@ -827,6 +911,7 @@ impl Morphology {
+             Some(r) => r.render(budget.max(1), self.growth(), &self.field),
+             None => Skeleton::default(),
+         };
++        sk.whole = sk.len() as u32;
+         // A severed limb and everything above it is simply absent. Applied
+         // here rather than inside a habit, because it is true of every habit
+         // and was only ever implemented for one: `docs/PLAY.md` §5.9 measured
+@@ -877,7 +962,7 @@ impl Morphology {
+         if keep.iter().all(|k| *k) {
+             return sk;
+         }
+-        let mut out = Skeleton::with_capacity(n);
++        let mut out = Skeleton { whole: sk.whole, ..Skeleton::with_capacity(n) };
+         let mut remap = vec![NO_SUPPORT; n];
+         for i in 0..n {
+             if !keep[i] {
+@@ -963,6 +1048,8 @@ const CONSTRUCTION_EFFICIENCY: f64 = 0.35;
+ /// can be loaded, stressed and broken.
+ #[derive(Debug, Clone, Default)]
+ pub struct Skeleton {
++    /// How many parts it has when none is gone.
++    pub whole: u32,
+     /// Midpoint of each part.
+     pub pos: Vec<Vec3>,
+     pub mass: Vec<f64>,
+@@ -1057,6 +1144,7 @@ impl Skeleton {
+             free: Vec::with_capacity(n),
+             orientation: Vec::with_capacity(n),
+             ties: Vec::new(),
++            whole: 0,
+         }
+     }
+ 
+diff --git a/src/persist.rs b/src/persist.rs
+index 60b7cb9a..e8255525 100644
+--- a/src/persist.rs
++++ b/src/persist.rs
+@@ -612,9 +612,7 @@ pub fn get_mixture(r: &mut Reader) -> Result<crate::chem::Mixture> {
+ 
+ pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
+     put_program(w, m.program);
+-    for g in m.genome {
+-        w.u32(g.to_bits());
+-    }
++    w.u64(m.seed);
+     w.f64(m.age);
+     w.f64(m.built);
+     w.f64(m.progress);
+@@ -627,6 +625,7 @@ pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
+     }
+     w.f64(m.checkpoint_age);
+     w.f64(m.design_mass);
++    w.f64(m.lost);
+     // Appended, like everything else: the wire format encodes positions and a
+     // reader of an older layout would misread anything inserted above.
+     //
+@@ -671,6 +670,11 @@ pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
+     for v in m.substrate.0 {
+         w.f64(v);
+     }
++    // Appended: for what fell off a plant and lies there, what its leaves go by.
++    let shed = m.shed.map_or((0, 0, 0), |s| (s.drawn, s.orders, s.forks));
++    w.u32(shed.0);
++    w.u32(shed.1);
++    w.u32(shed.2);
+ }
+ 
+ /// The generated program, where it is a rule rather than a parts list.
+@@ -688,6 +692,9 @@ fn put_recipe(w: &mut Writer, r: Option<&crate::recipe::Recipe>) {
+             w.u8(2);
+             w.f64(b.taper);
+             w.u8(b.splits);
++            w.f64(b.shorter);
++            w.f64(b.longer_spread);
++            w.f64(b.turn);
+             w.f64(b.lean);
+             w.f64(b.twist);
+             w.f64(b.spread);
+@@ -754,6 +761,9 @@ fn get_recipe(
+         2 => Some(Recipe::Branching(Branching {
+             taper: r.f64()?,
+             splits: r.u8()?,
++            shorter: r.f64()?,
++            longer_spread: r.f64()?,
++            turn: r.f64()?,
+             lean: r.f64()?,
+             twist: r.f64()?,
+             spread: r.f64()?,
+@@ -835,10 +845,7 @@ const DEVIATION_MIN_BYTES: usize = 40;
+ 
+ pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
+     let program = get_program(r)?;
+-    let mut genome = [0.0f32; 8];
+-    for g in genome.iter_mut() {
+-        *g = f32::from_bits(r.u32()?);
+-    }
++    let seed = r.u64()?;
+     let age = r.f64()?;
+     let built = r.f64()?;
+     let progress = r.f64()?;
+@@ -854,13 +861,14 @@ pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
+     }
+     Ok(Morphology {
+         program,
+-        genome,
++        seed,
+         age,
+         built,
+         progress,
+         events,
+         checkpoint_age: r.f64()?,
+         design_mass: r.f64()?,
++        lost: r.f64()?,
+         recipe: {
+             let n = r.seq("assembly parts", PART_MIN_BYTES)?;
+             let parts = if n == 0 {
+@@ -912,6 +920,10 @@ pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
+             }
+             crate::state::Composition(c)
+         },
++        shed: {
++            let (drawn, orders, forks) = (r.u32()?, r.u32()?, r.u32()?);
++            program.dna().leaves.filter(|_| drawn > 0).map(|leaves| crate::dna::Foliage { leaves, seed, forks, orders, drawn })
++        },
+     })
+ }
+ 
+@@ -998,6 +1010,7 @@ fn put_topology(w: &mut Writer, t: &Topology) {
+         w.f64(tie.area);
+         w.f64(tie.integrity);
+     }
++    w.u32(t.whole);
+ }
+ 
+ const BOND_MIN_BYTES: usize = 4 + 4 + 24 + 8 + 8 + 4;
+@@ -1044,7 +1057,7 @@ fn get_topology(r: &mut Reader) -> Result<Topology> {
+     }
+     // `bonds` is derived from each joint's substance, not stored. See
+     // `World::derive_bonds`.
+-    Ok(Topology { joints, support, site, base, tip, material, bonds: Vec::new(), ties })
++    Ok(Topology { whole: r.u32()?, joints, support, site, base, tip, material, bonds: Vec::new(), ties })
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -1093,7 +1106,9 @@ pub(crate) fn put_node_payload(w: &mut Writer, n: &Node) {
+     w.f64(n.bubble);
+     w.bool(n.alive);
+     put_option(w, &n.morphology, put_morphology);
+-    put_option(w, &n.topology, put_topology);
++    // How its parts are joined comes out of the drawing with them, so it is written where they are. A tree let go of was
++    // written with 432 kB of joints that its next drawing made again and never read.
++    put_option(w, if n.pinned { &n.topology } else { &None }, put_topology);
+     w.u64(n.steps_taken);
+     // Appended, never inserted: the position is the tag. See `wire.rs`.
+     //
+diff --git a/src/recipe.rs b/src/recipe.rs
+index 0de48ea7..96d40127 100644
+--- a/src/recipe.rs
++++ b/src/recipe.rs
+@@ -263,6 +263,11 @@ pub struct Branching {
+     pub taper: f64,
+     /// How many children a branch point has.
+     pub splits: u8,
++    /// How long each is, of its parent, and how much longer where it spreads.
++    pub shorter: f64,
++    pub longer_spread: f64,
++    /// How far each fork is turned from the last, radians.
++    pub turn: f64,
+     pub lean: f64,
+     pub twist: f64,
+     pub spread: f64,
+@@ -290,7 +295,7 @@ impl Branching {
+     }
+ 
+     /// How many orders of branching this much mass supports.
+-    fn depth(&self, g: Growth) -> usize {
++    pub fn depth(&self, g: Growth) -> usize {
+         (2.0 + (g.built.max(SEED_MASS) / SEED_MASS).log10() * 1.4).clamp(1.0, 8.0) as usize
+     }
+ 
+@@ -374,11 +379,11 @@ impl Branching {
+                 continue;
+             }
+             let child_rad = s.rad * self.taper;
+-            let child_len = s.len * (0.62 + 0.12 * self.spread);
++            let child_len = s.len * (self.shorter + self.longer_spread * self.spread);
+             for k in 0..splits {
+                 let phi = self.twist
+                     + k as f64 * std::f64::consts::TAU / splits as f64
+-                    + s.depth as f64 * 0.7;
++                    + s.depth as f64 * self.turn;
+                 let axis = v3(phi.cos(), phi.sin(), 0.0);
+                 let dir = (s.dir + axis.scale(self.spread)).unit();
+                 queue.push_back(Seg {
+@@ -897,7 +902,7 @@ fn frac(x: f64) -> f64 {
+ /// **Not a species.** D11: "Branching, coursed masonry and a subdivided street
+ /// grid are genuinely different space-filling rules, and asserting they
+ /// collapse into one would be an over-claim. What they do reduce to is a small
+-/// set of **habits** — selected and parameterised by the genome instead of
++/// set of **habits** — selected and parameterised by its DNA instead of
+ /// named by an enum." This is that set. A tree and a coral are one habit with
+ /// different numbers; a wall and a stratum are one habit; a settlement and
+ /// cracked mud are one habit.
+@@ -936,12 +941,13 @@ const AIR_DENSITY: f64 = 1.225;
+ /// species the table used to hold, and it is a measurement now.
+ pub fn generate(
+     habit: Habit,
+-    genome: &[f32; 8],
++    dna: &crate::dna::Dna,
++    draws: &crate::dna::Draws,
+     mass: f64,
+     env: &crate::morph::Environment,
+     material: &crate::material::Material,
+ ) -> Recipe {
+-    let gene = |i: usize, lo: f64, hi: f64| lo + (hi - lo) * genome[i % 8] as f64;
++    let gene = |i: usize, lo: f64, hi: f64| lo + (hi - lo) * draws[i % 8] as f64;
+     let density = material.density.max(1e-6);
+     let mass = mass.max(0.0);
+     match habit {
+@@ -953,14 +959,17 @@ pub fn generate(
+             Recipe::Branching(Branching {
+                 // A thing carrying its own weight in air tapers hard; one held
+                 // up by the fluid it is in barely has to.
+-                taper: 0.62 + 0.10 * wet,
++                taper: dna.taper + 0.10 * wet,
+                 // More of what it is building with arrives from more
+                 // directions, so a branch point has more children.
+-                splits: (3.0 + wet.round()) as u8,
+-                lean: gene(2, -0.12, 0.12),
+-                twist: gene(3, 0.0, std::f64::consts::TAU),
+-                spread: gene(4, 0.45, 0.85),
+-                slenderness: gene(0, 0.8, 1.25),
++                splits: dna.forks + wet.round() as u8,
++                shorter: dna.shorter,
++                longer_spread: dna.longer_spread,
++                turn: dna.turn,
++                lean: dna.lean.of(draws),
++                twist: dna.twist.of(draws),
++                spread: dna.spread.of(draws),
++                slenderness: dna.slenderness.of(draws),
+                 density,
+                 // McMahon's buckling criterion, calibrated once so that a
+                 // one-tonne thing of wood's density stands about fifteen
+@@ -985,7 +994,7 @@ pub fn generate(
+             let course = material.flaw_size.clamp(1e-3, 1.0);
+             let volume = mass / density;
+             // A wall is much longer than it is tall and much taller than it is
+-            // thick. The proportions are the genome's; the size is the mass's.
++            // thick. The proportions are its own random value's; the size is the mass's.
+             let slender = gene(0, 2.0, 5.0);
+             let stoutness = gene(1, 0.12, 0.30);
+             // volume = length * height * thickness, with
+@@ -1018,7 +1027,7 @@ pub fn generate(
+             let volume = mass / density;
+             let side = (volume / SLAB_ASPECT).max(0.0).cbrt().max(1e-6);
+             let mut relief = [0.0f32; 8];
+-            relief.copy_from_slice(genome);
++            relief.copy_from_slice(draws);
+             Recipe::Tiled(Tiled {
+                 density,
+                 sphere: 0.0,
+@@ -1045,7 +1054,7 @@ pub fn generate(
+             let cover = (1.0 - street) * (1.0 - street);
+             let areal = density * height * cover;
+             let side = (mass / areal.max(1e-9)).max(0.0).sqrt().max(1e-6);
+-            Recipe::Subdivided(Subdivided { density, side, height, street, variation: genome[1] })
++            Recipe::Subdivided(Subdivided { density, side, height, street, variation: draws[1] })
+         }
+     }
+ }
+diff --git a/src/solvers/fall.rs b/src/solvers/fall.rs
+new file mode 100644
+index 00000000..61645104
+--- /dev/null
++++ b/src/solvers/fall.rs
+@@ -0,0 +1,721 @@
++//! A piece that has come away from a structure, on its way down and where it lies.
++//!
++//! It goes as one stiff thing: a place, a way it faces, a speed and a turning. What it touches pushes it at the point where it
++//! touches, and a push that does not go through the middle of it turns it: that is what topples a trunk whose foot
++//! has nothing to hold it.
++//!
++//! It used to be the swaying frame of `solvers::dynamics` with its roots let go. That frame is exact for deflections small
++//! against a member's length, so it could fall and could not turn over; what it hit changed the speed of the
++//! whole of it alike, wherever it was hit; and a tree that snapped at the foot was held to have landed in the step it broke.
++//!
++//! **No branch carries more than it can.** The first twig of a crown to touch the ground does not hold up the
++//! trunk behind it: what any contact can push with is what the weakest joint between it and the bulk of the piece
++//! bears before it breaks ([`Fragment::bears`]). Past that it gives, and the crown is crushed under the trunk. What gave
++//! way stays with the piece, as a branch that has snapped under a trunk does, and lies on the ground
++//! ([`Fragment::members`]).
++
++use crate::math::{Mat3, Quat, Vec3};
++use crate::morph::NO_SUPPORT;
++use crate::neighbourhood::{friction, restitution, Resilience};
++use crate::solvers::structure::{drag_on, extract, DynamicStructure, Mechanism};
++use crate::state::Body;
++use crate::topology::Topology;
++use std::collections::HashSet;
++
++/// Speed below which a piece that something holds up is lying still, m/s: a twentieth of a walk.
++pub const REST_SPEED: f64 = 0.05;
++/// How long it has to have been, seconds. A trunk just beginning to go over is slow too, and gathers speed
++/// some e-fold a second.
++pub const REST_SECONDS: f64 = 1.0;
++/// A log rolls, and nothing here stops it: what the ground takes from a thing rolling over it is not worked out. One that
++/// has gone no faster than this, m/s, for this long is taken to lie still. Nothing on its way over goes so slowly for so long.
++pub const CREEP_SPEED: f64 = 0.7;
++pub const CREEP_SECONDS: f64 = 5.0;
++/// The most a piece turns, and the longest it goes, in one step of its own.
++const MOST_TURN: f64 = 0.05;
++const LONGEST: f64 = 1.0 / 60.0;
++/// And the shortest: between touches a turning is exact however long the step.
++const SHORTEST: f64 = LONGEST / 8.0;
++/// Rounds of the contacts' solving, each by what the others have come to.
++const ROUNDS: usize = 24;
++
++const UP: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 1.0 };
++
++/// The face a piece broke from, which it stands on till it slides off.
++#[derive(Debug, Clone, Copy)]
++struct Face {
++    /// The piece's own member whose foot was on it.
++    member: u32,
++    /// The site of the member it is the end of, in the structure that stands.
++    site: u32,
++    at: Vec3,
++    axis: Vec3,
++    radius: f64,
++}
++
++/// A structure a piece can come down on, placed where it is in the piece's frame.
++pub struct Standing<'a> {
++    pub topo: &'a Topology,
++    /// Its foot from the foot of the structure the piece came off: nothing for that one itself.
++    pub apart: Vec3,
++    pub resilience: Resilience,
++    /// How warm it is, which is some of how strong it is, K.
++    kelvin: f64,
++    /// Its members there, with nothing for those that hold nothing.
++    placed: Vec<Option<(Vec3, Vec3, f64)>>,
++    sites: HashSet<u32>,
++}
++
++impl<'a> Standing<'a> {
++    pub fn new(topo: &'a Topology, apart: Vec3, kelvin: f64) -> Standing<'a> {
++        let shift = apart - foot_of(topo);
++        let placed = (0..topo.support.len())
++            .map(|j| (topo.joints[j].radius > 0.0 && topo.joints[j].integrity > 0.0).then(|| (topo.base[j] + shift, topo.tip[j] + shift, topo.joints[j].radius)))
++            .collect();
++        Standing { topo, apart, resilience: Resilience::of(&topo.material), kelvin, placed, sites: topo.site.iter().copied().collect() }
++    }
++}
++
++/// Where a structure stands, in the frame it is drawn in: the foot of the lowest of what nothing in it holds up.
++///
++/// Not the frame's own middle: a structure is drawn about its centre of mass, so when a limb is gone, or the whole of it above a
++/// stump, everything in that frame has moved. The foot has not.
++pub fn foot_of(topo: &Topology) -> Vec3 {
++    let foot = |i: usize| if topo.base[i].z <= topo.tip[i].z { topo.base[i] } else { topo.tip[i] };
++    (0..topo.support.len())
++        .filter(|&i| topo.support[i] == NO_SUPPORT && topo.joints[i].radius > 0.0)
++        .map(foot)
++        .min_by(|a, b| a.z.total_cmp(&b.z))
++        .unwrap_or(Vec3::ZERO)
++}
++
++/// One piece that has come away.
++///
++/// Its geometry is kept in its own axes about its centre of mass; `at` and `turn` put it in the frame of the structure
++/// it fell from, whose foot ([`foot_of`]) is the middle and whose ground is level through it.
++pub struct Fragment {
++    pub bodies: Vec<Body>,
++    pub topo: Topology,
++    pub at: Vec3,
++    pub turn: Quat,
++    pub vel: Vec3,
++    /// Its angular momentum about its centre of mass, kg m^2/s.
++    pub spin: Vec3,
++    /// Seconds since it came away.
++    pub age: f64,
++    /// Whether something holds it up.
++    pub grounded: bool,
++    /// The members it was, in the structure it fell from.
++    pub came_from: Vec<u32>,
++    mass: f64,
++    kelvin: f64,
++    /// How high the structure stood that it came off, m.
++    stood: f64,
++    /// The inverse of its inertia, in its own axes; nothing where it has no width to turn by.
++    ease: Mat3,
++    /// How easily it turns across its length.
++    across: f64,
++    radius: f64,
++    /// Its place furthest from its middle, in its own axes.
++    furthest: Vec3,
++    still: f64,
++    creeping: f64,
++    faces: Vec<Face>,
++    /// Its members that were inside others of the structure it came off when it did, by the other's site: a crown's branches cross.
++    /// They do not touch till they have been apart.
++    within: Option<HashSet<(u32, u32)>>,
++    /// The member with the middle of the mass, those that hold it up, and it.
++    core: usize,
++    stem: Vec<bool>,
++}
++
++/// Something a piece touches, or will within the step.
++struct Touch {
++    arm: Vec3,
++    normal: Vec3,
++    /// The structure and member it touches, or none for the ground and the face it broke from.
++    on: Option<(u32, u32)>,
++    ground: bool,
++    /// The most it can be pushed with there, N.
++    most: f64,
++    /// The speed the pair is to part at, at the least.
++    part: f64,
++    push: f64,
++    rub: Vec3,
++}
++
++/// What a piece gave to a member it hit.
++#[derive(Debug, Clone, Copy)]
++pub struct Given {
++    pub target: u32,
++    pub member: u32,
++    pub impulse: Vec3,
++    pub force: Vec3,
++}
++
++/// What a piece did in a step.
++#[derive(Debug, Default)]
++pub struct Fell {
++    pub contacts: usize,
++    /// What it gave to what it hit: which structure, which member, how much in all, N s, and the hardest it pushed, N.
++    pub gave: Vec<Given>,
++}
++
++type Gave = std::collections::BTreeMap<(u32, u32), (Vec3, Vec3)>;
++
++impl Fragment {
++    /// Make a falling piece out of a set of members.
++    ///
++    /// With the structure as it was swaying, where that is known: it goes from where the sway had it, with
++    /// the speed and turning it had.
++    pub fn new(bodies: &[Body], topo: &Topology, members: &[u32], swaying: Option<&DynamicStructure>, kelvin: f64) -> Option<Fragment> {
++        let foot = foot_of(topo);
++        let (mut bodies_, mut piece) = extract(bodies, topo, members)?;
++        let n = bodies_.len();
++        for b in bodies_.iter_mut() {
++            b.vel = Vec3::ZERO;
++        }
++        if let Some(ds) = swaying {
++            let leant = ds.deformed_members();
++            let vel = &ds.dynamics.velocity;
++            for (k, &old) in members.iter().enumerate() {
++                let o = old as usize;
++                let (Some(&(t, b)), Some(&(p, q))) = (ds.tip_node.get(o).zip(ds.base_node.get(o)).map(|(t, b)| (*t, *b)).as_ref(), leant.get(o)) else { continue };
++                if t == u32::MAX || b == u32::MAX {
++                    continue;
++                }
++                piece.joints[k].at += p - piece.base[k];
++                (piece.base[k], piece.tip[k]) = (p, q);
++                bodies_[k].pos = (p + q).scale(0.5);
++                bodies_[k].vel = (vel[t as usize].t + vel[b as usize].t).scale(0.5);
++            }
++        }
++        let mass: f64 = bodies_.iter().map(|b| b.mass).sum();
++        if !(mass > 0.0) {
++            return None;
++        }
++        let mean = |f: &dyn Fn(&Body) -> Vec3| bodies_.iter().fold(Vec3::ZERO, |s, b| s + f(b).scale(b.mass / mass));
++        let (com, vel) = (mean(&|b| b.pos), mean(&|b| b.vel));
++
++        // What it broke from: the end of the member that held it, if that one did not come away too.
++        let mine: HashSet<u32> = members.iter().copied().collect();
++        let mut faces = Vec::new();
++        for (k, &old) in members.iter().enumerate() {
++            let held = topo.joints[old as usize].parent;
++            if piece.support[k] != NO_SUPPORT || held == NO_SUPPORT || mine.contains(&held) || held as usize >= topo.support.len() {
++                continue;
++            }
++            let h = held as usize;
++            let axis = (topo.tip[h] - topo.base[h]).unit();
++            if topo.joints[h].radius > 0.0 && axis.norm2() > 0.0 {
++                faces.push(Face { member: k as u32, site: topo.site[h], at: topo.tip[h] - foot, axis, radius: topo.joints[h].radius });
++            }
++        }
++
++        let mut spin = Vec3::ZERO;
++        let mut inertia = Mat3::zero();
++        for (k, b) in bodies_.iter_mut().enumerate() {
++            b.pos = b.pos - com;
++            spin += b.pos.cross(b.vel - vel).scale(b.mass);
++            b.vel = Vec3::ZERO;
++            // A point's, and a rod's about its own middle.
++            let along = piece.tip[k] - piece.base[k];
++            let across = piece.joints[k].radius;
++            let r2 = b.pos.norm2() + along.norm2() / 12.0 + 0.25 * across * across;
++            let own = |m: Mat3, v: Vec3, w: f64| m.add(v.outer(v).scaled(-w));
++            let mut i = Mat3::identity().scaled(r2);
++            i = own(i, b.pos, 1.0);
++            i = own(i, along, 1.0 / 12.0);
++            i = own(i, along.unit(), -0.25 * across * across);
++            inertia = inertia.add(i.scaled(b.mass));
++        }
++        let column = |v: Vec3| inertia.solve(v);
++        let ease = match (column(Vec3 { x: 1.0, y: 0.0, z: 0.0 }), column(Vec3 { x: 0.0, y: 1.0, z: 0.0 }), column(UP)) {
++            (Some(x), Some(y), Some(z)) => Mat3([[x.x, y.x, z.x], [x.y, y.y, z.y], [x.z, y.z, z.z]]),
++            _ => Mat3::zero(),
++        };
++        let mut radius = 0.0f64;
++        for k in 0..n {
++            piece.base[k] = piece.base[k] - com;
++            piece.tip[k] = piece.tip[k] - com;
++            piece.joints[k].at = piece.joints[k].at - com;
++            radius = radius.max(piece.base[k].norm().max(piece.tip[k].norm()) + piece.joints[k].radius);
++        }
++
++        let furthest = piece.base.iter().chain(&piece.tip).copied().fold(Vec3::ZERO, |m, p| if p.norm2() > m.norm2() { p } else { m });
++
++        // Down from the root, always to what holds up the most, while that is half of it: parts come before what they hold up.
++        let mut above: Vec<f64> = bodies_.iter().map(|b| b.mass).collect();
++        for k in (0..n).rev() {
++            let s = piece.support[k];
++            if s != NO_SUPPORT {
++                above[s as usize] += above[k];
++            }
++        }
++        let core = (0..n).filter(|&k| above[k] >= 0.5 * mass).min_by(|&a, &b| above[a].total_cmp(&above[b]).then(b.cmp(&a))).unwrap_or(0);
++        let mut stem = vec![false; n];
++        let mut k = core as u32;
++        while k != NO_SUPPORT && !stem[k as usize] {
++            stem[k as usize] = true;
++            k = piece.support[k as usize];
++        }
++        Some(Fragment {
++            bodies: bodies_,
++            topo: piece,
++            at: com - foot,
++            turn: Quat::IDENTITY,
++            vel,
++            spin,
++            age: 0.0,
++            grounded: false,
++            came_from: members.to_vec(),
++            mass,
++            kelvin,
++            stood: (0..topo.support.len()).filter(|&i| topo.joints[i].radius > 0.0).map(|i| topo.base[i].z.max(topo.tip[i].z)).fold(foot.z, f64::max) - foot.z,
++            ease,
++            across: 0.5 * (ease.trace() - furthest.unit().dot(ease.mul_vec(furthest.unit()))),
++            radius,
++            furthest,
++            still: 0.0,
++            creeping: 0.0,
++            faces,
++            within: None,
++            core,
++            stem,
++        })
++    }
++
++    pub fn mass(&self) -> f64 {
++        self.mass
++    }
++
++    /// How fast it turns, rad/s, for the angular momentum it has.
++    pub fn turning(&self, spin: Vec3) -> Vec3 {
++        self.turn.rotate(self.ease.mul_vec(self.turn.conjugate().rotate(spin)))
++    }
++
++    /// How fast it is seen to turn: a twig caught by its rim spins about its own length hundreds of times a second, which
++    /// moves nothing of it.
++    fn seen_turning(&self) -> f64 {
++        let far = self.turn.rotate(self.furthest);
++        self.turning(self.spin).cross(far).norm() / far.norm().max(1e-9)
++    }
++
++    /// [`Self::turning`] as a matrix, the way it faces now.
++    fn eases(&self) -> Mat3 {
++        let of = |v: Vec3| self.turning(v);
++        let (x, y, z) = (of(Vec3 { x: 1.0, y: 0.0, z: 0.0 }), of(Vec3 { x: 0.0, y: 1.0, z: 0.0 }), of(UP));
++        Mat3([[x.x, y.x, z.x], [x.y, y.y, z.y], [x.z, y.z, z.z]])
++    }
++
++    pub fn kinetic_energy(&self) -> f64 {
++        0.5 * self.mass * self.vel.norm2() + 0.5 * self.spin.dot(self.turning(self.spin))
++    }
++
++    /// Whether it lies still, and has for long enough that it is not on the point of going over.
++    pub fn at_rest(&self) -> bool {
++        self.still >= REST_SECONDS || self.creeping >= CREEP_SECONDS
++    }
++
++    /// Where a place in it is, from the foot of what it came off.
++    fn place(&self, p: Vec3) -> Vec3 {
++        self.at + self.turn.rotate(p)
++    }
++
++    /// Where its members are, from the foot of what it came off: each one's two ends, and the same place twice for a part
++    /// that is not a member. What was crushed lies on the ground and not in it.
++    pub fn members(&self) -> Vec<(Vec3, Vec3)> {
++        let lie = |p: Vec3| Vec3 { z: p.z.max(0.0), ..p };
++        (0..self.topo.support.len())
++            .map(|k| if self.topo.joints[k].radius > 0.0 { (lie(self.place(self.topo.base[k])), lie(self.place(self.topo.tip[k]))) } else { (Vec3::ZERO, Vec3::ZERO) })
++            .collect()
++    }
++
++    /// Its leaves where they are, no more than a whole plant's `most`.
++    pub fn leaves(&self, foliage: &crate::dna::Foliage, most: usize) -> Vec<crate::dna::Leaf> {
++        let wood = (0..self.topo.support.len()).filter(|&k| self.topo.joints[k].radius > 0.0);
++        let lie = |p: Vec3| {
++            let p = self.place(p);
++            Vec3 { z: p.z.max(0.0), ..p }
++        };
++        let mut out = foliage.on(wood.map(|k| (self.topo.site[k], self.topo.base[k], self.topo.tip[k])), most);
++        for l in &mut out {
++            (l.base, l.tip) = (lie(l.base), lie(l.tip));
++        }
++        out
++    }
++
++    /// The piece as it lies, for a node to be made of: its parts about where it is, the way they lie, each joined to what held it.
++    ///
++    /// A member is a bar as long as it and with as much wood across it. What is not one, the leaves a twig carries, goes with
++    /// what carries it.
++    pub fn parts(&self) -> crate::assembly::Assembly {
++        use crate::assembly::{Assembly, Join, UNJOINED};
++        let n = self.bodies.len();
++        let mut mass: Vec<f64> = self.bodies.iter().map(|b| b.mass).collect();
++        let wood = |k: usize| self.topo.joints[k].radius > 0.0 && self.topo.base[k] != self.topo.tip[k];
++        for k in (0..n).rev().filter(|&k| !wood(k)) {
++            let to = match self.topo.support[k] {
++                NO_SUPPORT => (0..n).find(|&j| wood(j)),
++                s => Some(s as usize),
++            };
++            if let Some(to) = to {
++                mass[to] += mass[k];
++            }
++        }
++        let mut index = vec![UNJOINED; n];
++        let (mut parts, mut joins) = (Vec::new(), Vec::new());
++        for (k, (a, b)) in self.members().into_iter().enumerate().filter(|(k, _)| wood(*k)) {
++            let (along, j) = (b - a, &self.topo.joints[k]);
++            let half = 0.5 * j.area().sqrt();
++            let mut part = Body::solid((a + b).scale(0.5) - self.at, Vec3 { x: half, y: half, z: 0.5 * along.norm() }, mass[k], self.bodies[k].substance, self.topo.site[k]);
++            part.orientation = Quat::between(UP, along);
++            index[k] = parts.len() as u16;
++            joins.push(match self.topo.support[k] {
++                NO_SUPPORT => Join::NONE,
++                s => Join::new(index[s as usize], j.bond, j.area()),
++            });
++            parts.push(part);
++        }
++        Assembly::new(parts, joins)
++    }
++
++    /// The lowest point of it, above the ground of what it came off.
++    pub fn lowest(&self) -> f64 {
++        self.members().iter().filter(|(a, b)| a != b).map(|(a, b)| a.z.min(b.z)).fold(f64::INFINITY, f64::min)
++    }
++
++    /// Go on for `dt` under a pull `g`, in the wind there is, onto what stands there.
++    ///
++    /// Of `weather` only what flows is felt. Air that goes with the piece does not push it, so the push is by how the two go
++    /// against one another at each member.
++    pub fn step(&mut self, g: Vec3, weather: &[Mechanism], standing: &[Standing], dt: f64) -> Fell {
++        let mut out = Fell::default();
++        let mut left = dt;
++        let mut gave: Gave = Default::default();
++        while left > 1e-12 {
++            let rate = self.seen_turning();
++            let h = left.min(if rate > 0.0 { (MOST_TURN / rate).clamp(SHORTEST, LONGEST) } else { LONGEST });
++            self.go(g, weather, standing, h, &mut gave, &mut out.contacts);
++            left -= h;
++        }
++        out.gave = gave.into_iter().map(|((target, member), (impulse, force))| Given { target, member, impulse, force }).collect();
++        out
++    }
++
++    fn go(&mut self, g: Vec3, weather: &[Mechanism], standing: &[Standing], h: f64, gave: &mut Gave, contacts: &mut usize) {
++        self.age += h;
++        self.vel += g.scale(h);
++        self.blown(weather, h);
++        let mut touches = self.touching(standing, g.norm() * h, h);
++        *contacts += touches.len();
++
++        // By turns: each contact is brought to part no slower than it must, by what the others have come to.
++        let mine = Resilience::of(&self.topo.material);
++        // On the ground a tree grows in, which is loose, what slides drags the grains out from among each other, and
++        // those are held by their pockets and not by rubbing.
++        let on_wood = friction(&mine, &mine);
++        let on_ground = crate::erode::pocket_friction(crate::sampler::RANDOM_LOOSE_PACKING).max(on_wood);
++        let ease = self.eases();
++        let gives = |arm: Vec3, d: Vec3| {
++            let turn = ease.mul_vec(arm.cross(d));
++            (turn, 1.0 / (1.0 / self.mass + turn.cross(arm).dot(d)))
++        };
++        let along: Vec<(Vec3, f64)> = touches.iter().map(|t| gives(t.arm, t.normal)).collect();
++        let (mut vel, mut rate) = (self.vel, ease.mul_vec(self.spin));
++        let mut couple = Vec3::ZERO;
++        for _ in 0..ROUNDS {
++            let mut most = 0.0f64;
++            for (t, &(turn, bears)) in touches.iter_mut().zip(&along) {
++                let was = t.push;
++                t.push = (was + (t.part - (vel + rate.cross(t.arm)).dot(t.normal)) * bears).clamp(0.0, t.most * h);
++                let j = t.push - was;
++                vel += t.normal.scale(j / self.mass);
++                rate += turn.scale(j);
++                couple += t.arm.cross(t.normal).scale(j);
++                most = most.max(j.abs());
++
++                let going = vel + rate.cross(t.arm);
++                let slide = going - t.normal.scale(going.dot(t.normal));
++                let speed = slide.norm();
++                if speed > 1e-9 {
++                    let d = slide.scale(1.0 / speed);
++                    let mut rub = t.rub - d.scale(speed * gives(t.arm, d).1);
++                    let limit = if t.ground { on_ground } else { on_wood } * t.push;
++                    if rub.norm() > limit {
++                        rub = rub.unit().scale(limit);
++                    }
++                    let j = rub - t.rub;
++                    t.rub = rub;
++                    vel += j.scale(1.0 / self.mass);
++                    rate += ease.mul_vec(t.arm.cross(j));
++                    couple += t.arm.cross(j);
++                }
++            }
++            if most <= 1e-6 * self.mass {
++                break;
++            }
++        }
++        self.vel = vel;
++        self.spin += couple;
++        self.grounded = touches.iter().any(|t| t.push > 0.0);
++        let mut now: std::collections::BTreeMap<(u32, u32), Vec3> = Default::default();
++        for t in touches.iter().filter(|t| t.push > 0.0) {
++            if let Some(on) = t.on {
++                *now.entry(on).or_insert(Vec3::ZERO) += (t.normal.scale(t.push) + t.rub).scale(-1.0);
++            }
++        }
++        for (on, j) in now {
++            let had = gave.entry(on).or_insert((Vec3::ZERO, Vec3::ZERO));
++            had.0 += j;
++            if j.norm() > had.1.norm() * h {
++                had.1 = j.scale(1.0 / h);
++            }
++        }
++
++        self.at += self.vel.scale(h);
++        self.turn_on(h);
++        let speed = (2.0 * self.kinetic_energy() / self.mass).sqrt();
++        self.still = if self.grounded && speed < REST_SPEED { self.still + h } else { 0.0 };
++        self.creeping = if self.grounded && speed < CREEP_SPEED { self.creeping + h } else { 0.0 };
++    }
++
++    /// Turn by itself for `h`.
++    ///
++    /// In two parts, each of which is exact for a rod: the whole of it goes round the way its angular momentum points at the
++    /// rate it would if it were as hard to turn every way as across its length, and what it has over that is about its
++    /// length. A twig turns a thousand times more easily about its own length than across, and by the turning
++    /// at the step's beginning the one ran over into the other, to a billion turns a second.
++    fn turn_on(&mut self, h: f64) {
++        let over = |f: &Fragment| f.turning(f.spin) - f.spin.scale(f.across);
++        let had = self.spin.dot(self.turning(self.spin));
++        self.turn = Quat::from_rate(over(self), 0.5 * h).then(self.turn);
++        self.turn = Quat::from_rate(self.spin.scale(self.across), h).then(self.turn);
++        self.turn = Quat::from_rate(over(self), 0.5 * h).then(self.turn).unit();
++        // Turning by itself changes nothing of how fast it goes, and what is not a rod is not to gain by the parts' error.
++        let has = self.spin.dot(self.turning(self.spin));
++        if has > had {
++            self.spin = self.spin.scale((had / has).sqrt());
++        }
++    }
++
++    /// The wind on each member, by how the two go against one another, to the end of the step: a twig is carried along within
++    /// a fraction of one, and pushed by the speeds at its beginning it would be thrown back and forth.
++    ///
++    /// The wind is what it is at the top of what stood there, and less below by the log-law ([`crate::ocean`]) over a ground
++    /// whose roughness is what stands on it. Blowing as hard along the ground, it pushed a tree that lay there
++    /// before it for as long as it blew, at 30 m/s.
++    fn blown(&mut self, weather: &[Mechanism], h: f64) {
++        for m in weather {
++            let Mechanism::FlowDrag { velocity, fluid_density, drag_coefficient } = *m else { continue };
++            let rate = self.turning(self.spin);
++            let (mut f, mut couple, mut hold) = (Vec3::ZERO, Vec3::ZERO, 0.0);
++            for k in 0..self.bodies.len() {
++                let along = self.turn.rotate(self.topo.tip[k] - self.topo.base[k]);
++                let arm = self.turn.rotate(self.bodies[k].pos);
++                let past = velocity.scale(self.slowed(self.at.z + arm.z)) - self.vel - rate.cross(arm);
++                let push = drag_on(along, self.topo.joints[k].radius, past, fluid_density, drag_coefficient);
++                f += push;
++                couple += arm.cross(push);
++                hold += 2.0 * push.norm() / past.norm().max(1e-9);
++            }
++            let eased = h / (1.0 + h * hold / self.mass);
++            self.vel += f.scale(eased / self.mass);
++            self.spin += couple.scale(eased);
++        }
++    }
++
++    /// How much of the wind there is at a height above the ground.
++    fn slowed(&self, z: f64) -> f64 {
++        let rough = self.stood * crate::ocean::ROUGHNESS_PER_HEIGHT;
++        if z <= 0.0 || rough <= 0.0 {
++            return 0.0;
++        }
++        ((1.0 + z / rough).ln() / (1.0 + 1.0 / crate::ocean::ROUGHNESS_PER_HEIGHT).ln()).min(1.0)
++    }
++
++    /// Everything it touches, or would before the step is out.
++    fn touching(&mut self, standing: &[Standing], falls: f64, h: f64) -> Vec<Touch> {
++        let n = self.topo.support.len();
++        let rate = self.turning(self.spin);
++        let placed: Vec<Option<(Vec3, Vec3, f64)>> = (0..n)
++            .map(|k| (self.topo.joints[k].radius > 0.0).then(|| (self.place(self.topo.base[k]), self.place(self.topo.tip[k]), self.topo.joints[k].radius)))
++            .collect();
++        let mine = Resilience::of(&self.topo.material);
++        let first = self.within.is_none();
++        let mut within = self.within.take().unwrap_or_default();
++        let mut out: Vec<Touch> = Vec::new();
++        let add = |out: &mut Vec<Touch>, member: usize, p: Vec3, normal: Vec3, gap: f64, theirs: &Resilience, on: Option<(u32, u32)>, ground: bool, bears: f64| {
++            let arm = p - self.at;
++            let closing = -(self.vel + rate.cross(arm)).dot(normal);
++            let reach = gap.max(0.0) / h;
++            if closing <= reach {
++                return;
++            }
++            // Resting on something is not hitting it: what a step's fall brings is not sent back.
++            let part = if closing > 2.0 * falls { (restitution(&mine, theirs, closing) * closing).max(-reach) } else { -reach };
++            let most = bears.min(self.bears(member, p, normal));
++            out.push(Touch { arm, normal, on, ground, most, part, push: 0.0, rub: Vec3::ZERO });
++        };
++
++        // The ground, under the ends of its members. An end is flat, so it is the lowest of its rim that touches; one that stands
++        // on the whole of its end stands on four places round it.
++        for (k, m) in placed.iter().enumerate() {
++            let Some((a, b, r)) = *m else { continue };
++            let along = (b - a).unit();
++            let rim = |centre: Vec3| {
++                let down = along.scale(along.z) - UP;
++                centre + if down.norm() > 1e-6 { down.unit().scale(r) } else { Vec3::ZERO }
++            };
++            let free = self.topo.support[k] == NO_SUPPORT;
++            let mut under = vec![rim(b)];
++            if free {
++                under.push(rim(a));
++                under.extend(self.round(k).map(|p| self.place(p)));
++            }
++            for p in under {
++                add(&mut out, k, p, UP, p.z, &mine, None, true, f64::INFINITY);
++            }
++        }
++
++        // The face it broke from, while what that is the end of still stands.
++        for f in &self.faces {
++            if !standing.first().is_some_and(|s| s.sites.contains(&f.site)) {
++                continue;
++            }
++            for p in self.round(f.member as usize).map(|p| self.place(p)) {
++                let up = (p - f.at).dot(f.axis);
++                let aside = (p - f.at - f.axis.scale(up)).norm();
++                if aside <= f.radius * 1.01 && up > -f.radius {
++                    add(&mut out, f.member as usize, p, f.axis, up, &mine, None, false, f64::INFINITY);
++                }
++            }
++        }
++
++        // What stands round it.
++        let goes = (self.vel.norm() + self.seen_turning() * self.radius) * h;
++        for (t, s) in standing.iter().enumerate() {
++            let near: Vec<(usize, Vec3, Vec3, f64)> = s
++                .placed
++                .iter()
++                .enumerate()
++                .filter_map(|(j, m)| m.map(|(a, b, r)| (j, a, b, r)))
++                .filter(|(_, a, b, r)| ((*a + *b).scale(0.5) - self.at).norm() <= self.radius + goes + r + 0.5 * (*b - *a).norm())
++                .collect();
++            for (k, m) in placed.iter().enumerate() {
++                let Some((a0, a1, ra)) = *m else { continue };
++                let (mid, half) = ((a0 + a1).scale(0.5), 0.5 * (a1 - a0).norm());
++                for &(j, b0, b1, rb) in &near {
++                    let reach = ra + rb + half + 0.5 * (b1 - b0).norm() + goes;
++                    if (mid - (b0 + b1).scale(0.5)).norm2() > reach * reach {
++                        continue;
++                    }
++                    let (u, v) = closest(a0, a1, b0, b1);
++                    let (pa, pb) = (a0 + (a1 - a0).scale(u), b0 + (b1 - b0).scale(v));
++                    let d = (pa - pb).norm();
++                    let gap = d - ra - rb;
++                    if t == 0 {
++                        let pair = (k as u32, s.topo.site[j]);
++                        if gap >= 0.0 {
++                            within.remove(&pair);
++                        } else if first {
++                            within.insert(pair);
++                        }
++                        if within.contains(&pair) {
++                            continue;
++                        }
++                    }
++                    if gap > goes || d <= 0.0 {
++                        continue;
++                    }
++                    let normal = (pa - pb).scale(1.0 / d);
++                    // As its analysis will have it, which takes what acts on a member at the middle of it.
++                    let bears = weakest(s.topo, held_by(s.topo, j), s.kelvin, (s.topo.base[j] + s.topo.tip[j]).scale(0.5), normal);
++                    add(&mut out, k, pb + normal.scale(rb), normal, gap, &s.resilience, Some((t as u32, j as u32)), false, bears);
++                }
++            }
++        }
++        self.within = Some(within);
++        out
++    }
++
++    /// Four places round the foot of a member, in its own axes.
++    fn round(&self, k: usize) -> impl Iterator<Item = Vec3> {
++        let along = (self.topo.tip[k] - self.topo.base[k]).unit();
++        let aside = if along.x.abs() < 0.8 { Vec3 { x: 1.0, y: 0.0, z: 0.0 } } else { Vec3 { x: 0.0, y: 1.0, z: 0.0 } };
++        let u = along.cross(aside).unit();
++        let v = along.cross(u);
++        let (at, r) = (self.topo.base[k], self.topo.joints[k].radius);
++        [u, v, -u, -v].into_iter().map(move |d| at + d.scale(r))
++    }
++
++    /// The most a push along `normal` at `p` on a member can be before a joint between there and the bulk of the piece
++    /// goes, N.
++    fn bears(&self, member: usize, p: Vec3, normal: Vec3) -> f64 {
++        let back = self.turn.conjugate();
++        let (p, normal) = (back.rotate(p - self.at), back.rotate(normal));
++        // From the member to the stem that carries the middle, and along that to the middle.
++        let mut path = Vec::new();
++        let mut k = member;
++        while !self.stem[k] {
++            path.push(k);
++            match self.topo.support[k] {
++                NO_SUPPORT => break,
++                s => k = s as usize,
++            }
++        }
++        let mut c = self.core;
++        while self.stem[k] && c != k {
++            path.push(c);
++            match self.topo.support[c] {
++                NO_SUPPORT => break,
++                s => c = s as usize,
++            }
++        }
++        weakest(&self.topo, path.into_iter(), self.kelvin, p, normal)
++    }
++}
++
++/// A member, what holds it, and so on to the ground.
++fn held_by(topo: &Topology, j: usize) -> impl Iterator<Item = usize> + '_ {
++    std::iter::successors(Some(j), move |&k| match topo.support[k] {
++        NO_SUPPORT => None,
++        s if (s as usize) < k => Some(s as usize),
++        _ => None,
++    })
++}
++
++/// The push along `normal` at `p` that the weakest of these joints bears: by what bending, pressing and buckling do to it, as
++/// the analysis of a structure that stands has them.
++fn weakest(topo: &Topology, joints: impl Iterator<Item = usize>, kelvin: f64, p: Vec3, normal: Vec3) -> f64 {
++    let mut most = f64::INFINITY;
++    for k in joints {
++        let j = &topo.joints[k];
++        if j.radius <= 0.0 {
++            continue;
++        }
++        let along = topo.tip[k] - topo.base[k];
++        let long = along.norm();
++        let axial = if long > 0.0 { normal.dot(along).abs() / long } else { 0.0 };
++        let strength = topo.joint_material(k).strength_of(j.radius, kelvin) * j.integrity;
++        most = most.min(strength / ((p - j.at).cross(normal).norm() / j.section_modulus() + axial / j.area()));
++        if axial > 0.0 && long > 0.0 {
++            let inertia = std::f64::consts::PI * j.radius.powi(4) / 4.0;
++            most = most.min(std::f64::consts::PI.powi(2) * topo.material.stiffness * inertia / (0.85 * long).powi(2) / axial);
++        }
++    }
++    most
++}
++
++/// How far along each of two segments they come nearest.
++fn closest(a0: Vec3, a1: Vec3, b0: Vec3, b1: Vec3) -> (f64, f64) {
++    let (u, v, w) = (a1 - a0, b1 - b0, a0 - b0);
++    let (a, b, c) = (u.dot(u), u.dot(v), v.dot(v));
++    let (d, e) = (u.dot(w), v.dot(w));
++    let along_b = |s: f64| if c > 0.0 { ((b * s + e) / c).clamp(0.0, 1.0) } else { 0.0 };
++    let along_a = |t: f64| if a > 0.0 { ((b * t - d) / a).clamp(0.0, 1.0) } else { 0.0 };
++    let denom = a * c - b * b;
++    let s = if denom > 1e-12 * a * c { ((b * e - c * d) / denom).clamp(0.0, 1.0) } else { 0.0 };
++    let t = along_b(s);
++    (along_a(t), t)
++}
+diff --git a/src/solvers/mod.rs b/src/solvers/mod.rs
+index 175d0c9b..c9a1ac2a 100644
+--- a/src/solvers/mod.rs
++++ b/src/solvers/mod.rs
+@@ -14,6 +14,7 @@
+ 
+ pub mod direct;
+ pub mod dynamics;
++pub mod fall;
+ pub mod frame;
+ pub mod gas;
+ pub mod gravity;
+diff --git a/src/solvers/structure.rs b/src/solvers/structure.rs
+index 71031455..c83a8a4a 100644
+--- a/src/solvers/structure.rs
++++ b/src/solvers/structure.rs
+@@ -157,21 +157,9 @@ impl Mechanism {
+                 fluid_density,
+                 drag_coefficient,
+             } => {
+-                let speed = velocity.norm();
+-                if speed <= 0.0 {
+-                    return;
+-                }
+-                let d = velocity.scale(1.0 / speed);
+                 for i in 0..n {
+-                    let (axis, len) = member_axis(topo, i);
+-                    if len <= 0.0 {
+-                        continue;
+-                    }
+-                    // Only the part of the member across the flow presents area.
+-                    let across = (1.0 - axis.dot(d).abs()).max(0.0);
+-                    let area = 2.0 * topo.joints[i].radius * len * across;
+-                    out.force[i] +=
+-                        d.scale(0.5 * fluid_density * speed * speed * drag_coefficient * area);
++                    let along = topo.tip[i] - topo.base[i];
++                    out.force[i] += drag_on(along, topo.joints[i].radius, velocity, fluid_density, drag_coefficient);
+                 }
+             }
+ 
+@@ -310,6 +298,18 @@ impl Mechanism {
+     }
+ }
+ 
++/// What a flow going past a member at `past` pushes it with, N.
++pub fn drag_on(along: Vec3, radius: f64, past: Vec3, fluid_density: f64, drag_coefficient: f64) -> Vec3 {
++    let (len, speed) = (along.norm(), past.norm());
++    if len <= 0.0 || speed <= 0.0 {
++        return Vec3::ZERO;
++    }
++    // Only the part of the member across the flow presents area.
++    let d = past.scale(1.0 / speed);
++    let across = (1.0 - along.scale(1.0 / len).dot(d).abs()).max(0.0);
++    d.scale(0.5 * fluid_density * speed * speed * drag_coefficient * (2.0 * radius * len * across))
++}
++
+ #[inline]
+ fn member_axis(topo: &Topology, i: usize) -> (Vec3, f64) {
+     let d = topo.tip[i] - topo.base[i];
+@@ -1417,24 +1417,6 @@ pub fn detach(topo: &Topology, broken: &[u32]) -> Detachment {
+     out
+ }
+ 
+-/// One piece that has come away and is now falling.
+-///
+-/// It is an ordinary structure in every respect except that nothing holds it
+-/// down: the same topology, the same solver, the same failure criteria. What
+-/// makes it a fragment is only that its roots are free, so the dynamics has no
+-/// fixed nodes to react against and the whole thing accelerates.
+-pub struct Fragment {
+-    pub bodies: Vec<Body>,
+-    pub topo: Topology,
+-    pub dynamics: DynamicStructure,
+-    /// Seconds since it came away.
+-    pub age: f64,
+-    /// Whether any part of it is resting on the ground.
+-    pub grounded: bool,
+-    /// Original member indices in the structure it fell from, for reporting.
+-    pub came_from: Vec<u32>,
+-}
+-
+ /// Build a standalone structure out of a set of members.
+ ///
+ /// Indices are remapped into the new object's own space, and any support that
+@@ -1458,6 +1440,7 @@ pub fn extract(
+     }
+     let mut out_bodies = Vec::with_capacity(members.len());
+     let mut piece = Topology {
++        whole: topo.whole,
+         material: topo.material,
+         ..Topology::default()
+     };
+@@ -1499,289 +1482,3 @@ pub fn extract(
+     }
+     Some((out_bodies, piece))
+ }
+-
+-impl Fragment {
+-    /// Make a falling piece out of a set of members, with the velocity they
+-    /// already had.
+-    pub fn new(bodies: &[Body], topo: &Topology, members: &[u32]) -> Option<Fragment> {
+-        let (mut piece_bodies, piece_topo) = extract(bodies, topo, members)?;
+-        // Free roots: nothing holds this up any more, which is why it is here.
+-        let dynamics = dynamic_structure_with(&piece_bodies, &piece_topo, false)?;
+-        for b in piece_bodies.iter_mut() {
+-            b.vel = Vec3::ZERO;
+-        }
+-        Some(Fragment {
+-            bodies: piece_bodies,
+-            topo: piece_topo,
+-            dynamics,
+-            age: 0.0,
+-            grounded: false,
+-            came_from: members.to_vec(),
+-        })
+-    }
+-
+-    pub fn mass(&self) -> f64 {
+-        self.bodies.iter().map(|b| b.mass).sum()
+-    }
+-
+-    /// Whether it has stopped moving enough to be litter rather than debris.
+-    ///
+-    /// Both conditions matter. A piece still in the air is not finished however
+-    /// slowly it is drifting, and one on the ground still sliding is not
+-    /// finished either.
+-    pub fn at_rest(&self) -> bool {
+-        let m = self.mass().max(1e-9);
+-        // Half a metre a second, whatever the piece weighs. An absolute energy
+-        // would call a twig settled and a trunk still falling at the same speed.
+-        self.grounded && self.dynamics.dynamics.kinetic_energy() < 0.5 * m * REST_SPEED * REST_SPEED
+-    }
+-
+-    /// Lowest point of the piece.
+-    ///
+-    /// Skipping the members that have no node. `deformed_members` returns a
+-    /// pair of zeroes for those, and a minimum taken over them reports every
+-    /// piece as sitting at the origin however high it actually is.
+-    pub fn lowest(&self) -> f64 {
+-        self.dynamics
+-            .deformed_members()
+-            .iter()
+-            .filter(|(a, b)| a != b)
+-            .map(|(a, b)| a.z.min(b.z))
+-            .fold(f64::INFINITY, f64::min)
+-    }
+-}
+-
+-/// A fragment touching something on its way down.
+-#[derive(Debug, Clone, Copy)]
+-pub struct Contact {
+-    /// Member of the falling piece.
+-    pub falling: u32,
+-    /// *Which* structure it hit, as an index into whatever list of candidates
+-    /// the caller passed. Opaque here: this module knows about geometry and
+-    /// nothing about a tree, so the caller keeps the mapping.
+-    ///
+-    /// It exists because a falling piece can reach more than the structure it
+-    /// came off. `docs/PLAY.md` Phase 1 wants "a branch lands on the next
+-    /// tree", and before this a `Contact` said which *member* was hit without
+-    /// saying whose.
+-    pub target: u32,
+-    /// Member of the structure it hit, or `NO_SUPPORT` for the ground.
+-    pub struck: u32,
+-    /// Where, in world coordinates.
+-    pub at: Vec3,
+-    /// Unit normal, pointing from the struck member towards the falling one.
+-    pub normal: Vec3,
+-    /// Closing speed along the normal, m/s. Positive means they are still
+-    /// approaching.
+-    pub closing: f64,
+-}
+-
+-/// Closest approach between two segments, as parameters along each.
+-fn segment_closest(a0: Vec3, a1: Vec3, b0: Vec3, b1: Vec3) -> (f64, f64) {
+-    let u = a1 - a0;
+-    let v = b1 - b0;
+-    let w = a0 - b0;
+-    let (a, b, c) = (u.dot(u), u.dot(v), v.dot(v));
+-    let (d, e) = (u.dot(w), v.dot(w));
+-    let denom = a * c - b * b;
+-    // Parallel segments: pick the projection of one endpoint and be done. The
+-    // pair is degenerate for contact purposes either way.
+-    if denom.abs() < 1e-18 {
+-        let t = if c > 0.0 { (e / c).clamp(0.0, 1.0) } else { 0.0 };
+-        return (0.0, t);
+-    }
+-    let s = ((b * e - c * d) / denom).clamp(0.0, 1.0);
+-    let t = ((a * e - b * d) / denom).clamp(0.0, 1.0);
+-    (s, t)
+-}
+-
+-impl Fragment {
+-    /// Everything this piece is touching: members of the structure below it,
+-    /// and the ground.
+-    ///
+-    /// Members are capsules — a segment with a radius — so contact is the
+-    /// closest approach between two segments against the sum of their radii.
+-    /// The search is bounded by a grid over the struck structure, because a
+-    /// falling limb near a thousand-member crown must not cost a thousand
+-    /// tests per step.
+-    /// What this piece is touching, in the structure it came off.
+-    pub fn contacts(&self, struck_bodies: &[Body], struck: &Topology, ground: f64) -> Vec<Contact> {
+-        self.contacts_on(struck_bodies, struck, ground, 0, Vec3::ZERO)
+-    }
+-
+-    /// What this piece is touching, among one candidate structure.
+-    ///
+-    /// `target` is the caller's own index for that candidate and is copied onto
+-    /// every `Contact` produced. `offset` moves the struck geometry into this
+-    /// piece's frame — zero for the structure the piece came off, and the
+-    /// separation between the two nodes for anything else, which is how a limb
+-    /// reaches the next tree.
+-    ///
+-    /// The ground is only tested for `target == 0`. It is a property of one
+-    /// structure — `ground_of` returns the lowest unsupported joint of the
+-    /// structure itself, in that structure's frame — so asking a neighbour for
+-    /// it would land the piece on a floor belonging to somewhere else.
+-    pub fn contacts_on(
+-        &self,
+-        struck_bodies: &[Body],
+-        struck: &Topology,
+-        ground: f64,
+-        target: u32,
+-        offset: Vec3,
+-    ) -> Vec<Contact> {
+-        let mine = self.dynamics.deformed_members();
+-        let vel = &self.dynamics.dynamics.velocity;
+-        let mut out = Vec::new();
+-        let n = struck.support.len().min(struck_bodies.len());
+-        // A piece that has just torn free is still occupying the space it
+-        // occupied a moment ago, touching the parent it broke from and the
+-        // siblings beside it. Testing those as collisions catches the limb
+-        // before it has moved at all and pins it where it broke. It has to be
+-        // allowed to clear its own footprint first — which is what tearing
+-        // free is, and takes a limb about a tenth of a second.
+-        let tearing_free = self.age < TEAR_AWAY;
+-
+-        for (i, &(a0, a1)) in mine.iter().enumerate() {
+-            if a0 == a1 {
+-                continue;
+-            }
+-            let ra = self.topo.joints[i].radius;
+-            let node = self.dynamics.tip_node[i];
+-            let v = if node == u32::MAX {
+-                Vec3::ZERO
+-            } else {
+-                vel[node as usize].t
+-            };
+-
+-            // The ground first: it is what most of a fallen limb ends up on.
+-            let low = a0.z.min(a1.z);
+-            if target == 0 && low - ra <= ground {
+-                if v.z < 0.0 {
+-                    let at = if a0.z < a1.z { a0 } else { a1 };
+-                    out.push(Contact {
+-                        falling: i as u32,
+-                        target,
+-                        struck: NO_SUPPORT,
+-                        at,
+-                        normal: Vec3 { x: 0.0, y: 0.0, z: 1.0 },
+-                        closing: -v.z,
+-                    });
+-                }
+-                continue;
+-            }
+-
+-            if tearing_free {
+-                continue;
+-            }
+-            for j in 0..n {
+-                let rb = struck.joints[j].radius;
+-                if rb <= 0.0 || struck.joints[j].integrity <= 0.0 {
+-                    continue;
+-                }
+-                let (b0, b1) = (struck.base[j] + offset, struck.tip[j] + offset);
+-                // Cheap rejection on the segment midpoints before the real test.
+-                let reach = ra + rb + (a1 - a0).norm() * 0.5 + (b1 - b0).norm() * 0.5;
+-                if ((a0 + a1).scale(0.5) - (b0 + b1).scale(0.5)).norm2() > reach * reach {
+-                    continue;
+-                }
+-                let (s, t) = segment_closest(a0, a1, b0, b1);
+-                let pa = a0 + (a1 - a0).scale(s);
+-                let pb = b0 + (b1 - b0).scale(t);
+-                let d = pa - pb;
+-                let dist = d.norm();
+-                if dist >= ra + rb || dist <= 0.0 {
+-                    continue;
+-                }
+-                let normal = d.scale(1.0 / dist);
+-                let closing = -v.dot(normal);
+-                if closing <= 0.0 {
+-                    continue;
+-                }
+-                out.push(Contact {
+-                    falling: i as u32,
+-                    target,
+-                    struck: j as u32,
+-                    at: pb,
+-                    normal,
+-                    closing,
+-                });
+-            }
+-        }
+-        out
+-    }
+-
+-    /// Resolve a set of contacts: stop the piece, and hand the reaction to what
+-    /// it hit.
+-    ///
+-    /// Returns the impulses to deliver into the struck structure, as
+-    /// `(member, impulse)`. The piece keeps a fraction of its approach speed —
+-    /// wood on wood does not bounce — and the kinetic energy that disappears in
+-    /// the collision is what the struck member has to absorb, which is why the
+-    /// impulse is delivered through the ordinary mechanism vocabulary rather
+-    /// than applied to the geometry directly. What happens next is the same
+-    /// stress calculation that decides everything else.
+-    pub fn resolve(&mut self, contacts: &[Contact], restitution: f64) -> Vec<(u32, u32, Vec3)> {
+-        let mut delivered: Vec<(u32, u32, Vec3)> = Vec::new();
+-        if contacts.is_empty() {
+-            return delivered;
+-        }
+-        let hit_ground = contacts.iter().any(|c| c.struck == NO_SUPPORT);
+-
+-        // The whole piece is behind the contact, not just the joint that
+-        // touched. A limb is stiff over its own length, so what a branch
+-        // underneath it has to stop is the limb's momentum and not the few
+-        // kilograms nearest the point of contact. Using the local lumped mass
+-        // instead under-reads the force by the number of joints in the piece —
+-        // fifty times, for a limb of any size — and a hundred and fifty
+-        // kilograms of falling wood then settles onto a twig without marking
+-        // it.
+-        let mass = self.mass().max(1e-9);
+-        let share = 1.0 / contacts.len() as f64;
+-        let bounce = 1.0 + restitution.clamp(0.0, 1.0);
+-        let mut change = Vec3::ZERO;
+-        for c in contacts {
+-            let j = mass * c.closing * bounce * share;
+-            let impulse = c.normal.scale(j);
+-            change += impulse.scale(1.0 / mass);
+-            if c.struck != NO_SUPPORT {
+-                delivered.push((c.target, c.struck, impulse.scale(-1.0)));
+-            } else {
+-                self.grounded = true;
+-            }
+-        }
+-        // Applied as a rigid-body velocity change, because that is what it is:
+-        // pushing one joint and letting the piece fold around it is a different
+-        // event, and not the one that happened.
+-        for v in self.dynamics.dynamics.velocity.iter_mut() {
+-            v.t += change;
+-        }
+-
+-        // A branch hitting the forest floor thuds; it does not ring. The
+-        // impulse alone acts on one joint and leaves the rest of the piece
+-        // swinging about it, which is what an elastic body with free roots
+-        // does and is not what a limb in leaf litter does. Damping the whole
+-        // piece is the ground absorbing it.
+-        if hit_ground {
+-            for v in self.dynamics.dynamics.velocity.iter_mut() {
+-                v.t = v.t.scale(GROUND_FRICTION);
+-                v.r = v.r.scale(GROUND_FRICTION);
+-            }
+-            for a in self.dynamics.dynamics.acceleration.iter_mut() {
+-                *a = crate::solvers::frame::Dof::default();
+-            }
+-        }
+-        delivered
+-    }
+-}
+-
+-
+-/// How much motion survives hitting the ground. Litter does not bounce, and it
+-/// does not slide.
+-pub const GROUND_FRICTION: f64 = 0.25;
+-
+-/// Speed below which a grounded piece is litter rather than debris, m/s.
+-pub const REST_SPEED: f64 = 0.5;
+-
+-
+-/// How long a piece is left alone after it comes away, seconds.
+-pub const TEAR_AWAY: f64 = 0.12;
+diff --git a/src/topology.rs b/src/topology.rs
+index 74179efa..1b605361 100644
+--- a/src/topology.rs
++++ b/src/topology.rs
+@@ -86,6 +86,8 @@ impl Joint {
+ /// The joints of one structure, in the same index space as its bodies.
+ #[derive(Debug, Clone, Default)]
+ pub struct Topology {
++    /// How many parts there are when none is gone: what a plant's leaves go by ([`crate::dna::Foliage`]).
++    pub whole: u32,
+     pub joints: Vec<Joint>,
+     /// Supporting part per body, parallel to the body list. `NO_SUPPORT` means
+     /// the part is anchored, or is loose matter with no structural role.
+@@ -210,6 +212,7 @@ impl Topology {
+         base.resize(parts, Vec3::ZERO);
+         tip.resize(parts, Vec3::ZERO);
+         Topology {
++            whole: skel.whole,
+             joints,
+             support,
+             site,
+@@ -274,6 +277,7 @@ impl Topology {
+             tip.push(m.tip);
+         }
+         Topology {
++            whole: n as u32,
+             joints,
+             support,
+             site,
+diff --git a/src/tree.rs b/src/tree.rs
+index fa9a8568..342dbef0 100644
+--- a/src/tree.rs
++++ b/src/tree.rs
+@@ -914,6 +914,46 @@ impl Tree {
+         self.promote(parent, slot, spec)
+     }
+ 
++    /// Some of what `from` holds, `body`, becomes a node beside it: a limb that came off a tree and lies on the ground.
++    ///
++    /// `body` is in the axes of the node both are in. The matter is what `from` held, so nothing above them is any heavier for
++    /// it and `from` is lighter by it, with the heat it takes.
++    pub fn part_from(&mut self, from: NodeIdx, body: Body, spec: SampleSpec) -> NodeIdx {
++        let parent = self.nodes[from.get()].parent;
++        if parent.is_none() || !(body.mass > 0.0) || body.mass > self.nodes[from.get()].matter.mass {
++            return NodeIdx::NONE;
++        }
++        self.sync_children(parent);
++        let had: Vec<(NodeIdx, f64, Vec3)> = std::iter::successors(Some(parent), |u| {
++            let up = self.nodes[u.get()].parent;
++            (!up.is_none()).then_some(up)
++        })
++        .map(|u| (u, self.nodes[u.get()].matter.mass, self.nodes[u.get()].matter.momentum))
++        .collect();
++        let mut body = body;
++        {
++            let f = &self.nodes[from.get()].matter;
++            (body.composition, body.temperature) = (f.composition, f.temperature);
++            body.internal_energy = f.internal_energy * (body.mass / f.mass);
++        }
++        let child = self.place(parent, body, spec);
++        for (u, mass, momentum) in had {
++            let m = &mut self.nodes[u.get()].matter;
++            (m.mass, m.momentum) = (mass, momentum);
++        }
++        if child.is_none() {
++            return child;
++        }
++        let made_of = self.nodes[from.get()].matter.mixture;
++        let c = &mut self.nodes[child.get()].matter;
++        (c.mixture, c.internal_energy) = (made_of, body.internal_energy);
++        let f = &mut self.nodes[from.get()].matter;
++        f.mass -= body.mass;
++        f.internal_energy -= body.internal_energy;
++        self.sync_children(parent);
++        child
++    }
++
+     /// Take back what [`Tree::place`] put in: a node stated into the scene as
+     /// something loose among its parent's contents, with its mass and
+     /// momentum counted out of every node above it again and its slot left
+@@ -1283,6 +1323,8 @@ impl Tree {
+             self.persisted.insert(key, bodies);
+         } else {
+             self.stats.bodies_discarded += bodies.len() as u64;
++            // How they were joined is drawn again with them.
++            self.nodes[i.get()].topology = None;
+         }
+ 
+         // If the detail did not actually change the matter — the usual case
+diff --git a/src/wasm.rs b/src/wasm.rs
+index 3a10b0ea..0241b8df 100644
+--- a/src/wasm.rs
++++ b/src/wasm.rs
+@@ -20,8 +20,9 @@ use crate::engine::{default_spec, galaxy, World};
+ use crate::ids::NodeIdx;
+ use crate::math::{v3, Vec3};
+ use crate::morph::{Environment, Program};
++use crate::solvers::fall::foot_of;
+ use crate::solvers::structure::{self as st, LoadField, Mechanism};
+-use crate::state::Matter;
++use crate::state::{Body, BodyKind, Matter};
+ use crate::units::{Tier, YEAR};
+ use crate::state::Composition;
+ 
+@@ -53,6 +54,8 @@ pub struct Session {
+     /// nothing after, so the live number reads zero while the structure is
+     /// visibly coming apart.
+     total_broken: u32,
++    /// Floats of standing geometry, before any that fell is appended.
++    standing_floats: usize,
+ }
+ 
+ static mut SESSION: Option<Session> = None;
+@@ -67,13 +70,44 @@ fn session() -> &'static mut Session {
+     }
+ }
+ 
++/// A planet of the Earth's mass and radius for a page's structures to stand on.
++///
++/// They used to be promoted straight out of the galaxy, which was right while
++/// their weight was the constant `G_EARTH`. Once weight was derived from what a
++/// thing is inside (`docs/PLAY.md` D6), they weighed nothing: utilisation read
++/// 0.000 under any growth, and a 50 m/s wind broke nothing in twenty trees.
++fn ground(world: &mut World) -> NodeIdx {
++    let root = world.tree.root;
++    world.tree.refine(root);
++    let planet = world.tree.promote(root, 7, default_spec(Tier::Planetary));
++    let n = &mut world.tree.nodes[planet.get()];
++    n.matter = Matter::neutral(EARTH_MASS, EARTH_RADIUS, 290.0, Composition::crustal());
++    n.spec.count = 8;
++    // Rock, and not a gas that nobody described (`Matter::is_pressing_gas`).
++    n.spec.kind = BodyKind::Grain;
++    world.tree.refine(planet);
++    planet
++}
++
++/// Ground and air for something to grow out of, on the planet at `x`, `y` from the top of it.
++///
++/// Put there beside what the planet is made of, and not made of one of its pieces: an eighth of an Earth turned into a tree
++/// left the planet that much lighter at the first save, and the tree was drawn again in a weaker pull with thinner limbs.
++fn plot(world: &mut World, planet: NodeIdx, x: f64, y: f64, mass: f64, of: Composition) -> NodeIdx {
++    let body = Body { pos: v3(x, y, EARTH_RADIUS), mass, radius: 6.0, temperature: 291.0, composition: of, kind: BodyKind::GasParcel, ..Body::default() };
++    let node = world.tree.place(planet, body, default_spec(Tier::Continuum));
++    world.tree.nodes[node.get()].matter = Matter::neutral(mass, 6.0, 291.0, of);
++    node
++}
++
++const EARTH_MASS: f64 = 5.972e24;
++const EARTH_RADIUS: f64 = 6.371e6;
++
+ /// Create a world with one structure in it, ready to grow.
+ #[unsafe(no_mangle)]
+ pub extern "C" fn create(seed: u32, program: u32, reservoir_kg: f32, budget: u32) {
+     let mut world = World::new(galaxy(seed as u64 | 0x5EED_0000, 1e9), 20.0);
+-    let root = world.tree.root;
+-    world.tree.refine(root);
+-    let node = world.tree.promote(root, 7, default_spec(Tier::Stellar));
++    let planet = ground(&mut world);
+     let prog = match program {
+         1 => Program::Coral,
+         2 => Program::Tower,
+@@ -82,14 +116,12 @@ pub extern "C" fn create(seed: u32, program: u32, reservoir_kg: f32, budget: u32
+         5 => Program::Settlement,
+         _ => Program::Tree,
+     };
+-    {
+-        let n = &mut world.tree.nodes[node.get()];
+-        n.matter = Matter::neutral(reservoir_kg as f64, 6.0, 291.0, match prog {
+-            Program::Tree | Program::Coral => Composition::organic(),
+-            _ => Composition::crustal(),
+-        });
+-        n.spec.count = budget as usize;
+-    }
++    let of = match prog {
++        Program::Tree | Program::Coral => Composition::organic(),
++        _ => Composition::crustal(),
++    };
++    let node = plot(&mut world, planet, 0.0, 0.0, reservoir_kg as f64, of);
++    world.tree.nodes[node.get()].spec.count = budget as usize;
+     // The environment override is what the node actually grows in, so a
+     // planned structure's labour rate has to go *in* it. Setting
+     // `world.labour_rate` alone was silently ignored, and the tower never left
+@@ -124,6 +156,7 @@ pub extern "C" fn create(seed: u32, program: u32, reservoir_kg: f32, budget: u32
+             shake_time: 0.0,
+             gust: 0.0,
+             total_broken: 0,
++            standing_floats: 0,
+         });
+     }
+ }
+@@ -177,10 +210,26 @@ pub extern "C" fn step(years: f32) {
+         s.readouts[11] = if out.indeterminate { 1.0 } else { 0.0 };
+         s.readouts[12] = out.solver_iterations as f32;
+         s.dirty = true;
++        let blowing = [st::weather::wind(s.wind, s.wind_dir)];
++        land(&mut s.world, if s.wind > 0.0 { &blowing } else { &[] }, s.dynamic);
+     }
+     refresh(s);
+ }
+ 
++/// Let what came away come down, where nobody is watching it fall: years go by in a step of growth, and a fall takes seconds.
++/// Where the page runs in real time it is left to [`shake`].
++fn land(world: &mut World, weather: &[Mechanism], watched: bool) {
++    if watched {
++        return;
++    }
++    for _ in 0..1200 {
++        if world.falling().is_empty() {
++            break;
++        }
++        world.drop_fragments_in(1.0 / 60.0, weather);
++    }
++}
++
+ /// Fire a discharge into the structure at a fraction of the way up.
+ #[unsafe(no_mangle)]
+ pub extern "C" fn strike(joules: f32, height_fraction: f32) {
+@@ -202,6 +251,7 @@ pub extern "C" fn strike(joules: f32, height_fraction: f32) {
+     s.total_broken += out.broken_joints as u32;
+     s.readouts[7] += (before - after).max(0.0) as f32;
+     s.dirty = true;
++    land(&mut s.world, &[], s.dynamic);
+     refresh(s);
+ }
+ 
+@@ -238,10 +288,7 @@ fn refresh(s: &mut Session) {
+     s.dirty = false;
+     let node = s.node;
+     let bodies = s.world.tree.refine(node).to_vec();
+-    let topo = match s.world.tree.nodes[node.get()].topology.clone() {
+-        Some(t) => t,
+-        None => return,
+-    };
++    let topo = s.world.tree.nodes[node.get()].topology.clone().unwrap_or_default();
+ 
+     // Current stress, so the viewer can colour by how hard each member is
+     // working rather than only showing what has already failed.
+@@ -273,6 +320,7 @@ fn refresh(s: &mut Session) {
+     let (loads, indeterminate, iters) = st::analyse_with(&bodies, &topo, &field);
+ 
+     s.geometry.clear();
++    let foot = foot_of(&topo);
+     let mut peak = 0.0f32;
+     for i in 0..bodies.len().min(topo.joints.len()) {
+         if topo.joints[i].radius <= 0.0 {
+@@ -280,24 +328,19 @@ fn refresh(s: &mut Session) {
+         }
+         let u = loads.get(i).map(|l| l.utilisation).unwrap_or(0.0) as f32;
+         peak = peak.max(u);
+-        s.geometry.extend_from_slice(&[
+-            topo.base[i].x as f32,
+-            topo.base[i].y as f32,
+-            topo.base[i].z as f32,
+-            topo.tip[i].x as f32,
+-            topo.tip[i].y as f32,
+-            topo.tip[i].z as f32,
+-            topo.joints[i].radius as f32,
+-            u,
+-        ]);
++        push_member(&mut s.geometry, topo.base[i] - foot, topo.tip[i] - foot, topo.joints[i].radius, u);
+     }
++    s.standing_floats = s.geometry.len();
++    let members = (s.geometry.len() / 8) as f32;
++    push_leaves(&mut s.geometry, &s.world.leaves(node, LEAVES_ALONE, None), foot.scale(-1.0));
++    push_fallen(&mut s.geometry, &s.world, LEAVES_ALONE, s.world.tree.nodes[s.node.get()].parent, |n| on_page(&s.world, n));
+ 
+     let n = &s.world.tree.nodes[node.get()];
+     let m = n.morphology.as_ref();
+     s.readouts[0] = m.map(|m| m.built).unwrap_or(0.0) as f32;
+     s.readouts[1] = m.map(|m| m.height()).unwrap_or(0.0) as f32;
+     s.readouts[2] = m.map(|m| m.age / YEAR).unwrap_or(0.0) as f32;
+-    s.readouts[3] = (s.geometry.len() / 8) as f32;
++    s.readouts[3] = members;
+     s.readouts[4] = m.map(|m| m.state_bytes()).unwrap_or(0) as f32;
+     s.readouts[5] = peak;
+     s.readouts[8] = n.matter.chemical_energy as f32;
+@@ -311,6 +354,62 @@ fn refresh(s: &mut Session) {
+     s.readouts[15] = n.matter.temperature as f32;
+ }
+ 
++/// One member of the geometry a page draws.
++fn push_member(geometry: &mut Vec<f32>, base: Vec3, tip: Vec3, radius: f64, utilisation: f32) {
++    geometry.extend_from_slice(&[base.x as f32, base.y as f32, base.z as f32, tip.x as f32, tip.y as f32, tip.z as f32, radius as f32, utilisation]);
++}
++
++/// How many leaves a page draws on a plant: on one by itself, and on each of a stand.
++const LEAVES_ALONE: usize = 10_000;
++const LEAVES_IN_A_STAND: usize = 1_000;
++
++/// Leaves, as members told apart by a utilisation of less than nothing: the two ends of each, and half its width.
++fn push_leaves(geometry: &mut Vec<f32>, leaves: &[crate::dna::Leaf], at: Vec3) {
++    for l in leaves {
++        // What is crushed under a fallen crown lies on the ground.
++        let lie = |p: Vec3| Vec3 { z: (p.z + at.z).max(0.0), ..p + at };
++        push_member(geometry, lie(l.base), lie(l.tip), l.half, -1.0);
++    }
++}
++
++/// What came off the structures of `within`, falling and lying. `at` is where on the page a node of it stands.
++///
++/// Drawn at full utilisation while it falls, which is not a stress reading — it is not carrying anything — but it
++/// is what an observer needs to see: this wood is no longer part of a structure. What lies there is wood again.
++fn push_fallen(geometry: &mut Vec<f32>, world: &World, leaves: usize, within: NodeIdx, at: impl Fn(NodeIdx) -> Vec3) {
++    for (node, piece) in world.falling() {
++        let at = at(*node);
++        for ((a, b), j) in piece.members().into_iter().zip(&piece.topo.joints) {
++            if j.radius > 0.0 {
++                push_member(geometry, a + at, b + at, j.radius, 1.0);
++            }
++        }
++    }
++    for (node, on_it) in world.leaves_falling(leaves) {
++        push_leaves(geometry, &on_it, at(node));
++    }
++    for node in world.lying(within) {
++        let (at, turn) = (at(node), world.tree.nodes[node.get()].motion.orientation);
++        let Some(parts) = world.tree.nodes[node.get()].morphology.as_ref().and_then(|m| m.assembly()) else { continue };
++        for p in &parts.parts {
++            let along = p.orientation.rotate(v3(0.0, 0.0, p.half.z));
++            let end = |d: Vec3| at + turn.rotate(p.pos + d);
++            push_member(geometry, end(along.scale(-1.0)), end(along), p.half.x * 2.0 / std::f64::consts::PI.sqrt(), 0.0);
++        }
++        let Some(f) = world.tree.nodes[node.get()].morphology.as_ref().and_then(|m| m.shed) else { continue };
++        let shoots = parts.parts.iter().map(|p| {
++            let along = p.orientation.rotate(v3(0.0, 0.0, p.half.z));
++            (p.slot, turn.rotate(p.pos - along), turn.rotate(p.pos + along))
++        });
++        push_leaves(geometry, &f.on(shoots, leaves), at);
++    }
++}
++
++/// Where a node on the planet is on the page, whose middle is the top of it.
++fn on_page(world: &World, node: NodeIdx) -> Vec3 {
++    world.tree.nodes[node.get()].motion.offset - v3(0.0, 0.0, EARTH_RADIUS)
++}
++
+ /// Pointer to the interleaved member geometry in linear memory.
+ #[unsafe(no_mangle)]
+ pub extern "C" fn geometry_ptr() -> *const f32 {
+@@ -434,19 +533,24 @@ pub extern "C" fn shake(seconds: f32) {
+     }
+ 
+     let out = s.world.shake(s.node, &mechanisms, dt);
+-    s.total_broken += out.broken_joints as u32;
++    let blowing = [st::weather::wind(speed, s.wind_dir)];
++    let fall = s.world.drop_fragments_in(dt, if speed > 0.0 { &blowing } else { &[] });
++    s.total_broken += (out.broken_joints + fall.secondary_breaks) as u32;
++    s.readouts[7] += (out.detached_mass + fall.secondary_mass) as f32;
+     s.readouts[12] = out.iterations as f32;
+     s.readouts[16] = speed as f32;
+     s.readouts[17] = out.displacement as f32;
+     s.readouts[18] = (out.kinetic + out.strain) as f32;
+     s.readouts[19] = out.displacement_ratio as f32;
+     s.readouts[6] = s.total_broken as f32;
+-    if out.broken_joints > 0 {
++    if out.broken_joints > 0 || fall.secondary_breaks > 0 {
+         s.dirty = true;
+         refresh(s);
+         return;
+     }
++    s.geometry.truncate(s.standing_floats);
+     write_deformed(s);
++    push_fallen(&mut s.geometry, &s.world, LEAVES_ALONE, s.world.tree.nodes[s.node.get()].parent, |n| on_page(&s.world, n));
+ }
+ 
+ /// Overwrite the geometry buffer with where the structure actually is.
+@@ -463,6 +567,7 @@ fn write_deformed(s: &mut Session) {
+         Some(t) => t,
+         None => return,
+     };
++    let foot = foot_of(topo);
+     let mut slot = 0usize;
+     for i in 0..members.len().min(topo.joints.len()) {
+         if topo.joints[i].radius <= 0.0 {
+@@ -473,7 +578,7 @@ fn write_deformed(s: &mut Session) {
+         if base + 5 >= s.geometry.len() {
+             break;
+         }
+-        let (b, t) = members[i];
++        let (b, t) = (members[i].0 - foot, members[i].1 - foot);
+         s.geometry[base] = b.x as f32;
+         s.geometry[base + 1] = b.y as f32;
+         s.geometry[base + 2] = b.z as f32;
+@@ -481,6 +586,7 @@ fn write_deformed(s: &mut Session) {
+         s.geometry[base + 4] = t.y as f32;
+         s.geometry[base + 5] = t.z as f32;
+     }
++    push_leaves(&mut s.geometry, &s.world.leaves(s.node, LEAVES_ALONE, Some(&members)), foot.scale(-1.0));
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -552,19 +658,13 @@ pub extern "C" fn create_forest(seed: u32, count: u32, extent: f32, budget: u32)
+ 
+     let world_seed = seed as u64 | 0x5EED_0000;
+     let mut world = World::new(galaxy(world_seed, 1e9), 20.0);
+-    let root = world.tree.root;
+-    world.tree.refine(root);
+-
+     let count = count.clamp(1, 64) as usize;
++    let planet = ground(&mut world);
+     let per_tree = (budget as usize / count).max(24);
+     let mut trees = Vec::with_capacity(count);
+     let mut stream = Stream::at(world_seed, 0, 0, Purpose::Structure);
+ 
+     for i in 0..count {
+-        let node = world.tree.promote(root, i, default_spec(Tier::Stellar));
+-        if node.is_none() {
+-            continue;
+-        }
+         // Poisson-ish scatter: a jittered grid, so trees do not pile up and do
+         // not look planted either.
+         let side = (count as f64).sqrt().ceil();
+@@ -579,11 +679,8 @@ pub extern "C" fn create_forest(seed: u32, count: u32, extent: f32, budget: u32)
+         );
+         // A real stand is not uniform: a few big trees, many small ones.
+         let reservoir = 8000.0 * (0.35 + 1.9 * stream.uniform().powi(2));
+-        {
+-            let n = &mut world.tree.nodes[node.get()];
+-            n.matter = Matter::neutral(reservoir, 6.0, 291.0, Composition::organic());
+-            n.spec.count = per_tree;
+-        }
++        let node = plot(&mut world, planet, at.x, at.y, reservoir, Composition::organic());
++        world.tree.nodes[node.get()].spec.count = per_tree;
+         world.plant(node, Program::Tree, Some(Environment::default()));
+         trees.push(Stand {
+             node,
+@@ -629,7 +726,7 @@ pub extern "C" fn grow_forest(years: f32) {
+     for node in nodes {
+         f.world.grow_node(node, dt);
+     }
+-    f.world.stop_dynamics();
++    f.world.stop_swaying();
+     refresh_forest(f);
+ }
+ 
+@@ -710,7 +807,8 @@ pub extern "C" fn shake_forest(seconds: f32) {
+     // for it. This is where a stand becomes more than twenty independent
+     // trees: a limb off one of them arrives on the branches below at a speed
+     // the ordinary stress calculation has an opinion about.
+-    let fall = f.world.drop_fragments(dt);
++    let blowing = [st::weather::wind(f.wind, f.wind_dir)];
++    let fall = f.world.drop_fragments_in(dt, if f.wind > 0.0 { &blowing } else { &[] });
+     f.total_broken += (broken + fall.secondary_breaks) as u32;
+     f.shed += fall.secondary_mass;
+     f.readouts[20] = fall.still_falling as f32;
+@@ -720,8 +818,8 @@ pub extern "C" fn shake_forest(seconds: f32) {
+         refresh_forest(f);
+     } else {
+         write_forest_geometry(f);
++        write_debris(f);
+     }
+-    write_debris(f);
+     f.readouts[16] = (f.wind + f.gust.iter().sum::<f64>() / f.gust.len().max(1) as f64) as f32;
+     f.readouts[17] = worst_sway;
+     f.readouts[5] = worst_util;
+@@ -764,6 +862,7 @@ fn refresh_forest(f: &mut Forest) {
+         );
+         let loads = st::analyse(&bodies, &topo, &field);
+ 
++        let at = at - foot_of(&topo);
+         let start = f.geometry.len();
+         let mut peak = 0.0f32;
+         for m in 0..bodies.len().min(topo.joints.len()) {
+@@ -772,17 +871,7 @@ fn refresh_forest(f: &mut Forest) {
+             }
+             let u = loads.get(m).map(|l| l.utilisation).unwrap_or(0.0) as f32;
+             peak = peak.max(u);
+-            let (b, t) = (topo.base[m] + at, topo.tip[m] + at);
+-            f.geometry.extend_from_slice(&[
+-                b.x as f32,
+-                b.y as f32,
+-                b.z as f32,
+-                t.x as f32,
+-                t.y as f32,
+-                t.z as f32,
+-                topo.joints[m].radius as f32,
+-                u,
+-            ]);
++            push_member(&mut f.geometry, topo.base[m] + at, topo.tip[m] + at, topo.joints[m].radius, u);
+         }
+         f.trees[i].drawn = (f.geometry.len() - start) / 8;
+         f.trees[i].utilisation = peak;
+@@ -807,36 +896,19 @@ fn refresh_forest(f: &mut Forest) {
+     f.readouts[5] = worst_util;
+     f.readouts[18] = f.trees.len() as f32;
+     f.readouts[19] = f.budget as f32;
++    write_debris(f);
+ }
+ 
+-/// Append the falling debris to the geometry buffer.
+-///
+-/// Debris is drawn at full utilisation, which is not a stress reading — it has
+-/// none, it is not carrying anything — but it is the honest colour for it: the
+-/// thing an observer needs to see is that this wood is no longer part of a
+-/// structure.
++/// Append the leaves where the wind has them, and what fell, to the geometry buffer.
+ fn write_debris(f: &mut Forest) {
+     f.geometry.truncate(f.standing_floats);
+-    for (node, frag) in f.world.falling() {
+-        let Some(at) = f.trees.iter().find(|t| t.node == *node).map(|t| t.at) else {
+-            continue;
+-        };
+-        for (a, b) in frag.dynamics.deformed_members() {
+-            if a == b {
+-                continue;
+-            }
+-            let (a, b) = (a + at, b + at);
+-            f.geometry.extend_from_slice(&[
+-                a.x as f32,
+-                a.y as f32,
+-                a.z as f32,
+-                b.x as f32,
+-                b.y as f32,
+-                b.z as f32,
+-                0.03,
+-                1.0,
+-            ]);
+-        }
++    for t in &f.trees {
++        let Some(topo) = f.world.tree.nodes[t.node.get()].topology.as_ref() else { continue };
++        let swung = f.world.shaken(t.node).map(|ds| ds.deformed_members());
++        push_leaves(&mut f.geometry, &f.world.leaves(t.node, LEAVES_IN_A_STAND, swung.as_deref()), t.at - foot_of(topo));
++    }
++    if let Some(t) = f.trees.first() {
++        push_fallen(&mut f.geometry, &f.world, LEAVES_IN_A_STAND, f.world.tree.nodes[t.node.get()].parent, |n| on_page(&f.world, n));
+     }
+ }
+ 
+@@ -859,6 +931,7 @@ fn write_forest_geometry(f: &mut Forest) {
+                 continue;
+             }
+         };
++        let at = at - foot_of(topo);
+         let mut written = 0usize;
+         for m in 0..members.len().min(topo.joints.len()) {
+             if topo.joints[m].radius <= 0.0 {
+diff --git a/src/wire.rs b/src/wire.rs
+index dbca5203..d9366af2 100644
+--- a/src/wire.rs
++++ b/src/wire.rs
+@@ -53,7 +53,7 @@ pub const MAGIC: [u8; 4] = *b"PHYS";
+ /// this being forgotten: it holds a checksum of a fully-populated world, so a
+ /// layout change with no bump fails there rather than silently misreading
+ /// somebody's file later.
+-pub const FORMAT_VERSION: u16 = 33;
++pub const FORMAT_VERSION: u16 = 34;
+ 
+ /// A hard ceiling on any single length prefix, independent of the bytes
+ /// available. Nothing legitimate in this engine has a billion of anything in
+diff --git a/tests/adjacency.rs b/tests/adjacency.rs
+index 52ae2d3c..505d44e0 100644
+--- a/tests/adjacency.rs
++++ b/tests/adjacency.rs
+@@ -1275,6 +1275,8 @@ fn a_ball_loose_in_a_box_conserves_momentum_and_angular_momentum() {
+             tip.push(*t);
+         }
+         nd.topology = Some(Topology {
++           whole: 0,
++            whole: n as u32,
+             bonds: Vec::new(),
+             joints,
+             support: (0..n).map(|i| if i == 0 { NO_SUPPORT } else { 0 }).collect(),
+@@ -1508,6 +1510,8 @@ fn a_plank_struck_off_centre_turns_and_its_surface_turns_with_it() {
+             b.mass = PLANK_MASS;
+         }
+         nd.topology = Some(Topology {
++           whole: 0,
++            whole: n as u32,
+             bonds: Vec::new(),
+             joints: vec![Joint {
+                 bond: phys::chem::SubstanceId::UNSPECIATED,
+@@ -1694,6 +1698,8 @@ fn a_turned_plank_is_struck_where_its_wall_now_is() {
+             b.mass = PLANK_MASS;
+         }
+         nd.topology = Some(Topology {
++           whole: 0,
++            whole: n as u32,
+             bonds: Vec::new(),
+             joints: vec![Joint {
+                 bond: phys::chem::SubstanceId::UNSPECIATED,
+diff --git a/tests/consistency.rs b/tests/consistency.rs
+index dc23af1b..146158a4 100644
+--- a/tests/consistency.rs
++++ b/tests/consistency.rs
+@@ -210,6 +210,49 @@ fn deep_descent_stays_exact() {
+     assert!(w.tree.stats.worst_conservation_error < 1e-9);
+ }
+ 
++/// A tree let go of, saved, read back and drawn again is the same tree, to the last bit, the first time as the second; and what
++/// is kept of it meanwhile is some hundreds of bytes.
++///
++/// The first time it was not: its limbs came back up to 2.7 mm thinner. The tree had been made out of one of the planet's eight
++/// pieces, so that at the first save the planet weighed an eighth less, and a tree is as thick as its own weight asks. It is
++/// put on the planet and not made of it (`Tree::place`).
++#[test]
++fn a_grown_tree_comes_back_from_a_save_as_it_was() {
++    use phys::engine::{default_spec, galaxy, World};
++    use phys::morph::{Environment, Program};
++    let mut w = World::new(galaxy(0x5EED, 1e9), 20.0);
++    let root = w.tree.root;
++    w.tree.refine(root);
++    let planet = w.tree.promote(root, 7, default_spec(Tier::Planetary));
++    let n = &mut w.tree.nodes[planet.get()];
++    n.matter = Matter::neutral(M_EARTH, R_EARTH, 290.0, Composition::crustal());
++    n.spec.count = 8;
++    n.spec.kind = BodyKind::Grain;
++    w.tree.refine(planet);
++    let plot = Body { pos: v3(0.0, 0.0, R_EARTH), mass: 6e4, radius: 6.0, temperature: 291.0, composition: Composition::organic(), kind: BodyKind::GasParcel, ..Body::default() };
++    let t = w.tree.place(planet, plot, default_spec(Tier::Continuum));
++    w.tree.nodes[t.get()].matter = Matter::neutral(6e4, 6.0, 291.0, Composition::organic());
++    let without = phys::persist::encode(w.view()).len();
++    w.tree.nodes[t.get()].spec.count = 2000;
++    w.plant(t, Program::Tree, Some(Environment::default()));
++    for _ in 0..30 {
++        w.grow_node(t, YEAR);
++    }
++    let bits = |b: &[Body]| -> Vec<u64> { b.iter().flat_map(|b| [b.pos.x, b.pos.y, b.pos.z, b.mass, b.radius]).map(f64::to_bits).collect() };
++    let drawn = bits(w.tree.refine(t));
++    assert!(drawn.len() > 5000);
++    w.tree.coarsen(t);
++    let saved = phys::persist::encode(w.view());
++    let mut back = World::from_snapshot(phys::persist::decode(&saved).unwrap(), 20.0);
++    assert!(back.tree.nodes[t.get()].bodies.is_empty(), "the save held the pieces themselves");
++    let again = bits(back.tree.refine(t));
++    let off = again.iter().zip(&drawn).filter(|(a, b)| a != b).count();
++    println!("  {} numbers, {off} of them other; the tree is {} bytes of the save", drawn.len(), saved.len() - without);
++    assert_eq!((again.len(), off), (drawn.len(), 0));
++    assert!(saved.len() - without < 1500, "{} bytes for a tree", saved.len() - without);
++    assert_eq!(bits(w.tree.refine(t)), drawn, "and in the world that went on");
++}
++
+ trait FiniteState {
+     fn is_finite_state(&self) -> bool;
+ }
+diff --git a/tests/dna.rs b/tests/dna.rs
+new file mode 100644
+index 00000000..ba675e91
+--- /dev/null
++++ b/tests/dna.rs
+@@ -0,0 +1,135 @@
++//! What makes a kind of plant, what makes one of them, and its leaves. `docs/PLAY.md`, Phase 6, item 22.
++
++use phys::dna::{Leaf, TREE};
++use phys::engine::{default_spec, galaxy, World};
++use phys::ids::NodeIdx;
++use phys::math::v3;
++use phys::morph::{Environment, Morphology, Program};
++use phys::solvers::structure::weather;
++use phys::state::{Body, BodyKind, Composition, Matter};
++use phys::units::{Tier, YEAR};
++
++fn grown(seed: u64, kg: f64) -> Morphology {
++    let mut m = Morphology::new(Program::Tree, 1, 2, 0);
++    m.seed = seed;
++    m.built = kg;
++    m.regenerate(&Environment::default(), &Program::Tree.material());
++    m
++}
++
++/// Its kind, one value of its own and what it stands in are the whole of a plant: the same three the same tree, wherever
++/// it is, and another value another tree within what its kind allows.
++#[test]
++fn a_plant_is_its_dna_and_one_value() {
++    let places = |m: &Morphology| m.render(500).tip;
++    let mut elsewhere = Morphology::new(Program::Tree, 77, 99, 3);
++    elsewhere.seed = 42;
++    elsewhere.built = 900.0;
++    elsewhere.regenerate(&Environment::default(), &Program::Tree.material());
++    assert_eq!(places(&grown(42, 900.0)), places(&elsewhere));
++    let mut tall = Vec::new();
++    for seed in 0..200 {
++        let m = grown(seed, 900.0);
++        let d = m.draws();
++        let (lean, spread) = (TREE.lean.of(&d), TREE.spread.of(&d));
++        assert!((TREE.lean.from..=TREE.lean.to).contains(&lean) && (TREE.spread.from..=TREE.spread.to).contains(&spread));
++        tall.push(m.height());
++    }
++    tall.sort_by(f64::total_cmp);
++    println!("  200 trees of 900 kg are {:.1} to {:.1} m high", tall[0], tall[199]);
++    assert!(tall[199] / tall[0] > 1.4 && tall.windows(2).all(|t| t[0] != t[1]));
++    // And it answers what it stands in: in water it closes up.
++    let mut wet = grown(42, 900.0);
++    wet.regenerate(&Environment { fluid_density: 1025.0, ..Environment::default() }, &Program::Tree.material());
++    assert_ne!(places(&wet), places(&grown(42, 900.0)));
++}
++
++fn leaves(m: &Morphology, budget: usize, most: usize) -> Vec<(u32, Vec<Leaf>)> {
++    let sk = m.render(budget);
++    let f = m.foliage(sk.whole).unwrap();
++    (0..sk.len()).map(|k| (sk.site[k], f.on([(sk.site[k], sk.base[k], sk.tip[k])].into_iter(), most))).filter(|(_, l)| !l.is_empty()).collect()
++}
++
++fn area(l: &[(u32, Vec<Leaf>)]) -> f64 {
++    l.iter().flat_map(|l| &l.1).map(|l| (l.tip - l.base).norm() * l.half).sum()
++}
++
++/// Leaves stand on the outermost shoots at every age, and what bore them is bare when it bears shoots.
++#[test]
++fn leaves_are_on_the_outermost_shoots_as_it_grows() {
++    let (young, older) = (grown(7, 1e-3), grown(7, 1e-1));
++    let (a, b) = (leaves(&young, 4000, 100_000), leaves(&older, 4000, 100_000));
++    assert!(a.len() > 5 && b.len() > 5 * a.len(), "{} shoots with leaves, then {}", a.len(), b.len());
++    let still = a.iter().filter(|(s, _)| b.iter().any(|(t, _)| s == t)).count();
++    assert_eq!(still, 0, "{still} shoots with others on them have their leaves yet");
++    for (_, l) in &b {
++        assert_eq!(l.len(), TREE.leaves.unwrap().each as usize);
++    }
++    assert!(Program::Coral.dna().leaves.is_none());
++}
++
++/// Drawn with fewer leaves, or with fewer of its shoots, it has as much leaf as it had.
++#[test]
++fn fewer_leaves_are_larger() {
++    let m = grown(7, 900.0);
++    let all = area(&leaves(&m, 200_000, 10_000_000));
++    for (budget, most) in [(200_000, 5_000), (3_400, 10_000), (364, 1_000), (364, 100_000)] {
++        let l = leaves(&m, budget, most);
++        let a = area(&l);
++        println!("  {budget} shoots and {most} leaves at the most: {} leaves, {:.3} of the area", l.iter().map(|l| l.1.len()).sum::<usize>(), a / all);
++        // Leaves are no longer than their shoots, and those of the shoots drawn for others are longer.
++        assert!((0.9..1.5).contains(&(a / all)), "{a} of {all} m2");
++    }
++}
++
++/// A limb takes its leaves with it, and no other's; they are on it as it falls, where it lies, and when the world has been saved.
++#[test]
++fn leaves_go_with_their_limb() {
++    let mut w = World::new(galaxy(0x5EED, 1e9), 20.0);
++    let root = w.tree.root;
++    w.tree.refine(root);
++    let planet = w.tree.promote(root, 7, default_spec(Tier::Planetary));
++    let r = 6.371e6;
++    let n = &mut w.tree.nodes[planet.get()];
++    n.matter = Matter::neutral(5.972e24, r, 290.0, Composition::crustal());
++    (n.spec.count, n.spec.kind) = (8, BodyKind::Grain);
++    w.tree.refine(planet);
++    let plot = Body { pos: v3(0.0, 0.0, r), mass: 6e3, radius: 6.0, temperature: 291.0, composition: Composition::organic(), kind: BodyKind::GasParcel, ..Body::default() };
++    let t: NodeIdx = w.tree.place(planet, plot, default_spec(Tier::Continuum));
++    w.tree.nodes[t.get()].matter = Matter::neutral(6e3, 6.0, 291.0, Composition::organic());
++    w.tree.nodes[t.get()].spec.count = 900;
++    w.plant(t, Program::Tree, Some(Environment::default()));
++    for _ in 0..40 {
++        w.grow_node(t, YEAR);
++    }
++    let most = 5_000;
++    w.tree.refine(t);
++    let had = w.leaves(t, most, None).len();
++    let gale = [weather::wind(95.0, v3(1.0, 0.0, 0.0))];
++    let out = w.damage(t, &gale);
++    assert!(out.detached_pieces > 0);
++    w.tree.refine(t);
++    let left = w.leaves(t, most, None).len();
++    let falling: usize = w.leaves_falling(most).iter().map(|l| l.1.len()).sum();
++    println!("  {had} leaves; {left} left and {falling} falling with {} pieces", out.detached_pieces);
++    assert!(falling > 0 && left < had);
++    assert_eq!(left + falling, had);
++    while !w.falling().is_empty() {
++        w.drop_fragments(1.0 / 60.0);
++    }
++    w.tree.refine(t);
++    let lying = |w: &World| -> usize {
++        w.lying(planet)
++            .iter()
++            .map(|n| {
++                let m = w.tree.nodes[n.get()].morphology.as_ref().unwrap();
++                let parts = &m.assembly().unwrap().parts;
++                m.shed.map_or(0, |f| f.on(parts.iter().map(|p| (p.slot, p.pos, p.pos + p.orientation.rotate(v3(0.0, 0.0, p.half.z)))), most).len())
++            })
++            .sum()
++    };
++    let down = lying(&w);
++    assert_eq!(w.leaves(t, most, None).len() + down, had, "leaves were lost in the fall");
++    let back = World::from_snapshot(phys::persist::decode(&phys::persist::encode(w.view())).unwrap(), 20.0);
++    assert_eq!(lying(&back), down, "and in the save");
++}
+diff --git a/tests/fragments.rs b/tests/fragments.rs
+index 2702628b..a941d238 100644
+--- a/tests/fragments.rs
++++ b/tests/fragments.rs
+@@ -10,6 +10,7 @@ use phys::math::v3;
+ use phys::morph::{Environment, Program, NO_SUPPORT};
+ use phys::engine::default_spec;
+ use phys::sampler::sample_structured;
++use phys::solvers::fall::Fragment;
+ use phys::solvers::structure::*;
+ use phys::state::{Composition, Matter};
+ use phys::topology::{Material, Member, Topology};
+@@ -57,6 +58,19 @@ fn on_an_earth(seed: u64, mass: f64, radius: f64, count: usize) -> (World, phys:
+ }
+ 
+ 
++/// The weakest wind that takes anything off a tree, and what it did.
++fn first_gale(w: &mut World, tree: phys::ids::NodeIdx) -> ([Mechanism; 1], phys::engine::DamageOutcome) {
++    for speed in 30..150 {
++        let gale = [weather::wind(speed as f64, v3(1.0, 0.0, 0.0))];
++        let out = w.damage(tree, &gale);
++        if out.broken_joints > 0 {
++            println!("  it takes {speed} m/s");
++            return (gale, out);
++        }
++    }
++    panic!("no wind broke anything");
++}
++
+ /// Earth's surface gravity, stated rather than assumed.
+ ///
+ /// `docs/PLAY.md` D6 retired `solvers::structure::G_EARTH`: a structure is now
+@@ -158,7 +172,7 @@ fn breaking_a_tree_produces_falling_pieces() {
+     let mut total = 0.0f64;
+     let mut pieces = 0;
+     for members in &cut.pieces {
+-        let Some(frag) = Fragment::new(&bodies, &topo, members) else {
++        let Some(frag) = Fragment::new(&bodies, &topo, members, None, 291.0) else {
+             continue;
+         };
+         pieces += 1;
+@@ -217,7 +231,10 @@ fn a_falling_limb_damages_what_it_lands_on() {
+     // 24.6 m — the same wood, 44% more slender — and a slenderer tree buckles
+     // in a lighter wind. Measured now: 4733 kg, 24.6 m, which is what 7.9 m^3
+     // of wood standing up actually looks like.
+-    let out = world.damage(node, &[weather::wind(80.0, v3(1.0, 0.0, 0.0))]);
++    //
++    // It is looked for now, a step at a time, and not stated: what a tree is like comes of its own random value, and with
++    // another value it was another wind that did it.
++    let (gale, out) = first_gale(&mut world, node);
+     println!(
+         "  the gale broke {} joints into {} falling pieces",
+         out.broken_joints, out.detached_pieces
+@@ -239,8 +256,9 @@ fn a_falling_limb_damages_what_it_lands_on() {
+     let mut secondary_mass = 0.0;
+     let mut settled = 0;
+     let mut peak = 0.0f64;
+-    for _ in 0..400 {
+-        let r = world.drop_fragments(0.02);
++    for n in 0..2000 {
++        // It goes on blowing for ten seconds: what it took off is thrown through what stands downwind.
++        let r = world.drop_fragments_in(0.02, if n < 500 { &gale } else { &[] });
+         contacts += r.contacts;
+         struck += r.struck_members;
+         secondary += r.secondary_breaks;
+@@ -277,7 +295,10 @@ fn a_falling_limb_damages_what_it_lands_on() {
+         secondary > 0,
+         "the impacts broke nothing at all, which is not a fall, it is a fade"
+     );
+-    assert_eq!(settled, 24, "the debris never came to rest");
++    assert!(settled > 0 && world.falling().is_empty(), "{} pieces of {} never came to rest", world.falling().len(), settled + world.falling().len());
++    // And they are still there.
++    let planet = world.tree.nodes[node.get()].parent;
++    assert_eq!(world.lying(planet).len(), settled);
+ }
+ 
+ /// Debris has to stop. A simulation that never lets go of a fallen branch
+@@ -294,44 +315,34 @@ fn debris_comes_to_rest() {
+     let Some(members) = cut.pieces.iter().max_by_key(|p| p.len()) else {
+         panic!("nothing broke");
+     };
+-    let mut frag = Fragment::new(&bodies, &topo, members).expect("a piece");
+-
+-    use phys::solvers::frame::Dof;
+-    let n = frag.dynamics.dynamics.frame.joints.len();
+-    // Where the ground is in this structure's own frame: a generated tree is
+-    // recentred on its centre of mass, so its foundations are not at zero.
+-    let ground = (0..topo.support.len())
+-        .filter(|&i| topo.support[i] == NO_SUPPORT && topo.joints[i].radius > 0.0)
+-        .map(|i| topo.base[i].z.min(topo.tip[i].z))
+-        .fold(f64::INFINITY, f64::min);
+-    let start = frag.lowest() - ground;
+-    let mut steps = 0;
+-    for _ in 0..600 {
+-        let mut load = vec![Dof::default(); n];
+-        for i in 0..n {
+-            let m = frag.dynamics.dynamics.frame.lumped[i].t.z;
+-            load[i].t = SURFACE_G.scale(m);
+-        }
+-        frag.dynamics.dynamics.step(&load, 0.01);
++    let mut frag = Fragment::new(&bodies, &topo, members, None, 291.0).expect("a piece");
++
++    let start = frag.lowest();
++    let (mut steps, mut first) = (0, None);
++    for _ in 0..1500 {
++        frag.step(SURFACE_G, &[], &[], 0.01);
+         steps += 1;
+-        let hits = frag.contacts(&[], &Topology::default(), ground);
+-        frag.resolve(&hits, 0.15);
++        if frag.grounded && first.is_none() {
++            first = Some(steps);
++        }
+         if frag.at_rest() {
+             break;
+         }
+     }
++    let landed = first.expect("it never reached the ground");
+     println!(
+-        "  a {:.1} kg piece fell from {start:.2} m and landed after {steps} steps ({:.2} s)",
++        "  a {:.1} kg piece fell from {start:.2} m and landed after {:.2} s and lay still after {:.2}",
+         frag.mass(),
++        landed as f64 * 0.01,
+         steps as f64 * 0.01
+     );
+     assert!(frag.at_rest(), "the piece never came to rest");
+     // Free fall from that height, as a sanity check that it fell rather than
+     // being teleported: t = sqrt(2h/g).
+     let expected = (2.0 * start.max(0.0) / 9.80665).sqrt();
+-    let took = steps as f64 * 0.01;
++    let took = landed as f64 * 0.01;
+     assert!(
+-        took > expected * 0.5 && took < expected * 3.0 + 1.0,
++        (took - expected).abs() < 0.05 * expected + 0.02,
+         "fell for {took:.2} s; free fall from {start:.2} m is {expected:.2} s"
+     );
+ }
+@@ -382,7 +393,7 @@ fn a_branch_lands_on_the_next_tree() {
+         "the crowns have to overlap for this to be a test: {ra} and {rb} at 8 m"
+     );
+ 
+-    // And a third, far enough away that nothing should reach it. This is the
++    // And a third, upwind and far enough away that nothing should reach it. This is the
+     // control, and it is what makes the *offset* part of the test: a neighbour
+     // whose geometry is read without being moved into the falling piece's frame
+     // sits on top of the piece instead of beside it, so it gets hit harder
+@@ -390,7 +401,7 @@ fn a_branch_lands_on_the_next_tree() {
+     // with the offset deleted.
+     let far = w.tree.promote(planet, 2, default_spec(Tier::Continuum));
+     assert!(!far.is_none());
+-    let away = w.tree.nodes[a.get()].motion.offset + v3(60.0, 0.0, 0.0);
++    let away = w.tree.nodes[a.get()].motion.offset + v3(-60.0, 0.0, 0.0);
+     {
+         let n = &mut w.tree.nodes[far.get()];
+         n.matter = Matter::neutral(4000.0, 6.0, 291.0, Composition::organic());
+@@ -409,13 +420,14 @@ fn a_branch_lands_on_the_next_tree() {
+ 
+     // 38 m/s before the material was measured and 70 before the geometry was;
+     // see `a_falling_limb_damages_what_it_lands_on` for both arithmetics.
+-    let out = w.damage(a, &[weather::wind(110.0, v3(1.0, 0.0, 0.15))]);
++    let gale = [weather::wind(110.0, v3(1.0, 0.0, 0.15))];
++    let out = w.damage(a, &gale);
+     assert!(out.detached_pieces > 0, "the gale took nothing off the first tree");
+     let before = w.tree.nodes[b.get()].morphology.as_ref().unwrap().built;
+     let before_far = w.tree.nodes[far.get()].morphology.as_ref().unwrap().built;
+ 
+     for _ in 0..200 {
+-        w.drop_fragments(0.05);
++        w.drop_fragments_in(0.05, &gale);
+         if w.falling().is_empty() {
+             break;
+         }
+@@ -435,3 +447,164 @@ fn a_branch_lands_on_the_next_tree() {
+         before_far - after_far
+     );
+ }
++
++/// One straight member standing on the ground, `long` and `wide` in radius, leaning by `lean` radians.
++fn rod(long: f64, wide: f64, lean: f64, foot: phys::math::Vec3) -> (Vec<phys::state::Body>, Topology, f64) {
++    let (bodies, mut topo) = tree(900.0, 800);
++    let density = topo.material.density;
++    let mass = density * std::f64::consts::PI * wide * wide * long;
++    topo.support = vec![NO_SUPPORT];
++    topo.site = vec![0];
++    topo.base = vec![foot];
++    topo.tip = vec![foot + v3(lean.sin(), 0.0, lean.cos()).scale(long)];
++    let mut joint = topo.joints[0];
++    (joint.radius, joint.at, joint.parent, joint.integrity) = (wide, foot, NO_SUPPORT, 1.0);
++    topo.joints = vec![joint];
++    topo.ties.clear();
++    let mut b = bodies[0];
++    (b.mass, b.pos) = (mass, foot + (topo.tip[0] - foot).scale(0.5));
++    (vec![b], topo, mass)
++}
++
++/// A pole let go leaning goes over, about its foot, as fast as a pole does.
++///
++/// Held against the closed form of a rod turning about its foot, `w^2 = 3 g (cos a0 - cos a) / L`. It can be slower by what
++/// its foot's sliding takes and by no more, and it cannot be faster.
++#[test]
++fn a_leaning_pole_goes_over() {
++    let (long, lean) = (10.0, 0.2f64);
++    let (b, t, mass) = rod(long, 0.1, lean, v3(0.0, 0.0, 0.0));
++    let mut f = Fragment::new(&b, &t, &[0], None, 291.0).unwrap();
++    let up = |f: &Fragment| f.turn.rotate(v3(lean.sin(), 0.0, lean.cos())).z;
++    let (e0, g) = (-SURFACE_G.z * mass * f.at.z, -SURFACE_G.z);
++    let mut seconds = 0.0;
++    while up(&f) > 0.5 {
++        f.step(SURFACE_G, &[], &[], 0.005);
++        seconds += 0.005;
++        assert!(!f.at_rest() && seconds < 5.0, "it stood there leaning");
++        let e = f.kinetic_energy() + g * mass * f.at.z;
++        assert!(e < e0 * 1.002, "it gained energy by falling: {e} of {e0}");
++    }
++    let turning = f.turning(f.spin).norm();
++    let hinged = (3.0 * g * (lean.cos() - up(&f)) / long).sqrt();
++    println!("  over to 60 degrees in {seconds:.2} s, turning {turning:.3} rad/s against {hinged:.3} on a hinge");
++    assert!((turning / hinged - 1.0).abs() < 0.05, "{turning} against {hinged}");
++    for _ in 0..6000 {
++        f.step(SURFACE_G, &[], &[], 0.005);
++    }
++    assert!(f.at_rest(), "it never lay still");
++    assert!(up(&f).abs() < 0.02 && (f.at.z - 0.1).abs() < 0.03, "it lies {} up at {} m", up(&f), f.at.z);
++}
++
++/// In the air nothing turns it but what it had: its middle goes as a stone does, and its angular momentum and energy stay.
++#[test]
++fn a_thrown_pole_keeps_what_it_has() {
++    let (b, t, mass) = rod(3.0, 0.02, 0.4, v3(0.0, 0.0, 0.0));
++    let mut f = Fragment::new(&b, &t, &[0], None, 291.0).unwrap();
++    f.at = v3(0.0, 0.0, 100.0);
++    f.vel = v3(3.0, 0.0, 5.0);
++    f.spin = v3(0.3, 2.0, 0.5).scale(mass);
++    let (spin, turned) = (f.spin, 0.5 * f.spin.dot(f.turning(f.spin)));
++    for _ in 0..200 {
++        f.step(SURFACE_G, &[], &[], 0.01);
++    }
++    let should = 100.0 + 5.0 * 2.0 + 0.5 * SURFACE_G.z * 4.0;
++    assert!((f.at.x - 6.0).abs() < 1e-9 && (f.at.z - should).abs() < 0.2, "{:?} against 6 and {should}", f.at);
++    let now = 0.5 * f.spin.dot(f.turning(f.spin));
++    println!("  angular momentum {:.3e} off, energy of turning {:.3e} off", (f.spin - spin).norm() / spin.norm(), now / turned - 1.0);
++    assert!((f.spin - spin).norm() < 0.02 * spin.norm() && (now / turned - 1.0).abs() < 0.02);
++}
++
++/// A tree that snaps at the foot goes over the way the wind blows, and lies there; and the whole of it is off the books of
++/// what stands.
++///
++/// It vanished. The ground was looked for in what was left standing, which was nothing, and came out infinitely high,
++/// so that the piece had landed in the step it broke; and of 1412 kg the 376 of the one member that failed were taken off,
++/// so that a tree of 1036 kg stood there with nothing to draw.
++#[test]
++fn a_tree_that_snaps_at_the_foot_goes_over() {
++    let (mut w, t) = on_an_earth(0x5EED, 9000.0, 6.0, 400);
++    w.plant(t, Program::Tree, Some(Environment::default()));
++    for _ in 0..40 {
++        w.grow_node(t, YEAR);
++    }
++    let stood = w.tree.nodes[t.get()].morphology.as_ref().unwrap().built;
++    let high = w.tree.nodes[t.get()].morphology.as_ref().unwrap().height();
++    let (held, weighed) = (w.tree.nodes[t.get()].matter.mass, w.tree.nodes[w.tree.nodes[t.get()].parent.get()].matter.mass);
++    let wind = [weather::wind(60.0, v3(1.0, 0.0, 0.0))];
++    let dt = 1.0 / 60.0;
++    let mut n = 0;
++    while w.falling().is_empty() {
++        w.shake(t, &wind, dt);
++        n += 1;
++        assert!(n < 600, "the wind broke nothing");
++    }
++    let (left, off) = (w.tree.nodes[t.get()].morphology.as_ref().unwrap().built, w.falling().iter().map(|(_, f)| f.mass()).sum::<f64>());
++    assert!((left + off - stood).abs() < 1e-9 * stood, "{stood} kg stood, {left} does and {off} fell");
++    assert!(left < 1e-6 * stood, "this is to be a tree that breaks at the foot, and {left} kg stands");
++    let mut seconds = 0.0;
++    let mut over = None;
++    while !w.falling().is_empty() {
++        w.drop_fragments_in(dt, &wind);
++        seconds += dt;
++        let up = |f: &Fragment| f.turn.rotate(v3(0.0, 0.0, 1.0));
++        if let (None, Some((_, f))) = (over, w.falling().first()) {
++            if up(f).z < 0.5 {
++                over = Some(seconds);
++                assert!(up(f).x > 0.8, "it went over against the wind: {:?}", up(f));
++            }
++        }
++        assert!(seconds < 60.0, "it never lay still");
++    }
++    // It is a node of its own now, beside what is left of the tree and as heavy as the wood it is; and nothing got heavier.
++    let planet = w.tree.nodes[t.get()].parent;
++    let lies = w.lying(planet);
++    assert_eq!(lies.len(), 1);
++    let n = &w.tree.nodes[lies[0].get()];
++    assert!((n.matter.mass - stood).abs() < 1e-9 * stood && (n.matter.mass + w.tree.nodes[t.get()].matter.mass - held).abs() < 1e-9 * held);
++    assert_eq!(w.tree.nodes[planet.get()].matter.mass, weighed, "the planet is heavier for a tree that fell");
++    let parts = &n.morphology.as_ref().unwrap().assembly().unwrap().parts;
++    let end = |p: &phys::state::Body, s: f64| n.motion.offset + n.motion.orientation.rotate(p.pos + p.orientation.rotate(v3(0.0, 0.0, s * p.half.z))) - w.tree.nodes[t.get()].motion.offset;
++    let ends: Vec<_> = parts.iter().flat_map(|p| [end(p, 1.0), end(p, -1.0)]).collect();
++    let (low, down) = ends.iter().fold((f64::INFINITY, 0.0f64), |(l, h), p| (l.min(p.z), h.max(p.z)));
++    let along = ends.iter().map(|p| p.x).fold(0.0, f64::max);
++    println!("  {stood:.0} kg and {high:.1} m high went over in {:.2} s and lay still after {seconds:.1}: {} parts, {down:.1} m high", over.unwrap(), parts.len());
++    assert!((0.5..4.0).contains(&over.unwrap()), "a tree takes a second or two to go over");
++    assert!(down < 0.6 * high && low > -1e-6 && along > 0.8 * high, "it lies from {low} to {down} m high, and as far as {along}");
++
++    let (n_at, n_mass) = (n.motion.offset, n.matter.mass);
++
++    // And it is there when the world is saved and read back, where it was, to the last bit.
++    let bytes = phys::persist::encode(w.view());
++    let back = World::from_snapshot(phys::persist::decode(&bytes).unwrap(), 20.0);
++    let planet = back.tree.nodes[t.get()].parent;
++    let again = back.lying(planet);
++    assert_eq!(again.len(), 1, "it was lost in the save");
++    let m = &back.tree.nodes[again[0].get()];
++    assert_eq!((m.motion.offset, m.matter.mass), (n_at, n_mass));
++    println!("  the save is {} bytes with it", bytes.len());
++}
++
++/// What a tree has left is where it was: a limb's loss does not make the rest of it smaller.
++#[test]
++fn what_is_left_of_a_tree_is_where_it_was() {
++    let (mut w, t) = on_an_earth(0x5EED, 4000.0, 6.0, 900);
++    w.plant(t, Program::Tree, Some(Environment::default()));
++    for _ in 0..70 {
++        w.grow_node(t, YEAR);
++    }
++    let placed = |w: &mut World| -> std::collections::BTreeMap<u32, (phys::math::Vec3, phys::math::Vec3)> {
++        w.tree.refine(t);
++        let topo = w.tree.nodes[t.get()].topology.clone().unwrap();
++        let foot = phys::solvers::fall::foot_of(&topo);
++        (0..topo.site.len()).filter(|&i| topo.joints[i].radius > 0.0).map(|i| (topo.site[i], (topo.base[i] - foot, topo.tip[i] - foot))).collect()
++    };
++    let was = placed(&mut w);
++    let (_, out) = first_gale(&mut w, t);
++    assert!(out.broken_joints > 0 && out.detached_mass > 0.0);
++    let is = placed(&mut w);
++    assert!(is.len() > 10 && is.len() < was.len(), "{} of {} left", is.len(), was.len());
++    let worst = is.iter().map(|(s, (a, b))| (was[s].0 - *a).norm().max((was[s].1 - *b).norm())).fold(0.0, f64::max);
++    println!("  {} of {} members left, {:.0} kg gone; the furthest any of the rest moved is {worst:.1e} m", is.len(), was.len(), out.detached_mass);
++    assert!(worst < 1e-9, "what was left moved by {worst} m");
++}
+diff --git a/tests/persistence.rs b/tests/persistence.rs
+index 79593089..2681971a 100644
+--- a/tests/persistence.rs
++++ b/tests/persistence.rs
+@@ -126,7 +126,7 @@ fn every_field_round_trips() {
+             assert_eq!(m.age.to_bits(), n.age.to_bits(), "morphology age");
+             assert_eq!(m.built.to_bits(), n.built.to_bits(), "morphology built");
+             assert_eq!(m.events.len(), n.events.len(), "morphology events");
+-            assert_eq!(m.genome[0].to_bits(), n.genome[0].to_bits(), "genome");
++            assert_eq!((m.seed, m.shed), (n.seed, n.shed), "its random value");
+         }
+         assert_eq!(a.topology.is_some(), b.topology.is_some(), "node {i} topology");
+         if let (Some(t), Some(u)) = (&a.topology, &b.topology) {
+@@ -558,7 +558,7 @@ fn an_unpinned_reload_comes_back_coarse() {
+ #[test]
+ fn the_format_stamp_tracks_the_format() {
+     /// Bump `wire::FORMAT_VERSION`, then update this.
+-    const REFERENCE_BYTES: usize = 3_975;
++    const REFERENCE_BYTES: usize = 3_995;
+ 
+     use phys::chem::{Arrangement, Bond, Element, Lattice, Mixture, Order, Phase};
+ 
+diff --git a/tests/probes.rs b/tests/probes.rs
+index f5388573..5dec40ac 100644
+--- a/tests/probes.rs
++++ b/tests/probes.rs
+@@ -242,31 +242,30 @@ fn the_embodied_energy_check_has_the_digits() {
+ }
+ 
+ // ---------------------------------------------------------------------------
+-// D11 — an undesigned genome
++// D11 — a random value nobody chose
+ // ---------------------------------------------------------------------------
+ 
+-/// D11's honesty test. A genome nobody designed must still render something
++/// D11's honesty test. A random value nobody chose must still render something
+ /// finite; if the space needs hand-tuning to work at all then coefficients have
+ /// merely replaced enum variants.
+ #[test]
+-fn an_undesigned_genome_renders_something_finite() {
++fn any_random_value_renders_something_finite() {
+     for program in PROGRAMS {
+         let mut st = Stream::at(0x6E0E, 0x99, 0, Purpose::Structure);
+         for i in 0..100 {
+             let mut m = matured(program, 0x6E0E);
+-            for g in m.genome.iter_mut() {
+-                *g = st.uniform() as f32;
+-            }
++            m.seed = st.next_u64();
++            m.regenerate(&phys::morph::Environment::default(), &program.material());
+             let sk = m.render(512);
+             assert!(
+                 sk.pos.iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()),
+-                "{} genome {i}: non-finite position",
++                "{} value {i}: non-finite position",
+                 program.name()
+             );
+             assert!(
+                 sk.mass.iter().all(|x| x.is_finite() && *x >= 0.0)
+                     && sk.radius.iter().all(|x| x.is_finite() && *x >= 0.0),
+-                "{} genome {i}: non-finite mass or radius",
++                "{} value {i}: non-finite mass or radius",
+                 program.name()
+             );
+         }
+@@ -278,7 +277,7 @@ fn an_undesigned_genome_renders_something_finite() {
+ // ---------------------------------------------------------------------------
+ 
+ /// **Characterisation of what D12 proposes to change.** `render` is pure in
+-/// `(genome, age, built, progress, events)` and never sees `Environment`, so a
++/// `(seed, age, built, progress, events)` and never sees `Environment`, so a
+ /// tree grown in deep shade and one grown in full sun are the *same shape* once
+ /// they are the same size. Conditions reach form only through how much mass they
+ /// grew. When D12 lands this must fail.
+diff --git a/tests/surface.rs b/tests/surface.rs
+index 629a3148..bd0a71b9 100644
+--- a/tests/surface.rs
++++ b/tests/surface.rs
+@@ -129,6 +129,7 @@ fn boxed(seed: u64) -> (World, phys::ids::NodeIdx) {
+         tip.push(*t);
+     }
+     nd.topology = Some(Topology {
++        whole: 0,
+         bonds: Vec::new(),
+         joints,
+         support: (0..n).map(|i| if i == 0 { NO_SUPPORT } else { 0 }).collect(),
+diff --git a/viewer/forest.head.html b/viewer/forest.head.html
+index db8ba49e..1ef7219c 100644
+--- a/viewer/forest.head.html
++++ b/viewer/forest.head.html
+@@ -8,7 +8,7 @@
+   --rule:#D2DAE4; --rule-soft:#E4E9F0;
+   --ink:#111823; --dim:#5A6878; --faint:#8794A5;
+   --accent:#0E7C9B; --accent-soft:#D6EEF6;
+-  --safe:#1E8C5E; --warn:#B5761A; --crit:#C33F30; --member:#6B5540;
++  --safe:#1E8C5E; --warn:#B5761A; --crit:#C33F30; --member:#6B5540; --leaf: #5b8a3c;
+   --sky-a:#DCE6F0; --sky-b:#F2F5F8;
+ }
+ @media (prefers-color-scheme: dark){
+@@ -17,7 +17,7 @@
+     --rule:#222C3A; --rule-soft:#1A222E;
+     --ink:#DCE3EC; --dim:#8A97A8; --faint:#5F6C7C;
+     --accent:#5FC9E8; --accent-soft:#0E2733;
+-    --safe:#4FB783; --warn:#E0A93F; --crit:#E05A4A; --member:#9A7C5C;
++    --safe:#4FB783; --warn:#E0A93F; --crit:#E05A4A; --member:#9A7C5C; --leaf: #5b8a3c;
+     --sky-a:#0E141D; --sky-b:#161E2A;
+   }
+ }
+@@ -26,7 +26,7 @@
+   --rule:#222C3A; --rule-soft:#1A222E;
+   --ink:#DCE3EC; --dim:#8A97A8; --faint:#5F6C7C;
+   --accent:#5FC9E8; --accent-soft:#0E2733;
+-  --safe:#4FB783; --warn:#E0A93F; --crit:#E05A4A; --member:#9A7C5C;
++  --safe:#4FB783; --warn:#E0A93F; --crit:#E05A4A; --member:#9A7C5C; --leaf: #5b8a3c;
+   --sky-a:#0E141D; --sky-b:#161E2A;
+ }
+ *{box-sizing:border-box}
+diff --git a/viewer/forest.tail.html b/viewer/forest.tail.html
+index 80fa6fc0..6ecec5ae 100644
+--- a/viewer/forest.tail.html
++++ b/viewer/forest.tail.html
+@@ -37,7 +37,7 @@
+   let PAL = {};
+   function readPalette() {
+     PAL = {
+-      member: hexToRgb(css("--member")), warn: hexToRgb(css("--warn")),
++      leaf: hexToRgb(css("--leaf")), member: hexToRgb(css("--member")), warn: hexToRgb(css("--warn")),
+       crit: hexToRgb(css("--crit")), skyA: css("--sky-a"), skyB: css("--sky-b"),
+       ground: hexToRgb(css("--rule")),
+     };
+@@ -75,8 +75,10 @@
+     const { n, data } = geometry();
+     if (n === 0) return;
+ 
++    // By what stands, and not by a twig the wind has carried a hundred metres.
++    const standing = Math.min(n, readouts()[3] || n);
+     let top = 0, span = 0;
+-    for (let i = 0; i < n; i++) {
++    for (let i = 0; i < standing; i++) {
+       const o = i * 8;
+       top = Math.max(top, data[o + 2], data[o + 5]);
+       span = Math.max(span, Math.abs(data[o]), Math.abs(data[o + 1]));
+@@ -139,6 +141,18 @@
+       const a = project(data[o], data[o + 1], data[o + 2]);
+       const b = project(data[o + 3], data[o + 4], data[o + 5]);
+       if (!a || !b) continue;
++      if (data[o + 7] < 0) {
++        // A leaf: broad in the middle and pointed at both ends, lit from above.
++        const half = Math.max(data[o + 6] * a[3], 0.5 * dpr);
++        const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy) || 1;
++        const nx = -dy / long * half, ny = dx / long * half, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
++        const lit = 0.75 + 0.25 * Math.sin(o * 12.9898);
++        ctx.fillStyle = `rgb(${(PAL.leaf[0] * lit) | 0},${(PAL.leaf[1] * lit) | 0},${(PAL.leaf[2] * lit) | 0})`;
++        ctx.beginPath(); ctx.moveTo(a[0], a[1]);
++        ctx.quadraticCurveTo(mx + 2 * nx, my + 2 * ny, b[0], b[1]);
++        ctx.quadraticCurveTo(mx - 2 * nx, my - 2 * ny, a[0], a[1]); ctx.fill();
++        continue;
++      }
+       const px = Math.max(data[o + 6] * a[3] * 2, 0.6 * dpr);
+       const shade = Math.max(0.4, 1 - (a[2] / (extent * 8)));
+       ctx.strokeStyle = stressColour(data[o + 7], shade);
+diff --git a/viewer/template.head.html b/viewer/template.head.html
+index d87c2c4a..fd445b78 100644
+--- a/viewer/template.head.html
++++ b/viewer/template.head.html
+@@ -8,7 +8,7 @@
+   --rule:#D2DAE4; --rule-soft:#E4E9F0;
+   --ink:#111823; --dim:#5A6878; --faint:#8794A5;
+   --accent:#0E7C9B; --accent-soft:#D6EEF6;
+-  --safe:#1E8C5E; --warn:#B5761A; --crit:#C33F30; --member:#6B5540;
++  --safe:#1E8C5E; --warn:#B5761A; --crit:#C33F30; --member:#6B5540; --leaf: #5b8a3c;
+   --sky-a:#DCE6F0; --sky-b:#F2F5F8;
+ }
+ @media (prefers-color-scheme: dark){
+@@ -17,7 +17,7 @@
+     --rule:#222C3A; --rule-soft:#1A222E;
+     --ink:#DCE3EC; --dim:#8A97A8; --faint:#5F6C7C;
+     --accent:#5FC9E8; --accent-soft:#0E2733;
+-    --safe:#4FB783; --warn:#E0A93F; --crit:#E05A4A; --member:#9A7C5C;
++    --safe:#4FB783; --warn:#E0A93F; --crit:#E05A4A; --member:#9A7C5C; --leaf: #5b8a3c;
+     --sky-a:#0E141D; --sky-b:#161E2A;
+   }
+ }
+@@ -26,7 +26,7 @@
+   --rule:#222C3A; --rule-soft:#1A222E;
+   --ink:#DCE3EC; --dim:#8A97A8; --faint:#5F6C7C;
+   --accent:#5FC9E8; --accent-soft:#0E2733;
+-  --safe:#4FB783; --warn:#E0A93F; --crit:#E05A4A; --member:#9A7C5C;
++  --safe:#4FB783; --warn:#E0A93F; --crit:#E05A4A; --member:#9A7C5C; --leaf: #5b8a3c;
+   --sky-a:#0E141D; --sky-b:#161E2A;
+ }
+ *{box-sizing:border-box}
+diff --git a/viewer/template.tail.html b/viewer/template.tail.html
+index 9c1b566c..0db01a50 100644
+--- a/viewer/template.tail.html
++++ b/viewer/template.tail.html
+@@ -43,7 +43,7 @@
+   let PAL = {};
+   function readPalette() {
+     PAL = {
+-      member: hexToRgb(css("--member")), warn: hexToRgb(css("--warn")),
++      leaf: hexToRgb(css("--leaf")), member: hexToRgb(css("--member")), warn: hexToRgb(css("--warn")),
+       crit: hexToRgb(css("--crit")), skyA: css("--sky-a"), skyB: css("--sky-b"),
+       faint: css("--faint"),
+     };
+@@ -85,7 +85,9 @@
+ 
+     // Bounds, so the camera always frames whatever is left standing.
+     let lo = Infinity, hi = -Infinity, rad = 0;
+-    for (let i = 0; i < n; i++) {
++    // By what stands, and not by its leaves nor by a twig the wind has carried off.
++    const standing = Math.min(n, readouts()[3] || n);
++    for (let i = 0; i < standing; i++) {
+       const o = i * 8;
+       for (const z of [data[o + 2], data[o + 5]]) { if (z < lo) lo = z; if (z > hi) hi = z; }
+       rad = Math.max(rad, Math.hypot(data[o], data[o + 1]), Math.hypot(data[o + 3], data[o + 4]));
+@@ -133,6 +135,18 @@
+       const a = project(data[o], data[o + 1], data[o + 2]);
+       const b = project(data[o + 3], data[o + 4], data[o + 5]);
+       if (!a || !b) continue;
++      if (data[o + 7] < 0) {
++        // A leaf: broad in the middle and pointed at both ends, lit from above.
++        const half = Math.max(data[o + 6] * a[3], 0.5 * dpr);
++        const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy) || 1;
++        const nx = -dy / long * half, ny = dx / long * half, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
++        const lit = 0.75 + 0.25 * Math.sin(o * 12.9898);
++        ctx.fillStyle = `rgb(${(PAL.leaf[0] * lit) | 0},${(PAL.leaf[1] * lit) | 0},${(PAL.leaf[2] * lit) | 0})`;
++        ctx.beginPath(); ctx.moveTo(a[0], a[1]);
++        ctx.quadraticCurveTo(mx + 2 * nx, my + 2 * ny, b[0], b[1]);
++        ctx.quadraticCurveTo(mx - 2 * nx, my - 2 * ny, a[0], a[1]); ctx.fill();
++        continue;
++      }
+       const px = Math.max(data[o + 6] * a[3] * 2, 0.7 * dpr);
+       // Depth shading, so the structure reads as solid rather than as a graph.
+       const shade = Math.max(0.45, 1 - (a[2] / (extent * 9)));

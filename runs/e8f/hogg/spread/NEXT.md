@@ -1,5 +1,7 @@
 # Water anew: done. And what is next
 
+**Paused, 1 January 00:24 to 13:00 AEST, at the owner's word** (usage at 90%): every session pushes what it has and begins nothing new. December takes them up again at 13:06 (a scheduled message; the hourly check is off till then and is to be turned on again). The trees and leaves are kept as `runs/pending/trees-and-leaves.patch` (on `HEAD~1` of the commit that adds it; then `viewer/build.sh`): the whole suite has still to run on them. To look at with it: one tree in the storm stood with its branches and no leaves (`examples/zz_stand.rs` in the scratchpad's `leaf` prints each tree's).
+
 **31 December 2026, 07:52 AEST: water with rev-vdW-DF2, relativity and the finer basis boils at 393.2 +- 1.6 K and freezes at 346 +- 7** (measured 372.8 and 273.15). Written up in `../cheaper.md`,
 "What came of it". It is no better than vdW-DF2 at boiling and as far off at freezing on the other side, so **the engine's defaults stay as they are**.
 
