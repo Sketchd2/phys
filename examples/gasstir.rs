@@ -1,4 +1,6 @@
-//! Does a piece of a disc stir itself? `gasstir thickness slope shed nr nz turns [wide high]`
+//! Does a piece of a disc stir itself? `gasstir thickness slope shed nr nz turns [wide high [out]]`
+//!
+//! The piece lies `wide` thicknesses in and out from 1, or `out` of them outward, and `high` up and down.
 //!
 //! `thickness` is over the distance from the star; `slope` is how warmth goes with distance;
 //! `shed` is the time heat takes to go, in the time of a turn through one radian (`inf` for never).
@@ -12,7 +14,7 @@ fn main() {
     let (h, slope, shed, nr, nz, turns) = (a[0], a[1], a[2], a[3] as usize, a[4] as usize, a[5]);
     let (wide, high) = (a.get(6).copied().unwrap_or(4.0), a.get(7).copied().unwrap_or(4.0));
     let rest = Rest::Disc { gm: 1.0, at: 1.0, density: 1.0, thins: -1.5, warm: h * h, slope };
-    let mut s = Slice::new(rest, 1.4, [1.0 - wide * h, -high * h], [1.0 + wide * h, high * h], [nr, nz], [Edge::Wall; 2]);
+    let mut s = Slice::new(rest, 1.4, [1.0 - wide * h, -high * h], [1.0 + a.get(8).copied().unwrap_or(wide) * h, high * h], [nr, nz], [Edge::Wall; 2]);
     if shed.is_finite() {
         s.sheds = (0..nr).map(|i| Some(shed * s.place(i, 0)[0].powf(1.5))).collect();
     }
@@ -31,6 +33,7 @@ fn main() {
     while s.time < turns * TAU {
         let dt = s.may_step();
         s.go(dt);
+        assert!(s.time.is_finite(), "the gas at the edge is too thin to follow: a less high piece, or one that begins farther out");
         steps += 1;
         if s.time >= TAU * 0.5 * turns { sum += s.stress(nr / 4, 3 * nr / 4)[0] * dt; n += dt; }
         if s.time >= next * TAU {
