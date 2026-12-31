@@ -1,0 +1,3 @@
+   0.0 turns: up and down at 5.07e-5 of the warmth's speed, growing +0.0000 a radian (+0.000 of thickness x slope), carries -5.0e-12
+   inf turns: up and down at NaN of the warmth's speed, growing NaN a radian (NaN of thickness x slope), carries NaN
+over the second half: NaN of the pressure carried; mass NaN, turning NaN; 689 steps, 48 s
