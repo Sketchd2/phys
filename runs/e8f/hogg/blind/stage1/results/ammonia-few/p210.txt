@@ -1,0 +1,4 @@
+group p210 molecules 2 basis top2 functions 206
+part 01 converged true hf -112.4157050159 mp2 -0.4339554938 ccsd -0.4613299860 triples -0.0145739715 settled true in 13 among 97 seconds 28.4 47.7
+part 1 converged true hf -56.2032118904 mp2 -0.2178752485 ccsd -0.2317088260 triples -0.0074348596 settled true in 12 among 48 seconds 9.7 10.5
+part 0 converged true hf -56.2125341512 mp2 -0.2160040393 ccsd -0.2295572204 triples -0.0071273614 settled true in 11 among 49 seconds 9.7 10.8

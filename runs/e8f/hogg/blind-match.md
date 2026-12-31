@@ -1,6 +1,7 @@
 # Matching any molecule without being told the answer (30 December 2026)
 
-**Next step:** the owner's five decisions at the end of section 6. If the answer to the second is yes: stage 1. Everything run is in `blind/`; nothing is running. The engine's own answers do not change by any of this.
+**Next step (31 December):** the owner said yes to stages 1 to 3, to the list of section 1, to 3 K across compounds as the goal, and named **methanol** as the blind substance (nothing measured or published of it is looked up from now on). Stage 1 runs:
+`blind/stage1/turn.sh N`, N = 1 to 6, 502 jobs of `blind/stage1/shares`; its counting is fixed beforehand in `blind/stage1/RULE.md`. When every job has its results: write and run `count.py` by that rule, report, then ice (stage 2), then methanol's rule, settings and seeds pushed before anything of it is run.
 
 ## In short
 
@@ -20,7 +21,7 @@
 - **Why it missed is mostly found, for water.** The liquid stretches each molecule a little, that costs energy, and *all seven functionals have that cost too small by the same amount* (12 K for water, perhaps 5 for ammonia). My count was of what is between molecules and left it out. As the functionals agree with each other on it, no comparison of them could ever have shown it.
 - What is left is 10 K and 6 K, with one part known to be missing (three molecules' dispersion, up to 6 and 8 K, most likely in the right direction) and a draw of groups too small for better than 6.
 
-**What I recommend.** Build that ledger properly, in four parts (the molecule itself, twos, what many do together, dispersion of threes), first for water and ammonia (2 to 3 days of a four-core machine), then for a crystal, as the liquid alone cannot tell which functional freezes water right, and then **a trial on a substance nobody has looked up**, which decides. A first goal of
+**What I recommend.** Build that ledger properly, in four parts (the molecule itself, twos, what many do together, dispersion of threes), first for water and ammonia (about 4 days of a four-core machine, or 17 hours of six; most of it reasoned and not yet timed), then for a crystal, as the liquid alone cannot tell which functional freezes water right, and then **a trial on a substance nobody has looked up**, which decides. A first goal of
 3 K of boiling with an honest error is what I would set; nothing here has shown yet that it can be reached, and one degree is at the edge. **It does not reach metals**, which need a road of their own.
 
 **What is the owner's:** five decisions at the end of section 6, each with my recommendation; the first is the list in section 1 of what counts as outside influence.
@@ -198,7 +199,7 @@ is a check on it**, one part of an error the system states itself. The others ar
 
 | stage | what it would show | cost |
 |---|---|---|
-| **1. Close the ledger** for water and ammonia: CCSD(T) for threes and more near pairs, three times the draw, the four parts in one program | whether the four parts, with nothing chosen, come within the error they state. Water and ammonia are known by now and so **no longer blind**: this is a debugging stage | some 2 to 3 days of four cores, a few days of work |
+| **1. Close the ledger** for water and ammonia: CCSD(T) for threes and more near pairs, three times the draw, the four parts in one program | whether the four parts, with nothing chosen, come within the error they state. Water and ammonia are known by now and so **no longer blind**: this is a debugging stage | some 100 hours of four cores, as 300 jobs that need nothing of each other (17 hours on six machines). 70 of them are CCSD(T) of 20 threes, reasoned by scaling and not yet run; a few days of work |
 | **2. A crystal** by the same four parts: ice, and ammonia's | whether it tells rev-vdW-DF2 (freezes at 349 K) from vdW-DF2 (227), which the liquid cannot | about the same again |
 | **3. A blind trial that is one**: a substance no session has looked up, its rule and answer pushed before anybody opens a table | the honest test, and the one that decides | the runs of a new substance, plus stage 1's cost |
 | **4. Ten times faster**: groups on the card, orbitals trimmed to the pair, the pair's correction learned from fewer | a substance within the eight hours | weeks; not before stage 3 has come out well |

@@ -104,6 +104,54 @@ pub struct Coupled {
     pub iterations: usize,
 }
 
+/// The same solution with only those empty orbitals that MP2's own electrons are found in by more than `least` of an electron
+/// (the natural orbitals of its empty part, turned so that the Fock matrix is diagonal among those kept). What [`coupled`]
+/// says on it *less its own `mp2`* is what coupled clusters change, at a small part of the cost: `v` falls to a half or a
+/// third and the work by its fourth power. The rest of MP2 is to be had from the whole set. `least` of nothing keeps them all.
+pub fn trimmed(problem: &Problem, hf: &HartreeFock, frozen: usize, least: f64) -> HartreeFock {
+    let n = problem.basis.size;
+    let (m, occupied) = (hf.m, hf.occupied);
+    let (o, v) = (occupied - frozen, m - occupied);
+    let (s, _, _) = one_electron(&problem.basis, &problem.nuclei);
+    let fit = Fitted::new(&problem.basis, problem.auxiliary.as_ref().expect("an auxiliary basis"), &s);
+    let (y, nk) = fit.whitened_half(&hf.c, m, frozen, o);
+    drop(fit);
+    let empty = Tensor { dims: vec![v, n], a: (occupied..m).flat_map(|q| (0..n).map(move |i| hf.c[i * m + q])).collect() };
+    let lov = contract("imk,am->iak", &Tensor { dims: vec![o, n, nk], a: y }, &empty);
+    let mut t = contract("iax,jbx->iajb", &lov, &lov).turned(&[0, 2, 1, 3]);
+    let e = &hf.levels;
+    t.a.iter_mut().enumerate().for_each(|(x, t)| *t /= e[frozen + x / (v * v * o)] + e[frozen + x / (v * v) % o] - e[occupied + x / v % v] - e[occupied + x % v]);
+    let mut twice = t.turned(&[0, 1, 3, 2]);
+    twice.a.iter_mut().zip(&t.a).for_each(|(x, y)| *x = 2.0 * (2.0 * y - *x));
+    let held = contract("ijac,ijbc->ab", &t, &twice);
+    let mut density = Matrix::zeros(v);
+    for a in 0..v {
+        for b in 0..v {
+            density.a[a * v + b] = 0.5 * (held.a[a * v + b] + held.a[b * v + a]);
+        }
+    }
+    let (found, turn) = eigh(&density);
+    let kept: Vec<usize> = (0..v).filter(|k| found[*k] > least).collect();
+    let w = kept.len();
+    let mut fock = Matrix::zeros(w);
+    for (i, p) in kept.iter().enumerate() {
+        for (j, q) in kept.iter().enumerate() {
+            fock.a[i * w + j] = (0..v).map(|a| turn.get(a, *p) * e[occupied + a] * turn.get(a, *q)).sum();
+        }
+    }
+    let (levels, again) = eigh(&fock);
+    let total = occupied + w;
+    let mut c = vec![0.0; n * total];
+    for i in 0..n {
+        c[i * total..i * total + occupied].copy_from_slice(&hf.c[i * m..i * m + occupied]);
+        let natural: Vec<f64> = kept.iter().map(|p| (0..v).map(|a| hf.c[i * m + occupied + a] * turn.get(a, *p)).sum()).collect();
+        for k in 0..w {
+            c[i * total + occupied + k] = natural.iter().enumerate().map(|(j, x)| x * again.get(j, k)).sum();
+        }
+    }
+    HartreeFock { energy: hf.energy, converged: hf.converged, iterations: hf.iterations, c, m: total, levels: e[..occupied].iter().copied().chain(levels).collect(), occupied }
+}
+
 /// CCSD(T) on a Hartree-Fock solution, the first `frozen` orbitals left out. `tolerance` is on the energy, hartree.
 pub fn coupled(problem: &Problem, hf: &HartreeFock, frozen: usize, tolerance: f64) -> Coupled {
     let (clock, profile) = (std::time::Instant::now(), std::env::var_os("PHYS_PROFILE").is_some());

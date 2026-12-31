@@ -6,8 +6,9 @@
 //! ```
 //! `GROUPS.txt` as for `surface_box`, isolated, every molecule `ATOMS=n` atoms. Every subset of the molecules is solved among
 //! the whole group's functions (counterpoise), so what two or three hold beyond their parts follows by subtraction.
-//! `BASIS=name` is one of [`functions`]; `UP=mp2|cc`. `DUMP=file` writes the basis out and stops.
-use phys::electrons::coupled::coupled;
+//! `BASIS=name` is one of [`functions`]; `UP=mp2|cc`. `LEAST=x` has the coupled clusters among the empty orbitals that hold more than `x`
+//! of an electron by MP2, `mp2` then being that of the same few. `DUMP=file` writes the basis out and stops.
+use phys::electrons::coupled::{coupled, trimmed};
 use phys::electrons::functional::Functional;
 use phys::electrons::hf::{frozen_core, hartree_fock, mp2};
 use phys::electrons::molecule::Molecule;
@@ -57,6 +58,7 @@ fn main() {
     let set = |name: &str, or: &str| std::env::var(name).unwrap_or(or.into());
     let each: usize = set("ATOMS", "3").parse().expect("a count");
     let (basis, up) = (set("BASIS", "engine"), set("UP", "mp2"));
+    let least: Option<f64> = std::env::var("LEAST").ok().map(|x| x.parse().expect("a number"));
     let mut lines = text.lines();
     while let Some(head) = lines.next() {
         let h: Vec<&str> = head.split_whitespace().collect();
@@ -74,25 +76,40 @@ fn main() {
         let many = n / each;
         let mut out = format!("group {id} molecules {many} basis {basis} functions {}\n", whole.basis.size);
         // The whole first, then every smaller part, each named by its members.
+        // What is through is kept beside, so that a run that was stopped goes on where it was: `PARTS=directory`.
+        let beside = std::env::var("PARTS").ok().map(|d| format!("{d}/{}-{id}-{basis}-{up}-{least:?}.parts", a[1].replace('/', "_")));
+        let had = beside.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
         for part in (1..1usize << many).rev() {
             let clock = std::time::Instant::now();
+            let name: String = (0..many).filter(|i| part >> i & 1 == 1).map(|i| i.to_string()).collect();
+            if let Some(l) = had.split_inclusive('\n').find(|l| l.ends_with('\n') && l.starts_with(&format!("part {name} "))) {
+                out.push_str(l);
+                continue;
+            }
+            let begun = out.len();
             let keep: Vec<usize> = (0..n).filter(|i| part >> (i / each) & 1 == 1).collect();
             let p = whole.with_ghosts(&keep, keep.iter().map(|i| z[*i]).sum::<u32>() as f64);
             let hf = hartree_fock(&p, 100, 1e-9);
             let cores = frozen_core(&z, &keep);
             let solved = clock.elapsed().as_secs_f64();
-            let name: String = (0..many).filter(|i| part >> i & 1 == 1).map(|i| i.to_string()).collect();
             write!(out, "part {name} converged {} hf {:.10}", hf.converged, hf.energy).expect("a string");
             if up == "cc" {
-                let c = coupled(&p, &hf, cores, 1e-8);
+                let few = least.map(|x| trimmed(&p, &hf, cores, x));
+                let c = coupled(&p, few.as_ref().unwrap_or(&hf), cores, 1e-8);
                 write!(out, " mp2 {:.10} ccsd {:.10} triples {:.10} settled {} in {}", c.mp2, c.ccsd, c.triples, c.converged, c.iterations).expect("a string");
+                few.iter().for_each(|f| write!(out, " among {}", f.m - f.occupied).expect("a string"));
             } else {
                 let m = mp2(&p, &hf, cores);
                 write!(out, " mp2 {:.10} same-spin {:.10}", m.correlation, m.same_spin).expect("a string");
             }
             writeln!(out, " seconds {solved:.1} {:.1}", clock.elapsed().as_secs_f64() - solved).expect("a string");
+            if let Some(f) = &beside {
+                use std::io::Write as _;
+                std::fs::OpenOptions::new().create(true).append(true).open(f).and_then(|mut f| f.write_all(out[begun..].as_bytes())).expect("the part");
+            }
         }
         std::fs::write(&done, &out).expect("the result");
+        beside.iter().for_each(|f| drop(std::fs::remove_file(f)));
         print!("{out}");
     }
 }

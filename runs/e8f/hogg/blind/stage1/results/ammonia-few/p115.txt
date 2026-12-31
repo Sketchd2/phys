@@ -1,0 +1,4 @@
+group p115 molecules 2 basis top2 functions 206
+part 01 converged true hf -112.4216809397 mp2 -0.4373312606 ccsd -0.4646382048 triples -0.0148835179 settled true in 13 among 98 seconds 25.8 52.2
+part 1 converged true hf -56.2100448291 mp2 -0.2188268982 ccsd -0.2324681222 triples -0.0074393708 settled true in 12 among 49 seconds 10.0 11.1
+part 0 converged true hf -56.2111972557 mp2 -0.2182373251 ccsd -0.2319365790 triples -0.0074013885 settled true in 12 among 49 seconds 9.1 11.7

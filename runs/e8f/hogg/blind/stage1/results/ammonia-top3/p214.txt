@@ -1,0 +1,4 @@
+group p214 molecules 2 basis top3 functions 362
+part 01 converged true hf -112.4292797556 mp2 -0.4832148890 same-spin -0.1076094625 seconds 55.6 3.0
+part 1 converged true hf -56.2159734527 mp2 -0.2424705807 same-spin -0.0538575289 seconds 23.1 1.7
+part 0 converged true hf -56.2132626307 mp2 -0.2407012646 same-spin -0.0537307669 seconds 25.4 1.7
