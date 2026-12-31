@@ -108,6 +108,8 @@ a quiet disc, worlds at 1 AU will be made half of ice. So the start has to be ea
 
 ## For the owner to decide
 
+**Decided, 31 December 2026: A.** ("Yes to the magnetism.") With it, 0.44 for the drag on large rocks and a grain's own shadow for the light, both until they are replaced, and neither in the final planet when it is published (`PLAY.md` item 20).
+
 **What moves the gas?**
 
 - **A. Derive the magnetism too** *(what I would do, after the plain gas works)*. The field that threads the disc is stated at the start as the gas's mass is, and everything after follows. It is the largest single piece of work in
