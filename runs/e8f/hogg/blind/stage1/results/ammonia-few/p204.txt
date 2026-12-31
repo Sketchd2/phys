@@ -1,0 +1,4 @@
+group p204 molecules 2 basis top2 functions 206
+part 01 converged true hf -112.4324380889 mp2 -0.4317627186 ccsd -0.4589653587 triples -0.0142378749 settled true in 13 among 98 seconds 22.2 41.5
+part 1 converged true hf -56.2153224967 mp2 -0.2166688083 ccsd -0.2303737698 triples -0.0072206959 settled true in 11 among 49 seconds 8.1 9.4
+part 0 converged true hf -56.2172968488 mp2 -0.2148521159 ccsd -0.2283854972 triples -0.0069784001 settled true in 11 among 48 seconds 7.6 8.9

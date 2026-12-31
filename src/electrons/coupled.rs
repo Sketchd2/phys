@@ -9,6 +9,10 @@
 //! intermediates usual for them), every integral out of the density-fitted table that Hartree-Fock and MP2 use, the triples
 //! by Rendell and Lee's sum. It starts from MP2's own amplitudes, so its first energy is MP2's.
 //!
+//! **What it owes.** It was written from memory of the published equations with no other source open; how the terms are
+//! grouped, and in places the order of their indices, is close to the closed-shell coupled clusters of PySCF
+//! (`pyscf/cc/rccsd.py` and `rintermediates.py`, copyright The PySCF Developers, Apache License 2.0), and may have come from there.
+//!
 //! **What it costs.** With `o` pairs of electrons and `v` empty orbitals, `o^2 v^4` an iteration and `o^3 v^4` once for the
 //! triples; the store is `o v^3` numbers and the empty pairs' table. The integrals between four empty orbitals are made
 //! as they are used. A pair of small molecules, not a box.

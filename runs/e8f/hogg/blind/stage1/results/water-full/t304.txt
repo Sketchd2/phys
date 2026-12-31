@@ -1,0 +1,8 @@
+group t304 molecules 3 basis top2 functions 252
+part 012 converged true hf -228.1758057865 mp2 -0.7082299215 ccsd -0.7276070595 triples -0.0204923330 settled true in 14 seconds 59.5 1907.2
+part 12 converged true hf -152.1180884782 mp2 -0.4755554453 ccsd -0.4882723773 triples -0.0139019444 settled true in 14 seconds 29.8 1108.1
+part 02 converged true hf -152.1147510234 mp2 -0.4660100796 ccsd -0.4790865417 triples -0.0129658646 settled true in 14 seconds 31.2 1140.9
+part 2 converged true hf -76.0574145042 mp2 -0.2340543185 ccsd -0.2405973105 triples -0.0065536112 settled true in 13 seconds 17.2 693.5
+part 01 converged true hf -152.1153052596 mp2 -0.4736714350 ccsd -0.4864462286 triples -0.0138012557 settled true in 14 seconds 29.8 1301.8
+part 1 converged true hf -76.0578589824 mp2 -0.2410096860 ccsd -0.2471265575 triples -0.0072160273 settled true in 13 seconds 37.9 775.2
+part 0 converged true hf -76.0572965478 mp2 -0.2319434116 ccsd -0.2384742862 triples -0.0064098818 settled true in 13 seconds 18.6 739.9
