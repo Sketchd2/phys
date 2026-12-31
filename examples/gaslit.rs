@@ -27,7 +27,7 @@ fn main() {
     s.least = 1e-2;
     let mut l = Light::new(&s, 3.828e26, stops(5772.0), stops, M);
     let (t0, mut next, mut steps, mut rounds) = (std::time::Instant::now(), 0.0, 0u64, 0);
-    let mut went = [0.0; 2];
+    let (mut went, mut first) = ([0.0; 2], 0.0_f64);
     loop {
         if s.time >= next * YEAR {
             let q = l.falls(&s);
@@ -48,6 +48,16 @@ fn main() {
         if s.time >= years * YEAR { break; }
         let dt = s.may_step();
         assert!(dt > 0.0 && s.time.is_finite(), "lost at {} yr", s.time / YEAR);
+        first = first.max(dt);
+        // One runaway cell can bring everything to a crawl: say which, and stop.
+        if dt < 1e-3 * first {
+            let quick = |k: usize| { let w = s.gas(k % n[0], k / n[0]); (1.4 * w[4] / w[0]).sqrt() + w[1].hypot(w[2]) };
+            let k = (0..n[0] * n[1]).max_by(|&a, &b| quick(a).total_cmp(&quick(b))).unwrap();
+            let (i, j) = (k % n[0], k / n[0]);
+            let ([r, z], w) = (s.place(i, j), s.gas(i, j));
+            println!("crawling at {:.3} yr: step {dt:.1e} s of {first:.1e}; column {i} row {j}, {:.2} AU, {:.3} up: {:.1e} kg/m3, {:.0} and {:.0} m/s, {:.0} K", s.time / YEAR, r / AU, z / r, w[0], w[1], w[2], l.kelvin(&s, k));
+            break;
+        }
         s.go(dt);
         if still {
             for k in 0..n[0] * n[1] {
