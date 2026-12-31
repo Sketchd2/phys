@@ -119,6 +119,19 @@ a finer grid (0.15) asked once for their energy, the crystal's symmetry taken ou
 energy with no forces, if its neighbours pull every atom evenly; and that check was itself wrong where neighbours lie at just the distance looked to (c08, c09). A run of 600 lessons
 on 18 cells showed that the program works and nothing more; no score is worth reading until the 35 are in.
 
+**Copper's first law** (31 December, `law/teach-1.txt`). All 35 cells solved and settled, 26 hours of one machine over six. 28 taught, 7 kept back, five starts of 2 minutes each, their mean scored:
+
+| kept back | what it is | energy off, meV an atom | forces off, of their size, meV/A |
+|---|---|---|---|
+| m14, m19 | crystals with atoms moved | +18, +14 | 87 of 1950, 70 of 1845 |
+| l24, l29 | crowded as a liquid | +9, -6 | 133 of 1861, 126 of 1445 |
+| s34 | four layers with nothing about them | -1 | 26 of 103 |
+| c04 | packed cubic at half its density | **-41** | |
+| c09 | simple cubic | **+152** | |
+
+So the law holds what is among the kinds it was taught, to 4 to 8% of the forces, and does not hold a crystal unlike them: simple cubic was taught once, much wider. Seven cells are few to score on. One start alone is worse than the mean of five in four of five cases (54 to 121 meV an atom over all, the mean 60).
+A melting point wants a meV an atom between crystal and liquid (`plan.md`), so a second round is needed whatever else.
+
 ## 4. Finding the crystal: the program tried on copper (31 December)
 
 `examples/metal_search.rs` on a throwaway network (16 of the 35 cells, 53 s of teaching, one start), to see that all of it runs. 72 starts of 1 to 3 atoms for each of two seeds, 4.5 minutes in all with the machine shared:
