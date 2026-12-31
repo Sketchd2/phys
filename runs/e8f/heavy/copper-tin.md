@@ -132,7 +132,25 @@ on 18 cells showed that the program works and nothing more; no score is worth re
 So the law holds what is among the kinds it was taught, to 4 to 8% of the forces, and does not hold a crystal unlike them: simple cubic was taught once, much wider. Seven cells are few to score on. One start alone is worse than the mean of five in four of five cases (54 to 121 meV an atom over all, the mean 60).
 A melting point wants a meV an atom between crystal and liquid (`plan.md`), so a second round is needed whatever else.
 
-## 4. Finding the crystal: the program tried on copper (31 December)
+**How the error falls with what is taught** (three starts each, but five at 28; the same seven kept back; the taught cells in one shuffled order):
+
+| taught | forces off, meV/A | energy off, meV an atom |
+|---|---|---|
+| 7 | 306 | 204 |
+| 14 | 143 | 184 |
+| 21 | 118 | 164 |
+| 28 | 94 | 60 |
+
+The forces fall steadily. The energy is ruled by two perfect crystals unlike the rest (c04, c09) and says little. By the forces, to halve them again takes some 65 to 70 cells taught.
+
+**The law has no wall.** Run at 300 to 5000 K (`learned::loose`), a single network of the five is lost within 60 to 400 fs in most tries: two atoms fall to 1 to 2.5 bohr. It is not the step (1 fs does as 3 fs), nor the push on the box (it agrees with the energy's own change with the size to six places). No taught cell has two atoms nearer than 4.1 bohr, so the law
+knows nothing there. The five networks part before it happens: their forces differ by 150 to 300 meV/A on taught ground and by 350 to 560 when the nearest come to 3.3 to 3.7 bohr, and by millions beyond. The mean of the five lasts longer and falls too.
+
+So the second round is in two parts. **First eight cells of four atoms with two pushed together**, 2.5 to 3.6 bohr apart (`law/cu-2.txt`, r35 to r42, shares 7 to 10; drawn by `examples/metal_draw.rs`); then the law is taught again; then the crystal and the liquid are run on it and cells drawn from those runs. A wall taken from a published formula was not used: those are fitted to measurement.
+
+## 4. Finding the crystal
+
+### The program tried (31 December)
 
 `examples/metal_search.rs` on a throwaway network (16 of the 35 cells, 53 s of teaching, one start), to see that all of it runs. 72 starts of 1 to 3 atoms for each of two seeds, 4.5 minutes in all with the machine shared:
 
@@ -145,3 +163,19 @@ A melting point wants a meV an atom between crystal and liquid (`plan.md`), so a
 
 The electrons themselves gave the packed cube an edge of 3.631 A. **This is not yet a result:** the network is 284 meV an atom off the four cells kept back, and packed cubic and hexagonal cells were among those it was taught, so copper is a weak trial of the search whatever comes out. It ended after three atoms by the rule then
 agreed (two sizes running with nothing lower); nothing larger was looked at.
+
+### Copper, on its first law (31 December, `law/search-1.txt`)
+
+All 35 cells taught, the mean of five networks, 24 starts of each number of atoms from 1 to 4, for each of two seeds; 12 minutes a seed.
+
+| meV an atom above the lowest | A^3 an atom | atoms | met, seed 1 + seed 2 | what it is | holds at rest | with its waves at 300 K |
+|---|---|---|---|---|---|---|
+| 0 | 11.97 | 1 | 63 + 59 | packed cubic | yes | 0 |
+| 2.9 | 11.86 | 2 | 8 + 7 | packed hexagonal | yes | 2.2 |
+| 396 | 14.8 | 3 | 3 + 0 | | no | |
+| 588 | 18.7 | 4 | 1 + 1 | | no | |
+| 622 | 14.9 | 1 | 11 + 10 | simple cubic | no | |
+| 713 | 53.6 | 2 | 1 + 0 | flat sheets far apart | yes | 676 |
+
+Both seeds find the same lowest, and it is copper's own crystal. **Read with care:** both packings were taught, and 2.9 meV an atom is less than this law's error, so it does not decide between them: the electrons must, both in cells that lie alike. By its rule it ended at four atoms.
+

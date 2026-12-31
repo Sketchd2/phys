@@ -2,6 +2,8 @@
 # Copper's cells in turns that fit a command of two hours: `bash runs/e8f/heavy/law/turn.sh N` does what it can of `shares/N.jobs`
 # and ends by itself before the two hours, so that no cell is cut off. It begins a cell only if that can end in time: by its longest so far, or by
 # what Bell measured. Says MORE LEFT (run the same again at once) or ALL DONE. Pushes after every cell. With run.sh's own lock and results.
+# CELLS=cu-2.txt before it takes the cells from that file (shares 7 on).
+CELLS=${CELLS:-cu-1.txt}
 N=$1; cd "$(git rev-parse --show-toplevel)" || exit 1
 H=runs/e8f/heavy/law; B=$(git branch --show-current); mkdir -p $H/solved; OUT=$H/solved/$N.txt; touch $OUT
 exec 9> /tmp/copper-$N.lock; flock -n 9 || { echo "already running"; exit 0; }
@@ -17,8 +19,8 @@ while read -r kind names; do
     if [ $((SECONDS - BEGAN + $(long $c))) -gt $ROOM ]; then left=$((left + 1)); continue; fi
     t=$SECONDS
     case "$kind" in
-      forces) FORCES=1 target/fast/examples/metal_cell $H/cu-1.txt $OUT 1e-4 0.1 0.01 200,24,16 apart:0.3@half $c 9>&- < /dev/null;;
-      energy) DENSER=apart:0.15@0.5 target/fast/examples/metal_cell $H/cu-1.txt $OUT 1e-4 0.1 0.01 200,24,16 apart:0.35@half $c 9>&- < /dev/null;;
+      forces) FORCES=1 target/fast/examples/metal_cell $H/$CELLS $OUT 1e-4 0.1 0.01 200,24,16 apart:0.3@half $c 9>&- < /dev/null;;
+      energy) DENSER=apart:0.15@0.5 target/fast/examples/metal_cell $H/$CELLS $OUT 1e-4 0.1 0.01 200,24,16 apart:0.35@half $c 9>&- < /dev/null;;
     esac
     grep -q "^cell $c " $OUT || { echo "$c gave nothing"; left=$((left + 1)); continue; }
     echo "${c:0:1} $((SECONDS - t))" >> $KEPT; echo "$c: $((SECONDS - t)) s"
