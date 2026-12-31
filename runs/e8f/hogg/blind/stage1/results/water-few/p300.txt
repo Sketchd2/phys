@@ -1,0 +1,4 @@
+group p300 molecules 2 basis top2 functions 168
+part 01 converged true hf -152.1029605977 mp2 -0.4640872218 ccsd -0.4767485729 triples -0.0132272704 settled true in 12 among 72 seconds 12.1 16.3
+part 1 converged true hf -76.0516459697 mp2 -0.2320125726 ccsd -0.2383464228 triples -0.0066090473 settled true in 8 among 36 seconds 5.1 4.7
+part 0 converged true hf -76.0516570104 mp2 -0.2319834872 ccsd -0.2383166134 triples -0.0066058776 settled true in 12 among 36 seconds 5.0 4.7
