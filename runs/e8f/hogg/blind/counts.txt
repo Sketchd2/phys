@@ -1,0 +1,10 @@
+water pairs 0 3.3 a molecule 1.65625
+water pairs 3.3 4.4 a molecule 3.71875
+water pairs 4.4 6.0 a molecule 6.84375
+water pairs 6.0 8.0 a molecule 20.75
+water threes open a molecule 4.125 closed 0.0625
+ammonia pairs 0 3.8 a molecule 2.15625
+ammonia pairs 3.8 4.8 a molecule 3.84375
+ammonia pairs 4.8 6.4 a molecule 5.4375
+ammonia pairs 6.4 8.4 a molecule 18.1875
+ammonia threes open a molecule 6.65625 closed 0.375

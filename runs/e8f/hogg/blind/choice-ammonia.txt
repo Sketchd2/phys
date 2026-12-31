@@ -1,0 +1,23 @@
+ammonia   kcal/mol a molecule, functional less reference (more is weaker)
+                         n   pbe-df1      df1       cx      df2  rev-df2   optb88  optb86b    reference
+p0, 2.16 a molecule     16    -1.410    0.498    0.543   -0.149    0.289    0.314    0.246    -2.918   CCSD(T) less MP2 -0.171 of 6
+p1, 3.84 a molecule     10    -2.023   -0.808   -0.382   -0.550    0.007    0.028   -0.250    -1.495   CCSD(T) less MP2 -0.278 of 2
+p2, 5.44 a molecule      8    -0.607   -0.575   -0.441   -0.156   -0.112   -0.211   -0.376     0.536 
+p3, 18.19 a molecule     5    -0.311   -0.327   -0.278   -0.042   -0.041   -0.208   -0.279     0.308 
+t0, 6.66 a molecule     12     0.377    0.364    0.170    0.083    0.013   -0.335   -0.059     0.036 
+t1, 0.38 a molecule      2     0.102    0.063    0.015    0.067    0.024   -0.033   -0.009    -0.055 
+t2, 23.59 a molecule     8     0.648    0.650    0.328    0.262    0.184   -0.533   -0.031    -0.006 
+farther, by r^-6              -0.247   -0.259   -0.220   -0.033   -0.032   -0.165   -0.221
+the third rung moves the reference by -0.033 +- 0.004, of 6 pairs (inside the numbers)
+all                           -3.471   -0.394   -0.264   -0.518    0.331   -1.142   -0.979    -3.595
+  its error                    0.703    0.563    0.361    0.442    0.260    0.204    0.139
+less vdW-DF2: groups say      -2.953    0.124    0.253    0.000    0.849   -0.624   -0.462
+  the whole boxes say         -2.814    0.238    0.130    0.000    0.592   -0.596   -0.545
+  the draw errs by             0.298    0.222    0.200    0.000    0.202    0.568    0.384
+boils, by its own boxes        395.0    272.9    271.5    268.3    249.5    298.0    297.2
+  and put right                236.3    252.1    256.5    241.9    261.1    243.7    250.1   250.9 +- 7.4 among all but the first
+chosen alone: cx -0.264 ; tied within its error: cx, rev-df2, df1, df2
+mixture: 0.22 optb88 + 0.78 rev-df2, error 0.187
+mixture: 0.25 optb86b + 0.75 rev-df2, error 0.218
+mixture: 0.91 rev-df2 + 0.09 pbe-df1, error 0.294
+mixture: 0.44 rev-df2 + 0.56 cx, error 0.312

@@ -1,0 +1,11 @@
+ammonia 12 liquid boxes, 96 molecules
+ammonia one molecule, liquid less gas, kcal/mol
+  top2: Hartree-Fock 0.545, with MP2 0.246
+  top3: Hartree-Fock 0.568, with MP2 0.304
+  top4: Hartree-Fock 0.582, with MP2 0.354
+  MP2, carried on: 0.381
+  CCSD(T) less MP2 -0.060 +- 0.025, CCSD less MP2 -0.017, of 20 shapes
+  the functionals        0.212    0.186    0.178    0.231    0.194    0.216    0.189
+                       pbe-df1      df1       cx      df2  rev-df2   optb88  optb86b
+  less the reference    -0.108   -0.134   -0.142   -0.089   -0.126   -0.104   -0.131
+  its error              0.102    0.107    0.128    0.092    0.122    0.104    0.121   fit off by 0.014 0.015 0.016 0.017 0.016 0.015 0.016

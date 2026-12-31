@@ -1,0 +1,2 @@
+group g30 molecules 1 basis top3 functions 181
+part 0 converged true hf -56.2045783792 mp2 -0.2409618254 same-spin -0.0536839384 seconds 4.8 0.2
