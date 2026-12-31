@@ -151,6 +151,10 @@ pub struct FrameBudget {
     factors: [f64; SORTS],
     /// What a frame takes beside its tasks, microseconds: looking the world over, carrying what is not solved, crossings.
     aside_us: f64,
+    /// A frame of so many microseconds on a stated machine and not on this one, for experiments: every task takes its
+    /// estimate by the constants of [`cost`], a frame nothing beside, and nothing is learned. What a frame does is
+    /// then the same on any machine and however busy, and how long it takes to do it is not. `World::experiment`.
+    pub stated_us: Option<f64>,
     /// Exponential moving average of the achieved frame time.
     pub measured_us: f64,
     pub frames: u64,
@@ -166,6 +170,7 @@ impl FrameBudget {
             memory_cap: 4 * 1024 * 1024 * 1024,
             factors: [1.0; SORTS],
             aside_us: 0.0,
+            stated_us: None,
             measured_us: 0.0,
             frames: 0,
             overruns: 0,
@@ -180,12 +185,12 @@ impl FrameBudget {
     /// What a task takes on this machine, by what work of its sort has taken: one pass of it where it is a step.
     #[inline]
     pub fn adjust(&self, t: &Task) -> f64 {
-        t.cost_us * self.factors[t.sort()]
+        if self.stated_us.is_some() { t.cost_us } else { t.cost_us * self.factors[t.sort()] }
     }
 
     /// What a frame takes beside its tasks, as learned.
     pub fn aside_us(&self) -> f64 {
-        self.aside_us
+        if self.stated_us.is_some() { 0.0 } else { self.aside_us }
     }
 
     /// Feed back what a task took, by the pass where it was a step.
@@ -233,7 +238,7 @@ impl FrameBudget {
         });
         let budget = self.sim_budget_us();
         // The frame's own work comes out of the same time.
-        let mut plan = Plan { planned_us: self.aside_us, ..Plan::default() };
+        let mut plan = Plan { planned_us: self.aside_us(), ..Plan::default() };
         let mut bytes = current_bytes as i64;
         let cap = self.memory_cap as i64;
         // Highest density first, so this is the one to fall back on if nothing

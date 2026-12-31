@@ -5722,7 +5722,9 @@ the start of the phase, ahead of the renderer**. In order:
      hand), and a run repeated with the same moves at the same moments comes out the
      same. It says beforehand what would change and by how much, since what the
      people of a world have learned (at what heat bronze pours) is true only of the
-     version they learned it in. *To be settled when it is built:* what becomes of
+     version they learned it in. *Built the same day, for what "repeatable" asks of
+     the engine itself:* an experiment (`World::experiment`; "Yes, add the
+     experiment mode"), which does the same work each frame on any machine. *To be settled when it is built:* what becomes of
      the energy in a substance whose rule changes under it, which has to stay in the
      books.
      *What is stored:* **the melting and boiling points as formulas per compound,

@@ -704,6 +704,7 @@ impl World {
             time_throttle: self.time_throttle,
             paced_to: self.paced_to,
             pace_mode: self.pace_mode,
+            stated_us: self.budget.stated_us,
             labour_rate: self.labour_rate,
             rejected_growth_steps: self.rejected_growth_steps,
             environments: &self.environments,
@@ -760,6 +761,7 @@ impl World {
         w.time_throttle = s.time_throttle;
         w.paced_to = s.paced_to;
         w.pace_mode = s.pace_mode;
+        w.budget.stated_us = s.stated_us;
         w.labour_rate = s.labour_rate;
         w.rejected_growth_steps = s.rejected_growth_steps;
         w.environments = s.environments;
@@ -1704,7 +1706,7 @@ impl World {
     /// own, because a node represented more finely comes due more often.
     pub fn step_frame(&mut self, wall_us: f64) -> Plan {
         let t0 = std::time::Instant::now();
-        self.budget.target_us = wall_us;
+        self.budget.target_us = self.budget.stated_us.unwrap_or(wall_us);
         self.refresh_pace();
 
         let horizon = self.time + self.frame_dt();
@@ -1906,6 +1908,23 @@ impl World {
         self.pace_mode = PaceMode::Fixed;
         let span = self.budget.target_us * 1e-6;
         self.pace = if span > 0.0 && span.is_finite() { span } else { 1.0 };
+    }
+
+    /// An experiment: the same work each frame on any machine, however long it takes, so that a run can be repeated.
+    ///
+    /// *The owner, 2026-12-31.* A world with more to do than a frame holds is told by how long its work takes what to
+    /// leave for later, so one world from one seed took one course on a machine by itself and another on
+    /// the same machine with other work on it. Here a frame is planned for a stated machine, `frame_us` long on
+    /// it, and what [`World::step_frame`] is given is not looked at. `None` is the frame that keeps its time again.
+    ///
+    /// It is the world's and is saved with it. The clock's pace is another matter and is left alone. Returns
+    /// whether it was taken: a frame has to have a length.
+    pub fn experiment(&mut self, frame_us: Option<f64>) -> bool {
+        if frame_us.is_some_and(|us| !(us > 0.0) || !us.is_finite()) {
+            return false;
+        }
+        self.budget.stated_us = frame_us;
+        true
     }
 
     /// Drive the clock by hand: `span` seconds of world time per frame,
