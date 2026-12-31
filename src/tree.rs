@@ -944,12 +944,23 @@ impl Tree {
         if child.is_none() {
             return child;
         }
-        let made_of = self.nodes[from.get()].matter.mixture;
+        let made_of = self.nodes[from.get()].matter;
+        let share = body.mass / made_of.mass;
         let c = &mut self.nodes[child.get()].matter;
-        (c.mixture, c.internal_energy) = (made_of, body.internal_energy);
+        (c.mixture, c.internal_energy) = (made_of.mixture, body.internal_energy);
+        (c.baryon_number, c.lepton_number) = (share * made_of.baryon_number, share * made_of.lepton_number);
         let f = &mut self.nodes[from.get()].matter;
         f.mass -= body.mass;
+        f.baryon_number -= share * made_of.baryon_number;
+        f.lepton_number -= share * made_of.lepton_number;
         f.internal_energy -= body.internal_energy;
+        // What it was drawn with holds it yet, and would give it back when the drawing is let go of: it is drawn again without.
+        if !self.nodes[from.get()].pinned {
+            self.shed_children(from);
+            let n = &mut self.nodes[from.get()];
+            n.bodies.clear();
+            n.topology = None;
+        }
         self.sync_children(parent);
         child
     }
@@ -1495,6 +1506,7 @@ impl Tree {
     /// rule of their own.
     fn adopt(&mut self, i: NodeIdx, matter: Matter, turn: bool) {
         let arrived = matter.spin - self.nodes[i.get()].matter.spin;
+        let radius = self.nodes[i.get()].matter.radius;
         let n = &mut self.nodes[i.get()];
         // Preserve the node's own frame-level bookkeeping: `summarise` measures
         // the children in the node's frame, so the node's momentum and com are
@@ -1539,8 +1551,9 @@ impl Tree {
         // The morphology owns the structure's size, for the same reason it owns
         // its entropy: `summarise` measures the parts, but what the parts add up
         // to is the program's business.
+        // With nothing of it left standing, what is there is the ground it stood on, as wide as it was.
         if let Some(m) = &n.morphology {
-            n.matter.radius = m.extent().max(1e-30);
+            n.matter.radius = if m.height() > 0.0 { m.extent().max(1e-30) } else { radius };
         }
         // The matter this node holds has just been rewritten from its own
         // detail, and whatever angular momentum its contents gained or lost
