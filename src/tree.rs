@@ -717,7 +717,10 @@ impl Tree {
             (0..bodies.len()).any(|k| t.joints.get(k).map(|j| j.radius <= 0.0).unwrap_or(true))
         });
         let n = &mut self.nodes[i.get()];
-        n.unrest = if n.gravity != Vec3::ZERO && loose == Some(true) { f64::INFINITY } else { 0.0 };
+        // And a gas is drawn at rest, with its pull and its pressure not yet weighed
+        // against each other.
+        let gas = crate::sampler::parcels_press(&n.matter, n.spec.kind);
+        n.unrest = if gas || (n.gravity != Vec3::ZERO && loose == Some(true)) { f64::INFINITY } else { 0.0 };
         n.bodies = bodies;
         n.topology = topo;
         n.potential = report.potential;

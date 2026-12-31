@@ -15,7 +15,6 @@ fn ball(m: Matter, tier: Tier, n: usize) -> (World, NodeIdx) {
     let root = w.tree.root;
     w.tree.refine(root);
     w.tree.pin(root);
-    w.tree.nodes[root.get()].unrest = f64::INFINITY;
     w.experiment(Some(1e6));
     (w, root)
 }

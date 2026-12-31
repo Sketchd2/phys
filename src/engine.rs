@@ -3567,7 +3567,10 @@ impl World {
                         let h = reach;
                         let flow = solvers::hydro::HydroParams { h, cooling: thin, ..Default::default() };
                         // No finer a pull than the pressure can answer.
-                        let pull = solvers::gravity::GravityParams { softening: h, ..params };
+                        // And where there are few, every pair by itself: a gas at rest on itself is
+                        // moved by its own books otherwise, a part in a thousand of its weight.
+                        let theta = if count <= 64 { 0.0 } else { params.theta };
+                        let pull = solvers::gravity::GravityParams { softening: h, theta, ..params };
                         solvers::gas::step(bodies, dt, Some(pull), flow, &presses, MAX_SUBSTEPS)
                     } else {
                         solvers::gravity::step_leapfrog(bodies, dt, params)

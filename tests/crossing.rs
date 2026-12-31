@@ -387,6 +387,8 @@ fn a_crossing_generates_the_place_it_arrives_at() {
         n.bodies[1].vel = Vec3::ZERO;
         n.bodies[1].radius = 2000.0;
         n.bodies[1].mass = 1.0e9;
+        // Ground, and no parcel of the planet's gas, which would press on it and carry it off.
+        n.bodies[1].kind = phys::state::BodyKind::Grain;
     }
     w.tree.pin(planet);
     println!(

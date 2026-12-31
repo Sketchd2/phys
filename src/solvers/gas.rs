@@ -144,7 +144,11 @@ pub fn step(bodies: &mut [Body], dt: f64, pull: Option<GravityParams>, params: H
             let mut tree = Octree::build(bodies, p);
             let a = tree.accelerate_all(bodies);
             *count += tree.interactions;
-            a
+            // What the parts of a thing pull on one another with moves it nowhere; a tree's
+            // sums, by groups on one side and not the other, are out by a little.
+            let all: f64 = bodies.iter().map(|b| b.mass).sum();
+            let out = bodies.iter().zip(&a).fold(Vec3::ZERO, |s, (b, a)| s + a.scale(b.mass)).scale(1.0 / all.max(1e-300));
+            a.into_iter().map(|a| a - out).collect()
         }
         None => vec![Vec3::ZERO; bodies.len()],
     };

@@ -1051,12 +1051,10 @@ fn is_impenetrable(kind: BodyKind) -> bool {
 /// Below ten kilometres a gas nobody has said more of is drawn as grains, and the
 /// solver there presses them as the gas they stand for.
 pub fn parcels_press(matter: &Matter, kind: BodyKind) -> bool {
-    let tier = Tier::containing(matter.radius);
-    matter.gas_law_applies()
-        && matter.internal_energy > 0.0
+    matter.is_pressing_gas()
         && match kind {
-            BodyKind::GasParcel | BodyKind::Super => tier == Tier::Planetary || tier == Tier::Continuum,
-            BodyKind::Grain => tier == Tier::Continuum,
+            BodyKind::GasParcel | BodyKind::Super => true,
+            BodyKind::Grain => Tier::containing(matter.radius) == Tier::Continuum,
             _ => false,
         }
 }
