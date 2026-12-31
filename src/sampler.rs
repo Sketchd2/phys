@@ -701,10 +701,22 @@ pub fn sample_in(
     // against the 3.6e30 J it holds, and moving "the heat" out of the grains
     // took all of their motion and the collapse with it. Such a node is drawn
     // exactly as it was.
-    let thermal = matter.thermal_energy();
-    if !matter.gas_law_applies() && thermal <= matter.internal_energy {
+    //
+    // **And so is a parcel of gas, wherever a gas presses** (`PLAY.md` Phase 6, item
+    // 21; the owner, 2026-12-31: "these gas rules should be fairly universal"). Its
+    // heat is what it pushes its neighbours with, and drawn as motion it was counted
+    // twice below ten kilometres, where the solver pressed by the temperature besides,
+    // and was all that held a planet's gas up above, where nothing pressed. All of what a
+    // gas holds is taken for heat, whatever its stated temperature explains: a star
+    // is stated by its surface's, which is a thousandth of what is in it; and what was
+    // stirring when it was folded has come to rest in it, for a stir dies in the time
+    // it takes to cross.
+    let gas = parcels_press(matter, spec.kind);
+    let thermal = if gas { f64::INFINITY } else { matter.thermal_energy() };
+    if gas || (!matter.gas_law_applies() && thermal <= matter.internal_energy) {
         let equipartition = 1.5 * n as f64 * crate::units::K_B * matter.temperature.max(0.0);
         let held = (thermal - equipartition).max(0.0);
+        let held = if gas { (random_ke_target - ke_rot - equipartition).max(0.0) } else { held };
         random_ke_target = (random_ke_target - held).max(ke_rot / 0.95).max(1e-30);
     }
 
@@ -1028,6 +1040,25 @@ fn is_impenetrable(kind: BodyKind) -> bool {
             | BodyKind::Nucleus
             | BodyKind::Nucleon
     )
+}
+
+/// Whether what this matter is drawn as is parcels of one gas, that press on one
+/// another with the heat they hold.
+///
+/// Not where the pieces are things of their own (stars, molecules, rocks), whose
+/// going about *is* the heat of the whole or is no heat at all; nor past the size of
+/// a star's surroundings, where what is called a temperature is how fast stars go.
+/// Below ten kilometres a gas nobody has said more of is drawn as grains, and the
+/// solver there presses them as the gas they stand for.
+pub fn parcels_press(matter: &Matter, kind: BodyKind) -> bool {
+    let tier = Tier::containing(matter.radius);
+    matter.gas_law_applies()
+        && matter.internal_energy > 0.0
+        && match kind {
+            BodyKind::GasParcel | BodyKind::Super => tier == Tier::Planetary || tier == Tier::Continuum,
+            BodyKind::Grain => tier == Tier::Continuum,
+            _ => false,
+        }
 }
 
 /// How many times the separation pass is allowed to run before the sampler

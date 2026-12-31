@@ -584,13 +584,21 @@ fn eos_at(eos: &[Eos], i: usize) -> Eos {
 }
 
 /// Pressure and sound speed of one body at a density.
-fn state_of(b: &Body, rho: f64, eos: Eos, gamma: f64) -> (f64, f64) {
+pub(crate) fn state_of(b: &Body, rho: f64, eos: Eos, gamma: f64) -> (f64, f64) {
     match eos {
         Eos::Condensed(c) => (c.pressure(rho), c.sound_speed(rho)),
         Eos::Gas => {
-            let mu = b.composition.mean_molecular_mass(b.temperature);
-            let p = if mu > 0.0 { rho * K_B * b.temperature / mu } else { 0.0 }
-                + A_RAD * b.temperature.powi(4) / 3.0;
+            // **By the heat it holds**, which is what a gas presses with; and where
+            // nobody has said how much that is, by its temperature. The two are one
+            // thing for a gas whose temperature is its own, and are not for a star's,
+            // which is known by its surface's.
+            let gas = if b.internal_energy > 0.0 {
+                (gamma - 1.0) * rho * b.internal_energy / b.mass
+            } else {
+                let mu = b.composition.mean_molecular_mass(b.temperature);
+                if mu > 0.0 { rho * K_B * b.temperature / mu } else { 0.0 }
+            };
+            let p = gas + A_RAD * b.temperature.powi(4) / 3.0;
             let cs = if rho > 0.0 { (gamma * p / rho).sqrt() } else { 0.0 };
             (p, cs)
         }
@@ -802,7 +810,7 @@ pub fn step_indexed(
             // motion reappears as heat. Dropping this term is the classic way
             // to lose 10% of a shock's energy.
             du[i] += 0.5 * bj.mass * visc * grad * v_ij.dot(dir);
-            if matches!(eos_at(eos, i), Eos::Condensed(_)) {
+            if matches!(eos_at(eos, i), Eos::Condensed(_)) || bi.internal_energy > 0.0 {
                 dw[i] += pressure[i] / (rho[i] * rho[i]) * bj.mass * grad * v_ij.dot(dir);
             }
             interactions += 1;
@@ -879,20 +887,31 @@ pub fn step_indexed(
         impulse += (outside + damped[i]).scale(b.mass * dt);
         b.pos += b.vel.scale(dt);
         let heat = du[i] * dt * b.mass;
-        b.internal_energy += heat + dw[i] * dt * b.mass;
         let mu = b.composition.mean_molecular_mass(b.temperature);
         let particles = if mu > 0.0 { b.mass / mu } else { 0.0 };
-        if particles > 0.0 {
-            b.temperature = (b.temperature + heat / (1.5 * particles * K_B)).max(2.725);
+        if b.internal_energy > 0.0 && !matches!(eos_at(eos, i), Eos::Condensed(_)) {
+            // A gas that presses with its heat pays for its pushing out of it, and is
+            // colder for that by the same share.
+            let was = b.internal_energy;
+            b.internal_energy = (was + heat + dw[i] * dt * b.mass).max(1e-3 * was);
+            b.temperature = (b.temperature * b.internal_energy / was).max(2.725);
+        } else {
+            b.internal_energy += heat + dw[i] * dt * b.mass;
+            if particles > 0.0 {
+                b.temperature = (b.temperature + heat / (1.5 * particles * K_B)).max(2.725);
+            }
         }
         if params.cooling && rho[i] > 0.0 && !matches!(eos_at(eos, i), Eos::Condensed(_)) {
             let loss = cooling_rate(b.temperature, rho[i], b.composition.metallicity())
                 * (b.mass / rho[i])
                 * dt;
-            let capped = loss.min(b.internal_energy.max(0.0) * 0.5);
+            let was = b.internal_energy;
+            let capped = loss.min(was.max(0.0) * 0.5);
             b.internal_energy -= capped;
             radiated += capped;
-            if particles > 0.0 {
+            if was > 0.0 {
+                b.temperature = (b.temperature * b.internal_energy / was).max(2.725);
+            } else if particles > 0.0 {
                 b.temperature = (b.temperature - capped / (1.5 * particles * K_B)).max(2.725);
             }
         }
@@ -940,6 +959,19 @@ pub fn cooling_rate(t: f64, rho: f64, metallicity: f64) -> f64 {
     lambda * n * n
 }
 
+/// Whether a gas is thin enough that what it gives off gets out of it, which is what
+/// [`cooling_rate`] is of: no ball gives off more than a black one as large and as
+/// warm. One that would by that rate is thick, and gives off light at its surface alone,
+/// which is the node's to do and not its parcels' (`World::evolve_matter`).
+pub fn sees_through(mass: f64, radius: f64, temperature: f64, metallicity: f64) -> bool {
+    if !(radius > 0.0) {
+        return false;
+    }
+    let volume = 4.0 / 3.0 * std::f64::consts::PI * radius.powi(3);
+    let black = 4.0 * std::f64::consts::PI * radius * radius * crate::units::SIGMA_SB * temperature.powi(4);
+    cooling_rate(temperature, mass / volume, metallicity) * volume < black
+}
+
 /// Courant condition, including the viscous signal speed.
 pub fn courant_dt(bodies: &[Body], params: HydroParams, cfl: f64) -> f64 {
     courant_dt_with(bodies, params, cfl, &[], &[])
@@ -967,11 +999,7 @@ pub fn courant_dt_with(bodies: &[Body], params: HydroParams, cfl: f64, eos: &[Eo
         let rho = b.mass / (4.0 / 3.0 * std::f64::consts::PI * params.h.powi(3));
         let c = match eos_at(eos, i) {
             Eos::Condensed(c) => c.sound_speed(rho),
-            Eos::Gas => {
-                let mu = b.composition.mean_molecular_mass(b.temperature);
-                let p = if mu > 0.0 { rho * K_B * b.temperature / mu } else { 0.0 };
-                if rho > 0.0 { (params.gamma * p / rho).sqrt() } else { 0.0 }
-            }
+            Eos::Gas => state_of(b, rho, Eos::Gas, params.gamma).1,
         };
         let v = b.vel.norm();
         let signal = c + v + 1e-30;
