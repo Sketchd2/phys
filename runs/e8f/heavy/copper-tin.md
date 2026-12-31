@@ -250,3 +250,5 @@ Two minutes for the first seed, which ended at 4 atoms; 52 for the second, which
 near it only 394 meV above the crystal, which is far too little for any metal: no cell taught it atoms far apart.
 
 So the five lowest, the lone atom and four odd ones go to the electrons (`law/sn-2.txt`), and then the law is taught again.
+
+**Paused** on 1 January, unfinished: f36 of the ten is solved (3301 s: 75 waves to settle in is far more than a cell of one atom needs), f35 is running to its end, eight are not begun. To go on: `sh runs/e8f/heavy/law/found-sn.sh PROGRAM`, which skips what is in `solved-sn/6.txt`; look first at asking fewer waves to settle in. Copper's shares 11 to 15 are not begun.
