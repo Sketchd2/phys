@@ -46,7 +46,7 @@
 
 use super::large::{Large, Shape, Solved};
 use super::network::{pairs, Network};
-use super::{shared, Answer, Arrangement, Surface, CUBE};
+use super::{shared, Answer, Arrangement, Surface, CUBE, SQUARE};
 use crate::rng::{Purpose, Stream};
 use std::fmt::Write;
 
@@ -116,10 +116,11 @@ pub fn arrangements(surface: &Surface, text: &str) -> Result<Vec<(String, Arrang
         let h: Vec<&str> = head.split_whitespace().collect();
         let ["box", name, edge, atoms] = h[..] else { return Err(format!("not a box: {head}")) };
         let along: Vec<f64> = edge.split(',').map(|x| x.parse::<f64>().map_err(|e| format!("{name}: {e}"))).collect::<Result<_, _>>()?;
-        let (edge, sides) = match along[..] {
-            [a] => (a, CUBE),
-            [a, b, c] => super::sides([a, b, c]),
-            _ => return Err(format!("{name}: a box has one edge or three")),
+        let (edge, sides, lean) = match along[..] {
+            [a] => (a, CUBE, SQUARE),
+            [a, b, c] => super::leaning([a, b, c], SQUARE),
+            [a, b, c, xy, xz, yz] => super::leaning([a, b, c], [xy, xz, yz]),
+            _ => return Err(format!("{name}: a box has one edge or three, and three leans or none")),
         };
         let atoms = atoms.parse::<usize>().map_err(|e| format!("{name}: {e}"))?;
         let (mut kinds, mut at) = (Vec::new(), Vec::new());
@@ -132,7 +133,7 @@ pub fn arrangements(surface: &Surface, text: &str) -> Result<Vec<(String, Arrang
         if at.len() != atoms || kinds.iter().zip(surface.molecule.iter().cycle()).any(|(a, b)| a != b) {
             return Err(format!("{name}: not whole molecules in the surface's order"));
         }
-        out.push((name.to_string(), Arrangement { sides, edge: if edge > 0.0 { edge } else { f64::INFINITY }, kinds: kinds.into(), at }));
+        out.push((name.to_string(), Arrangement { lean, sides, edge: if edge > 0.0 { edge } else { f64::INFINITY }, kinds: kinds.into(), at }));
     }
     Ok(out)
 }
@@ -193,7 +194,7 @@ pub fn boxes(surface: &Surface, list: &std::path::Path, solved: &std::path::Path
 pub fn teach(surface: &Surface, boxes: &[Box], beside: &[Box], course: &Course, tell: &mut dyn FnMut(usize, &Large)) -> Large {
     let atoms = surface.own.atoms;
     let alone: Vec<Solved> = boxes.iter().flat_map(|b| b.solved.a.at.chunks_exact(atoms)).map(|x| Solved {
-        a: Arrangement { sides: CUBE, edge: f64::INFINITY, kinds: surface.kinds(1), at: x.to_vec() },
+        a: Arrangement { lean: SQUARE, sides: CUBE, edge: f64::INFINITY, kinds: surface.kinds(1), at: x.to_vec() },
         energy: 0.0,
         forces: vec![[0.0; 3]; atoms],
     }).collect();
@@ -254,7 +255,7 @@ fn sizes(boxes: &[Box], atoms: usize) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     for i in 0..boxes.len() {
         for j in 0..boxes.len() {
-            if edge(j).is_finite() && (0..3).all(|k| (boxes[i].solved.a.sides[k] - boxes[j].solved.a.sides[k]).abs() < 1e-6) && edge(j) > 1.005 * edge(i) && all[i].len() == all[j].len() && all[i].iter().zip(&all[j]).all(|(a, b)| (a - b).abs() < 1e-5) {
+            if edge(j).is_finite() && (0..3).all(|k| (boxes[i].solved.a.sides[k] - boxes[j].solved.a.sides[k]).abs() < 1e-6 && (boxes[i].solved.a.lean[k] - boxes[j].solved.a.lean[k]).abs() < 1e-6) && edge(j) > 1.005 * edge(i) && all[i].len() == all[j].len() && all[i].iter().zip(&all[j]).all(|(a, b)| (a - b).abs() < 1e-5) {
                 out.push((i, j));
             }
         }
@@ -372,7 +373,7 @@ fn small_lesson(net: &Network, a: &Arrangement, want: &Answer, unit: f64, by: [f
         let step = 1e-3 / most;
         let moved = |t: f64| {
             let g = 1.0 + t * grow;
-            Arrangement { sides: a.sides, edge: a.edge * g, kinds: a.kinds.clone(), at: a.at.iter().zip(&v).map(|(r, v)| std::array::from_fn(|x| (r[x] + t * v[x]) * g)).collect() }
+            Arrangement { lean: a.lean, sides: a.sides, edge: a.edge * g, kinds: a.kinds.clone(), at: a.at.iter().zip(&v).map(|(r, v)| std::array::from_fn(|x| (r[x] + t * v[x]) * g)).collect() }
         };
         let (there, back) = (flat(net.slopes(&moved(step)).1), flat(net.slopes(&moved(-step)).1));
         slope.iter_mut().zip(there.iter().zip(&back)).for_each(|(s, (a, b))| *s += (a - b) / (2.0 * step));
@@ -389,7 +390,7 @@ pub fn teach_small(surface: &Surface, nets: &[Large], arrangements: Vec<Arrangem
     let mut given: Vec<Arrangement> = shared(&arrangements, |a| sound(surface, a)).into_iter().zip(arrangements).filter(|x| x.0).map(|x| x.1).collect();
     // Two molecules apart are two molecules apart: a molecule by itself is no energy.
     let atoms = surface.own.atoms;
-    let lone: Vec<Arrangement> = given.iter().step_by(20).map(|a| Arrangement { sides: CUBE, edge: f64::INFINITY, kinds: surface.kinds(1), at: a.at[..atoms].to_vec() }).collect();
+    let lone: Vec<Arrangement> = given.iter().step_by(20).map(|a| Arrangement { lean: SQUARE, sides: CUBE, edge: f64::INFINITY, kinds: surface.kinds(1), at: a.at[..atoms].to_vec() }).collect();
     let mut want: Vec<Answer> = given.iter().map(|a| asked(nets, a)).collect();
     println!("{} arrangements of {all} asked of {} networks, {} molecules by themselves; {:.0} s", given.len(), nets.len(), lone.len(), clock.elapsed().as_secs_f64());
     want.extend(lone.iter().map(|_| Answer { energy: 0.0, forces: vec![[0.0; 3]; atoms], stretch: 0.0 }));
@@ -641,7 +642,7 @@ mod tests {
 
     /// Two waters near each other in a box too small for the reach.
     fn two(surface: &Surface) -> Arrangement {
-        Arrangement { sides: CUBE, edge: 9.0, kinds: surface.kinds(2), at: vec![[0.3, 0.1, 0.2], [2.1, 0.3, 0.0], [-0.2, 1.9, 0.4], [4.9, 4.2, 3.1], [5.2, 6.0, 3.3], [6.4, 3.7, 3.9]] }
+        Arrangement { lean: SQUARE, sides: CUBE, edge: 9.0, kinds: surface.kinds(2), at: vec![[0.3, 0.1, 0.2], [2.1, 0.3, 0.0], [-0.2, 1.9, 0.4], [4.9, 4.2, 3.1], [5.2, 6.0, 3.3], [6.4, 3.7, 3.9]] }
     }
 
     #[test]

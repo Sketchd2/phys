@@ -1,0 +1,4 @@
+group p105 molecules 2 basis top2 functions 206
+part 01 converged true hf -112.4214135254 mp2 -0.4380441290 same-spin -0.1007808522 seconds 25.3 1.3
+part 1 converged true hf -56.2178541097 mp2 -0.2186115437 same-spin -0.0502371916 seconds 8.5 0.7
+part 0 converged true hf -56.2039947478 mp2 -0.2190321593 same-spin -0.0503461804 seconds 8.7 0.7

@@ -133,15 +133,21 @@ impl Charges {
         let (n, m) = (a.at.len(), self.each.len());
         let step = a.box_of().map(|l| 2.0 * PI / l);
         let most = (-2.0 * FAINT.ln()).sqrt() / self.width;
-        let tops = step.map(|s| (most / s).floor() as i32);
+        let ([_, ly, lz], [xy, xz, yz]) = (a.box_of(), a.lean_of());
+        // A wave goes a whole number of times along each side, and along none faster than its own length lets it.
+        let tops = if a.square() { step.map(|s| (most / s).floor() as i32) } else { a.rows().map(|r| (most * r.iter().map(|x| x * x).sum::<f64>().sqrt() / (2.0 * PI)).floor() as i32) };
         let top = tops.into_iter().max().expect("three");
         let before = 4.0 * PI / a.edge.powi(3); // both k and -k
         // e^{i k x} for each atom, axis and whole number of waves.
         let mut waves = vec![(1.0, 0.0); n * 3 * (top as usize + 1)];
         for i in 0..n {
+            // How far along each side it is, times that side's reach along its axis.
+            let [x, y, z] = a.at[i];
+            let y = y - yz * (z / lz);
+            let along = [x - xy * (y / ly) - xz * (z / lz), y, z];
             for x in 0..3 {
                 let row = &mut waves[(i * 3 + x) * (top as usize + 1)..][..top as usize + 1];
-                let (s, c) = (step[x] * a.at[i][x]).sin_cos();
+                let (s, c) = (step[x] * along[x]).sin_cos();
                 for k in 1..row.len() {
                     let (p, q) = row[k - 1];
                     row[k] = (p * c - q * s, p * s + q * c);
@@ -156,7 +162,8 @@ impl Charges {
         let (mut two, mut own) = (vec![(0.0, 0.0); n], vec![(0.0, 0.0); n]);
         for kx in 0..=tops[0] {
             for ky in -tops[1]..=tops[1] {
-                if (kx == 0 && ky < 0) || (step[0] * kx as f64).powi(2) + (step[1] * ky as f64).powi(2) > most * most {
+                let (k0, k1) = (step[0] * kx as f64, step[1] * (ky as f64 - xy * (step[0] * kx as f64) / (2.0 * PI)));
+                if (kx == 0 && ky < 0) || k0.powi(2) + k1.powi(2) > most * most {
                     continue;
                 }
                 for i in 0..n {
@@ -167,7 +174,7 @@ impl Charges {
                     if kx == 0 && ky == 0 && kz <= 0 {
                         continue;
                     }
-                    let k = [step[0] * kx as f64, step[1] * ky as f64, step[2] * kz as f64];
+                    let k = [k0, k1, step[2] * (kz as f64 - (xz * k0 + yz * k1) / (2.0 * PI))];
                     let k2 = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
                     if k2 > most * most {
                         continue;

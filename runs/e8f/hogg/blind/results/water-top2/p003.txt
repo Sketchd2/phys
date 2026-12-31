@@ -1,0 +1,4 @@
+group p003 molecules 2 basis top2 functions 168
+part 01 converged true hf -152.1076402260 mp2 -0.4852627727 same-spin -0.1237133486 seconds 24.4 0.6
+part 1 converged true hf -76.0531789169 mp2 -0.2427640949 same-spin -0.0611913651 seconds 6.3 0.5
+part 0 converged true hf -76.0489254892 mp2 -0.2405939649 same-spin -0.0608873582 seconds 7.6 0.6

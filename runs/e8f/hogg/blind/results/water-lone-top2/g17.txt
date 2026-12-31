@@ -1,0 +1,2 @@
+group g17 molecules 1 basis top2 functions 84
+part 0 converged true hf -76.0497174657 mp2 -0.2353978062 same-spin -0.0595701030 seconds 2.1 0.1

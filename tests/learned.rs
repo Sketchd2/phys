@@ -4,7 +4,7 @@
 //! own energy, and `small.answers` what the scripts that teach say of three waters on it.
 
 use phys::learned::ring::{beads, Boxes, Pace, Vessel, FS};
-use phys::learned::{CUBE, Answer, Arrangement, Between, Surface};
+use phys::learned::{CUBE, SQUARE, Answer, Arrangement, Between, Surface};
 use phys::liquid::K_B;
 use phys::rng::{Purpose, Stream};
 
@@ -18,7 +18,7 @@ fn rows() -> Vec<Vec<f64>> {
 
 fn three(s: &Surface) -> Arrangement {
     let r = rows();
-    Arrangement { sides: CUBE, edge: r[0][0], kinds: s.kinds(3), at: r[1].chunks(3).map(|c| [c[0], c[1], c[2]]).collect() }
+    Arrangement { lean: SQUARE, sides: CUBE, edge: r[0][0], kinds: s.kinds(3), at: r[1].chunks(3).map(|c| [c[0], c[1], c[2]]).collect() }
 }
 
 fn own(s: &Surface, a: &Arrangement) -> Answer {
@@ -56,7 +56,7 @@ fn a_box_that_is_no_cube_is_the_cubes_it_is_made_of() {
             at.extend(a.at.iter().map(|x| [x[0], x[1] + j as f64 * a.edge, x[2] + k as f64 * a.edge]));
         }
     }
-    let long = Arrangement { edge, sides, kinds: s.kinds(18), at };
+    let long = Arrangement { edge, sides, lean: SQUARE, kinds: s.kinds(18), at };
     let mut pressed = small();
     pressed.charges.each = vec![0.0; 3];
     pressed.walls.nearest = vec![7.0, 5.0, 5.0, 6.0];
@@ -99,7 +99,7 @@ fn forces_and_stretch_are_the_energys_slopes() {
         if name == "own" {
             continue;
         }
-        let grown = |d: f64| f(&Arrangement { sides: CUBE, edge: a.edge * d.exp(), kinds: a.kinds.clone(), at: a.at.iter().map(|x| x.map(|x| x * d.exp())).collect() }).energy;
+        let grown = |d: f64| f(&Arrangement { lean: SQUARE, sides: CUBE, edge: a.edge * d.exp(), kinds: a.kinds.clone(), at: a.at.iter().map(|x| x.map(|x| x * d.exp())).collect() }).energy;
         let slope = (grown(h) - grown(-h)) / (2.0 * h);
         assert!((slope - said.stretch).abs() < 1e-6, "{name}: {slope} against {}", said.stretch);
     }
@@ -197,7 +197,7 @@ fn boxes_press_as_whole_molecules_and_keep_their_energy() {
             let c: [f64; 3] = std::array::from_fn(|i| (0..3).map(|j| x[j][i] * m[j]).sum::<f64>() / (m[0] + m[1] + m[2]));
             x.iter().map(move |x| std::array::from_fn(|i| x[i] + c[i] * (d.exp() - 1.0))).collect::<Vec<[f64; 3]>>()
         });
-        between(&Arrangement { sides: CUBE, edge: a.edge * d.exp(), kinds: a.kinds.clone(), at: at.collect() })
+        between(&Arrangement { lean: SQUARE, sides: CUBE, edge: a.edge * d.exp(), kinds: a.kinds.clone(), at: at.collect() })
     };
     let h = 1e-4;
     let slope = (apart(h) - apart(-h)) / (2.0 * h);
