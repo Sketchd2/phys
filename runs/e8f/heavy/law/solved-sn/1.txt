@@ -1,0 +1,24 @@
+cell m18 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 18 free -24723.77022552 cold -24723.75894692 heat 0.022557 fermi 0.34145 settled true full 3 coarse 12 left 7.4e-7 functions 1056 kept 1056 2617 s 8.6 GB forces
+  -0.00425403 -0.00191739 -0.00228792
+  -0.00061233 0.00301629 -0.00582596
+  0.00539702 -0.00071595 0.00424425
+  -0.00053065 -0.00038295 0.00386962
+cell l21 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 18 free -24723.75303812 cold -24723.74472050 heat 0.016635 fermi 0.54352 settled true full 3 coarse 11 left 5.5e-7 functions 1056 kept 1036 2770 s 10.0 GB forces
+  -0.00959081 -0.02724770 -0.00513969
+  -0.00284580 0.01120250 0.02784384
+  -0.01390823 0.01278846 -0.01337289
+  0.02634484 0.00325674 -0.00933125
+cell m16 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 9 free -24723.78209541 cold -24723.77191383 heat 0.020363 fermi 0.46203 settled true full 3 coarse 15 left 1.4e-7 functions 1056 kept 1042 1526 s 7.5 GB forces
+  -0.00725063 0.01020283 0.00217809
+  0.00708486 -0.01071214 -0.00221501
+  -0.00516632 -0.00139596 -0.00021110
+  0.00533209 0.00190526 0.00024803
+cell l28 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 6 free -24723.72192114 cold -24723.70649568 heat 0.030851 fermi 0.27260 settled true full 3 coarse 13 left 5.6e-7 functions 1056 kept 1056 886 s 5.9 GB forces
+  -0.00084163 0.00282810 0.00045989
+  0.00729348 -0.01990167 0.01357567
+  -0.00967510 0.01412825 0.01893066
+  0.00322324 0.00294532 -0.03296622
+cell s31 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 1 ways 16 free -6180.91741841 cold -6180.91133149 heat 0.012174 fermi 0.00253 settled true full 3 coarse 11 left 5.5e-7 functions 264 kept 264 101 s 0.9 GB forces
+  0.00000000 -0.00000000 -0.00000000
+cell c07 | 1e-4 0.1 0.01 200,24,16 apart:0.25@half relativistic denser apart:0.15@0.5 | atoms 4 ways 16 free -24723.79735932 cold -24723.78755995 heat 0.019599 fermi 0.54808 settled true full 3 coarse 9 left 3.5e-7 functions 1056 kept 1030 1951 s 9.7 GB | denser waves 12 free -24723.79528082 cold -24723.78541274 heat 0.019736 fermi 0.54169
+cell c00 | 1e-4 0.1 0.01 200,24,16 apart:0.25@half relativistic denser apart:0.15@0.5 | atoms 4 ways 18 free -24723.75931605 cold -24723.74810988 heat 0.022412 fermi 0.63401 settled true full 3 coarse 10 left 9.0e-8 functions 1056 kept 1016 2382 s 10.5 GB | denser waves 10 free -24723.76862269 cold -24723.75954395 heat 0.018157 fermi 0.63619
