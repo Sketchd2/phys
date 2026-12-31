@@ -6123,9 +6123,34 @@ the start of the phase, ahead of the renderer**. In order:
    bodies, a shorter innermost orbit and far more years to go at its edge. So item 15
    comes first, each band going at a step of its own; and running disc after disc
    waits for it.
-   *Open:* whether the disc has its gas, from which giants gather and which drags on
-   small rocks. Nothing here follows it yet. A start without it is a start after it is
-   gone, with the rocks it left stated: that is part of what is told and not made.
+   *With its gas from the start* (*the owner, 2026-12-31: "Simulate the gas from the
+   start. It's a lot of work now, but then we won't have planets popping in adjusting
+   things later"*): item 20. So what is stated is the star, how much gas goes round
+   it, how far out and of what, with its dust still mixed in it; and no rock.
+
+20. **The gas of a young star's disc.** *The owner, 2026-12-31, as in item 19.* What
+   the engine has not, in the order it is wanted; each is a law, and one with a choice
+   in it comes to the owner before it is built:
+   - **The gas itself:** bands round the star, nodes like any others (item 15's), each
+     with how much it holds, how warm the star's light and its own rubbing make it,
+     and how thick it lies by its weight against its warmth (as `World::atmosphere_of`
+     does it for a planet).
+   - **How it drifts in and spreads,** which goes by how it is stirred. The number
+     others put there is fitted (Shakura and Sunyaev's alpha); that is not allowed
+     here, so what stirs it is to be found: *the hardest of these, and the owner's.*
+   - **What condenses where,** as it cools: E11's sublimation curves at thin pressures,
+     and item 16.
+   - **Dust to rocks:** grains that stick, grow, drift in through the gas by its drag,
+     and gather where they outweigh it, till they hold themselves together.
+   - **Drag on rocks, and the pull of the waves they raise** in the gas, which moves
+     whole worlds inward or out.
+   - **Gas gathering on a core** as fast as it can cool: giants. It asks what gas takes
+     up of light, the optics law, which is in Phase 7 and is wanted here.
+   - **Its end:** what the star takes and what its light drives off.
+   *Held against:* closed forms where there are any (a layer's thickness, a grain's
+   drift, a ring that spreads), and then real young discs: how long their gas lasts and
+   how it thins with distance. *Order:* after items 14 and 15, whose nodes it lives in.
+   *Until then* the disc runs of rocks alone are practice.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
