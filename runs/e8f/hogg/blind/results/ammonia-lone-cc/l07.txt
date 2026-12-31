@@ -1,0 +1,2 @@
+group l07 molecules 1 basis top3 functions 181
+part 0 converged true hf -56.2155138806 mp2 -0.2422952410 ccsd -0.2542753533 triples -0.0087271308 settled true in 12 seconds 4.7 98.8

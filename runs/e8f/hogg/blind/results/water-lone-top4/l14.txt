@@ -1,0 +1,2 @@
+group l14 molecules 1 basis top4 functions 256
+part 0 converged true hf -76.0666833398 mp2 -0.2878236230 same-spin -0.0675872187 seconds 13.7 0.6

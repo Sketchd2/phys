@@ -1,0 +1,2 @@
+group g13 molecules 1 basis top2 functions 103
+part 0 converged true hf -56.2130738557 mp2 -0.2163710573 same-spin -0.0498156705 seconds 2.9 0.1

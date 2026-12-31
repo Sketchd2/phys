@@ -1,0 +1,2 @@
+group g09 molecules 1 basis top2 functions 103
+part 0 converged true hf -56.2156151699 mp2 -0.2171846270 same-spin -0.0501537617 seconds 2.7 0.1

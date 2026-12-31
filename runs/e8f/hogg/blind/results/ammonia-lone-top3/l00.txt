@@ -1,0 +1,2 @@
+group l00 molecules 1 basis top3 functions 181
+part 0 converged true hf -56.2103436385 mp2 -0.2436089114 same-spin -0.0540172996 seconds 5.1 0.2

@@ -1,0 +1,4 @@
+group p107 molecules 2 basis top3 functions 362
+part 01 converged true hf -112.4201251147 mp2 -0.4864766112 same-spin -0.1084747261 seconds 46.9 2.7
+part 1 converged true hf -56.2096741008 mp2 -0.2423448973 same-spin -0.0539373618 seconds 20.8 1.6
+part 0 converged true hf -56.2108188353 mp2 -0.2435115725 same-spin -0.0542445787 seconds 20.6 1.5

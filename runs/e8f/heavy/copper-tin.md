@@ -3,7 +3,7 @@
 Started 30 December 2026, branch `claude/copper-tin`. PBE, relativity on (the exact two-component operator, asked for here; the engine's defaults are
 untouched). Cells are solved by `examples/metal_cell.rs`, a cell a block of a text file.
 
-**Next step:** copper's 35 cells (section 3), whose settings and cost are being measured; tin's grids of waves (`tin/waves.sh`) wait for that and go on where they stopped. No tin curve exists yet.
+**Next step:** gather copper's cells (section 3; five shares offered to December's helpers on 30 December, `law/shares/`) and teach the law; meanwhile tin's grids of waves, `tin/waves.sh` (goes on where it stopped). No tin curve exists yet.
 
 **Settings used and not yet answered by the owner** (`solver.md`, section 9): 200 radial points at 2 bohr, 24 angles and lmax 16 off the crystal
 (16 and 12 in a perfect one), diffuse primitives cut at 0.1, levels filled over 0.01 hartree with the cold energy.
@@ -21,6 +21,31 @@ What published PBE says, **read through search excerpts only** (arxiv.org cannot
 | white | 5.939 (the excerpt's row has no headings) | 0.542 | | arXiv:2601.11177 |
 | grey | | | 35.8 | arXiv:2601.11177 |
 | white above grey | 40 and 42 meV an atom | | | arXiv:2010.07168, arXiv:2607.25978 |
+
+**The order of the two, and a trap.** White at 28 A^3 an atom (`c/a` 0.54) less grey at 36, meV an atom, relativity on, waves settled as below
+(`tin/curves.txt`, `tin/cut.txt`):
+
+| basis, cut, grid | white less grey |
+|---|---|
+| 1e-3, 0.1, 100 radial 12 angular lmax 8 (cheap) | **-360** (wrong order) |
+| 1e-4, 0.1, 200 radial 16 angular lmax 12 (to be used) | **+39.1** |
+| 1e-4, 0.1, 200 radial 24 angular lmax 16 | **+37.2** |
+| 1e-4, 0.05, 200 radial 16 angular lmax 12 | **+39.2** |
+| published PBE, each at its own best volume | +40, +42 |
+
+So nothing about tin's energies may be read from the cheap settings, except how they move with the waves. The two rows differ in basis and in grid, and which
+of them does it is not measured yet (last in `tin/cut.sh`, after the curves). A finer grid of angles moves grey by 2.0 meV an atom, white by 0.02, so the grid to be used is fine
+enough; and with the cut at 0.05 both crystals move by 0.9 meV an atom and the gap by nothing, so 0.1 holds for tin. The 39.1 is at two chosen
+volumes and not at the bottoms of the curves, so its agreement is not yet a result.
+
+**Waves** (cheap settings, cut 0.2, width 0.01, cold energy; `tin/waves.txt`), what each step moves, meV an atom:
+
+| | settling waves 8 to more | finer grid asked once | width 0.01 to 0.005 |
+|---|---|---|---|
+| white | 1.4 (12) | 1.7 (8,8,14 to 12,12,20) | -2.2 |
+| grey | 1.1 (18) | 2.2 (6,6,4 to 8,8,6) | not measured |
+
+White takes 36 minutes and 5.8 GB a cell at the full settings, grey 22 minutes and 5.3 GB.
 
 ## 2. What the solver was given for this
 
@@ -45,8 +70,16 @@ eight waters with forces) built from the commit this branch began at and from no
 relativity on as well: one water by the linear solver alone, in a box, turning and in waves (four answers, the same to the last bit). The whole suite has not been run on this branch.
 
 **Tin's first cell by waves** (white, 28 A^3, c/a 0.54, cheap basis): settled with 8 waves, then 70 asked for once, which moves the cold energy by 9.6 mH
-a cell, 65 meV an atom. That is more than what lies between the two crystals, so eight waves alone cannot tell them apart. Whether asking
-once is good enough for so large a change is what the next cells of `tin/waves.sh` are for.
+a cell, 65 meV an atom. That is more than what lies between the two crystals, so eight waves alone cannot tell them apart. Asking
+once is good enough all the same, by the runs after it (each difference in the cold energy, an atom, against 40 meV between the crystals):
+
+| changed | meV an atom |
+|---|---|
+| settled with 12 waves for 8, both asked at 8,8,14 (alone they differ by 64) | 1.4 |
+| asked at 12,12,20 (210 waves) for 8,8,14 (70) | 1.7 |
+| levels filled over 0.005 hartree for 0.01, asked at 12,12,20 | -2.2 |
+
+These are at one volume; how much of each is the same at every volume is not measured. White tin's curve follows (`tin/curves.sh`).
 
 ## 3. Copper: what its cells want before a law is taught
 
@@ -63,7 +96,8 @@ once is good enough for so large a change is what the next cells of `tin/waves.s
 
   The finest is not known to be converged. Forces are good at 0.3; **energies are not**, 1 mH an atom being 29 meV.
 - **Basis and grid**: at 1e-4, cut 0.1 and 200,24,16 the forces are 0.0009 (8%) off the cheap ones, so the cheap settings will not do for a law.
-- **Cost as it is to be solved**: four atoms, 9 waves, 1480 s and **7.8 GB**.
+- **Cost as it is to be solved**: four atoms, 9 waves, 1480 s and **7.8 GB**; eight atoms (l21), 9 waves, 5702 s and **13.3 GB**, both with forces.
+  One atom in a slab (s31), 25 waves, 167 s. All 35 reckoned at about 35 hours of one machine of four cores.
 
 So the plan for the 35: cells with atoms moved, liquid-like cells and slabs with forces at 0.3; perfect crystals, which have no forces, settled at 0.35 with
 a finer grid (0.15) asked once for their energy, the crystal's symmetry taken out. `law/run.sh` splits them over machines.
@@ -79,3 +113,8 @@ a finer grid (0.15) asked once for their energy, the crystal's symmetry taken ou
 
   From 18 and from 32 waves, 11 mH apart, the same comes out to 0.018 mH a cell (0.1 meV an atom). From only 4 waves, 75 mH out, it is 0.8 mH a cell
   (5 meV an atom) off, so a cell wants more than that to start with: 0.35 gives every crystal here at least 8 (8 to 18). Whether 0.15 itself is fine enough is not measured.
+
+**Teaching** (`examples/metal_teach.rs`): networks begun apart are taught all cells but those kept back, and scored on those by kind of cell. Two things had to be mended in
+`learned::atoms` before the crystals counted, both held by a test that fails without them: a perfect crystal is solved without forces and was left out, and is now taken at its finer grid's
+energy with no forces, if its neighbours pull every atom evenly; and that check was itself wrong where neighbours lie at just the distance looked to (c08, c09). A run of 600 lessons
+on 18 cells showed that the program works and nothing more; no score is worth reading until the 35 are in.

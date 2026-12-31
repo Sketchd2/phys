@@ -1,0 +1,2 @@
+group g19 molecules 1 basis top4 functions 256
+part 0 converged true hf -76.0655706558 mp2 -0.2887988565 same-spin -0.0678351745 seconds 11.4 0.5

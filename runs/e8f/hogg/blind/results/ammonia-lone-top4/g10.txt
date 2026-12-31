@@ -1,0 +1,2 @@
+group g10 molecules 1 basis top4 functions 321
+part 0 converged true hf -56.2150580955 mp2 -0.2576107819 same-spin -0.0551664476 seconds 23.8 1.1

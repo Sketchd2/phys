@@ -1,0 +1,2 @@
+group g05 molecules 1 basis top3 functions 146
+part 0 converged true hf -76.0409944357 mp2 -0.2717396778 ccsd -0.2765303021 triples -0.0094633805 settled true in 12 seconds 2.6 38.0

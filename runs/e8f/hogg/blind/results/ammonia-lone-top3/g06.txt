@@ -1,0 +1,2 @@
+group g06 molecules 1 basis top3 functions 181
+part 0 converged true hf -56.2089904582 mp2 -0.2410253897 same-spin -0.0537011471 seconds 6.0 0.2
