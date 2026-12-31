@@ -1287,6 +1287,7 @@ pub(crate) fn get_node_payload(r: &mut Reader) -> Result<Node> {
         // A measurement of the last solve, and a reloaded node has not had one.
         unrest: 0.0,
         carried: r.f64()?,
+        round: None,
         turning: r.vec3()?,
         // Derived from the drawing on the first solve after it: see
         // `solvers::ground::Cache`.
@@ -1821,12 +1822,13 @@ pub struct Flushed {
 /// something happened to it (`last_disturbed`). A node that was merely carried
 /// forward is not: its position at any instant is a closed-form function of the
 /// state already stored, so the reader can reconstruct it by coasting — which is
-/// exactly what [`Snapshot::catch_up`] does on load.
+/// exactly what [`Snapshot::catch_up`] does on load. **What goes round something is
+/// not that:** the others pull on it as it goes, so it is written.
 pub fn dirty_nodes(tree: &Tree, since: f64) -> Vec<usize> {
     (0..tree.nodes.len())
         .filter(|&i| {
             let n = &tree.nodes[i];
-            n.last_solved > since || n.last_disturbed > since
+            n.last_solved > since || n.last_disturbed > since || (n.round.is_some() && n.carried > since)
         })
         .collect()
 }
