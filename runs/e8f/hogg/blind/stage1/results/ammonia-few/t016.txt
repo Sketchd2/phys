@@ -1,0 +1,8 @@
+group t016 molecules 3 basis top2 functions 309
+part 012 converged true hf -168.6403802277 mp2 -0.6617611487 ccsd -0.7016685540 triples -0.0226492696 settled true in 13 among 146 seconds 121.1 360.7
+part 12 converged true hf -112.4235966994 mp2 -0.4373397158 ccsd -0.4642598253 triples -0.0145969808 settled true in 13 among 96 seconds 53.9 91.2
+part 02 converged true hf -112.4350518593 mp2 -0.4411306527 ccsd -0.4676018367 triples -0.0149892698 settled true in 10 among 98 seconds 51.5 92.4
+part 2 converged true hf -56.2166102556 mp2 -0.2180804167 ccsd -0.2314938047 triples -0.0072235303 settled true in 11 among 48 seconds 30.2 34.0
+part 01 converged true hf -112.4220945513 mp2 -0.4416909977 ccsd -0.4685550821 triples -0.0150800299 settled true in 13 among 98 seconds 57.2 97.6
+part 1 converged true hf -56.2069486911 mp2 -0.2191621365 ccsd -0.2326844303 triples -0.0073561983 settled true in 11 among 48 seconds 35.0 37.9
+part 0 converged true hf -56.2167721591 mp2 -0.2211727621 ccsd -0.2345791538 triples -0.0074416316 settled true in 11 among 50 seconds 32.4 36.1
