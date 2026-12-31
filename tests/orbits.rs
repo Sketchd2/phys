@@ -193,6 +193,48 @@ fn a_crowded_disc_runs_the_same_backwards() {
     assert!(back[150] < 3e4 && back[299] < 1e-4 * AU);
 }
 
+/// A disc from Mercury's place to beyond Saturn's, each rock at its own step: as
+/// good as one step for all, and the same backwards. Some change step on the way.
+#[test]
+fn each_at_its_own_pace_is_as_good_as_all_at_one() {
+    let mut b = disc(100, 0.04 * EARTH, 0.05, 3);
+    let (n, sun) = (b.len(), b[0].mass);
+    for (i, x) in b.iter_mut().enumerate().skip(1) {
+        let far = 0.4 * AU * 30f64.powf(i as f64 / n as f64) / x.pos.norm();
+        x.pos = x.pos * far;
+        x.vel = x.vel * (1.0 / far.sqrt());
+    }
+    assert!(sun > 1e30);
+    let run = |clocks: bool, years: f64| {
+        let mut o = Orbits::of(&b, None).unwrap();
+        if clocks { o.clocks(None); }
+        let (e, l, mut most) = (o.energy(), o.spin(), 0.0f64);
+        while o.time() < years * YEAR {
+            o.step(&mut Through);
+            most = most.max((o.energy() / e - 1.0).abs());
+        }
+        ((o.spin() - l).norm() / l.norm(), most, o)
+    };
+    let (_, one, _) = run(false, 300.0);
+    let (turned, own, o) = run(true, 300.0);
+    println!("energy off by {one:.1e} at one step, {own:.1e} each at its own; spin {turned:.1e}; {} small steps, {} changes of step", o.fine, o.moves);
+    assert!(turned < 1e-12 && own < 2.0 * one + 1e-9, "{turned:e} {own:e} against {one:e}");
+    assert!(o.fine > 0);
+
+    // And back.
+    let mut o = Orbits::of(&b, None).unwrap();
+    o.clocks(None);
+    let start = o.bodies.clone();
+    for _ in 0..3 { o.step(&mut Through); }
+    let moved = o.moves;
+    for x in &mut o.bodies { x.vel = x.vel.scale(-1.0); }
+    for _ in 0..3 { o.step(&mut Through); }
+    let mut back: Vec<f64> = o.bodies.iter().zip(&start).map(|(x, y)| (x.pos - y.pos).norm() / y.pos.norm()).collect();
+    back.sort_by(f64::total_cmp);
+    println!("back to within {:.1e} (half), {:.1e} (all) of its distance; {moved} changes", back[n / 2], back[n - 2]);
+    assert!(back[n / 2] < 1e-7);
+}
+
 /// A moon's stretched orbit stays stretched, near enough to its planet that
 /// only small steps or the exact path will do.
 #[test]
@@ -283,12 +325,14 @@ fn a_kept_run_goes_on_to_the_same_bit() {
         fn put(&self, _: &mut phys::wire::Writer) {}
         fn get(_: &mut phys::wire::Reader) -> phys::wire::Result<Other> { Ok(Other) }
     }
+    for clocks in [false, true] {
     let path = std::env::temp_dir().join(format!("phys-orbits-{}", std::process::id()));
     assert!(Run::go_on(&path).unwrap().is_none(), "no file is a run not begun");
     // Fat rocks, so that some meet.
     let mut b = disc(60, 0.04 * EARTH, 0.05, 5);
     b[1..].iter_mut().for_each(|x| x.radius *= 200.0);
     let mut whole = Orbits::of(&b, Some(4.0 * DAY)).unwrap();
+    if clocks { whole.clocks(Some(DAY)); }
     let mut parts = whole.clone();
     for part in 0..10 {
         for _ in 0..500 {
@@ -304,14 +348,17 @@ fn a_kept_run_goes_on_to_the_same_bit() {
     assert!(whole.met > 5);
     assert!(Other::go_on(&path).is_err(), "another kind of run was taken for this one");
     std::fs::remove_file(path).unwrap();
+    }
 }
 
 /// What meetings take is booked, and nothing is lost but energy.
 #[test]
 fn joining_keeps_mass_and_momentum_and_books_the_energy() {
+    for clocks in [false, true] {
     let mut b = disc(60, 0.04 * EARTH, 0.05, 6);
     b[1..].iter_mut().for_each(|x| x.radius *= 200.0);
     let mut o = Orbits::of(&b, Some(4.0 * DAY)).unwrap();
+    if clocks { o.clocks(Some(DAY)); }
     let mass = |o: &Orbits| o.bodies.iter().map(|x| x.mass).sum::<f64>();
     let p = |o: &Orbits| o.bodies.iter().fold(Vec3::ZERO, |s, x| s + x.vel.scale(x.mass));
     let scale = b[1..].iter().map(|x| x.mass * x.vel.norm()).sum::<f64>();
@@ -325,6 +372,7 @@ fn joining_keeps_mass_and_momentum_and_books_the_energy() {
     assert!((mass(&o) / m0 - 1.0).abs() < 1e-13);
     assert!(all.norm() < 1e-9 * scale, "{:e}", all.norm() / scale);
     assert!(((o.energy() - o.booked - e0) / e0).abs() < 1e-6);
+    }
 }
 
 /// Taken up and put back, the caller's bodies are where they were.
