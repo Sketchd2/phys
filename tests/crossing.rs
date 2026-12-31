@@ -387,8 +387,11 @@ fn a_crossing_generates_the_place_it_arrives_at() {
         n.bodies[1].vel = Vec3::ZERO;
         n.bodies[1].radius = 2000.0;
         n.bodies[1].mass = 1.0e9;
-        // Ground, and no parcel of the planet's gas, which would press on it and carry it off.
+        // Ground, as cold as the forest, and no parcel of the planet's gas: that would be pressed on and
+        // carried off, and it holds the heat of 10^23 kg.
         n.bodies[1].kind = phys::state::BodyKind::Grain;
+        n.bodies[1].temperature = 3.0;
+        n.bodies[1].internal_energy = 0.0;
     }
     w.tree.pin(planet);
     println!(
@@ -406,7 +409,7 @@ fn a_crossing_generates_the_place_it_arrives_at() {
     let mut crossed_at = None;
     for f in 0..200 {
         w.step_frame(2000.0);
-        if w.tree.nodes[rocket.get()].parent != forest {
+        if w.stats.crossings > 0 {
             let here = w.tree.separation(planet, Vec3::ZERO, rocket, Vec3::ZERO).value;
             crossed_at = Some((f, here, (here - next_door).norm()));
             break;
@@ -427,7 +430,9 @@ fn a_crossing_generates_the_place_it_arrives_at() {
         w.stats.crossings_sideways,
         w.stats.crossings_generated
     );
-    assert_ne!(arrived, forest, "it never left");
+    // Forest and patch overlap and are of one gas, so once the patch is a place it is one place
+    // with the forest: it may have been made, arrived at and joined in the one frame.
+    assert!(arrived != forest || w.stats.merges == 1, "it never left");
     assert_ne!(arrived, planet, "it became a direct child of the planet, which D16 forbids");
     assert_eq!(w.tree.nodes[arrived.get()].parent, planet, "it should be inside the planet's other patch");
     assert_eq!(w.stats.crossings_sideways, 1, "this is the sideways case");
