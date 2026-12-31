@@ -22,6 +22,7 @@ fn world(n: usize, gas: f64, frame: f64) -> (World, NodeIdx, NodeIdx, Vec<NodeId
     w.pace_fixed(frame);
     let s = w.tree.root;
     w.tree.refine(s);
+    (w.tree.nodes[s.get()].bodies[0].pos, w.tree.nodes[s.get()].bodies[0].vel) = (Vec3::ZERO, Vec3::ZERO);
     let star = w.tree.promote(s, 0, spec);
     let m = 5.97e24;
     let e = w.tree.place(s, Body { pos: v3(AU, 0.0, 0.0), vel: v3(0.0, (G * (SUN + m) / AU).sqrt(), 0.0), mass: m, radius: 6.37e6, temperature: 280.0, composition: Composition::crustal(), ..Default::default() }, spec);
@@ -136,4 +137,52 @@ fn a_disc_is_told_to_who_looks() {
     assert_eq!(d.len(), 12);
     let d = d.iter().find(|d| d.inner == ring.place.inner).unwrap();
     assert_eq!((d.gas, d.thickness, d.grains.len(), d.span), (ring.gas, ring.thickness(w.tree.nodes[star.get()].matter.mass), 3, std::f64::consts::TAU));
+}
+
+/// A rock goes round faster than the gas, which is held up in part by what presses from
+/// within, and is dragged in: at what the force on it says. A big planet is not, to speak of.
+#[test]
+fn a_rock_is_dragged_in() {
+    let go = |radius: f64, years: f64, lean: f64| {
+        let (mut w, star, e, rings) = world(40, 17_000.0, 5.0 * DAY);
+        let mass = 4.0 / 3.0 * std::f64::consts::PI * radius.powi(3) * 3000.0;
+        let ring = rings.iter().map(|c| w.tree.nodes[c.get()].disc.as_ref().unwrap().ring.clone()).find(|r| r.place.inner < AU && r.place.outer > AU).unwrap();
+        // The gas within its orbit holds it as well.
+        let holds = SUN + rings.iter().map(|c| { let r = &w.tree.nodes[c.get()].disc.as_ref().unwrap().ring; (r.gas + r.grains.iter().map(|g| g.mass).sum::<f64>()) * r.place.area() * phys::disc::share_within(r.place.inner, r.place.outer, AU) }).sum::<f64>();
+        let speed = (G * holds / AU).sqrt();
+        {
+            // It was an Earth, and the world is told that it is not.
+            let n = &mut w.tree.nodes[e.get()];
+            n.matter = Matter::neutral(mass, radius, 280.0, Composition::crustal());
+            n.motion.velocity = v3(0.0, speed * lean.cos(), speed * lean.sin());
+            w.tree.sync_children(w.tree.root);
+        }
+        let orbit = |w: &World| {
+            let (a, b) = (&w.tree.nodes[e.get()].motion, &w.tree.nodes[star.get()].motion);
+            let (x, v) = (a.offset - b.offset, a.velocity - b.velocity);
+            let tilt = x.cross(v).unit();
+            (1.0 / (2.0 / x.norm() - v.norm2() / (G * holds)), (1.0 - tilt.z * tilt.z).max(0.0).sqrt())
+        };
+        // The disc's pull makes the orbit's size swing a little; so it is taken at whole years.
+        let was = (w.tree.total_conserved(), orbit(&w));
+        let frames = (years * 365.25 / 5.0).round();
+        for _ in 0..frames as usize { w.step_frame(50_000.0); }
+        let (now, is) = (w.tree.total_conserved(), orbit(&w));
+        let slow = -w.tree.nodes[rings[16].get()].disc.as_ref().unwrap().ring.around;
+        let (f, _) = phys::disc::drag_on_rock(ring.density(SUN, 0.0), ring.warmth(), ring.viscosity(), radius, slow);
+        let should = 2.0 * f / mass * (AU.powi(3) / (G * SUN)).sqrt() * w.time;
+        let gone = (now.angular_momentum - was.0.angular_momentum).norm() / was.0.angular_momentum.norm();
+        println!("{radius} m: {:.5} to {:.5} AU, in by {:.3e} AU in {years} years, {:.3e} AU by {slow:.0} m/s of wind; leant {:.4}, now {:.4}; turning {gone:.0e}; {:?}", was.1.0 / AU, is.0 / AU, (was.1.0 - is.0) / AU, should / AU, was.1.1, is.1, w.stand_ins());
+        assert!(gone < 1e-13);
+        ((was.1.0 - is.0) / AU, should / AU, is.1, w)
+    };
+    let (gone, should, _, mut w) = go(20.0, 20.0, 0.0);
+    assert!((gone / should - 1.0).abs() < 0.15, "{gone} for {should}");
+    assert_eq!(w.stand_ins(), vec![phys::disc::StandIn::RockDrag]);
+    // And it says so after a save.
+    let b = World::from_snapshot(phys::persist::decode(&phys::persist::encode(w.view())).unwrap(), 20.0);
+    assert_eq!(b.stand_ins(), w.stand_ins());
+    // One that leans is brought down into the gas.
+    let (_, _, lean, _) = go(20.0, 20.0, 0.02);
+    assert!(lean < 0.019, "{lean}");
 }

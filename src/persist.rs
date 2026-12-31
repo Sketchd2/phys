@@ -1435,6 +1435,7 @@ pub struct Snapshot {
     pub pace_mode: crate::engine::PaceMode,
     /// `FrameBudget::stated_us`: an experiment's frame.
     pub stated_us: Option<f64>,
+    pub stood_in: u32,
     pub labour_rate: f64,
     pub rejected_growth_steps: u64,
     pub environments: HashMap<EntityId, Environment>,
@@ -1469,6 +1470,8 @@ pub struct WorldView<'a> {
     pub pace_mode: crate::engine::PaceMode,
     /// `FrameBudget::stated_us`: an experiment's frame.
     pub stated_us: Option<f64>,
+    /// Which numbers stood in for laws in it: [`crate::disc::StandIn`].
+    pub stood_in: u32,
     pub labour_rate: f64,
     pub rejected_growth_steps: u64,
     pub environments: &'a HashMap<EntityId, Environment>,
@@ -1491,6 +1494,7 @@ impl Snapshot {
             paced_to: self.paced_to,
             pace_mode: self.pace_mode,
             stated_us: self.stated_us,
+            stood_in: self.stood_in,
             labour_rate: self.labour_rate,
             rejected_growth_steps: self.rejected_growth_steps,
             environments: &self.environments,
@@ -1566,6 +1570,7 @@ pub fn encode(s: WorldView<'_>) -> Vec<u8> {
     w.u32(s.paced_to.0);
     w.bool(s.pace_mode == crate::engine::PaceMode::Fixed);
     w.f64(s.stated_us.unwrap_or(0.0));
+    w.u32(s.stood_in);
     w.f64(s.labour_rate);
     w.u64(s.rejected_growth_steps);
 
@@ -1703,6 +1708,7 @@ pub fn decode(bytes: &[u8]) -> Result<Snapshot> {
         crate::engine::PaceMode::Follow
     };
     let stated_us = Some(r.f64()?).filter(|us| *us > 0.0);
+    let stood_in = r.u32()?;
     let labour_rate = r.f64()?;
     let rejected_growth_steps = r.u64()?;
 
@@ -1764,6 +1770,7 @@ pub fn decode(bytes: &[u8]) -> Result<Snapshot> {
         paced_to,
         pace_mode,
         stated_us,
+        stood_in,
         labour_rate,
         rejected_growth_steps,
         environments,
