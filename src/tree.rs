@@ -2172,6 +2172,11 @@ impl Tree {
         self.field_at(idx, local, true) + self.own_interior(idx, local)
     }
 
+    /// The pull at a point in a node of all that the node lies in, and none of its own. Root-aligned.
+    pub fn pull_from_outside(&self, idx: NodeIdx, local: Vec3) -> Vec3 {
+        if self.nodes[idx.get()].parent.is_none() { Vec3::ZERO } else { self.field_at(idx, local, false) }
+    }
+
     /// A ball's own pull at a point inside or around it, by its interior law;
     /// nothing for anything that is a piece of something.
     fn own_interior(&self, idx: NodeIdx, local: Vec3) -> Vec3 {
@@ -3233,7 +3238,10 @@ impl Tree {
         let r2 = crate::math::det_sum_by(count, &|k| {
             n.bodies[k].mass * (n.bodies[k].pos - com).norm2()
         }) / mass;
-        let radius = (r2.max(0.0).sqrt() * crate::state::RMS_TO_RADIUS).max(1e-30);
+        // And no smaller than the largest thing in it. Places are weighed by mass, so a star with a rock
+        // going round it measured metres, was taken for a thing of that size, and let the rock go.
+        let widest = n.bodies.iter().filter(|b| b.mass > 0.0).map(|b| b.radius).fold(1e-30, f64::max);
+        let radius = (r2.max(0.0).sqrt() * crate::state::RMS_TO_RADIUS).max(widest);
         if radius != n.matter.radius {
             self.nodes[i.get()].matter.radius = radius;
         }

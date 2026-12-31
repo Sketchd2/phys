@@ -569,6 +569,8 @@ pub struct World {
     pub labour_rate: f64,
     /// Growth steps refused because their transaction did not balance.
     pub rejected_growth_steps: u64,
+    /// Which numbers stood in for laws in it, ever: [`World::stand_ins`].
+    pub(crate) stood_in: u32,
     /// Per-node environment overrides, keyed by path so they survive the node
     /// being coarsened and rebuilt.
     pub environments: HashMap<EntityId, crate::morph::Environment>,
@@ -631,6 +633,7 @@ impl World {
             gpu: false,
             labour_rate: 0.0,
             rejected_growth_steps: 0,
+            stood_in: 0,
             environments: HashMap::new(),
             substances: crate::chem::Registry::new(),
             shaking: Vec::new(),
@@ -689,6 +692,7 @@ impl World {
             stated_us: self.budget.stated_us,
             labour_rate: self.labour_rate,
             rejected_growth_steps: self.rejected_growth_steps,
+            stood_in: self.stood_in,
             environments: &self.environments,
             identities: &self.identities,
             next_entity: self.next_entity,
@@ -746,6 +750,7 @@ impl World {
         w.budget.stated_us = s.stated_us;
         w.labour_rate = s.labour_rate;
         w.rejected_growth_steps = s.rejected_growth_steps;
+        w.stood_in = s.stood_in;
         w.environments = s.environments;
         w.identities = s.identities;
         w.next_entity = s.next_entity.max(1);
@@ -3251,12 +3256,16 @@ impl World {
         // shares the pushes its planet's contents take (`take_wrench`), which
         // keeps it moving with them from where it was made: at their centre of
         // mass, at their velocity (`Tree::withdraw`).
+        //
+        // Nor what goes round it at a size where the solve is of things that touch: it touches
+        // nothing here, and is carried by its orbit (`rounds.rs`).
+        let clear = if matches!(solvers::for_tier(self.tree.nodes[idx.get()].tier), SolverKind::Hydro) { self.goers_in(idx) } else { Vec::new() };
         let fluid_slots: Vec<(usize, crate::state::Body)> = {
             let n = &self.tree.nodes[idx.get()];
             (0..n.bodies.len())
                 .filter(|&k| {
                     let c = n.child_of(k);
-                    !c.is_none() && self.tree.nodes[c.get()].alive && self.tree.nodes[c.get()].carries_fluid()
+                    clear.contains(&k) || !c.is_none() && self.tree.nodes[c.get()].alive && self.tree.nodes[c.get()].carries_fluid()
                 })
                 .map(|k| (k, n.bodies[k]))
                 .collect()
@@ -3502,6 +3511,9 @@ impl World {
         } else if rigid {
             // Nothing inside it to integrate, and the whole span covered.
             solvers::SolveReport { dt_used: dt, ..Default::default() }
+        } else if whole {
+            // One thing and what goes round it, none touching: whatever their size, only pull acts.
+            crate::rounds::whole(bodies, dt)
         } else {
             match solvers::for_tier(tier) {
             SolverKind::Gravity | SolverKind::GravityHydro => {
@@ -3534,9 +3546,7 @@ impl World {
                     pressed = n > 1 && sum > 0.0;
                     solvers::gas::REACH * sum / n.max(1) as f64
                 };
-                if whole {
-                    crate::rounds::whole(bodies, dt)
-                } else {
+                {
                     let was = crate::rounds::rest(bodies, &goers);
                     let report = if pressed {
                         let h = reach;
