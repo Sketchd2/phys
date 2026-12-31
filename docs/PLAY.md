@@ -6000,7 +6000,9 @@ the start of the phase, ahead of the renderer**. In order:
    node to affect each other. We already have code to handle objects leaving a
    node, so that should help too".* *Why:* the discs of the planet runs are one
    list of rocks. In 102 s of computing 100 rocks went 8,227 years, 300 went 202 and
-   1,000 went 4, most of it on hits and near misses.
+   1,000 went 4. Not on hits, as was first thought: with none worked out 300 rocks
+   go no faster, for the zones in which a close pair takes small steps are so wide at
+   a step of four days that they chain, and all of them go at the quickest pair's.
    *What it is:* each node says when the next thing in it is due (two of its rocks
    near enough to matter) and when it will itself be near enough to another node
    for either to feel it; until then it is carried in closed form, and nothing is
@@ -6018,6 +6020,16 @@ the start of the phase, ahead of the renderer**. In order:
    are left, their masses and orbits and the energy's drift, over several draws,
    since no two runs of a disc agree rock by rock; and the years a second at 100,
    300 and 1,000 rocks.
+   *Measured first* (the planet session, the same day, 2.5 Earths between 0.7 and
+   1.0 AU): **a foretold meeting stays true for about a year**, for rocks so heavy
+   bend each other's orbits by a pair's own hold within one to three; so what is
+   due is foretold anew every long step, and lighter rocks should hold longer. And
+   **who belongs together is a band round the star** past some years, nine tenths of
+   the pairs that met having begun within 6 to 10 holds of each other in distance
+   and anywhere in angle; within a year it is neighbours. *The order from that:* the
+   solver picks its long step by what it costs (five times faster at 300 already);
+   each close pair at its own pace; bands as nodes; and a close group as a node for
+   as long as it is one.
 
 16. **Each rock of a disc is made of what condensed where it formed.** *The owner to
    the planet session, 2026-12-31: "can they have different compositions, like a
