@@ -36,6 +36,18 @@ Freezing of a mixture is two curves, where it begins and where it ends, and both
 **6. Strength.** The stiffness of each crystal, by straining it on the law, with some strains asked of the electrons. `Material` today takes stiffness from the energy that holds the solid together; these would be
 stored in its place for metals. Cast metal is grains lying every way, so their mean is stored. **What tin does to strength has no law in the engine** (question 4).
 
+*A set of boxes, the seams between grains among them* (the owner, 31 December: "For metals, a simple repeating box may be insufficient. We may need to figure out how the forces work where two grains meet", then "a set of boxes ... and tile them", and to the set below: "Add those to the metal strength step"):
+
+| box | gives |
+|---|---|
+| pure copper; pure tin; copper with tin in it | the inside of a grain: stiffness, and how hard it is for one half to slide over the other |
+| a copper-copper seam | what a seam costs, and what it takes to pull it open or slide it |
+| the same seam with tin in it | whether tin gathers there, and whether that makes the seam stronger or weaker |
+
+What is tiled is what the boxes teach and not the boxes: atoms at the edge of a solved box have felt only that box again. So the electrons are asked of boxes small enough to solve, seams among them; the network taught by those runs boxes of hundreds of atoms or more; and what is stored is one rule for the inside of a grain and one for a seam,
+of which the engine makes a real thing with no atoms at all. A box that repeats holds two seams, as far apart as it takes for neither to feel the other. The angles between grains are drawn and not picked, and how large a box must be is found by widening it until the answer stands still. After the crystals are found.
+Some 20 to 30 more solves a metal, a guess; one seam is timed first, for it may not fit the helpers' two hours. A seam between copper and tin themselves (tinned or soldered copper) is not in it.
+
 **7. Conduction.** The levels about the Fermi energy on many waves (`denser` gives them), and how fast an electron is scattered, by atoms moved as heat moves them and by tin in copper's places. From these the resistivity, and the electrons' heat with it.
 In cold copper an electron goes a hundred atoms or more between scatterings, far past any cell here, so the crystal is done by rates; in the liquid and in bronze it goes a few atoms, and there the cell itself can be asked. The two must agree on hot copper, which both can do. *To be built:* both.
 
