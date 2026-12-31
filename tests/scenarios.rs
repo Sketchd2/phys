@@ -212,7 +212,12 @@ fn stepping_does_not_heat_a_node() {
                 .map(|b| b.vel.norm())
                 .fold(0.0f64, f64::max)
         };
-        let before = speed(&world);
+        // A gas is drawn at rest with its heat in it, and let go it has that to go by: the speed all of
+        // it would give, were it all motion.
+        let before = {
+            let m = &world.tree.nodes[cur.get()].matter;
+            speed(&world).max((2.0 * m.internal_energy.max(0.0) / m.mass.max(1e-300)).sqrt())
+        };
         let mut worst_drift = 0.0f64;
         for _ in 0..200 {
             let dt = world.node_dt(cur);

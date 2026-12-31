@@ -46,6 +46,9 @@ fn a_turning_planet(at: Vec3, velocity: Vec3) -> (World, NodeIdx, NodeIdx, NodeI
     {
         let n = &mut w.tree.nodes[planet.get()];
         n.matter = Matter::neutral(EARTH_MASS, EARTH_RADIUS, 290.0, Composition::primordial());
+        // Held together by its own gravity, which `Matter::neutral` does not state.
+        let held = G * EARTH_MASS * EARTH_MASS / EARTH_RADIUS;
+        (n.matter.internal_energy, n.matter.gravitational_binding) = (0.3 * held, -0.6 * held);
         n.matter.spin = v3(0.0, 0.0, std::f64::consts::TAU / DAY * n.matter.moment_of_inertia());
         n.spec.count = 8;
         n.motion.offset = v3(AU, 0.0, 0.0);

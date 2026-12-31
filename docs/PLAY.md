@@ -6234,6 +6234,11 @@ the start of the phase, ahead of the renderer**. In order:
    together. *Held against:* a ball that should stand still stands, pressure that pushes
    out no more than it is given, one gas in a small node and a large one answering alike.
    *Order:* now, by December; giants (item 20) stand on it.
+   *Done the same day* (`solvers::gas`, `Matter::is_pressing_gas`, `sampler::parcels_press`,
+   `tests/gas.rs`): the ball stands, 0.66 to 0.97 of its size over the run with its energy
+   kept to some 0.3 per cent; the same gas in a node of 5 km and one of 15 answers alike to
+   1 per cent. What nobody described counts as a gas, so rock that is meant as rock is to
+   say so. The rocket's test passes on however little of a frame it is given.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->

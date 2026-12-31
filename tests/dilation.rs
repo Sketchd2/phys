@@ -263,6 +263,8 @@ fn a_bubble_is_lifted_by_setting_it_back_to_one() {
 fn a_bubble_makes_a_node_proportionately_late() {
     let mut w = a_world();
     let d = deep(&mut w);
+    // Once solved, so that its pull and its pressure have been weighed: till then it is due at once.
+    w.step_frame(20_000.0);
     let horizon = w.tree.nodes[d.get()].last_solved + 1.0;
 
     let plain = w.lateness(d, horizon);

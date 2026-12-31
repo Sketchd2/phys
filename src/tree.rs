@@ -720,7 +720,10 @@ impl Tree {
             (0..bodies.len()).any(|k| t.joints.get(k).map(|j| j.radius <= 0.0).unwrap_or(true))
         });
         let n = &mut self.nodes[i.get()];
-        n.unrest = if n.gravity != Vec3::ZERO && loose == Some(true) { f64::INFINITY } else { 0.0 };
+        // And a gas is drawn at rest, with its pull and its pressure not yet weighed
+        // against each other.
+        let gas = crate::sampler::parcels_press(&n.matter, &n.spec);
+        n.unrest = if gas || (n.gravity != Vec3::ZERO && loose == Some(true)) { f64::INFINITY } else { 0.0 };
         n.bodies = bodies;
         n.topology = topo;
         n.potential = report.potential;
@@ -2712,6 +2715,33 @@ impl Tree {
                 let (ra, rb) = (find(&mut label, a), find(&mut label, b));
                 if ra != rb {
                     label[ra.max(rb)] = ra.min(rb);
+                }
+            }
+        }
+        // **A gas is one where it presses.** Its parcels are samples of one thing and not
+        // things of their own: two that push on one another are together, however few there are
+        // to fill the room between. Asked by the resolution alone, a planet at rest in eight
+        // parcels was two regions whenever a gap opened among them, and came apart.
+        let node = &self.nodes[i.get()];
+        if crate::sampler::parcels_press(&node.matter, &node.spec) {
+            let parcels: Vec<(usize, Vec3, f64)> = (0..n)
+                .filter_map(|x| match nb.occupants()[x] {
+                    crate::neighbourhood::Occupant::Body(k) => node.bodies.get(k as usize).map(|b| (x, b.pos, b.radius)),
+                    _ => None,
+                })
+                .collect();
+            let reach = 2.0 * crate::solvers::gas::REACH * parcels.iter().map(|p| p.2).sum::<f64>() / parcels.len().max(1) as f64;
+            if reach > 0.0 {
+                let grid = crate::neighbourhood::NeighbourGrid::of_points(parcels.iter().map(|p| p.1), reach);
+                let mut near = Vec::new();
+                for (a, p) in parcels.iter().enumerate() {
+                    grid.neighbours(p.1, &mut near);
+                    for &b in near.iter().filter(|b| **b as usize > a && (parcels[**b as usize].1 - p.1).norm() < reach) {
+                        let (ra, rb) = (find(&mut label, p.0), find(&mut label, parcels[b as usize].0));
+                        if ra != rb {
+                            label[ra.max(rb)] = ra.min(rb);
+                        }
+                    }
                 }
             }
         }
