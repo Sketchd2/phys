@@ -1,0 +1,4 @@
+group p120 molecules 2 basis top2 functions 206
+part 01 converged true hf -112.4117926827 mp2 -0.4404949085 same-spin -0.1012629859 seconds 27.3 1.2
+part 1 converged true hf -56.2028653652 mp2 -0.2223400301 same-spin -0.0508497263 seconds 7.8 0.7
+part 0 converged true hf -56.2083738603 mp2 -0.2178534212 same-spin -0.0502484115 seconds 8.2 0.6

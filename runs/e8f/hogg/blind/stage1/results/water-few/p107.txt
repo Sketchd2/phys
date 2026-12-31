@@ -1,0 +1,4 @@
+group p107 molecules 2 basis top2 functions 168
+part 01 converged true hf -152.1099068236 mp2 -0.4687321750 ccsd -0.4812625432 triples -0.0134280472 settled true in 11 among 75 seconds 14.0 18.7
+part 1 converged true hf -76.0573450940 mp2 -0.2358405695 ccsd -0.2420325422 triples -0.0068181823 settled true in 7 among 37 seconds 5.3 5.1
+part 0 converged true hf -76.0554233048 mp2 -0.2320127632 ccsd -0.2383724790 triples -0.0064651086 settled true in 11 among 37 seconds 5.9 5.8
