@@ -2092,6 +2092,9 @@ impl crate::engine::World {
             let (base, density, height) = self.atmosphere_of(n.parent)?;
             return Some(Described::Air(AirView { base, density, height }));
         }
+        if let Some(d) = n.disc.as_ref() {
+            return Some(Described::Disc(self.disc_view(idx, d)));
+        }
         let t = self.ground_rule(idx)?;
         Some(Described::Ground(GroundView {
             sphere: t.sphere,

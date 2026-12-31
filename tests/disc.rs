@@ -141,20 +141,26 @@ fn grains_drift_in_and_the_gas_out() {
     assert!((r.grains[0].inward - 1.0).abs() < 1e-6);
 }
 
-/// Carried over many rings nothing is lost, and what falls in fell from somewhere.
+/// Carried over many rings nothing is lost, what falls in fell from somewhere, and the
+/// gas has the turning.
 #[test]
 fn grains_are_carried_and_counted() {
     let mut b = disc(45, 0.3, 30.0);
     for r in &mut b { r.grains = vec![Grains { size: 1e-3, density: 1600.0, mass: 0.01 * r.gas, inward: 0.0, around: 0.0 }]; }
-    let all = |b: &[Ring]| b.iter().map(|r| r.grains[0].mass * r.place.area()).sum::<f64>();
-    let (was, mut lost) = (all(&b), 0.0);
+    let all = |b: &[Ring]| b.iter().fold((0.0, 0.0), |(m, l), r| (m + r.weight(), l + r.weight() * (G * SUN * r.place.at()).sqrt()));
+    let dust = |b: &[Ring]| b.iter().map(|r| r.grains[0].mass * r.place.area()).sum::<f64>();
+    let (was, had, (mut m, mut l)) = (all(&b), dust(&b), (0.0, 0.0));
     for _ in 0..200 {
         let w = headwind(SUN, &b);
         for (r, w) in b.iter_mut().zip(&w) { r.inward = 0.0; drift(SUN, r, *w); }
-        lost += carry_grains(&mut b, 1000.0 * YEAR);
+        let left = carry_grains(SUN, &mut b, 1000.0 * YEAR);
+        m += left.mass;
+        l += left.turning;
     }
-    println!("millimetre grains, 200,000 years: {:.3} of them in the star, {:.1e} unaccounted for", lost / was, (all(&b) + lost) / was - 1.0);
-    assert!(((all(&b) + lost) / was - 1.0).abs() < 1e-12 && lost > 0.0 && b.iter().all(|r| r.grains[0].mass >= 0.0));
+    let now = all(&b);
+    println!("millimetre grains, 200,000 years: {:.3} of them in the star, {:.1e} of the mass and {:.1e} of the turning unaccounted for", m / had, (now.0 + m) / was.0 - 1.0, (now.1 + l) / was.1 - 1.0);
+    assert!(((now.0 + m) / was.0 - 1.0).abs() < 1e-12 && ((now.1 + l) / was.1 - 1.0).abs() < 1e-12);
+    assert!(((dust(&b) + m) / had - 1.0).abs() < 1e-12 && m > 0.0 && b.iter().all(|r| r.grains[0].mass >= 0.0 && r.gas > 0.0));
 }
 
 /// Drag at its ends, and across the seam in its own arithmetic.

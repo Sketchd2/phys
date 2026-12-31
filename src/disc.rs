@@ -10,9 +10,17 @@
 //! * **Drag where the flow past a ball breaks up** ([`drag`] says `None`).
 //! * **The disc's own weight** on itself: a tenth of the star's or less.
 //! * How grains lie in the layer: here they are mixed through it.
+//!
+//! **In a world** each ring is a node ([`Piece`]), as a sea or an air is: a child of
+//! what holds the star, centred on it and going where it goes.
 
 use crate::induction::erf;
+use crate::engine::World;
+use crate::ids::NodeIdx;
+use crate::math::Vec3;
+use crate::state::{Body, Composition, Matter};
 use crate::units::{G, K_B};
+use crate::wire::{Reader, Result, Writer};
 use std::f64::consts::PI;
 
 /// Where a node lies when it is a piece of a disc. It goes round with its ring.
@@ -70,8 +78,13 @@ pub struct Ring {
 }
 
 impl Ring {
+    /// kg of gas.
     pub fn mass(&self) -> f64 {
         self.gas * self.place.area()
+    }
+    /// kg of gas and grains.
+    pub fn weight(&self) -> f64 {
+        (self.gas + self.grains.iter().map(|g| g.mass).sum::<f64>()) * self.place.area()
     }
     /// How fast its molecules go in one direction, m/s: `sqrt(k T / m)`.
     pub fn warmth(&self) -> f64 {
@@ -215,38 +228,70 @@ pub fn drift(star: f64, ring: &mut Ring, headwind: f64) {
 }
 
 /// Grains carried from ring to ring at the speeds they have, for `dt`: what
-/// crosses an edge comes from the side it leaves. Returns what the star got, kg.
-/// Steps are cut so that no ring gives more than half of what it has.
-pub fn carry_grains(rings: &mut [Ring], dt: f64) -> f64 {
+/// crosses an edge comes from the side it leaves. Steps are cut so that no ring gives
+/// more than half of what it has.
+///
+/// **Gas goes the other way across the same edge, as much of it**: a round orbit further in has less
+/// turning, and the gas is what takes it. So what a ring weighs and what turning it has
+/// stay as they were. Grains lost to the star leave turning over, which lifts gas across the
+/// next edge out. Where there is no gas to go the other way, the grains stay.
+pub fn carry_grains(star: f64, rings: &mut [Ring], dt: f64) -> Left {
+    let n = rings.len();
     let sizes = rings.iter().map(|r| r.grains.len()).max().unwrap_or(0);
-    let mut lost = 0.0;
+    let mut left = Left::default();
+    if n == 0 || !(dt > 0.0) {
+        return left;
+    }
+    let j: Vec<f64> = rings.iter().map(|r| turning(star, r.place.at())).collect();
+    let within = turning(star, rings[0].place.inner);
+    let area: Vec<f64> = rings.iter().map(|r| r.place.area()).collect();
     for s in 0..sizes {
-        // Kilograms a second through a metre of edge for each kilogram in the ring.
+        // Kilograms a second through an edge for each kilogram in the ring.
         let quick: Vec<f64> = rings.iter().map(|r| r.grains.get(s).map_or(0.0, |g| {
             let edge = if g.inward > 0.0 { r.place.inner } else { r.place.outer };
             g.inward * r.place.span * edge / r.place.area()
         })).collect();
-        let most = quick.iter().fold(0.0f64, |m, q| m.max(q.abs())) * dt;
-        let parts = (2.0 * most).ceil().max(1.0);
+        let mut most = quick.iter().fold(0.0f64, |m, q| m.max(q.abs()));
+        for k in 0..n {
+            let goes = rings[k].grains.get(s).map_or(0.0, |g| g.mass) * area[k] * quick[k].abs();
+            for to in [k.checked_sub(1), Some(k + 1)].into_iter().flatten().filter(|&t| t < n && rings[t].gas > 0.0) {
+                most = most.max(goes / (rings[to].gas * area[to]));
+            }
+        }
+        let parts = (2.0 * most * dt).ceil().max(1.0);
         for _ in 0..parts as u64 {
-            let went: Vec<f64> = rings.iter().zip(&quick).map(|(r, q)| r.grains.get(s).map_or(0.0, |g| g.mass * r.place.area() * q * dt / parts)).collect();
+            let went: Vec<f64> = rings.iter().zip(&quick).zip(&area).map(|((r, q), a)| r.grains.get(s).map_or(0.0, |g| g.mass * a * q * dt / parts)).collect();
             for (k, &m) in went.iter().enumerate() {
-                let to = if m > 0.0 { k.checked_sub(1) } else { Some(k + 1) };
-                match to {
-                    None => lost += m,
-                    // The outermost edge lets nothing out.
-                    Some(t) if t >= rings.len() || rings[t].grains.len() <= s => continue,
-                    Some(t) => {
-                        let area = rings[t].place.area();
-                        rings[t].grains[s].mass += m.abs() / area;
+                let much = m.abs();
+                if m > 0.0 && k == 0 {
+                    // To the star, with what a round orbit at its edge has.
+                    let over = much * (j[0] - within);
+                    let lift = if n > 1 { over / (j[1] - j[0]) } else { 0.0 };
+                    if lift * 2.0 > rings[0].gas * area[0] {
+                        continue;
                     }
+                    if n > 1 {
+                        rings[0].gas -= lift / area[0];
+                        rings[1].gas += lift / area[1];
+                    }
+                    rings[0].grains[s].mass -= much / area[0];
+                    left.mass += much;
+                    left.turning += much * if n > 1 { within } else { j[0] };
+                    continue;
                 }
-                let area = rings[k].place.area();
-                rings[k].grains[s].mass -= m.abs() / area;
+                let to = if m > 0.0 { k - 1 } else { k + 1 };
+                // The outermost edge lets nothing out.
+                if m == 0.0 || to >= n || rings[to].grains.len() <= s || !(rings[to].gas * area[to] > much) {
+                    continue;
+                }
+                rings[to].grains[s].mass += much / area[to];
+                rings[k].grains[s].mass -= much / area[k];
+                rings[to].gas -= much / area[to];
+                rings[k].gas += much / area[k];
             }
         }
     }
-    lost
+    left
 }
 
 /// Seconds in which gas brings a slow grain in the middle plane to its own speed.
@@ -287,4 +332,239 @@ pub fn drag(density: f64, warmth: f64, viscosity: f64, radius: f64, v: f64) -> O
         return Some(apart);
     }
     (2.0 * radius * v * density / viscosity <= 1.0).then_some(clings)
+}
+
+/// What makes a node a piece of a disc.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    pub ring: Ring,
+    /// Out of the disc, the way it turns about; and where angles are counted from.
+    /// In the node's own axes, which do not turn.
+    pub up: Vec3,
+    pub start: Vec3,
+    /// What the star weighed when the ring was last where it is, kg.
+    pub star: f64,
+}
+
+impl Piece {
+    pub fn put(&self, w: &mut Writer) {
+        let r = &self.ring;
+        w.vec3(self.up);
+        w.vec3(self.start);
+        w.f64(self.star);
+        for x in [r.place.inner, r.place.outer, r.place.from, r.place.span, r.gas, r.temperature, r.molecule, r.width, r.inward, r.around] {
+            w.f64(x);
+        }
+        w.seq(r.grains.len());
+        for g in &r.grains {
+            for x in [g.size, g.density, g.mass, g.inward, g.around] {
+                w.f64(x);
+            }
+        }
+    }
+
+    pub fn get(r: &mut Reader) -> Result<Piece> {
+        let (up, start, star) = (r.vec3()?, r.vec3()?, r.f64()?);
+        let place = Sector { inner: r.f64()?, outer: r.f64()?, from: r.f64()?, span: r.f64()? };
+        let (gas, temperature, molecule, width, inward, around) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+        let n = r.seq("grains", 40)?;
+        let grains = (0..n).map(|_| Ok(Grains { size: r.f64()?, density: r.f64()?, mass: r.f64()?, inward: r.f64()?, around: r.f64()? })).collect::<Result<_>>()?;
+        Ok(Piece { ring: Ring { place, gas, temperature, molecule, width, inward, around, grains }, up, start, star })
+    }
+
+    /// A star that has grown pulls harder, and what goes round it keeps its turning by
+    /// coming nearer: as one over what it weighs.
+    fn draw_in(&mut self, star: f64) {
+        let by = self.star / star;
+        self.star = star;
+        if by == 1.0 || !(by > 0.0) || !by.is_finite() {
+            return;
+        }
+        let r = &mut self.ring;
+        r.place.inner *= by;
+        r.place.outer *= by;
+        r.gas /= by * by;
+        r.grains.iter_mut().for_each(|g| g.mass /= by * by);
+    }
+
+    /// The node's matter follows from the ring: its weight, its turning, and the
+    /// energy of its going round, half of what the star's pull holds it by.
+    fn tell(&self, star: f64, m: &mut Matter) {
+        let (mass, r) = (self.ring.weight(), self.ring.place.at());
+        let by = if m.mass > 0.0 { mass / m.mass } else { 1.0 };
+        m.mass = mass;
+        m.baryon_number *= by;
+        m.lepton_number *= by;
+        m.internal_energy *= by;
+        m.radius = self.ring.place.outer;
+        m.spin = self.up.scale(mass * turning(star, r));
+        m.external_potential = -0.5 * G * star * mass / r;
+    }
+}
+
+impl World {
+    /// State a disc round the heaviest thing `parent` holds: a node for each ring. New matter, as
+    /// [`crate::tree::Tree::place`]'s is. Empty where nothing there outweighs the rest.
+    pub fn lay_disc(&mut self, parent: NodeIdx, rings: Vec<Ring>, up: Vec3, of: Composition) -> Vec<NodeIdx> {
+        self.tree.refine(parent);
+        let Some(star) = self.star_in(parent) else { return Vec::new() };
+        // A star put in the middle of a disc is not what a draw would give again.
+        self.tree.pin(parent);
+        let up = up.unit();
+        let start = if up.x.abs() < 0.9 { crate::math::v3(1.0, 0.0, 0.0) } else { crate::math::v3(0.0, 1.0, 0.0) };
+        let start = (start - up.scale(start.dot(up))).unit();
+        let spec = self.tree.nodes[parent.get()].spec;
+        rings.into_iter().map(|ring| {
+            let piece = Piece { ring, up, start, star: star.mass };
+            let mut m = Matter::neutral(piece.ring.weight(), piece.ring.place.outer, piece.ring.temperature, of);
+            let heat = m.internal_energy;
+            piece.tell(star.mass, &mut m);
+            let c = self.tree.place(parent, Body { pos: star.pos, vel: star.vel, mass: m.mass, radius: m.radius, temperature: m.temperature, composition: of, internal_energy: heat, ..Default::default() }, spec);
+            if !c.is_none() {
+                let n = &mut self.tree.nodes[c.get()];
+                (n.matter.spin, n.matter.external_potential, n.matter.internal_energy, n.matter.luminosity) = (m.spin, m.external_potential, heat, 0.0);
+                // It is not a ball that turns as one.
+                n.motion.spin_rate = Vec3::ZERO;
+                n.disc = Some(Box::new(piece));
+            }
+            c
+        }).collect()
+    }
+
+    /// What outweighs all else in a node but its gas, where that is at the node's children's instant.
+    fn star_in(&self, parent: NodeIdx) -> Option<Star> {
+        let n = &self.tree.nodes[parent.get()];
+        let child = |k: usize| Some(n.child_of(k)).filter(|c| !c.is_none() && self.tree.nodes[c.get()].alive);
+        let b: Vec<Body> = n.bodies.iter().enumerate().map(|(k, b)| Body {
+            mass: child(k).map_or(b.mass, |c| { let c = &self.tree.nodes[c.get()]; if c.disc.is_some() { 0.0 } else { c.matter.mass } }),
+            ..*b
+        }).collect();
+        let slot = if b.len() == 1 { 0 } else { crate::solvers::orbits::heavy(&b)? };
+        let node = child(slot).unwrap_or(NodeIdx::NONE);
+        let (pos, vel) = if node.is_none() {
+            // In axes that turn, a thing that goes straight does not.
+            crate::tree::carry_in(b[slot].pos, b[slot].vel, self.tree.own_turning(parent), n.carried.max(n.time) - n.time, false)
+        } else {
+            let c = &self.tree.nodes[node.get()];
+            (c.motion.offset, c.motion.velocity)
+        };
+        let radius = if node.is_none() { b[slot].radius } else { self.tree.nodes[node.get()].matter.radius };
+        (b[slot].mass > 0.0).then_some(Star { slot, node, mass: b[slot].mass, radius, pos, vel })
+    }
+
+    /// Every disc, `dt` on: each stays with its star, and its grains drift.
+    ///
+    /// Nothing here stirs gas or warms it yet: see the head of `disc.rs`.
+    pub(crate) fn flow_discs(&mut self, dt: f64) {
+        for i in 0..self.tree.nodes.len() {
+            if !self.tree.nodes[i].alive {
+                continue;
+            }
+            let mut pieces: Vec<NodeIdx> = self.tree.nodes[i].children.iter().copied().filter(|c| !c.is_none() && self.tree.nodes[c.get()].alive && self.tree.nodes[c.get()].disc.is_some()).collect();
+            if !pieces.is_empty() {
+                let inner = |c: &NodeIdx| self.tree.nodes[c.get()].disc.as_ref().map_or(0.0, |d| d.ring.place.inner);
+                pieces.sort_by(|a, b| inner(a).total_cmp(&inner(b)));
+                self.flow_disc(NodeIdx(i as u32), &pieces, dt);
+            }
+        }
+    }
+
+    fn flow_disc(&mut self, parent: NodeIdx, pieces: &[NodeIdx], dt: f64) {
+        // Back from a save, or folded away while nobody looked.
+        self.tree.refine(parent);
+        let Some(star) = self.star_in(parent) else { return };
+        for c in pieces {
+            let n = &mut self.tree.nodes[c.get()];
+            (n.motion.offset, n.motion.velocity) = (star.pos, star.vel);
+            if let Some(d) = n.disc.as_mut() {
+                d.draw_in(star.mass);
+            }
+        }
+        let mut rings: Vec<Ring> = pieces.iter().filter_map(|c| self.tree.nodes[c.get()].disc.as_ref()).map(|d| d.ring.clone()).collect();
+        let slow = headwind(star.mass, &rings);
+        for (r, w) in rings.iter_mut().zip(&slow) {
+            r.inward = 0.0;
+            drift(star.mass, r, *w);
+        }
+        let left = carry_grains(star.mass, &mut rings, dt);
+        let held = |w: &World| pieces.iter().map(|c| w.tree.nodes[c.get()].matter.external_potential).sum::<f64>();
+        let (was, warm) = (held(self), self.tree.nodes[pieces[0].get()].matter.internal_energy);
+        for (c, ring) in pieces.iter().zip(rings) {
+            let n = &mut self.tree.nodes[c.get()];
+            let Some(mut d) = n.disc.take() else { continue };
+            d.ring = ring;
+            d.tell(star.mass, &mut n.matter);
+            n.disc = Some(d);
+        }
+        if left.mass > 0.0 {
+            // What it had going round, and what it was warmed by, and what it gains by
+            // falling: that last is what the star is then bound by.
+            let first = &self.tree.nodes[pieces[0].get()];
+            let (of, up) = (first.matter.composition, first.disc.as_ref().map_or(Vec3::ZERO, |d| d.up));
+            let falls = G * star.mass * left.mass / star.radius.max(1.0);
+            let heat = was - held(self) + warm - first.matter.internal_energy + falls;
+            self.fall_in(parent, &star, left.mass, up.scale(left.turning), heat, falls, of);
+        }
+    }
+
+    /// Matter come to a star, spread over all of it.
+    fn fall_in(&mut self, parent: NodeIdx, star: &Star, mass: f64, spin: Vec3, heat: f64, bound: f64, of: Composition) {
+        let into = |b: &mut Body, share: f64, spin: Vec3, heat: f64| {
+            b.composition = Composition::blend(b.composition, b.mass, of, mass * share);
+            b.mass += mass * share;
+            b.spin += spin.scale(share);
+            b.add_heat(heat * share);
+        };
+        if star.node.is_none() {
+            let own = self.tree.facing(parent).conjugate().rotate(spin);
+            into(&mut self.tree.nodes[parent.get()].bodies[star.slot], 1.0, own, heat - bound);
+            return;
+        }
+        let own = self.tree.facing(star.node).conjugate().rotate(spin);
+        let n = &mut self.tree.nodes[star.node.get()];
+        let m = &mut n.matter;
+        m.composition = Composition::blend(m.composition, m.mass, of, mass);
+        m.mass += mass;
+        m.baryon_number += mass * of.nucleons_per_kg();
+        m.lepton_number += mass * of.nucleons_per_kg() * of.electrons_per_nucleon();
+        m.spin += spin;
+        m.gravitational_binding -= bound;
+        m.add_heat(heat);
+        // What it is drawn as, each by its share of the whole.
+        let all: f64 = n.bodies.iter().map(|b| b.mass).sum();
+        for b in n.bodies.iter_mut() {
+            let share = b.mass / all;
+            into(b, share, own, heat);
+        }
+    }
+
+    /// What a client draws a piece of a disc by.
+    pub(crate) fn disc_view(&self, idx: NodeIdx, d: &Piece) -> crate::view::DiscView {
+        let star = self.star_in(self.tree.nodes[idx.get()].parent).map_or(0.0, |s| s.mass);
+        let r = &d.ring;
+        let thickness = if star > 0.0 { r.thickness(star) } else { 0.0 };
+        crate::view::DiscView {
+            middle: Vec3::ZERO,
+            up: d.up,
+            start: d.start,
+            inner: r.place.inner,
+            outer: r.place.outer,
+            from: r.place.from,
+            span: r.place.span,
+            gas: r.gas,
+            thickness,
+            // Mixed through the gas, until how they settle is worked out.
+            grains: r.grains.iter().map(|g| crate::view::GrainsView { size: g.size, mass: g.mass, settled: thickness, of: Vec::new() }).collect(),
+        }
+    }
+}
+
+/// What a disc goes round.
+struct Star {
+    slot: usize,
+    node: NodeIdx,
+    mass: f64,
+    radius: f64,
+    pos: Vec3,
+    vel: Vec3,
 }

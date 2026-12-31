@@ -90,6 +90,8 @@ struct Middle {
     goers: Vec<(usize, NodeIdx)>,
     /// Every body, from the middle's centre: place, mass, and whether one of `members`.
     pieces: Vec<(Vec3, f64, bool)>,
+    /// Which of the bodies are gas lying round the middle, from how near it to how far.
+    gas: Vec<Option<(f64, f64)>>,
     /// The long step, where all that is not the middle goes round it.
     whole: Option<f64>,
 }
@@ -114,9 +116,17 @@ impl World {
                 b.radius = self.tree.nodes[c.get()].matter.radius;
             }
         }
-        let one = orbits::heavy(&b);
+        // Gas that lies round a star goes where the star goes and is of the middle.
+        let gas: Vec<Option<(f64, f64)>> = (0..b.len()).map(|k| child(k).and_then(|c| self.tree.nodes[c.get()].disc.as_ref()).map(|d| (d.ring.place.inner, d.ring.place.outer))).collect();
+        let any = gas.iter().any(Option::is_some);
+        let one = if any {
+            let without: Vec<Body> = b.iter().zip(&gas).map(|(b, g)| Body { mass: if g.is_some() { 0.0 } else { b.mass }, ..*b }).collect();
+            Some(orbits::heavy(&without)?)
+        } else {
+            orbits::heavy(&b)
+        };
         let members: Vec<usize> = match one {
-            Some(k) => vec![k],
+            Some(j) => (0..b.len()).filter(|&k| k == j || gas[k].is_some()).collect(),
             None => (0..b.len()).filter(|&k| loose(k).is_none()).collect(),
         };
         if one.is_none() && members.len() == b.len() {
@@ -130,7 +140,7 @@ impl World {
         }
         let sum = |f: &dyn Fn(&Body) -> Vec3| members.iter().fold(Vec3::ZERO, |s, &k| s + f(&b[k]).scale(b[k].mass / mass));
         let (at, vel) = (sum(&|b| b.pos), sum(&|b| b.vel));
-        let extent = members.iter().map(|&k| (b[k].pos - at).norm() + b[k].radius).fold(0.0, f64::max);
+        let extent = members.iter().filter(|&&k| gas[k].is_none()).map(|&k| (b[k].pos - at).norm() + b[k].radius).fold(0.0, f64::max);
         let mut is = vec![false; b.len()];
         members.iter().for_each(|&k| is[k] = true);
         let clear = |k: usize| {
@@ -139,12 +149,12 @@ impl World {
         };
         let goes: Vec<bool> = (0..b.len()).map(|k| !is[k] && clear(k)).collect();
         let goers: Vec<(usize, NodeIdx)> = (0..b.len()).filter(|&k| goes[k]).filter_map(|k| loose(k).map(|c| (k, c))).collect();
-        let whole = (one.is_some() && (0..b.len()).all(|k| is[k] || goes[k])).then(|| Orbits::of(&b, None).map(|o| o.dt)).flatten();
+        let whole = (one.is_some() && !any && (0..b.len()).all(|k| is[k] || goes[k])).then(|| Orbits::of(&b, None).map(|o| o.dt)).flatten();
         if goers.is_empty() && whole.is_none() {
             return None;
         }
         let pieces = b.iter().enumerate().map(|(k, b)| (b.pos - at, b.mass, is[k])).collect();
-        Some(Middle { mass, at, vel, extent, members, goers, pieces, whole })
+        Some(Middle { mass, at, vel, extent, members, goers, pieces, gas, whole })
     }
 
     /// Say of each child what it goes round, and of each node whether it is
@@ -229,6 +239,14 @@ impl World {
             let mut a = x.pos.scale(G * m.mass / x.pos.norm().powi(3));
             for (k, (p, mass, member)) in m.pieces.iter().enumerate() {
                 if k == slot || !(*member || m.goers.iter().all(|g| g.0 != k)) {
+                    continue;
+                }
+                if let Some((inner, outer)) = m.gas[k] {
+                    // Only what lies nearer the star pulls, as if at it: so it is exactly
+                    // for gas that thins as the distance (Mestel), and nearly for the rest.
+                    let r = x.pos.norm();
+                    let within = ((r * r - inner * inner) / (outer * outer - inner * inner)).clamp(0.0, 1.0);
+                    a -= x.pos.scale(G * mass * within / (r * r * r));
                     continue;
                 }
                 let d = *p - x.pos;

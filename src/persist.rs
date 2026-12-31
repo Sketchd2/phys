@@ -1156,6 +1156,11 @@ pub(crate) fn put_node_payload(w: &mut Writer, n: &Node) {
         }
         None => w.bool(false),
     }
+    // And the piece of a star's disc it is.
+    w.bool(n.disc.is_some());
+    if let Some(d) = &n.disc {
+        d.put(w);
+    }
 }
 
 fn put_sheet(w: &mut Writer, sheet: &Option<Box<crate::shallow::Sheet>>) {
@@ -1295,6 +1300,7 @@ pub(crate) fn get_node_payload(r: &mut Reader) -> Result<Node> {
         ocean: get_ocean(r)?,
         sheet: get_sheet(r)?,
         atmosphere: if r.bool()? { Some(crate::ocean::Atmosphere { base: r.f64()? }) } else { None },
+        disc: if r.bool()? { Some(Box::new(crate::disc::Piece::get(r)?)) } else { None },
         // Derived from the node's own contents, and regenerated on first use.
         // Storing it would be storing a derived value — the same reason
         // `last_report` is not written.
