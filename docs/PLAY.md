@@ -6067,6 +6067,28 @@ the start of the phase, ahead of the renderer**. In order:
    are found. *Order:* after items 11 to 13. Phase 12's smiths need copper, tin and
    iron to be somewhere.
 
+18. **The light that reaches a thing: its star's, by the distance and through the
+   air.** *The owner, 2026-12-31: "remove the sunlight cap, as it should be based on
+   the star and the distance, plus atmospheric scattering".*
+   *Done the same day:* no cap. There was one at the Earth's 1,400 W/m^2, so nothing
+   nearer its star than the Earth was any warmer. A bare rock now comes to 502 K at
+   0.31 AU, 447 at 0.39, 327 at 0.72, 278 at 1 and 122 at 5.2, as `T sqrt(R / 2d)` has
+   it to a tenth of a kelvin (`tests/light.rs`); and the heat balance ends a frame at
+   the temperature it radiates at, for in strong light it overshot thirtyfold.
+   *What is to do:* **the star's light on a planet's ground.** A node is lit by its
+   parent, so a patch of ground is lit by its planet's own glow and not by the star.
+   Every star the thing can see is to count, by how high it stands over the ground:
+   that is day and night, and the seasons.
+   **What the air takes from it.** Each gas scatters as Rayleigh's law has it, from
+   the polarisability of its molecules, which the electrons say (`electrons::hf`'s
+   finite fields; derived once for each gas and stored), by how many of them stand
+   over the ground (`World::atmosphere_of`) and the star's own spectrum; what is
+   scattered goes half back out and half on down, as light from the whole sky. No
+   constant fitted. A sky's colour comes out of the same numbers for Phase 7.
+   *Not in it, and part of the optics law (Phase 7):* what a gas takes up, which is
+   what keeps the Earth some 30 K warmer than its light alone would; clouds and
+   dust; and what the ground sends back.
+
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
 229), and one tree node was given room (900 -> 1100 kg); each is in its commit.

@@ -18,7 +18,7 @@ The owner, 31 December, 11:15 AEST: the two October scan tools pass over and say
 Under way:
 
 - **Tin's first 34 cells** in five shares, about 3 hours each (`turn-sn.sh N`, `claude/copper-tin` at `d1ecf7a8`, results in `runs/e8f/heavy/law/solved-sn/N.txt`): 1 on helper 5 since 11:30 AEST, then 2 on helper 2, 3 on 6, 4 on 4, 5 on 1, each when its copper or curve cells are done.
-- **The frame timing's mending and the experiment mode** are on the local branch `experiment` and merged when the whole suite has passed on it (`suite3` in the scratchpad, begun 11:55 AEST). The suite on slanted boxes passed: 814, and the three known failures.
+- **The frame timing's mending and the experiment mode are merged** (`443135e3`, 31 December, 12:45 AEST; 816 passed and the known failures). **Light without a cap** and Pebble's electrons' solver with slanted boxes are on the local branch `light` (scratchpad's `light`), the whole suite on it since 12:47 (`suite4`). Then the star's light on the ground and what the air scatters (PLAY.md item 18; December's).
 - **Plumb** makes the threes cheaper before sharing out: lists expected 15:30 to 17:30 AEST. **Pebble**: slow hits, then the electrons' solver with slanted boxes, then the orbit solver's missing parts.
 
 - **Bell's `claude/copper-tin` (to `1e4c1c2c`) and Pebble's `claude/orbits` (to `89acfacd`) are merged and pushed** (31 December, 08:20 AEST). The whole suite on it: 800 passed, 13 passed over, 6 failed: the three known, the two October scan tools, and
