@@ -282,7 +282,8 @@ fn a_falling_limb_damages_what_it_lands_on() {
     );
     assert!(settled > 0 && world.falling().is_empty(), "{} pieces of {} never came to rest", world.falling().len(), settled + world.falling().len());
     // And they are still there.
-    assert_eq!(world.fallen().len(), settled);
+    let planet = world.tree.nodes[node.get()].parent;
+    assert_eq!(world.lying(planet).len(), settled);
 }
 
 /// Debris has to stop. A simulation that never lets go of a fallen branch
@@ -514,6 +515,7 @@ fn a_tree_that_snaps_at_the_foot_goes_over() {
     }
     let stood = w.tree.nodes[t.get()].morphology.as_ref().unwrap().built;
     let high = w.tree.nodes[t.get()].morphology.as_ref().unwrap().height();
+    let (held, weighed) = (w.tree.nodes[t.get()].matter.mass, w.tree.nodes[w.tree.nodes[t.get()].parent.get()].matter.mass);
     let wind = [weather::wind(60.0, v3(1.0, 0.0, 0.0))];
     let dt = 1.0 / 60.0;
     let mut n = 0;
@@ -539,14 +541,33 @@ fn a_tree_that_snaps_at_the_foot_goes_over() {
         }
         assert!(seconds < 60.0, "it never lay still");
     }
-    let (_, f) = &w.fallen()[0];
-    let down = f.members().iter().map(|(a, b)| a.z.max(b.z)).fold(0.0, f64::max);
-    println!("  {stood:.0} kg and {high:.1} m high went over in {:.2} s and lay still after {seconds:.1}, {down:.1} m high", over.unwrap());
+    // It is a node of its own now, beside what is left of the tree and as heavy as the wood it is; and nothing got heavier.
+    let planet = w.tree.nodes[t.get()].parent;
+    let lies = w.lying(planet);
+    assert_eq!(lies.len(), 1);
+    let n = &w.tree.nodes[lies[0].get()];
+    assert!((n.matter.mass - stood).abs() < 1e-9 * stood && (n.matter.mass + w.tree.nodes[t.get()].matter.mass - held).abs() < 1e-9 * held);
+    assert_eq!(w.tree.nodes[planet.get()].matter.mass, weighed, "the planet is heavier for a tree that fell");
+    let parts = &n.morphology.as_ref().unwrap().assembly().unwrap().parts;
+    let end = |p: &phys::state::Body, s: f64| n.motion.offset + n.motion.orientation.rotate(p.pos + p.orientation.rotate(v3(0.0, 0.0, s * p.half.z))) - w.tree.nodes[t.get()].motion.offset;
+    let ends: Vec<_> = parts.iter().flat_map(|p| [end(p, 1.0), end(p, -1.0)]).collect();
+    let (low, down) = ends.iter().fold((f64::INFINITY, 0.0f64), |(l, h), p| (l.min(p.z), h.max(p.z)));
+    let along = ends.iter().map(|p| p.x).fold(0.0, f64::max);
+    println!("  {stood:.0} kg and {high:.1} m high went over in {:.2} s and lay still after {seconds:.1}: {} parts, {down:.1} m high", over.unwrap(), parts.len());
     assert!((0.5..4.0).contains(&over.unwrap()), "a tree takes a second or two to go over");
-    assert!(down < 0.6 * high && f.at.x > 1.0, "it lies {down} m high at {:?}", f.at);
-    // And it stays there when the detail of what stood is let go.
-    w.tree.coarsen(t);
-    assert_eq!(w.fallen().len(), 1);
+    assert!(down < 0.6 * high && low > -1e-6 && along > 0.8 * high, "it lies from {low} to {down} m high, and as far as {along}");
+
+    let (n_at, n_mass) = (n.motion.offset, n.matter.mass);
+
+    // And it is there when the world is saved and read back, where it was, to the last bit.
+    let bytes = phys::persist::encode(w.view());
+    let back = World::from_snapshot(phys::persist::decode(&bytes).unwrap(), 20.0);
+    let planet = back.tree.nodes[t.get()].parent;
+    let again = back.lying(planet);
+    assert_eq!(again.len(), 1, "it was lost in the save");
+    let m = &back.tree.nodes[again[0].get()];
+    assert_eq!((m.motion.offset, m.matter.mass), (n_at, n_mass));
+    println!("  the save is {} bytes with it", bytes.len());
 }
 
 /// What a tree has left is where it was: a limb's loss does not make the rest of it smaller.

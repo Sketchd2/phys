@@ -22,7 +22,7 @@ use crate::math::{v3, Vec3};
 use crate::morph::{Environment, Program};
 use crate::solvers::fall::foot_of;
 use crate::solvers::structure::{self as st, LoadField, Mechanism};
-use crate::state::{BodyKind, Matter};
+use crate::state::{Body, BodyKind, Matter};
 use crate::units::{Tier, YEAR};
 use crate::state::Composition;
 
@@ -70,24 +70,34 @@ fn session() -> &'static mut Session {
     }
 }
 
-/// A planet of the Earth's mass and radius for a page's structures to stand on,
-/// with `count` places on it.
+/// A planet of the Earth's mass and radius for a page's structures to stand on.
 ///
 /// They used to be promoted straight out of the galaxy, which was right while
 /// their weight was the constant `G_EARTH`. Once weight was derived from what a
 /// thing is inside (`docs/PLAY.md` D6), they weighed nothing: utilisation read
 /// 0.000 under any growth, and a 50 m/s wind broke nothing in twenty trees.
-fn ground(world: &mut World, count: usize) -> NodeIdx {
+fn ground(world: &mut World) -> NodeIdx {
     let root = world.tree.root;
     world.tree.refine(root);
     let planet = world.tree.promote(root, 7, default_spec(Tier::Planetary));
     let n = &mut world.tree.nodes[planet.get()];
     n.matter = Matter::neutral(EARTH_MASS, EARTH_RADIUS, 290.0, Composition::crustal());
-    n.spec.count = count.max(8);
+    n.spec.count = 8;
     // Rock, and not a gas that nobody described (`Matter::is_pressing_gas`).
     n.spec.kind = BodyKind::Grain;
     world.tree.refine(planet);
     planet
+}
+
+/// Ground and air for something to grow out of, on the planet at `x`, `y` from the top of it.
+///
+/// Put there beside what the planet is made of, and not made of one of its pieces: an eighth of an Earth turned into a tree
+/// left the planet that much lighter at the first save, and the tree was drawn again in a weaker pull with thinner limbs.
+fn plot(world: &mut World, planet: NodeIdx, x: f64, y: f64, mass: f64, of: Composition) -> NodeIdx {
+    let body = Body { pos: v3(x, y, EARTH_RADIUS), mass, radius: 6.0, temperature: 291.0, composition: of, kind: BodyKind::GasParcel, ..Body::default() };
+    let node = world.tree.place(planet, body, default_spec(Tier::Continuum));
+    world.tree.nodes[node.get()].matter = Matter::neutral(mass, 6.0, 291.0, of);
+    node
 }
 
 const EARTH_MASS: f64 = 5.972e24;
@@ -97,8 +107,7 @@ const EARTH_RADIUS: f64 = 6.371e6;
 #[unsafe(no_mangle)]
 pub extern "C" fn create(seed: u32, program: u32, reservoir_kg: f32, budget: u32) {
     let mut world = World::new(galaxy(seed as u64 | 0x5EED_0000, 1e9), 20.0);
-    let planet = ground(&mut world, 1);
-    let node = world.tree.promote(planet, 0, default_spec(Tier::Continuum));
+    let planet = ground(&mut world);
     let prog = match program {
         1 => Program::Coral,
         2 => Program::Tower,
@@ -107,16 +116,12 @@ pub extern "C" fn create(seed: u32, program: u32, reservoir_kg: f32, budget: u32
         5 => Program::Settlement,
         _ => Program::Tree,
     };
-    {
-        let n = &mut world.tree.nodes[node.get()];
-        n.matter = Matter::neutral(reservoir_kg as f64, 6.0, 291.0, match prog {
-            Program::Tree | Program::Coral => Composition::organic(),
-            _ => Composition::crustal(),
-        });
-        n.spec.count = budget as usize;
-        n.motion.offset = v3(0.0, 0.0, EARTH_RADIUS);
-        n.motion.velocity = Vec3::ZERO;
-    }
+    let of = match prog {
+        Program::Tree | Program::Coral => Composition::organic(),
+        _ => Composition::crustal(),
+    };
+    let node = plot(&mut world, planet, 0.0, 0.0, reservoir_kg as f64, of);
+    world.tree.nodes[node.get()].spec.count = budget as usize;
     // The environment override is what the node actually grows in, so a
     // planned structure's labour rate has to go *in* it. Setting
     // `world.labour_rate` alone was silently ignored, and the tower never left
@@ -327,7 +332,7 @@ fn refresh(s: &mut Session) {
     }
     s.standing_floats = s.geometry.len();
     let members = (s.geometry.len() / 8) as f32;
-    push_fallen(&mut s.geometry, &s.world, |_| Some(Vec3::ZERO));
+    push_fallen(&mut s.geometry, &s.world, s.world.tree.nodes[s.node.get()].parent, |n| on_page(&s.world, n));
 
     let n = &s.world.tree.nodes[node.get()];
     let m = n.morphology.as_ref();
@@ -353,21 +358,33 @@ fn push_member(geometry: &mut Vec<f32>, base: Vec3, tip: Vec3, radius: f64, util
     geometry.extend_from_slice(&[base.x as f32, base.y as f32, base.z as f32, tip.x as f32, tip.y as f32, tip.z as f32, radius as f32, utilisation]);
 }
 
-/// What came off the structures, falling and lying, from where `at` says each of them stands.
+/// What came off the structures of `within`, falling and lying. `at` is where on the page a node of it stands.
 ///
 /// Drawn at full utilisation while it falls, which is not a stress reading — it is not carrying anything — but it
 /// is what an observer needs to see: this wood is no longer part of a structure. What lies there is wood again.
-fn push_fallen(geometry: &mut Vec<f32>, world: &World, at: impl Fn(NodeIdx) -> Option<Vec3>) {
-    for (pieces, colour) in [(world.falling(), 1.0), (world.fallen(), 0.0)] {
-        for (node, piece) in pieces {
-            let Some(at) = at(*node) else { continue };
-            for ((a, b), j) in piece.members().into_iter().zip(&piece.topo.joints) {
-                if j.radius > 0.0 {
-                    push_member(geometry, a + at, b + at, j.radius, colour);
-                }
+fn push_fallen(geometry: &mut Vec<f32>, world: &World, within: NodeIdx, at: impl Fn(NodeIdx) -> Vec3) {
+    for (node, piece) in world.falling() {
+        let at = at(*node);
+        for ((a, b), j) in piece.members().into_iter().zip(&piece.topo.joints) {
+            if j.radius > 0.0 {
+                push_member(geometry, a + at, b + at, j.radius, 1.0);
             }
         }
     }
+    for node in world.lying(within) {
+        let (at, turn) = (at(node), world.tree.nodes[node.get()].motion.orientation);
+        let Some(parts) = world.tree.nodes[node.get()].morphology.as_ref().and_then(|m| m.assembly()) else { continue };
+        for p in &parts.parts {
+            let along = p.orientation.rotate(v3(0.0, 0.0, p.half.z));
+            let end = |d: Vec3| at + turn.rotate(p.pos + d);
+            push_member(geometry, end(along.scale(-1.0)), end(along), p.half.x * 2.0 / std::f64::consts::PI.sqrt(), 0.0);
+        }
+    }
+}
+
+/// Where a node on the planet is on the page, whose middle is the top of it.
+fn on_page(world: &World, node: NodeIdx) -> Vec3 {
+    world.tree.nodes[node.get()].motion.offset - v3(0.0, 0.0, EARTH_RADIUS)
 }
 
 /// Pointer to the interleaved member geometry in linear memory.
@@ -510,7 +527,7 @@ pub extern "C" fn shake(seconds: f32) {
     }
     write_deformed(s);
     s.geometry.truncate(s.standing_floats);
-    push_fallen(&mut s.geometry, &s.world, |_| Some(Vec3::ZERO));
+    push_fallen(&mut s.geometry, &s.world, s.world.tree.nodes[s.node.get()].parent, |n| on_page(&s.world, n));
 }
 
 /// Overwrite the geometry buffer with where the structure actually is.
@@ -618,16 +635,12 @@ pub extern "C" fn create_forest(seed: u32, count: u32, extent: f32, budget: u32)
     let world_seed = seed as u64 | 0x5EED_0000;
     let mut world = World::new(galaxy(world_seed, 1e9), 20.0);
     let count = count.clamp(1, 64) as usize;
-    let planet = ground(&mut world, count);
+    let planet = ground(&mut world);
     let per_tree = (budget as usize / count).max(24);
     let mut trees = Vec::with_capacity(count);
     let mut stream = Stream::at(world_seed, 0, 0, Purpose::Structure);
 
     for i in 0..count {
-        let node = world.tree.promote(planet, i, default_spec(Tier::Continuum));
-        if node.is_none() {
-            continue;
-        }
         // Poisson-ish scatter: a jittered grid, so trees do not pile up and do
         // not look planted either.
         let side = (count as f64).sqrt().ceil();
@@ -642,13 +655,8 @@ pub extern "C" fn create_forest(seed: u32, count: u32, extent: f32, budget: u32)
         );
         // A real stand is not uniform: a few big trees, many small ones.
         let reservoir = 8000.0 * (0.35 + 1.9 * stream.uniform().powi(2));
-        {
-            let n = &mut world.tree.nodes[node.get()];
-            n.matter = Matter::neutral(reservoir, 6.0, 291.0, Composition::organic());
-            n.spec.count = per_tree;
-            n.motion.offset = v3(at.x, at.y, EARTH_RADIUS);
-            n.motion.velocity = Vec3::ZERO;
-        }
+        let node = plot(&mut world, planet, at.x, at.y, reservoir, Composition::organic());
+        world.tree.nodes[node.get()].spec.count = per_tree;
         world.plant(node, Program::Tree, Some(Environment::default()));
         trees.push(Stand {
             node,
@@ -870,8 +878,9 @@ fn refresh_forest(f: &mut Forest) {
 /// Append what fell to the geometry buffer.
 fn write_debris(f: &mut Forest) {
     f.geometry.truncate(f.standing_floats);
-    let trees = &f.trees;
-    push_fallen(&mut f.geometry, &f.world, |n| trees.iter().find(|t| t.node == n).map(|t| t.at));
+    if let Some(t) = f.trees.first() {
+        push_fallen(&mut f.geometry, &f.world, f.world.tree.nodes[t.node.get()].parent, |n| on_page(&f.world, n));
+    }
 }
 
 /// Overwrite the geometry with where every tree actually is.

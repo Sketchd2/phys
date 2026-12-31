@@ -589,7 +589,6 @@ pub struct World {
     /// Pieces that have come away and are still falling, with the node they
     /// fell from.
     falling: Vec<(NodeIdx, Fragment)>,
-    fallen: Vec<(NodeIdx, Fragment)>,
     history_depth: usize,
     /// Patches of ground already asked whether the sea stands over them, by
     /// address, with the epoch they were asked at: measuring a floor is not
@@ -636,7 +635,6 @@ impl World {
             substances: crate::chem::Registry::new(),
             shaking: Vec::new(),
             falling: Vec::new(),
-            fallen: Vec::new(),
             history_depth: 64,
             sheets_assessed: HashMap::new(),
             heat_owed: HashMap::new(),
@@ -5225,8 +5223,10 @@ impl World {
         sites.dedup();
         sites.truncate(NOTABLE_BREAKS);
 
-        // Everything that lost its support is now its own falling object.
-        if !failures.broken_members.is_empty() {
+        // Everything that lost its support is now its own falling object. What was made of parts loses a part instead, below:
+        // that is a node where it is at once.
+        let assembled = self.tree.nodes[idx.get()].morphology.as_ref().is_some_and(|m| m.is_assembled());
+        if !failures.broken_members.is_empty() && !assembled {
             let cut = st::detach(&topo, &failures.broken_members);
             for piece in &cut.pieces {
                 if self.falling.len() >= MAX_FALLING {
@@ -5545,6 +5545,15 @@ impl World {
                 drawn.insert(c.get(), (n.topology.clone().unwrap_or_default(), n.matter.temperature));
             }
         }
+        // A structure that stands has its foot where its node is. What was made of parts, and what fell and lies there is, is
+        // where its parts say it is.
+        for list in reached.values_mut() {
+            for (c, apart) in list.iter_mut() {
+                if self.tree.nodes[c.get()].morphology.as_ref().is_some_and(|m| m.is_assembled()) {
+                    *apart += crate::solvers::fall::foot_of(&drawn[&c.get()].0);
+                }
+            }
+        }
 
         let mut strikes: HashMap<usize, (NodeIdx, Vec<st::Mechanism>)> = HashMap::new();
         for &node in &nodes {
@@ -5580,24 +5589,54 @@ impl World {
             report.secondary_mass += out.detached_mass;
         }
 
-        // What has come to rest is done with, and lies there.
-        let mut k = 0;
-        while k < self.falling.len() {
-            if self.falling[k].1.at_rest() {
-                let piece = self.falling.remove(k);
-                self.fallen.push(piece);
-                report.settled += 1;
-            } else {
-                k += 1;
-            }
+        // What has come to rest is a thing of its own, where it lies.
+        let (settled, falling) = std::mem::take(&mut self.falling).into_iter().partition(|(_, f)| f.at_rest());
+        self.falling = falling;
+        for (node, piece) in settled {
+            self.lay_down(node, &piece);
+            report.settled += 1;
         }
         report.still_falling = self.falling.len();
         report
     }
 
-    /// The pieces that have fallen and lie where they came down.
-    pub fn fallen(&self) -> &[(NodeIdx, Fragment)] {
-        &self.fallen
+    /// A piece that has come to rest becomes a node beside what it fell from, made of its parts as they lie, and what it fell from
+    /// holds that much less.
+    ///
+    /// *The owner's axiom:* everything is a node or a body. It used to be in neither, on a list of its own for twelve seconds
+    /// and then gone, with its wood still counted in the tree it had left.
+    fn lay_down(&mut self, from: NodeIdx, piece: &Fragment) -> NodeIdx {
+        let parts = piece.parts();
+        if parts.is_empty() {
+            return NodeIdx::NONE;
+        }
+        let n = &self.tree.nodes[from.get()];
+        let turn = n.motion.orientation;
+        // The structure stands with its foot where its node is.
+        let body = Body {
+            pos: n.motion.offset + turn.rotate(piece.at),
+            vel: n.motion.velocity,
+            mass: parts.mass(),
+            radius: parts.extent(),
+            orientation: turn,
+            kind: crate::state::BodyKind::Grain,
+            ..Body::default()
+        };
+        let (spec, program) = (n.spec, n.morphology.as_ref().map_or(crate::morph::Program::Tree, |m| m.program));
+        let child = self.tree.part_from(from, body, SampleSpec { count: parts.len(), ..spec });
+        if !child.is_none() {
+            self.tree.assemble(child, program, parts);
+            self.tree.record_edit(child);
+            self.identify(child);
+            self.disturb(child);
+        }
+        child
+    }
+
+    /// What has come off the structures of a node and lies there.
+    pub fn lying(&self, within: NodeIdx) -> Vec<NodeIdx> {
+        let made = |c: &NodeIdx| !c.is_none() && self.tree.nodes[c.get()].morphology.as_ref().is_some_and(|m| m.is_assembled());
+        self.tree.nodes[within.get()].children.iter().copied().filter(made).collect()
     }
 
     /// Stop what stands from swaying, as when it has grown: what falls goes on falling.

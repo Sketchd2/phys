@@ -331,6 +331,41 @@ impl Fragment {
             .collect()
     }
 
+    /// The piece as it lies, for a node to be made of: its parts about where it is, the way they lie, each joined to what held it.
+    ///
+    /// A member is a bar as long as it and with as much wood across it. What is not one, the leaves a twig carries, goes with
+    /// what carries it.
+    pub fn parts(&self) -> crate::assembly::Assembly {
+        use crate::assembly::{Assembly, Join, UNJOINED};
+        let n = self.bodies.len();
+        let mut mass: Vec<f64> = self.bodies.iter().map(|b| b.mass).collect();
+        let wood = |k: usize| self.topo.joints[k].radius > 0.0 && self.topo.base[k] != self.topo.tip[k];
+        for k in (0..n).rev().filter(|&k| !wood(k)) {
+            let to = match self.topo.support[k] {
+                NO_SUPPORT => (0..n).find(|&j| wood(j)),
+                s => Some(s as usize),
+            };
+            if let Some(to) = to {
+                mass[to] += mass[k];
+            }
+        }
+        let mut index = vec![UNJOINED; n];
+        let (mut parts, mut joins) = (Vec::new(), Vec::new());
+        for (k, (a, b)) in self.members().into_iter().enumerate().filter(|(k, _)| wood(*k)) {
+            let (along, j) = (b - a, &self.topo.joints[k]);
+            let half = 0.5 * j.area().sqrt();
+            let mut part = Body::solid((a + b).scale(0.5) - self.at, Vec3 { x: half, y: half, z: 0.5 * along.norm() }, mass[k], self.bodies[k].substance, parts.len() as u32);
+            part.orientation = Quat::between(UP, along);
+            index[k] = parts.len() as u16;
+            joins.push(match self.topo.support[k] {
+                NO_SUPPORT => Join::NONE,
+                s => Join::new(index[s as usize], j.bond, j.area()),
+            });
+            parts.push(part);
+        }
+        Assembly::new(parts, joins)
+    }
+
     /// The lowest point of it, above the ground of what it came off.
     pub fn lowest(&self) -> f64 {
         self.members().iter().filter(|(a, b)| a != b).map(|(a, b)| a.z.min(b.z)).fold(f64::INFINITY, f64::min)

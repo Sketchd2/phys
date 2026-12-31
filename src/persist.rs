@@ -1095,7 +1095,9 @@ pub(crate) fn put_node_payload(w: &mut Writer, n: &Node) {
     w.f64(n.bubble);
     w.bool(n.alive);
     put_option(w, &n.morphology, put_morphology);
-    put_option(w, &n.topology, put_topology);
+    // How its parts are joined comes out of the drawing with them, so it is written where they are. A tree let go of was
+    // written with 432 kB of joints that its next drawing made again and never read.
+    put_option(w, if n.pinned { &n.topology } else { &None }, put_topology);
     w.u64(n.steps_taken);
     // Appended, never inserted: the position is the tag. See `wire.rs`.
     //
