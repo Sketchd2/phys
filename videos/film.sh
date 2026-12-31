@@ -3,5 +3,5 @@
 #     videos/film.sh PAGE WORK OUT.mp4 WIDTH HEIGHT SCALE
 set -e
 cd "$(dirname "$0")"
-rm -rf "$2"; node tree.js "$1" "$2" "$4" "$5" "$6"
+rm -rf "$2"; node tree.js "$1" "$2" "$4" "$5" "$6" --leaves
 python3 cut_tree.py "$2" "$3"

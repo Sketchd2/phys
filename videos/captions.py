@@ -14,6 +14,7 @@ class Look:
         self.w, self.h, self.tall = w, h, h > w
         self.u = (w / 360 if self.tall else h / 360)  # every size below is for a picture 360 on its short side
         self.big = ImageFont.truetype(INTER + 'Inter-SemiBold.otf', round(21 * self.u))
+        self.huge = ImageFont.truetype(INTER + 'Inter-SemiBold.otf', round(28 * self.u))
         self.small = ImageFont.truetype(INTER + 'Inter-Medium.otf', round((12 if self.tall else 11) * self.u))
 
     def fit(self, words):
@@ -46,6 +47,13 @@ class Look:
                          spacing=5 * self.u, stroke_width=round(3 * self.u), stroke_fill=(0, 0, 0, 230))
         return o
 
+    def number(self, im, n, of):
+        """One big number at the top, and what it is of."""
+        d = ImageDraw.Draw(im)
+        x, y = (self.w / 2, self.h * 0.195) if self.tall else (self.w * 0.14, self.h * 0.3)
+        d.text((x, y), n, font=self.huge, fill=(232, 237, 243), anchor='ms')
+        d.text((x, y + 16 * self.u), of, font=self.small, fill=(176, 182, 193), anchor='ms')
+
     def corners(self, im, left, right):
         d = ImageDraw.Draw(im)
         grey, x = (176, 182, 193), 14 * self.u
@@ -58,8 +66,8 @@ class Look:
             d.multiline_text((self.w - x, y), right, font=self.small, fill=grey, anchor='ra', align='right', spacing=4 * self.u)
 
 
-def write(out, look, fps, count, picture, captions, corner, crf=18, fade=0.5):
-    """`picture(n)` gives picture n; `corner(n)` the words at its top left and right."""
+def write(out, look, fps, count, picture, captions, corner, number=None, crf=18, fade=0.5):
+    """`picture(n)` gives picture n; `corner(n)` the words at its top left and right; `number(n)` a big number and what it is of, or None."""
     for (a, b, s), (c, _, _) in zip(captions, captions[1:]):
         assert a < b <= c + 1e-9, f'captions overlap at {s!r}'
     end = count / fps
@@ -72,6 +80,8 @@ def write(out, look, fps, count, picture, captions, corner, crf=18, fade=0.5):
         im = picture(n).convert('RGB')
         assert im.size == (look.w, look.h), im.size
         look.corners(im, *corner(n))
+        if number and number(n):
+            look.number(im, *number(n))
         for a, b, o in layers:
             if a <= t < b:
                 q = min(1, (t - a) / .25 + 0.1, (b - t) / .25)

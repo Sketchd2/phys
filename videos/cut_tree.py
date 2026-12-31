@@ -10,7 +10,7 @@ from captions import NAME, Look, write
 
 D, OUT = sys.argv[1:3]
 F = 30
-WHOLE, DRAWN, STRUCK = 932, 992_000, 1247
+WHOLE, DRAWN, STRUCK, DRAWN_STRUCK, PIECE = 932, 843_200, 1247, 753_176, 248
 said = json.load(open(f'{D}/said.json'))
 back = [s['same'] for s in said if s['what'] == 'back']
 # It may not say "identical" of the first time a grown tree is drawn again: saved and read back, its pieces' radii are up to
@@ -18,28 +18,38 @@ back = [s['same'] for s in said if s['what'] == 'back']
 assert len(back) == 2 and all(b['numbers'] and b['pixels'] for b in back), 'it did not come back the same'
 
 HOOK = 3.5  # opens on the struck tree
-plan = [int((30 + k / F) * F) for k in range(int(HOOK * F))] + list(range(len(said)))
+plan = [round(36.5 * F) + k for k in range(int(HOOK * F))] + list(range(len(said)))
 look = Look(*Image.open(f'{D}/{0:05}.png').size)
 h = HOOK
 lines = [
     (0.0, 3.4, 'This tree remembers\nbeing struck by lightning.'),
     (h + 0.4, h + 4.6, 'Nobody modelled it.\nIt grew from rules.'),
     (h + 5.0, h + 9.8, '30 simulated years\nin ten seconds.'),
-    (h + 10.2, h + 13.3, f'Drawn, it is 4,000 pieces:\n{DRAWN:,} bytes.'),
-    (h + 13.5, h + 15.9, f'Throw all of them away.\nKeep {WHOLE} bytes.'),
-    (h + 16.1, h + 20.2, 'Those bytes are all it needs\nto come back.'),
-    (h + 20.5, h + 26.9, 'Three bolts of lightning.\nRed is what each one broke off.'),
-    (h + 27.5, h + 29.4, f'Throw it away again.\nKeep {STRUCK:,} bytes.'),
-    (h + 29.6, h + 32.8, 'Still broken,\nin the same places.'),
-    (h + 33.2, h + 37.7, 'The goal: a world that remembers\nwhat people do in it.'),
+    (h + 10.2, h + 13.1, 'Up close, it is all there:\n3,400 pieces of wood.'),
+    (h + 13.3, h + 15.4, 'Go far away, and the engine\nlets the detail go.'),
+    (h + 15.6, h + 17.3, f'It keeps only the recipe:\n{WHOLE} bytes.'),
+    (h + 17.5, h + 21.4, 'Come back: the same tree,\nevery piece in its place.'),
+    (h + 21.9, h + 28.3, 'Three bolts of lightning.\nRed is what each one broke off.'),
+    (h + 28.9, h + 31.0, 'Go far away again.'),
+    (h + 31.2, h + 32.5, f'{STRUCK:,} bytes now,\nwith the damage in them.'),
+    (h + 32.7, h + 36.2, 'Come back: still broken,\nin the same places.'),
+    (h + 36.7, h + 41.2, 'The goal: a world that remembers\nwhat people do in it.'),
 ]
 
 
 def corner(n):
     s = said[plan[n]]
-    empty = s['what'] in ('discard', 'nothing')
-    left = 'pieces held: 0' if empty else f"year {s['years']:.0f} · {s['height']:.1f} m tall"
-    return left, f'{NAME} · real engine output' + ('\nmade with AI help' if n > (h + 33.2) * F else '')
+    left = 'slowed down' if s['k'] < 1 else f"year {s['years']:.0f} · {s['height']:.1f} m tall"
+    return left, f'{NAME} · real engine output, leaves drawn on' + ('\nmade with AI help' if n > (h + 36.7) * F else '')
 
 
-write(OUT, look, F, len(plan), lambda n: Image.open(f'{D}/{plan[n]:05}.png'), lines, corner)
+def number(n):
+    """The bytes of the pieces in the picture, 248 each, or of what is kept once there are none. The tree is 3,400 pieces; the
+    node it stands in has 600 more, which are the loose air and soil round it, and are not counted or drawn."""
+    t = n / F - h
+    for a, b, whole, kept in [(10.2, 21.4, DRAWN, WHOLE), (28.5, 36.2, DRAWN_STRUCK, STRUCK)]:
+        if a <= t < b:
+            return f"{max(kept, round(said[plan[n]]['share'] * whole / PIECE) * PIECE):,}", 'bytes held'
+
+
+write(OUT, look, F, len(plan), lambda n: Image.open(f'{D}/{plan[n]:05}.png'), lines, corner, number)
