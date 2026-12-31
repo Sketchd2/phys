@@ -20,7 +20,9 @@ The owner, 31 December, 11:15 AEST: the two October scan tools pass over and say
 
 Under way:
 
-- **Tin's curve cells on this machine**: `sh runs/e8f/heavy/tin/one.sh PROGRAM curves-2.txt NAME 1e-4 0.1 0.01 200,16,12` for w30-0.58, w28-0.58 (begun 09:57 AEST); results in `runs/e8f/heavy/tin/curves-2.txt`, told to Bell. The cell to time, `m13` of `law/sn-1.txt`, went to helper 5 at 10:33 AEST (`runs/e8f/heavy/law/sn-solved.txt` on `claude/spread-5`); the other 34 of tin are shared out when its time is known.
+- **Tin's first 34 cells** in five shares, about 3 hours each (`turn-sn.sh N`, `claude/copper-tin` at `d1ecf7a8`, results in `runs/e8f/heavy/law/solved-sn/N.txt`): 1 on helper 5 since 11:30 AEST, then 2 on helper 2, 3 on 6, 4 on 4, 5 on 1, each when its copper or curve cells are done.
+- **The frame timing is mended** on the local branch `frames` (`869da1ee`, scratchpad's `frames`); merged when the whole suite has passed on it (`suite3`). The suite on slanted boxes is `suite2`.
+- **Plumb** makes the threes cheaper before sharing out: lists expected 15:30 to 17:30 AEST. **Pebble**: slow hits, then the electrons' solver with slanted boxes, then the orbit solver's missing parts.
 
 - **Bell's `claude/copper-tin` (to `1e4c1c2c`) and Pebble's `claude/orbits` (to `89acfacd`) are merged and pushed** (31 December, 08:20 AEST). The whole suite on it: 800 passed, 13 passed over, 6 failed: the three known, the two October scan tools, and
   `frames_stay_within_budget`, which is not the merge's: run alone, turn about, it failed 6 of 8 without the merge and 4 of 8 with it (planned frames of 124 ms against 75 taken; the plan is right, 73 against 73, when it passes). Told to the owner, whose it is to say when it is seen to.
