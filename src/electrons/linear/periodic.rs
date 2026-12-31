@@ -1,6 +1,6 @@
 //! The periodic box: stage 3 of the linear solver (`runs/e8f/hogg/periodic.md`).
 //!
-//! An orthorhombic cell repeated in every direction, sampled at the Gamma
+//! A cell repeated in every direction, sampled at the Gamma
 //! point: each basis function in the cell stands for itself and all its
 //! periodic images, so a matrix element is a sum over images,
 //! `M_mn = sum_T <m| M |n(T)>`, the matrices stay real and the size of the
@@ -13,6 +13,15 @@
 //! two functions, repeats whichever it is made of. What leaving them out costs, and how
 //! few make it good: `runs/e8f/hogg/cheaper.md`, the evening of 2026-12-27, and [`super::sampled`].
 //!
+//! **Leaning cells.** A crystal's own cell has square corners only sometimes ([`Cell::leaning`]): copper's holds one
+//! atom where its cube holds four. What differs there: the nearest image is looked for and not rounded to
+//! ([`Cell::shortest`]), a wave's length is not its turns' along each side added up ([`Cell::wave_of`]), and what is made of
+//! products along three axes, the one-electron sum over waves, is summed nucleus by nucleus instead, which is right and
+//! slower. The engines for a graphics card take square corners only. One crystal in two cells is the same to 1e-9 hartree
+//! (`tests/leaning_box.rs`), if both lie the same way about the axes: turned, copper's atom differs by 3e-5 with 50 radial points
+//! and 14 angles and by 3e-6 with 100 and 28, for the grid about an atom does not turn with it. So energies to be set against each other to better than
+//! that want cells that lie alike, or a finer grid.
+//!
 //! Built so far: the cell, the images in reach of a shell pair, the overlap
 //! and kinetic matrices, and the box's integration grid (Stratmann's
 //! partition over atoms and their images). Exchange-correlation and the
@@ -24,10 +33,14 @@ use super::super::grid::{pruned_theta, radial, sphere, Grid, STRATMANN_A, STRATM
 use super::super::linalg::Matrix;
 use super::super::scf::{parallel_interleaved, shell_bound, Batches, NEGLIGIBLE};
 
-/// An orthorhombic cell, edges in bohr along x, y and z.
+/// A cell, bohr: its first side along x, its second in the plane of x and y. How far it goes along y and z with the second
+/// and the third is all that `lengths` says of them; where they go besides is `lean`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cell {
+    /// The sides of a cell with square corners. Of any, what it holds is their product.
     pub lengths: [f64; 3],
+    /// How far the second side goes along x, and the third along x and along y.
+    pub lean: [f64; 3],
     /// Along which sides the functions change sign from a cell to the next. It is
     /// theirs alone: atoms, potentials and densities repeat.
     pub turned: [bool; 3],
@@ -50,6 +63,9 @@ pub(in crate::electrons) enum Part {
 /// 2e-16 even with the angular factors a d and an f bring.
 const NEGLIGIBLE_EXPONENT: f64 = 36.0;
 
+/// The lean of a cell whose corners are square.
+const SQUARE: [f64; 3] = [0.0; 3];
+
 impl Cell {
     pub fn cubic(edge: f64) -> Cell {
         Cell::of([edge; 3])
@@ -57,7 +73,162 @@ impl Cell {
 
     /// The cell of these edges, its functions repeating.
     pub fn of(lengths: [f64; 3]) -> Cell {
-        Cell { lengths, turned: [false; 3], wave: None }
+        Cell::leaning(lengths, SQUARE)
+    }
+
+    /// The cell whose sides are `(a, 0, 0)`, `(xy, b, 0)` and `(xz, yz, c)`.
+    pub fn leaning(lengths: [f64; 3], lean: [f64; 3]) -> Cell {
+        Cell { lengths, lean, turned: [false; 3], wave: None }
+    }
+
+    /// This cell with its functions repeating.
+    pub fn still(&self) -> Cell {
+        Cell::leaning(self.lengths, self.lean)
+    }
+
+    pub fn is_square(&self) -> bool {
+        self.lean == SQUARE
+    }
+
+    pub fn volume(&self) -> f64 {
+        self.lengths.iter().product()
+    }
+
+    /// How long each side is.
+    pub fn sides(&self) -> [f64; 3] {
+        let ([a, b, c], [xy, xz, yz]) = (self.lengths, self.lean);
+        if self.is_square() { self.lengths } else { [a, (b * b + xy * xy).sqrt(), (c * c + xz * xz + yz * yz).sqrt()] }
+    }
+
+    /// How far apart the planes are that each side goes between: those the other two lie in.
+    pub fn apart(&self) -> [f64; 3] {
+        if self.is_square() {
+            return self.lengths;
+        }
+        [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(|n| 2.0 * std::f64::consts::PI / self.wave_of(n).iter().map(|g| g * g).sum::<f64>().sqrt())
+    }
+
+    /// The lattice vector of so many of each side.
+    pub fn vector(&self, n: [i64; 3]) -> [f64; 3] {
+        let [i, j, k] = n.map(|n| n as f64);
+        let straight = [i * self.lengths[0], j * self.lengths[1], k * self.lengths[2]];
+        if self.is_square() {
+            return straight;
+        }
+        [straight[0] + j * self.lean[0] + k * self.lean[1], straight[1] + k * self.lean[2], straight[2]]
+    }
+
+    /// The wave that turns so many times along each side.
+    pub fn wave_of(&self, n: [i64; 3]) -> [f64; 3] {
+        let two_pi = 2.0 * std::f64::consts::PI;
+        let straight = [two_pi * n[0] as f64 / self.lengths[0], two_pi * n[1] as f64 / self.lengths[1], two_pi * n[2] as f64 / self.lengths[2]];
+        if self.is_square() {
+            return straight;
+        }
+        let x = straight[0];
+        let y = straight[1] - self.lean[0] * x / self.lengths[1];
+        [x, y, straight[2] - (self.lean[1] * x + self.lean[2] * y) / self.lengths[2]]
+    }
+
+    /// Where `p` would be were the cell pushed upright, everything in it going with it: over `lengths`, how far along each
+    /// side it is.
+    pub fn upright(&self, p: [f64; 3]) -> [f64; 3] {
+        if self.is_square() {
+            return p;
+        }
+        let y = p[1] - p[2] / self.lengths[2] * self.lean[2];
+        [p[0] - y / self.lengths[1] * self.lean[0] - p[2] / self.lengths[2] * self.lean[1], y, p[2]]
+    }
+
+    /// The slope at a place, of what changes by `g` with where that is upright ([`Cell::upright`]).
+    pub fn leaned(&self, g: [f64; 3]) -> [f64; 3] {
+        if self.is_square() {
+            return g;
+        }
+        let y = g[1] - g[0] * self.lean[0] / self.lengths[1];
+        [g[0], y, g[2] - (g[0] * self.lean[1] + y * self.lean[2]) / self.lengths[2]]
+    }
+
+    /// How many of each side the lattice vector `t` is.
+    pub fn index(&self, t: [f64; 3]) -> [f64; 3] {
+        let t = self.upright(t);
+        std::array::from_fn(|k| (t[k] / self.lengths[k]).round())
+    }
+
+    /// `d` less the lattice vector that leaves it shortest. Rounding along the sides finds that vector only where the corners
+    /// are square: elsewhere everything that could be shorter still is looked at.
+    pub fn shortest(&self, d: [f64; 3]) -> [f64; 3] {
+        if self.is_square() {
+            return std::array::from_fn(|k| d[k] - self.lengths[k] * (d[k] / self.lengths[k]).round());
+        }
+        let less = |d: [f64; 3], t: [f64; 3]| -> [f64; 3] { std::array::from_fn(|k| d[k] - t[k]) };
+        let square = |d: [f64; 3]| d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        // To within half of each side, the third first: the others then take off what it brought.
+        let mut d = d;
+        for k in [2, 1, 0] {
+            let mut n = [0; 3];
+            n[k] = (d[k] / self.lengths[k]).round() as i64;
+            d = less(d, self.vector(n));
+        }
+        // No lattice vector is shorter than the planes are apart, so within half of that there is nothing nearer.
+        let mut best = (square(d), d);
+        if 4.0 * best.0 <= self.apart().iter().fold(f64::INFINITY, |a, b| a.min(*b)).powi(2) {
+            return d;
+        }
+        self.each_within(d, best.0.sqrt(), |t| {
+            let e = [d[0] + t[0], d[1] + t[1], d[2] + t[2]];
+            if square(e) < best.0 {
+                best = (square(e), e);
+            }
+        });
+        best.1
+    }
+
+    /// Every lattice vector `T` between `lo` and `hi` along x, y and z, and perhaps a few beside.
+    pub fn between(&self, lo: [f64; 3], hi: [f64; 3]) -> Vec<[f64; 3]> {
+        let [a, b, c] = self.lengths;
+        let along = |lo: f64, hi: f64, l: f64| (lo / l).floor() as i64..=(hi / l).ceil() as i64;
+        let mut out = Vec::new();
+        if self.is_square() {
+            for i in along(lo[0], hi[0], a) {
+                for j in along(lo[1], hi[1], b) {
+                    out.extend(along(lo[2], hi[2], c).map(|k| self.vector([i, j, k])));
+                }
+            }
+            return out;
+        }
+        for k in along(lo[2], hi[2], c) {
+            let y = self.vector([0, 0, k])[1];
+            for j in along(lo[1] - y, hi[1] - y, b) {
+                let x = self.vector([0, j, k])[0];
+                out.extend(along(lo[0] - x, hi[0] - x, a).map(|i| self.vector([i, j, k])));
+            }
+        }
+        out
+    }
+
+    /// `with` every lattice vector `T` with `|d + T| <= reach`.
+    fn each_within(&self, d: [f64; 3], reach: f64, mut with: impl FnMut([f64; 3])) {
+        let r2max = reach * reach;
+        // Along one side, given how much of the reach the ones after it leave: a little wide, for the distance decides.
+        let along = |d: f64, left: f64, l: f64| {
+            let half = left.max(0.0).sqrt() + 1e-9 * (reach + l);
+            ((-half - d) / l).ceil() as i64..=((half - d) / l).floor() as i64
+        };
+        for k in along(d[2], r2max, self.lengths[2]) {
+            let t = self.vector([0, 0, k]);
+            let left = r2max - (d[2] + t[2]).powi(2);
+            for j in along(d[1] + t[1], left, self.lengths[1]) {
+                let t = self.vector([0, j, k]);
+                let left = left - (d[1] + t[1]).powi(2);
+                for i in along(d[0] + t[0], left, self.lengths[0]) {
+                    let t = self.vector([i, j, k]);
+                    if (d[0] + t[0]).powi(2) + (d[1] + t[1]).powi(2) + (d[2] + t[2]).powi(2) <= r2max {
+                        with(t);
+                    }
+                }
+            }
+        }
     }
 
     /// This cell with its functions changing sign along the sides that are `true`.
@@ -67,15 +238,16 @@ impl Cell {
 
     /// What a function's image is times in the cell `t` away, `t` a lattice vector.
     pub fn sign(&self, t: [f64; 3]) -> f64 {
+        let n = self.index(t);
         if let Some((by, part)) = self.wave {
-            let angle = 2.0 * std::f64::consts::PI * (0..3).map(|k| by[k] * (t[k] / self.lengths[k]).round()).sum::<f64>();
+            let angle = 2.0 * std::f64::consts::PI * (0..3).map(|k| by[k] * n[k]).sum::<f64>();
             return match part {
                 Part::Cosine => angle.cos(),
                 Part::Sine => angle.sin(),
                 Part::Both => panic!("which part of the wave"),
             };
         }
-        let odd = (0..3).filter(|&k| self.turned[k] && (t[k] / self.lengths[k]).round() as i64 % 2 != 0).count();
+        let odd = (0..3).filter(|&k| self.turned[k] && n[k] as i64 % 2 != 0).count();
         if odd % 2 == 0 { 1.0 } else { -1.0 }
     }
 
@@ -94,6 +266,11 @@ impl Cell {
     /// attraction and its gradient, where it was 12% of the nuclear stage at
     /// cut 0.05 (perf, 8 waters).
     pub fn images_within(&self, d: [f64; 3], reach: f64) -> Vec<[f64; 3]> {
+        if !self.is_square() {
+            let mut out = Vec::new();
+            self.each_within(d, reach, |t| out.push(t));
+            return out;
+        }
         let n: [i64; 3] = std::array::from_fn(|k| ((reach + d[k].abs()) / self.lengths[k]).ceil() as i64);
         let lo: [i64; 3] = std::array::from_fn(|k| (((-reach - d[k]) / self.lengths[k]).floor() as i64 - 1).max(-n[k]));
         let hi: [i64; 3] = std::array::from_fn(|k| (((reach - d[k]) / self.lengths[k]).ceil() as i64 + 1).min(n[k]));
@@ -125,12 +302,15 @@ impl Cell {
     /// [`Cell::images_within`] as a plain search of the whole cube, kept as
     /// the reference the faster search is checked against.
     pub fn images_within_reference(&self, d: [f64; 3], reach: f64) -> Vec<[f64; 3]> {
-        let n: Vec<i64> = (0..3).map(|k| ((reach + d[k].abs()) / self.lengths[k]).ceil() as i64).collect();
+        // A lattice vector goes along each side as many times as it crosses its planes.
+        let apart = self.apart();
+        let far = |k: usize| if self.is_square() { d[k].abs() } else { (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() };
+        let n: Vec<i64> = (0..3).map(|k| ((reach + far(k)) / apart[k]).ceil() as i64).collect();
         let mut out = Vec::new();
         for i in -n[0]..=n[0] {
             for j in -n[1]..=n[1] {
                 for k in -n[2]..=n[2] {
-                    let t = [i as f64 * self.lengths[0], j as f64 * self.lengths[1], k as f64 * self.lengths[2]];
+                    let t = self.vector([i, j, k]);
                     let r2: f64 = (0..3).map(|e| (d[e] + t[e]).powi(2)).sum();
                     if r2 <= reach * reach {
                         out.push(t);
@@ -180,11 +360,21 @@ pub fn overlap_kinetic(basis: &Basis, cell: &Cell) -> (Matrix, Matrix) {
 impl Cell {
     /// `p` brought into the cell, `[0, L)` along each edge.
     pub fn wrap(&self, p: [f64; 3]) -> [f64; 3] {
+        if !self.is_square() {
+            return self.brought_in(p).0;
+        }
         let mut out = p;
         for k in 0..3 {
             out[k] = p[k].rem_euclid(self.lengths[k]);
         }
         out
+    }
+
+    /// `p` moved into the cell by a lattice vector, and that vector.
+    pub(in crate::electrons) fn brought_in(&self, p: [f64; 3]) -> ([f64; 3], [f64; 3]) {
+        let up = self.upright(p);
+        let by = self.vector(std::array::from_fn(|k| (up[k] / self.lengths[k]).floor() as i64));
+        (std::array::from_fn(|k| p[k] - by[k]), by)
     }
 }
 
@@ -196,6 +386,18 @@ impl Cell {
 pub(in crate::electrons) fn atoms_near(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], reach: f64) -> Vec<(usize, [f64; 3], f64)> {
     let mut out = Vec::new();
     let r2max = reach * reach * (1.0 + 1e-9);
+    if !cell.is_square() {
+        for (a, x) in atoms.iter().enumerate() {
+            cell.each_within([x[0] - p[0], x[1] - p[1], x[2] - p[2]], reach * (1.0 + 1e-9), |t| {
+                let y = [x[0] + t[0], x[1] + t[1], x[2] + t[2]];
+                let d = ((p[0] - y[0]).powi(2) + (p[1] - y[1]).powi(2) + (p[2] - y[2]).powi(2)).sqrt();
+                if d <= reach {
+                    out.push((a, y, d));
+                }
+            });
+        }
+        return out;
+    }
     let l = cell.lengths;
     for (a, x) in atoms.iter().enumerate() {
         let lo: [i64; 2] = std::array::from_fn(|k| ((p[k] - reach - x[k]) / l[k]).floor() as i64);
@@ -407,6 +609,9 @@ fn own_cell_is_whole(all: &[(usize, [f64; 3], f64)], owner: [f64; 3], r_own: f64
 /// hopeless). `r_own` is the owner's own distance, an upper bound.
 fn nearest(cell: &Cell, atoms: &[[f64; 3]], p: [f64; 3], r_own: f64) -> f64 {
     atoms.iter().map(|x| {
+        if !cell.is_square() {
+            return cell.shortest([p[0] - x[0], p[1] - x[1], p[2] - x[2]]).iter().map(|d| d * d).sum::<f64>().sqrt();
+        }
         let mut d2 = 0.0;
         for k in 0..3 {
             let l = cell.lengths[k];
@@ -608,20 +813,26 @@ pub fn box_basis(basis: &Basis, cell: &Cell, lo: [f64; 3], hi: [f64; 3]) -> BoxB
         let r = reach.iter().cloned().fold(0.0, f64::max);
         ((hi[k] - lo[k] + r + cell.lengths[k]) / cell.lengths[k]).ceil() as i64 + 1
     };
-    let mut lattice = vec![[0i64; 3]];
-    for i in -span(0)..=span(0) {
-        for j in -span(1)..=span(1) {
-            for k in -span(2)..=span(2) {
-                if (i, j, k) != (0, 0, 0) {
-                    lattice.push([i, j, k]);
+    let mut lattice = vec![[0.0; 3]];
+    if !cell.is_square() {
+        let r = reach.iter().cloned().fold(0.0, f64::max);
+        let of = |far: fn(f64, f64) -> f64, k: usize| basis.shells.iter().map(|s| s.centre[k]).reduce(far).unwrap_or(0.0);
+        let (from, to) = (std::array::from_fn(|k| lo[k] - r - of(f64::max, k)), std::array::from_fn(|k| hi[k] + r - of(f64::min, k)));
+        lattice.extend(cell.between(from, to).into_iter().filter(|t| *t != [0.0; 3]));
+    } else {
+        for i in -span(0)..=span(0) {
+            for j in -span(1)..=span(1) {
+                for k in -span(2)..=span(2) {
+                    if (i, j, k) != (0, 0, 0) {
+                        lattice.push(cell.vector([i, j, k]));
+                    }
                 }
             }
         }
     }
     let mut shells = Vec::new();
     let mut cell_function = Vec::new();
-    for t in lattice {
-        let tv = [t[0] as f64 * cell.lengths[0], t[1] as f64 * cell.lengths[1], t[2] as f64 * cell.lengths[2]];
+    for tv in lattice {
         // A wave's two parts share its charge: each is 2^(1/2) of what `sign` says.
         let waves = cell.wave.map(|(by, _)| [Part::Cosine, Part::Sine].map(|part| 2f64.sqrt() * Cell { wave: Some((by, part)), ..*cell }.sign(tv)));
         let sign = if waves.is_some() { 1.0 } else { cell.sign(tv) };
@@ -779,21 +990,7 @@ pub fn share_gradient(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]
 /// the analytic gradient is checked against (`tests/periodic.rs`).
 pub fn share_gradient_by_differences(cell: &Cell, atoms: &[[f64; 3]], owner: usize, p: [f64; 3]) -> Vec<(usize, [f64; 3])> {
     let q = STRATMANN_RATIO;
-    let r_min = atoms
-        .iter()
-        .map(|x| {
-            let mut d2 = 0.0;
-            for k in 0..3 {
-                let l = cell.lengths[k];
-                let mut u = (p[k] - x[k]).rem_euclid(l);
-                if u > 0.5 * l {
-                    u -= l;
-                }
-                d2 += u * u;
-            }
-            d2.sqrt()
-        })
-        .fold(f64::INFINITY, f64::min);
+    let r_min = nearest(cell, atoms, p, f64::INFINITY);
     let mut near: Vec<usize> = atoms_near(cell, atoms, p, q * q * r_min * 1.01 + 1e-3).iter().map(|x| x.0).collect();
     near.push(owner);
     near.sort_unstable();
