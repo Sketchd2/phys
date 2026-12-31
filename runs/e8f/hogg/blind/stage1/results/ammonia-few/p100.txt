@@ -1,0 +1,4 @@
+group p100 molecules 2 basis top2 functions 206
+part 01 converged true hf -112.4100163798 mp2 -0.4426717028 ccsd -0.4700244967 triples -0.0155494171 settled true in 13 among 96 seconds 26.4 51.3
+part 1 converged true hf -56.1992155986 mp2 -0.2214761127 ccsd -0.2352407088 triples -0.0077396370 settled true in 12 among 47 seconds 10.2 10.6
+part 0 converged true hf -56.2110053450 mp2 -0.2202481822 ccsd -0.2339643221 triples -0.0076514193 settled true in 12 among 49 seconds 9.1 11.3
