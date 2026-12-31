@@ -612,9 +612,7 @@ pub fn get_mixture(r: &mut Reader) -> Result<crate::chem::Mixture> {
 
 pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
     put_program(w, m.program);
-    for g in m.genome {
-        w.u32(g.to_bits());
-    }
+    w.u64(m.seed);
     w.f64(m.age);
     w.f64(m.built);
     w.f64(m.progress);
@@ -627,6 +625,7 @@ pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
     }
     w.f64(m.checkpoint_age);
     w.f64(m.design_mass);
+    w.f64(m.lost);
     // Appended, like everything else: the wire format encodes positions and a
     // reader of an older layout would misread anything inserted above.
     //
@@ -671,6 +670,11 @@ pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
     for v in m.substrate.0 {
         w.f64(v);
     }
+    // Appended: for what fell off a plant and lies there, what its leaves go by.
+    let shed = m.shed.map_or((0, 0, 0), |s| (s.drawn, s.orders, s.forks));
+    w.u32(shed.0);
+    w.u32(shed.1);
+    w.u32(shed.2);
 }
 
 /// The generated program, where it is a rule rather than a parts list.
@@ -688,6 +692,9 @@ fn put_recipe(w: &mut Writer, r: Option<&crate::recipe::Recipe>) {
             w.u8(2);
             w.f64(b.taper);
             w.u8(b.splits);
+            w.f64(b.shorter);
+            w.f64(b.longer_spread);
+            w.f64(b.turn);
             w.f64(b.lean);
             w.f64(b.twist);
             w.f64(b.spread);
@@ -754,6 +761,9 @@ fn get_recipe(
         2 => Some(Recipe::Branching(Branching {
             taper: r.f64()?,
             splits: r.u8()?,
+            shorter: r.f64()?,
+            longer_spread: r.f64()?,
+            turn: r.f64()?,
             lean: r.f64()?,
             twist: r.f64()?,
             spread: r.f64()?,
@@ -835,10 +845,7 @@ const DEVIATION_MIN_BYTES: usize = 40;
 
 pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
     let program = get_program(r)?;
-    let mut genome = [0.0f32; 8];
-    for g in genome.iter_mut() {
-        *g = f32::from_bits(r.u32()?);
-    }
+    let seed = r.u64()?;
     let age = r.f64()?;
     let built = r.f64()?;
     let progress = r.f64()?;
@@ -854,13 +861,14 @@ pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
     }
     Ok(Morphology {
         program,
-        genome,
+        seed,
         age,
         built,
         progress,
         events,
         checkpoint_age: r.f64()?,
         design_mass: r.f64()?,
+        lost: r.f64()?,
         recipe: {
             let n = r.seq("assembly parts", PART_MIN_BYTES)?;
             let parts = if n == 0 {
@@ -911,6 +919,10 @@ pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
                 *v = r.f64()?;
             }
             crate::state::Composition(c)
+        },
+        shed: {
+            let (drawn, orders, forks) = (r.u32()?, r.u32()?, r.u32()?);
+            program.dna().leaves.filter(|_| drawn > 0).map(|leaves| crate::dna::Foliage { leaves, seed, forks, orders, drawn })
         },
     })
 }
@@ -998,6 +1010,7 @@ fn put_topology(w: &mut Writer, t: &Topology) {
         w.f64(tie.area);
         w.f64(tie.integrity);
     }
+    w.u32(t.whole);
 }
 
 const BOND_MIN_BYTES: usize = 4 + 4 + 24 + 8 + 8 + 4;
@@ -1044,7 +1057,7 @@ fn get_topology(r: &mut Reader) -> Result<Topology> {
     }
     // `bonds` is derived from each joint's substance, not stored. See
     // `World::derive_bonds`.
-    Ok(Topology { joints, support, site, base, tip, material, bonds: Vec::new(), ties })
+    Ok(Topology { whole: r.u32()?, joints, support, site, base, tip, material, bonds: Vec::new(), ties })
 }
 
 // ---------------------------------------------------------------------------
@@ -1093,7 +1106,9 @@ pub(crate) fn put_node_payload(w: &mut Writer, n: &Node) {
     w.f64(n.bubble);
     w.bool(n.alive);
     put_option(w, &n.morphology, put_morphology);
-    put_option(w, &n.topology, put_topology);
+    // How its parts are joined comes out of the drawing with them, so it is written where they are. A tree let go of was
+    // written with 432 kB of joints that its next drawing made again and never read.
+    put_option(w, if n.pinned { &n.topology } else { &None }, put_topology);
     w.u64(n.steps_taken);
     // Appended, never inserted: the position is the tag. See `wire.rs`.
     //

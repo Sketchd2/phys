@@ -1919,68 +1919,9 @@ solid at the temperature it is used at.
 
 ## A structure regrows what was removed from it
 
-**Noticed:** asked, while planning the play space, whether a window taken from a
-building stays taken when the structure is summarised and re-sampled.
-**Where:** `morph.rs` — `record`, `compact_events`, `MAX_EVENTS`,
-`render_branching`, and the four renderers that are not it.
-
-`morph::Event` is the mechanism for this and its doc is explicit: "A branch
-breaking must survive coarsening — the whole point of a structure is that its
-history is visible — so the deviations are logged and replayed rather than
-discarded." `Skeleton::site` is "a program-stable name for this part, so an event
-can refer to it and mean the same thing after the structure is regenerated."
-
-**The logging happens. The replay mostly does not.** Measured by severing sites
-one at a time and re-rendering after each:
-
-```text
-program      intact   after 64 severed   after 65   severed sites present again
-tree            512          0 parts      512 parts        33 of 65
-coral           512          0 parts      512 parts        33 of 65
-tower           296        296 parts      296 parts        64 of 64  (from the first)
-wall            504        504 parts      504 parts        64 of 64  (from the first)
-terrain         484        484 parts      484 parts        64 of 64  (from the first)
-settlement      256        256 parts      256 parts        64 of 64  (from the first)
-```
-
-**Two defects.**
-
-**1. `MAX_EVENTS` resurrects.** The cap is 64; on overflow `compact_events` drops
-the oldest half, folding only their mean magnitude into `genome[7]`. A segment is
-suppressed only while its own `Severed` event survives, so the sixty-fifth
-severance brings back everything the first thirty-two named. A tree severed at
-the trunk sits at zero parts through 64 events and returns to all 512 on the
-sixty-fifth. `built` was decremented each time, so mass is correct and geometry
-is not: the structure contradicts its own conserved state.
-
-**2. Only `render_branching` honours a severance.** The skip is written once, in
-the renderer `Tree` and `Coral` share. `render_tower`, `render_wall`,
-`render_terrain` and `render_settlement` never consult `events`, so for them a
-severance has no geometric effect at all — not after 64, but immediately. A
-demolished wall section is back on the next regeneration.
-
-**Why it has not been noticed.** Every structural test uses a tree, and every
-tree test breaks far fewer than sixty-four joints. `tests/fragments.rs` and
-`tests/topology.rs` exercise breakage against the branching renderer, where the
-skip exists and the cap is never reached; nothing anywhere severs a wall and
-re-renders it.
-
-**The fix, and it is a rule rather than a bigger number.** Ask of each event what
-`docs/PLAY.md` §5.8 asks of each deviation: did it change the conserved tuple? A
-`Severed` did — mass left the structure — so it may never be compacted away, and
-must either persist or be promoted into the program's own description so the
-program stops generating that member at all. `Damaged` and `Suppressed` did not,
-and those are the events that may legitimately merge into an aggregate. Raising
-`MAX_EVENTS` only moves the wall; nothing derives 64 and nothing would derive a
-larger number either. The second defect is simpler: the four planned renderers
-have to consult the log, and the skip wants to live somewhere all six share.
-
-Also worth cleaning up while there: `genome[7]` currently doubles as a sink for
-compacted history, so a per-instance variation slot means two things at once.
-
-**Trigger:** pulled. Any actor who can remove part of a building reaches both of
-these immediately, and the second one on the first edit. `docs/PLAY.md` §5.9
-carries the same measurement and the reasoning behind the fix.
+**Done for what branches, 1 January 2027** (`Morphology::compact_events`): what is above a limb that is gone too
+is not said, and of the rest the smallest twigs are forgotten first and not the oldest. A wall or
+a tower still forgets the oldest half of its sixty-four.
 
 ---
 
@@ -2372,59 +2313,14 @@ before the first of them is built, or it will be built four incompatible ways.
 
 ## A detached fragment is neither a body nor a node
 
-**Noticed:** asked whether a broken tree branch should become its own node.
-**Where:** `engine.rs` — `World::falling`, `drop_fragments`, `MAX_FALLING`,
-`MAX_FALL_SECONDS`. `solvers/structure.rs` — `Fragment`, `detach`.
-
-A branch that snaps lives in a third place: `World::falling`, a
-`Vec<(NodeIdx, Fragment)>` keyed by the node it fell from. Its mass stays in
-that node — `GrowthStep::mass_detached` states the policy outright, "mass that
-left the structure but stayed in the node; a fallen limb is litter, not an
-absence" — while the `Fragment` carries its own topology and tumbling dynamics
-for at most twelve seconds and is then dropped.
-
-**The policy, when this is built: promote on leaving the volume, not on
-detaching.** Detachment is a topological fact; deserving a node is a spatial
-one. A branch that settles two metres down is still in the tree's
-neighbourhood — same frame, same volume, litter rather than structure — and
-promoting it buys nothing. A branch blown off a cliff, or knocked off a vehicle
-in flight, has left the parent's neighbourhood, and that is what a node is for.
-The test is the spread measurement that node splitting already needs, so the
-two share machinery.
-
-**Five things that are wrong today regardless.**
-
-1. `MAX_FALL_SECONDS = 12` is a terrestrial assumption. A piece falling from a
-   200 m tower, or in low gravity, is written off in mid-air and its mass
-   silently reverts to being inside the parent.
-2. `MAX_FALLING = 24`, and past it the loop simply `break`s. A vehicle at the
-   top of the stated play-space scale shedding debris gets twenty-four pieces.
-3. A fragment can only strike the node it fell from — `contacts` is called with
-   that node's bodies. A branch cannot land on the next tree, on a person, or
-   on a vehicle. That is the missing adjacency relation again.
-4. While it falls, its mass is in the wrong place: the parent's `matter.mass`,
-   `com` and `radius` are unchanged, so gravitationally and thermodynamically
-   the branch is still inside the tree while visually ten metres away.
-5. Fragments do not survive a save — `persist.rs` says in-flight solver state
-   is not stored. Mass is safe because it stayed in the node, but a save taken
-   mid-collapse loses the debris.
-
-**Two blockers, both already in this file, and the order matters.** A promoted
-fragment would *float, not fall*, because a promoted node never feels a force.
-And `promote(node, slot, spec)` takes a single slot, while a fragment is a *set*
-of members — expressing it needs the sibling-from-a-subset operation that node
-splitting is about. Fix those two and this stops being an architectural question
-and becomes one line of policy in the spread check.
-
-**Both blockers are now gone.** D4 gave a promoted child forces in Phase 1, and
-Phase 3 built sibling-from-a-subset as `Tree::split_off`. What is left is the
-one line of policy this entry describes — promote a fragment when it leaves the
-volume, not when it detaches — plus the five things it lists as wrong
-regardless. The trigger below is unchanged: nothing yet needs debris that
-outlives twelve seconds.
-
-**Trigger:** the first debris that has to outlive twelve seconds, land on
-something other than its own parent, or survive a save.
+**Done, 1 January 2027**, the trigger having been met by the video of the storm (debris that
+has to stay where it lies). A piece that comes away goes as one stiff thing with a place, a
+way it faces, a speed and a turning (`src/solvers/fall.rs`), falls onto what stands round it, and
+once at rest is a node of its parts beside what it fell from, which holds that much less
+(`Tree::part_from`). No seconds are counted and none is written off; 512 may be falling at once.
+*Left:* it is worked out only where `World::drop_fragments` is called, which the pages do and
+`step_frame` does not; pieces do not strike each other while they fall; a trunk does not
+break in two as it lands.
 
 ---
 

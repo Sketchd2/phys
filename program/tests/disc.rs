@@ -216,3 +216,37 @@ fn a_young_suns_disc() {
         assert!(lit > 0.02, "{name}: {lit} of the picture has anything in it");
     }
 }
+
+/// Nothing dark lies across the brightest of it. A ray that skims the inner disc goes through many thin layers, and was given up
+/// after 220 steps: what is behind the disc showed there, a black arc under the star.
+#[test]
+fn a_ray_along_the_inner_disc_is_followed_to_its_end() {
+    let rings = 48;
+    let edge = |k: usize| 0.1 * 2000f64.powf(k as f64 / rings as f64);
+    let pieces: Vec<DiscView> = (0..rings)
+        .map(|k| {
+            let r = 0.5 * (edge(k) + edge(k + 1));
+            let gas = 9_900.0 / r * (-r / 20.0).exp();
+            let high = 0.033 * r.powf(9.0 / 7.0) * AU;
+            let grains = [(1e-6, 1.0), (1e-5, 0.98), (1e-4, 0.8), (1e-3, 0.4), (1e-2, 0.13)].map(|(size, of)| GrainsView { size, mass: 2e-3 * gas, settled: of * high, of: vec![] }).to_vec();
+            DiscView { gas, thickness: high, grains, ..piece(edge(k) * AU, edge(k + 1) * AU) }
+        })
+        .collect();
+    let known = said(&pieces, &|_| 50.0);
+    let from = v3(-0.55, -0.75, 0.42).unit();
+    let p = picture(&known, from.scale(250.0 * AU), &Approximate, 1280, 800);
+    let image = screen(1280, 800).shoot(&p, &Words::none());
+    keep(&image, "skimmed");
+    let mut darkest = (1.0f64, 0, 0);
+    for x in (560..=720).step_by(4) {
+        for y in 380..430u32 {
+            let l = |y: u32| light_of(&image, &p, x, y);
+            let beside = l(y - 8).min(l(y + 8));
+            if beside > 0.0 && l(y) / beside < darkest.0 {
+                darkest = (l(y) / beside, x, y);
+            }
+        }
+    }
+    println!("  the darkest dot beside its neighbours is {:.2} of them, at {}, {}", darkest.0, darkest.1, darkest.2);
+    assert!(darkest.0 > 0.9, "it is dark at {}, {}: {:.2} of what is above and below", darkest.1, darkest.2, darkest.0);
+}

@@ -6265,6 +6265,11 @@ the start of the phase, ahead of the renderer**. In order:
    far off, fewer and larger leaves of the same area stand for those not drawn.
    *Not yet:* what leaves weigh, the light and wind they take, and seasons ("Grow and break
    only for this video").
+   *Built, 1 January 2027* (`src/dna.rs`, `Morphology::seed`, `tests/dna.rs`): the first version as
+   above. Leaves are not bodies and are not kept, but come of the shoots there are each time they are
+   asked for. A thirty-year tree adds some 380 bytes to a save. A tree has forked as often as it ever will, eight
+   times, by the time it weighs two kilograms, so that wood it has grown past is bare in its
+   first year only.
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->

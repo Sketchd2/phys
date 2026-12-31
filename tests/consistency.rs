@@ -210,6 +210,49 @@ fn deep_descent_stays_exact() {
     assert!(w.tree.stats.worst_conservation_error < 1e-9);
 }
 
+/// A tree let go of, saved, read back and drawn again is the same tree, to the last bit, the first time as the second; and what
+/// is kept of it meanwhile is some hundreds of bytes.
+///
+/// The first time it was not: its limbs came back up to 2.7 mm thinner. The tree had been made out of one of the planet's eight
+/// pieces, so that at the first save the planet weighed an eighth less, and a tree is as thick as its own weight asks. It is
+/// put on the planet and not made of it (`Tree::place`).
+#[test]
+fn a_grown_tree_comes_back_from_a_save_as_it_was() {
+    use phys::engine::{default_spec, galaxy, World};
+    use phys::morph::{Environment, Program};
+    let mut w = World::new(galaxy(0x5EED, 1e9), 20.0);
+    let root = w.tree.root;
+    w.tree.refine(root);
+    let planet = w.tree.promote(root, 7, default_spec(Tier::Planetary));
+    let n = &mut w.tree.nodes[planet.get()];
+    n.matter = Matter::neutral(M_EARTH, R_EARTH, 290.0, Composition::crustal());
+    n.spec.count = 8;
+    n.spec.kind = BodyKind::Grain;
+    w.tree.refine(planet);
+    let plot = Body { pos: v3(0.0, 0.0, R_EARTH), mass: 6e4, radius: 6.0, temperature: 291.0, composition: Composition::organic(), kind: BodyKind::GasParcel, ..Body::default() };
+    let t = w.tree.place(planet, plot, default_spec(Tier::Continuum));
+    w.tree.nodes[t.get()].matter = Matter::neutral(6e4, 6.0, 291.0, Composition::organic());
+    let without = phys::persist::encode(w.view()).len();
+    w.tree.nodes[t.get()].spec.count = 2000;
+    w.plant(t, Program::Tree, Some(Environment::default()));
+    for _ in 0..30 {
+        w.grow_node(t, YEAR);
+    }
+    let bits = |b: &[Body]| -> Vec<u64> { b.iter().flat_map(|b| [b.pos.x, b.pos.y, b.pos.z, b.mass, b.radius]).map(f64::to_bits).collect() };
+    let drawn = bits(w.tree.refine(t));
+    assert!(drawn.len() > 5000);
+    w.tree.coarsen(t);
+    let saved = phys::persist::encode(w.view());
+    let mut back = World::from_snapshot(phys::persist::decode(&saved).unwrap(), 20.0);
+    assert!(back.tree.nodes[t.get()].bodies.is_empty(), "the save held the pieces themselves");
+    let again = bits(back.tree.refine(t));
+    let off = again.iter().zip(&drawn).filter(|(a, b)| a != b).count();
+    println!("  {} numbers, {off} of them other; the tree is {} bytes of the save", drawn.len(), saved.len() - without);
+    assert_eq!((again.len(), off), (drawn.len(), 0));
+    assert!(saved.len() - without < 1500, "{} bytes for a tree", saved.len() - without);
+    assert_eq!(bits(w.tree.refine(t)), drawn, "and in the world that went on");
+}
+
 trait FiniteState {
     fn is_finite_state(&self) -> bool;
 }

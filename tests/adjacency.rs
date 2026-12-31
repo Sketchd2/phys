@@ -1275,6 +1275,7 @@ fn a_ball_loose_in_a_box_conserves_momentum_and_angular_momentum() {
             tip.push(*t);
         }
         nd.topology = Some(Topology {
+            whole: n as u32,
             bonds: Vec::new(),
             joints,
             support: (0..n).map(|i| if i == 0 { NO_SUPPORT } else { 0 }).collect(),
@@ -1508,6 +1509,7 @@ fn a_plank_struck_off_centre_turns_and_its_surface_turns_with_it() {
             b.mass = PLANK_MASS;
         }
         nd.topology = Some(Topology {
+            whole: 0,
             bonds: Vec::new(),
             joints: vec![Joint {
                 bond: phys::chem::SubstanceId::UNSPECIATED,
@@ -1694,6 +1696,7 @@ fn a_turned_plank_is_struck_where_its_wall_now_is() {
             b.mass = PLANK_MASS;
         }
         nd.topology = Some(Topology {
+            whole: 0,
             bonds: Vec::new(),
             joints: vec![Joint {
                 bond: phys::chem::SubstanceId::UNSPECIATED,
