@@ -1,0 +1,8 @@
+group t014 molecules 3 basis top2 functions 309
+part 012 converged true hf -168.6331662799 mp2 -0.6653032191 ccsd -0.7054792021 triples -0.0232130558 settled true in 13 among 146 seconds 119.3 435.3
+part 12 converged true hf -112.4240004378 mp2 -0.4399875059 ccsd -0.4670242132 triples -0.0149352689 settled true in 13 among 98 seconds 54.5 98.4
+part 02 converged true hf -112.4296944221 mp2 -0.4433618856 ccsd -0.4702390554 triples -0.0153805304 settled true in 13 among 98 seconds 50.2 93.7
+part 2 converged true hf -56.2185584268 mp2 -0.2196906464 ccsd -0.2332787195 triples -0.0074251821 settled true in 11 among 49 seconds 28.6 34.3
+part 01 converged true hf -112.4132967126 mp2 -0.4445548250 ccsd -0.4713283839 triples -0.0156179437 settled true in 13 among 97 seconds 47.2 92.8
+part 1 converged true hf -56.2055421034 mp2 -0.2201515242 ccsd -0.2336131828 triples -0.0074878315 settled true in 11 among 49 seconds 29.1 27.9
+part 0 converged true hf -56.2097396096 mp2 -0.2227539784 ccsd -0.2362100551 triples -0.0078072086 settled true in 12 among 49 seconds 24.2 31.1
