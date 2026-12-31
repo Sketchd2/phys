@@ -13,6 +13,12 @@ other and share work out well. December keeps it, on `claude/e8f-orchestrator`; 
 
 December also has helpers (spread 1 to 7) that only solve boxes of water; they are listed in `runs/e8f/hogg/spread/SHARES.md`. They take work from December alone.
 
+## What it is all for, first
+
+**A published set of videos about how this was made, ending on the world the engine formed** (the owner, 31 December). `docs/VIDEOS.md`: what the last one needs, what
+can wait, and a list of moments. **When you find a wrong turn or something worth seeing, tell December in a line and keep its film;** it goes on that list. Where machines are
+short Pebble's work on the disc and the gas goes first.
+
 ## Where the work meets
 
 - **How a metal conducts heat** (`PLAY.md` Phase 6, item 12) is Bell's. **Impact heat in the engine** (items 11 and 12: heat capacity, heat at

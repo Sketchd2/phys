@@ -627,6 +627,9 @@ pub struct World {
     /// owes them less than that time, which is less than it takes heat to
     /// move between them.
     heat_owed: HashMap<PathKey, f64>,
+    /// Whether a viewer in another program is looking (`watch.rs`). Not state:
+    /// nothing in the engine reads it, and it is not persisted.
+    pub(crate) watch: crate::watch::Watched,
 }
 
 impl World {
@@ -661,6 +664,7 @@ impl World {
             history_depth: 64,
             sheets_assessed: HashMap::new(),
             heat_owed: HashMap::new(),
+            watch: crate::watch::Watched::NotAsked,
         };
         // A world runs at one second per second. `docs/PLAY.md` D1: that is
         // what a shared world *is*, and the clock must not be dragged slower by
@@ -1711,6 +1715,16 @@ impl World {
     /// still controls is *resolution*, which feeds back into the cadence on its
     /// own, because a node represented more finely comes due more often.
     pub fn step_frame(&mut self, wall_us: f64) -> Plan {
+        // Somebody may be watching from another program, and may have asked for
+        // the world to wait: outside what is timed, so that a frame's cost is
+        // the frame's. One comparison where nobody is.
+        self.before_frame(self.tree.root);
+        let plan = self.advance_frame(wall_us);
+        self.after_frame(self.stats.last_frame_us * 1e-6);
+        plan
+    }
+
+    fn advance_frame(&mut self, wall_us: f64) -> Plan {
         let t0 = std::time::Instant::now();
         self.budget.target_us = self.budget.stated_us.unwrap_or(wall_us);
         self.refresh_pace();
@@ -2879,7 +2893,7 @@ impl World {
             if !(h > 0.0) {
                 break;
             }
-            self.advance_node(idx, h);
+            self.advance(idx, h);
             steps += 1;
         }
         // The gate above is a *prediction*, made from `node_dt` — the estimate
@@ -3214,7 +3228,18 @@ impl World {
     }
 
     /// Run the tier's solver over a node's materialised bodies.
+    ///
+    /// For somebody advancing one node by hand, and so a frame to anybody
+    /// watching from another program (`watch.rs`), as [`World::step_frame`] is.
+    /// A frame advances its own nodes by [`World::advance`], which is not one.
     pub fn advance_node(&mut self, idx: NodeIdx, dt: f64) -> solvers::SolveReport {
+        self.before_frame(idx);
+        let report = self.advance(idx, dt);
+        self.after_frame(0.0);
+        report
+    }
+
+    fn advance(&mut self, idx: NodeIdx, dt: f64) -> solvers::SolveReport {
         let (tier, key, epoch, radius, count, tick) = {
             let n = &self.tree.nodes[idx.get()];
             (n.tier, n.key, n.epoch, n.matter.radius, n.bodies.len(), n.steps_taken)
@@ -3278,7 +3303,7 @@ impl World {
         // each stand-in is measured in the axes its child is kept in.
         let before_own = self.tree.stand_in_velocities(idx, &promoted);
         let solve_from = self.tree.nodes[idx.get()].time;
-        let own_before = self.tree.nodes[idx.get()].bodies.clone();
+        let mut own_before = self.tree.nodes[idx.get()].bodies.clone();
         {
             let mut bodies = std::mem::take(&mut self.tree.nodes[idx.get()].bodies);
             self.tree.out_of_own(idx, solve_from, &mut bodies);
@@ -3430,7 +3455,20 @@ impl World {
             }
         }
         let partitioned = ordered.is_some();
-        let resting = ground.is_some() && self.at_rest(idx, dt);
+        // Asked of the contents as they are kept, in the node's own axes, and
+        // not as they stand here, turned out into space for the solve. That is
+        // how `advance_to` asked before it handed over the whole span, and the
+        // two have to agree: on a turning planet a patch's pieces go round at
+        // `w r` in space, 8e-5 m/s for a metre of ground, which is more than
+        // the thousandth of a 0.02 m piece this allows in a second. Measured
+        // when the second asking said no: springs that ring in 1e-7 s were
+        // stepped by one of a second, and the ground left at 2.4e7 m/s.
+        let resting = ground.is_some() && {
+            std::mem::swap(&mut self.tree.nodes[idx.get()].bodies, &mut own_before);
+            let quiet = self.at_rest(idx, dt);
+            std::mem::swap(&mut self.tree.nodes[idx.get()].bodies, &mut own_before);
+            quiet
+        };
         let bodies: &mut Vec<crate::state::Body> = if partitioned {
             &mut loose
         } else {
@@ -5633,6 +5671,79 @@ impl World {
         self.shaking.iter().find(|(n, _)| *n == idx).map(|(_, ds)| ds)
     }
 
+    /// The light of the stars a node is not a child of, W/m^2: what falls on a square metre of level ground where it
+    /// stands on a planet, and on one held up to the star where it stands on nothing.
+    ///
+    /// *The owner, 2026-12-31:* "it should be based on the star and the distance, plus atmospheric scattering". A node is lit by its parent
+    /// (`World::environment_at`), and what stands on a planet has the planet for one, or something on it: it had that glow and
+    /// no day. A star is further up, for a planet is held by it: everything there that shines counts, by how far it
+    /// is, how high it stands over the ground there ([`crate::air`] for the air it comes through), and not at
+    /// all from under it. That is day and night, and the seasons, and none of them is written down anywhere.
+    pub fn starlight(&self, idx: NodeIdx) -> f64 {
+        let ground = self.stands_on(idx);
+        let mut star = match ground {
+            Some(p) => self.tree.nodes[p.get()].parent,
+            None => self.tree.nodes[self.tree.nodes[idx.get()].parent.get()].parent,
+        };
+        let mut light = 0.0;
+        while !star.is_none() {
+            let s = &self.tree.nodes[star.get()].matter;
+            let (shines, r) = (s.luminosity, s.radius);
+            if shines > 0.0 && r > 0.0 {
+                let to = self.tree.offset_from(star, idx, crate::math::Vec3::ZERO).value.scale(-1.0);
+                let far = to.norm().max(r);
+                let bare = shines / (4.0 * std::f64::consts::PI * far * far);
+                // How hot its surface is by what it sends out, for a star's own temperature is that of its inside.
+                let kelvin = (shines / crate::state::stefan_boltzmann(r, 1.0)).powf(0.25);
+                light += bare
+                    * match ground {
+                        None => self.air_over(idx, self.tree.nodes[idx.get()].matter.radius).map_or(1.0, |air| air.kept(kelvin)),
+                        Some(p) => {
+                            let up = self.tree.offset_from(p, idx, crate::math::Vec3::ZERO).value;
+                            let high = if up.norm() > 0.0 && to.norm() > 0.0 { up.dot(to) / (up.norm() * to.norm()) } else { 0.0 };
+                            if high > 0.0 {
+                                let day = self.air_over(p, up.norm()).map_or(crate::air::Daylight { direct: 1.0, sky: 0.0 }, |air| air.daylight(high, kelvin));
+                                high * (day.direct + day.sky)
+                            } else {
+                                0.0
+                            }
+                        }
+                    };
+            }
+            star = self.tree.nodes[star.get()].parent;
+        }
+        light
+    }
+
+    /// The body a node stands on: the nearest above it with a ground of its own, a sea or an air.
+    fn stands_on(&self, idx: NodeIdx) -> Option<NodeIdx> {
+        let mut p = self.tree.nodes[idx.get()].parent;
+        while !p.is_none() {
+            let ball = matches!(self.tree.nodes[p.get()].morphology.as_ref().and_then(|m| m.recipe.as_ref()), Some(crate::recipe::Recipe::Tiled(t)) if t.is_ball());
+            if ball || self.ocean_of(p).is_some() || self.air_of(p).is_some() {
+                return Some(p);
+            }
+            p = self.tree.nodes[p.get()].parent;
+        }
+        None
+    }
+
+    /// The air of a planet that stands over a place so far from its middle, or none where it has none.
+    pub fn air_over(&self, planet: NodeIdx, from_middle: f64) -> Option<crate::air::Column> {
+        let (base, density, height) = self.atmosphere_of(planet)?;
+        let over = density * height * (-(from_middle - base).max(0.0) / height).exp();
+        let air = &self.tree.nodes[self.air_of(planet)?.get()].matter.mixture;
+        let gas = air.in_phase(crate::chem::Phase::Gas);
+        let mut column = crate::air::Column { flat: from_middle.max(base) / height, ..Default::default() };
+        for p in air.entries().iter().filter(|p| p.phase == crate::chem::Phase::Gas) {
+            let Some(sub) = self.substances.get(p.substance) else { continue };
+            if gas > 0.0 && sub.props.unit_mass > 0.0 {
+                column = column.with(&sub.arrangement.formula().hill(), over * p.fraction / gas / sub.props.unit_mass);
+            }
+        }
+        Some(column)
+    }
+
     /// Read the growth environment off a node and its surroundings.
     ///
     /// A scenario can override this per node — placing a lit planetary surface
@@ -5662,7 +5773,7 @@ impl World {
             // There is no other limit. There was one, the Earth's 1,400 W/m^2, and nothing nearer its star than the Earth
             // was any warmer for it.
             let d = n.motion.offset.norm().max(p.matter.radius).max(1e-6);
-            p.matter.luminosity / (4.0 * std::f64::consts::PI * d * d)
+            p.matter.luminosity / (4.0 * std::f64::consts::PI * d * d) + self.starlight(idx)
         } else {
             crate::morph::Environment::default().light_flux
         };
