@@ -14,6 +14,12 @@ other and share work out well. December keeps it, on `claude/e8f-orchestrator`; 
 
 December also has helpers (spread 1 to 7) that only solve boxes of water; they are listed in `runs/e8f/hogg/spread/SHARES.md`. They take work from December alone.
 
+## The licence
+
+**The AGPL, version 3 or later, since 31 December 2026** (the owner's; it was declared MIT before). `LICENSE`, `README.md` and the three `Cargo.toml` say so, and every live branch is to
+have it: two commits, `99db199f` and `0dd1c59d`, cherry-picked where the whole of the main branch is not wanted. Nothing comes in from elsewhere under terms that do not go with it, and what does come
+in is told to December, with its licence.
+
 ## What it is all for, first
 
 **A published set of videos about how this was made, ending on the world the engine formed** (the owner, 31 December). `docs/VIDEOS.md`: what the last one needs, what
