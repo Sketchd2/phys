@@ -33,6 +33,10 @@ static WEIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 /// the tide does.
 fn opening(n: usize) -> f64 { static T: std::sync::OnceLock<f64> = std::sync::OnceLock::new(); *T.get_or_init(|| env("OPENING", if n <= 3000 { 0.0 } else { 0.6 })) }
 fn weighs() -> bool { WEIGHT.load(std::sync::atomic::Ordering::Relaxed) }
+/// How much of the damping between closing bits is left (`DAMP`): it is the arithmetic's and no rock's, and thins with the bits.
+fn damp() -> f64 { static D: std::sync::OnceLock<f64> = std::sync::OnceLock::new(); *D.get_or_init(|| env("DAMP", 1.0)) }
+/// `WHOLE=1`: rock that bears anything, to see what of a hit is not its breaking.
+fn unbreaking() -> bool { static D: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); *D.get_or_init(|| env("WHOLE", 0.0) > 0.0) }
 fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|p| p.parse().ok()).unwrap_or(d) }
 fn on(m: &M, v: Vec3) -> Vec3 { v3(m[0] * v.x + m[1] * v.y + m[2] * v.z, m[3] * v.x + m[4] * v.y + m[5] * v.z, m[6] * v.x + m[7] * v.y + m[8] * v.z) }
 fn mul(a: &M, b: &M) -> M { let mut o = [0.0; 9]; for i in 0..3 { for j in 0..3 { for k in 0..3 { o[3 * i + j] += a[3 * i + k] * b[3 * k + j]; } } } o }
@@ -96,7 +100,7 @@ impl Rock {
 }
 
 #[derive(Clone, Copy)]
-struct Bit { rho: f64, u: f64, s: M, broken: bool, weld: bool, runny: bool, of: u8, size: f64, t: f64, melt: f64, vap: f64, p: f64 }
+struct Bit { rho: f64, u: f64, s: M, broken: bool, weld: bool, runny: bool, of: u8, size: f64, t: f64, melt: f64, vap: f64, p: f64, damped: f64 }
 
 fn shear(s: &M) -> f64 { (1.5 * s.iter().map(|x| x * x).sum::<f64>()).sqrt() }
 
@@ -120,7 +124,7 @@ fn step(b: &mut Vec<Body>, x: &mut [Bit], rock: &Rock, h: f64, still: f64) -> f6
         let vr = v.dot(d);
         if vr >= 0.0 { return 0.0 }
         let mu = h * vr / (d.norm2() + 0.01 * h * h);
-        (-sound * mu + 2.0 * mu * mu) / (0.5 * (xx[i].rho + xx[j].rho))
+        damp() * (-sound * mu + 2.0 * mu * mu) / (0.5 * (xx[i].rho + xx[j].rho))
     };
     // Two rocks that touch push and rub; they hold together only where both
     // have melted. The pull of one on the other is dropped from force and heat.
@@ -133,13 +137,14 @@ fn step(b: &mut Vec<Body>, x: &mut [Bit], rock: &Rock, h: f64, still: f64) -> f6
     let acc: Vec<Vec3> = { let own = &own; spread(n, || tree.clone(), |t, i| if weighs() { own[i] + t.acceleration(bb[i].pos, bb[i].vel, i as i32) } else { own[i] }) };
     let next: Vec<Bit> = { let acc = &acc; spread(n, || (), |_, i| {
         let mid = |i: usize| bb[i].vel + acc[i].scale(0.5 * dt);
-        let (mut l, mut fix, mut du) = ([0.0; 9], [0.0; 9], 0.0);
+        let (mut l, mut fix, mut du, mut damped) = ([0.0; 9], [0.0; 9], 0.0, 0.0);
         for (j, w) in &near[i] {
             let j = *j as usize;
             let v = mid(j) - mid(i);
             let vol = bb[j].mass / xx[j].rho;
             let (a, c) = (outer(v, *w), outer(bb[j].pos - bb[i].pos, *w));
             for k in 0..9 { l[k] += a[k] * vol; fix[k] += c[k] * vol; }
+            damped -= 0.5 * bb[j].mass * visc(i, j) * v.dot(*w);
             du += bb[j].mass * (if apart(i, j, *w) { 0.0 } else { v.dot(on(&push[i], *w)) } - 0.5 * visc(i, j) * v.dot(*w)) ;
         }
         let mut x = xx[i];
@@ -153,6 +158,7 @@ fn step(b: &mut Vec<Body>, x: &mut [Bit], rock: &Rock, h: f64, still: f64) -> f6
         let (a, c) = (mul(&w, &x.s), mul(&x.s, &w));
         for k in 0..9 { x.s[k] += dt * (2.0 * rock.g * e[k] + a[k] - c[k]); }
         x.u += du * dt;
+        x.damped += damped * dt;
         settle(&mut x, rock);
         x
     }) };
@@ -176,6 +182,7 @@ fn settle(x: &mut Bit, rock: &Rock) {
     let whole = rock.mat.strength_of(x.size, x.t) * (1.0 - x.melt);
     let cap = rock.yields * hot;
     let s = shear(&x.s);
+    if unbreaking() && x.melt <= 0.0 { x.p = p; return; }
     if !x.broken && (p < -whole || s > (whole + rock.mu * p.max(0.0)).min(cap).max(whole)) { x.broken = true; }
     let bears = if x.broken { (rock.mu * p.max(0.0)).min(cap) } else { (whole + rock.mu * p.max(0.0)).min(cap).max(whole) };
     if s > bears { let k = if s > 0.0 { bears / s } else { 0.0 }; for q in x.s.iter_mut() { *q *= k; } }
@@ -282,14 +289,14 @@ fn main() {
         let draw = (each / rock.rho).cbrt() / gap;
         for b in b.iter_mut() { b.mass = each; b.pos = b.pos.scale(draw); b.radius *= draw; }
         let u = rock.warm[env("T0", 300.0) as usize];
-        let fresh = Bit { rho: rock.rho, u, s: [0.0; 9], broken: false, weld: false, runny: false, of, size: r, t: env("T0", 300.0), melt: 0.0, vap: 0.0, p: 0.0 };
+        let fresh = Bit { rho: rock.rho, u, s: [0.0; 9], broken: false, weld: false, runny: false, of, size: r, t: env("T0", 300.0), melt: 0.0, vap: 0.0, p: 0.0, damped: 0.0 };
         let mut x = vec![fresh; b.len()];
         // Let it take its own weight, held back so that it does not ring.
         let ring = 2.0 * r / (rock.k / rock.rho).sqrt();
         let (mut t, mut k) = (0.0, 0);
         while t < 6.0 * ring { t += step(&mut b, &mut x, &rock, h, 1.0 / ring); k += 1; }
         // As cool as it began, with the squeeze and the load it now carries.
-        for x in x.iter_mut() { x.u = u + rock.spring(x.rho) + x.s.iter().map(|q| q * q).sum::<f64>() / (4.0 * rock.g * x.rho); settle(x, &rock); }
+        for x in x.iter_mut() { x.damped = 0.0; x.u = u + rock.spring(x.rho) + x.s.iter().map(|q| q * q).sum::<f64>() / (4.0 * rock.g * x.rho); settle(x, &rock); }
         let all: Vec<usize> = (0..b.len()).collect();
         let a = shape(&b, &all);
         println!("rock {of}: {} bits, radius {:.0} km, after its own weight ({k} steps): shape 1 : {:.2} : {:.2}, cracked {:.2}, densest {:.0}", b.len(), r / 1e3, a[1] / a[0], a[2] / a[0], x.iter().filter(|x| x.broken).count() as f64 / b.len() as f64, x.iter().map(|x| x.rho).fold(0.0, f64::max));
@@ -332,9 +339,17 @@ fn main() {
         let part = |b: &[Body]| { let m: f64 = b.iter().map(|b| b.mass).sum(); let p = b.iter().fold(Vec3::ZERO, |a, b| a + b.vel.scale(b.mass)); b.iter().map(|b| 0.5 * b.mass * b.vel.norm2()).sum::<f64>() - 0.5 * p.norm2() / m };
         let (k0, e0) = (part(&b), energy(&b, &x, h));
         let sound = (rock.k / rock.rho).sqrt();
-        let end = 1.5 * h * a.cos().max(0.3) / v + 6.0 * r1.max(r2) / sound;
-        let mut t = 0.0;
-        while t < end { t += step(&mut b, &mut x, &rock, h, 0.0); }
+        let end = 1.5 * h * a.cos().max(0.3) / v + env("LAST", 6.0) * r1.max(r2) / sound;
+        // How fast the two come together, along the line between them: a hit is over when that has settled.
+        let closing = |b: &[Body], x: &[Bit]| { let of = |w: u8| { let (mut m, mut p) = (0.0, Vec3::ZERO); for (b, x) in b.iter().zip(x) { if x.of == w { m += b.mass; p += b.vel.scale(b.mass); } } p.scale(1.0 / m) }; (of(1) - of(2)).dot(n) };
+        let cracked = |x: &[Bit]| x.iter().filter(|x| x.broken).count() as f64 / x.len() as f64;
+        let (mut t, mut told, met) = (0.0, 0.0, end - env("LAST", 6.0) * r1.max(r2) / sound);
+        while t < end {
+            t += step(&mut b, &mut x, &rock, h, 0.0);
+            if env("TELL", 0.0) > 0.0 && t >= told { println!("  {:+.2} radii over sound: closing {:+.4} of what it was, cracked {:.3}", (t - met) * sound / r1.max(r2), closing(&b, &x) / v, cracked(&x)); told += end / 24.0; }
+        }
+        let hot: f64 = b.iter().zip(&x).zip(&q0).map(|((b, x), q)| b.mass * (rock.split(x).0 - q)).sum();
+        println!("AFTER | closing {:+.4} of what it was | cracked {:.3} | heat {:.4} of the motion | damping's {:.3} of that", closing(&b, &x) / v, cracked(&x), hot / k0, b.iter().zip(&x).map(|(b, x)| b.mass * x.damped).sum::<f64>() / hot);
         let q: Vec<f64> = x.iter().zip(&q0).zip(&b).map(|((x, q), b)| b.mass * (rock.split(x).0 - q)).collect();
         let all: f64 = q.iter().sum();
         let half = |of: u8, f: f64, r: f64| { let mut o: Vec<usize> = (0..q.len()).filter(|&i| x[i].of == of).collect(); o.sort_by(|&i, &j| deep[i].total_cmp(&deep[j])); let sum: f64 = o.iter().map(|&i| q[i]).sum(); let mut s = 0.0; for i in o { s += q[i]; if s >= f * sum { return deep[i] / r } } f64::NAN };
