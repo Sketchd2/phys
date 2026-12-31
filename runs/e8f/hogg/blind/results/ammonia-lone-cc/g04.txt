@@ -1,0 +1,2 @@
+group g04 molecules 1 basis top3 functions 181
+part 0 converged true hf -56.2233388966 mp2 -0.2394577814 ccsd -0.2515208106 triples -0.0083092414 settled true in 12 seconds 6.0 103.3

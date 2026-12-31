@@ -1,0 +1,2 @@
+group g21 molecules 1 basis top4 functions 256
+part 0 converged true hf -76.0668445896 mp2 -0.2876016766 same-spin -0.0675356583 seconds 12.7 0.6

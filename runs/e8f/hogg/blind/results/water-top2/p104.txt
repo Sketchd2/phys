@@ -1,0 +1,4 @@
+group p104 molecules 2 basis top2 functions 168
+part 01 converged true hf -152.1001642268 mp2 -0.4769748804 same-spin -0.1205188575 seconds 17.8 0.9
+part 1 converged true hf -76.0528124019 mp2 -0.2378252394 same-spin -0.0600591465 seconds 5.8 0.5
+part 0 converged true hf -76.0460554744 mp2 -0.2389548921 same-spin -0.0603064448 seconds 5.8 0.4

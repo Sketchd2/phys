@@ -1,0 +1,2 @@
+group l22 molecules 1 basis top2 functions 103
+part 0 converged true hf -56.2089285158 mp2 -0.2178931439 same-spin -0.0502204199 seconds 2.5 0.1

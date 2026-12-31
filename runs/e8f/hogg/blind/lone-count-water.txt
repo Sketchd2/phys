@@ -1,0 +1,11 @@
+water 320 liquid boxes, 7680 molecules
+water one molecule, liquid less gas, kcal/mol
+  top2: Hartree-Fock 1.074, with MP2 0.583
+  top3: Hartree-Fock 1.087, with MP2 0.572
+  top4: Hartree-Fock 1.125, with MP2 0.667
+  MP2, carried on: 0.707
+  CCSD(T) less MP2 -0.019 +- 0.002, CCSD less MP2 +0.044, of 20 shapes
+  the functionals        0.388    0.383    0.362    0.374    0.362    0.394    0.369
+                       pbe-df1      df1       cx      df2  rev-df2   optb88  optb86b
+  less the reference    -0.300   -0.305   -0.326   -0.314   -0.326   -0.294   -0.318
+  its error              0.015    0.015    0.016    0.015    0.016    0.015    0.016   fit off by 0.008 0.007 0.011 0.007 0.011 0.009 0.010

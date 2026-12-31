@@ -1,0 +1,4 @@
+group p001 molecules 2 basis top2 functions 168
+part 01 converged true hf -152.1125109151 mp2 -0.4794788950 ccsd -0.4912857502 triples -0.0145810157 settled true in 14 seconds 21.0 229.7
+part 1 converged true hf -76.0601418640 mp2 -0.2348226361 ccsd -0.2411421421 triples -0.0067184193 settled true in 13 seconds 6.8 141.0
+part 0 converged true hf -76.0519664366 mp2 -0.2419011087 ccsd -0.2479700109 triples -0.0073438392 settled true in 13 seconds 6.7 140.3

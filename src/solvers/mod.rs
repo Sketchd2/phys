@@ -12,6 +12,7 @@
 //! cannot state its energy budget cannot be part of the ladder, because the
 //! scale-transition guarantee in `sampler.rs` would have nothing to stand on.
 
+pub mod direct;
 pub mod dynamics;
 pub mod frame;
 pub mod gravity;
@@ -19,6 +20,7 @@ pub mod ground;
 pub mod hydro;
 pub mod md;
 pub mod nuclear;
+pub mod orbits;
 pub mod quantum;
 pub mod structure;
 

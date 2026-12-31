@@ -1,0 +1,4 @@
+group p014 molecules 2 basis top4 functions 512
+part 01 converged true hf -152.1165478262 mp2 -0.5795554507 same-spin -0.1363380493 seconds 194.9 11.8
+part 1 converged true hf -76.0608960847 mp2 -0.2885209329 same-spin -0.0677262711 seconds 81.4 5.2
+part 0 converged true hf -76.0539852011 mp2 -0.2900657481 same-spin -0.0680600575 seconds 83.2 6.3

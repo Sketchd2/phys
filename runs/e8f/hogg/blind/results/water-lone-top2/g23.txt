@@ -1,0 +1,2 @@
+group g23 molecules 1 basis top2 functions 84
+part 0 converged true hf -76.0569432587 mp2 -0.2323586477 same-spin -0.0588938547 seconds 2.2 0.1

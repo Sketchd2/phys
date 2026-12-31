@@ -1,0 +1,2 @@
+group g16 molecules 1 basis top2 functions 103
+part 0 converged true hf -56.2165722249 mp2 -0.2144247411 same-spin -0.0495165544 seconds 3.3 0.1

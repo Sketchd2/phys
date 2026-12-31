@@ -1,0 +1,2 @@
+group g11 molecules 1 basis top3 functions 146
+part 0 converged true hf -76.0608944409 mp2 -0.2633082888 same-spin -0.0646506631 seconds 3.6 0.2

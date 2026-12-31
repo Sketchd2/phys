@@ -1897,16 +1897,7 @@ impl FileStore {
 
 impl WorldStore for FileStore {
     fn save(&mut self, view: WorldView<'_>) -> Result<()> {
-        use std::io::Write;
-        let bytes = encode(view);
-        let tmp = self.path.with_extension("tmp");
-        {
-            let mut f = std::fs::File::create(&tmp).map_err(|e| WireError::Io(e.to_string()))?;
-            f.write_all(&bytes).map_err(|e| WireError::Io(e.to_string()))?;
-            f.sync_all().map_err(|e| WireError::Io(e.to_string()))?;
-        }
-        std::fs::rename(&tmp, &self.path).map_err(|e| WireError::Io(e.to_string()))?;
-        Ok(())
+        write_whole(&self.path, &encode(view))
     }
     fn load(&mut self) -> Result<Snapshot> {
         let bytes = std::fs::read(&self.path).map_err(|e| WireError::Io(e.to_string()))?;
@@ -1915,4 +1906,73 @@ impl WorldStore for FileStore {
     fn size(&self) -> usize {
         std::fs::metadata(&self.path).map(|m| m.len() as usize).unwrap_or(0)
     }
+}
+
+/// Written beside and renamed over, so that a machine that stops halfway leaves
+/// the last whole one.
+pub fn write_whole(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let io = |e: std::io::Error| WireError::Io(e.to_string());
+    let tmp = path.with_extension("tmp");
+    let mut f = std::fs::File::create(&tmp).map_err(io)?;
+    f.write_all(bytes).map_err(io)?;
+    f.sync_all().map_err(io)?;
+    drop(f);
+    std::fs::rename(&tmp, path).map_err(io)
+}
+
+// ---------------------------------------------------------------------------
+// a long run that is not a world
+// ---------------------------------------------------------------------------
+
+/// Something a long run can be stopped at and gone on from.
+///
+/// A world is kept by [`WorldStore`]. This is for one solver run by itself for
+/// days, where what has to come back is the solver's own state **to the bit**:
+/// the run that was stopped and the one that was not must end the same.
+pub trait Kept: Sized {
+    /// Changes whenever what `put` writes does. Another kind's file, or an
+    /// older one's, is refused.
+    const KIND: &'static str;
+    fn put(&self, w: &mut Writer);
+    fn get(r: &mut Reader) -> Result<Self>;
+
+    fn keep(&self, path: &std::path::Path) -> Result<()> {
+        let mut w = Writer::new();
+        w.header();
+        w.str(Self::KIND);
+        self.put(&mut w);
+        write_whole(path, &w.finish())
+    }
+
+    /// `None` where there is no file: a run that has not begun.
+    fn go_on(path: &std::path::Path) -> Result<Option<Self>> {
+        let bytes = match std::fs::read(path) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(WireError::Io(e.to_string())),
+        };
+        let mut r = Reader::new(&bytes);
+        r.header()?;
+        if r.str()? != Self::KIND {
+            return Err(WireError::BadText);
+        }
+        let s = Self::get(&mut r)?;
+        r.finish()?;
+        Ok(Some(s))
+    }
+}
+
+/// A run's own record (frames, events), cut back to where it was when the run
+/// was last kept: what was written after that will be written again.
+pub fn append_from(path: &std::path::Path, len: u64) -> Result<std::fs::File> {
+    let io = |e: std::io::Error| WireError::Io(e.to_string());
+    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(path).map_err(io)?;
+    let have = f.metadata().map_err(io)?.len();
+    if have < len {
+        return Err(WireError::Truncated { what: "a run's record", need: len as usize, have: have as usize });
+    }
+    f.set_len(len).map_err(io)?;
+    std::io::Seek::seek(&mut f, std::io::SeekFrom::End(0)).map_err(io)?;
+    Ok(f)
 }
