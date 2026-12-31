@@ -5993,6 +5993,32 @@ the start of the phase, ahead of the renderer**. In order:
    it has both, and agrees with that step where the two should agree, the engine
    chooses it for such nodes, with the whole suite run on the change.
 
+15. **A disc of rocks is a node of smaller nodes, each looked at when something in
+   it is due.** *The owner, 2026-12-31: "The disc should be made of sub nodes, and
+   processed optimally through that. We should be able to calculate within the node
+   the next expected internal reaction, and when it gets close enough to another
+   node to affect each other. We already have code to handle objects leaving a
+   node, so that should help too".* *Why:* the discs of the planet runs are one
+   list of rocks. In 102 s of computing 100 rocks went 8,227 years, 300 went 202 and
+   1,000 went 4, most of it on hits and near misses.
+   *What it is:* each node says when the next thing in it is due (two of its rocks
+   near enough to matter) and when it will itself be near enough to another node
+   for either to feel it; until then it is carried in closed form, and nothing is
+   spent on it. The rule is Phase 5's, that what is stable is clocked slowly and an
+   event wakes what it concerns (`World::at_rest`, `wake_around`), with the time of
+   the event foretold; a rock that leaves its node is a crossing (D16), and nodes
+   split and merge as they do now.
+   *What it has to get right:* the foretelling holds only while the orbits do, and
+   the slow pull of everything else bends them, so it carries how long it is good
+   for and is made again; what a node does to a far one is its mass as a whole; and
+   rocks at different distances from their star go round at different speeds, so a
+   clump of them is drawn out along its orbit within some turns: which rocks belong
+   together (a clump, or a band round the star) is to be measured and not assumed.
+   *What to hold it against:* the same disc done rock by rock, in how many bodies
+   are left, their masses and orbits and the energy's drift, over several draws,
+   since no two runs of a disc agree rock by rock; and the years a second at 100,
+   300 and 1,000 rocks.
+
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
 229), and one tree node was given room (900 -> 1100 kg); each is in its commit.

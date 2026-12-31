@@ -5,7 +5,7 @@
 
 **Plumb's five, answered 31 December, 11:35 AEST: go on through the three stages, methanol for the blind one, 3 K the target, the list of what is outside influence stands** (PLAY.md section 7, E14). Nobody looks up anything measured of methanol till its answer is pushed. Stage 1: Plumb times the groups of three, pushes the lists and one command, and December hands them to the helpers.
 
-Waiting on the owner (31 December, 11:50 AEST): whether three items for planets go on the plan, from what the owner asked Pebble (what each rock is made of; many more rocks to begin with; ores). **"Yes, add the experiment mode"** is built: `World::experiment`, on the local branch `experiment` (scratchpad's `exp`), with the frame timing's mending under it.
+Waiting on the owner (31 December, 11:50 AEST): whether two items for planets go on the plan, from what the owner asked Pebble (what each rock is made of; ores). The third, many more rocks, has its way from the owner, 11:55 AEST: a disc of sub-nodes (PLAY.md Phase 6, item 15). **"Yes, add the experiment mode"** is built: `World::experiment`, on the local branch `experiment` (scratchpad's `exp`), with the frame timing's mending under it.
 
 Answered: **Bell's seven, 31 December: agreed to, if they follow the axioms and what is derived is then locked, so that experiments can be repeated** (PLAY.md section 7, E11). Bell has been told what that changes.
 
