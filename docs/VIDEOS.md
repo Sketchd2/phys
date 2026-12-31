@@ -18,7 +18,7 @@ The world of `PLAY.md` Phase 6, item 19: a star, its gas and dust, and all that 
 | what condenses where, and rocks of more than silica | 16, with E11 and E12 | on the plan; iron and a magnesium silicate are wanted |
 | what a hit does | 12 | depths settled; what motion is lost not yet |
 | giants: how gas on a core cools | 20, and the optics law | not begun |
-| something to film it with | Phase 7 | the viewer draws a galaxy, an Earth and a planet falling together; not a disc |
+| something to film it with | Phase 7 | the viewer draws a galaxy, an Earth, a planet falling together and a disc of gas and grains; the engine does not yet have such a disc to give it (15) |
 
 **Not needed for it:** a cooled world, water on it, that water could lie there (item 19's search for one can come after), ores (17), the creep of rock (13), copper and
 bronze, and the substances' boiling points. They go on beside it and are for living in the world and not for showing it. Where machines are short, what the table says goes first.
@@ -43,3 +43,5 @@ bronze, and the substances' boiling points. They go on beside it and are for liv
 | 31 Dec | A planet drifted out to six times its distance because its star was too much to work out in a frame. |
 | 31 Dec | Most of the heat of two rocks meeting was the arithmetic's own. The first mending of it was wrong too, and two slabs worked out by hand caught it within the hour. |
 | 31 Dec | Copper's crystal found from random starts, twice, by a law taught on 28 small boxes. |
+| 31 Dec | The star that forgot to be pulled: its planet's orbit was right to a hundred-thousandth, and the star stood still every second frame. Only asking whether the near side was pulled harder than the far side showed it. |
+| 31 Dec | A rocket could not leave its planet on a busy computer. The planet was coming apart as fast as the rocket climbed: at that scale nothing had ever given a gas its pressure. |

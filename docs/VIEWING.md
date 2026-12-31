@@ -415,6 +415,30 @@ among a galaxy's stars, each of which is seen by its own light. **Space is flat 
 and four other things are not right yet: `docs/PLAY.md`, Phase 7, "Things where they are,
 or where the light arriving shows them".
 
+## A young star's disc
+
+`program/src/disc.rs` and `disc_fs` in the shader. A disc is told in pieces, rings or
+sectors of rings (`view::DiscView`): how much gas stands over a square metre and how
+thick it lies, and so for each size of grain in it. All the pieces of one disc are
+drawn as one, along every ray: what each metre takes and sends on, by the star's
+light that is left after what of the disc is in its way, and what glows. So a thick
+disc is dark along its middle seen from the side, a gap is a gap, and a clump casts
+light and not only shape.
+
+`program/tests/disc.rs` holds the picture against a sum of the same light done
+another way: at worst 1.7 per cent off, seen from above, aslant and along it; with the
+star's light not stopped on its way, twice as bright as it should be, and it fails.
+`PHYS_SHOTS=<dir>` keeps its pictures.
+
+- **No world says one yet.** `World` fills a `DiscView` when a node is a piece of a disc,
+  which comes with `PLAY.md` Phase 6, item 15; till then the discs are the test's own.
+- **What a grain does to light is a stand-in** (`Optics::grains`), as all colour here is:
+  it stops what falls on it, less when it is smaller than the wave, and sends on what
+  its surface would.
+- Light sent on more than once is guessed at, as the air's is. The grains of all sizes in
+  a piece are one layer. The shade is the mean all round, so a clump does not shade
+  what is behind it more than its ring does.
+
 ## Colour is approximate, and says so
 
 `program/src/optics.rs` is the only place that says what a substance looks like,
@@ -436,8 +460,8 @@ On the owner's PC, from the repository, in PowerShell or a command prompt. The
 first build takes a while and the ones after it do not.
 
 ```sh
-git fetch origin claude/viewer
-git checkout claude/viewer
+git fetch origin claude/e8f-orchestrator
+git checkout claude/e8f-orchestrator
 
 # the lake test, live
 cargo run --release -p phys-program -- test lake rain_on_a_basin_stands_as_a_lake

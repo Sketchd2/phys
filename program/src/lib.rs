@@ -14,6 +14,7 @@
 //! - [`camera`] — where it is looked at from.
 //! - [`optics`] — what matter looks like. **Approximate, and the one place that is.**
 //! - [`picture`] — a client's world and a camera, turned into things to draw.
+//! - [`disc`] — a young star's disc, gathered from its pieces.
 //! - [`gpu`] — drawing them.
 //! - [`hud`] — the words on the screen.
 //! - [`worlds`] — worlds the program can open for itself.
@@ -22,6 +23,7 @@
 pub mod camera;
 pub mod client;
 pub mod crowd;
+pub mod disc;
 pub mod door;
 pub mod gpu;
 pub mod hud;

@@ -110,6 +110,7 @@ impl Contents {
             Some(Described::Ground(g)) => 4 * g.heights.len(),
             Some(Described::Sheet(s)) => 16 * s.bed.len(),
             Some(Described::Sea(s)) => 32 * s.cells.len(),
+            Some(Described::Disc(d)) => 40 * d.grains.len(),
             _ => 0,
         };
         // Its specks, and the crowd that may be made of them.

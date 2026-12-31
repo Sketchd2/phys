@@ -9,6 +9,7 @@
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
+use crate::disc::Disc;
 use crate::hud::Words;
 use crate::picture::{Air, Ball, Corner, Picture, Puff, Sea, Solid, Under, WetCorner};
 
@@ -160,6 +161,8 @@ pub struct Renderer {
     sea: wgpu::RenderPipeline,
     puff: wgpu::RenderPipeline,
     air: wgpu::RenderPipeline,
+    disc: wgpu::RenderPipeline,
+    disc_reads: wgpu::BindGroupLayout,
     under: wgpu::RenderPipeline,
     tone: wgpu::RenderPipeline,
     tone_reads: wgpu::BindGroupLayout,
@@ -244,6 +247,20 @@ impl Renderer {
             immediate_size: 0,
         });
 
+        let disc_reads = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("disc"),
+            entries: &[
+                uniform(0, wgpu::ShaderStages::FRAGMENT),
+                texture(1, wgpu::TextureSampleType::Float { filterable: false }),
+                texture(2, wgpu::TextureSampleType::Float { filterable: false }),
+            ],
+        });
+        let of_a_disc = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(&world), Some(&reads), Some(&disc_reads)],
+            immediate_size: 0,
+        });
+
         let pipeline = |name: &str,
                         layout: &wgpu::PipelineLayout,
                         vs: &str,
@@ -321,6 +338,8 @@ impl Renderer {
             sea: pipeline("sea", &reading, "sea_vs", "sea_fs", &[4, 4, 4, 4, 4], Instance, true, HDR, None),
             puff: pipeline("puffs", &reading, "puff_vs", "puff_fs", &[4, 4, 4], Instance, false, HDR, Some(over)),
             air: pipeline("air", &reading, "air_vs", "air_fs", &[4, 4, 4], Instance, false, HDR, Some(haze)),
+            disc: pipeline("disc", &of_a_disc, "disc_vs", "disc_fs", &[], Vertex, false, HDR, Some(haze)),
+            disc_reads,
             under: pipeline("under water", &reading, "under_vs", "under_fs", &[], Vertex, false, HDR, None),
             tone: pipeline("tone", &toning, "flat_vs", "tone_fs", &[], Vertex, false, format, None),
             globals,
@@ -395,6 +414,45 @@ impl Renderer {
         self.targets = Some(Targets { width, height, hdr, hdr_view, behind, depth, wet, for_water, for_rest });
     }
 
+    /// What the card reads of a disc.
+    fn disc_of(&self, card: &Card, d: &Disc) -> wgpu::BindGroup {
+        let device = &card.device;
+        let (table, shade) = d.laid();
+        let four = |v: [f32; 3], w: f32| [v[0], v[1], v[2], w];
+        let said = [
+            four(d.at, d.inner),
+            four(d.axes[0], d.outer),
+            four(d.axes[1], d.thin),
+            four(d.axes[2], d.thick),
+            four(d.light, d.near()),
+        ];
+        let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(&said), usage: wgpu::BufferUsages::UNIFORM });
+        let texture = |width: usize, of: &[[f32; 4]]| {
+            let size = wgpu::Extent3d { width: width as u32, height: (of.len() / width) as u32, depth_or_array_layers: 1 };
+            let desc = wgpu::TextureDescriptor {
+                label: Some("disc"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba32Float,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            };
+            device.create_texture_with_data(&card.queue, &desc, wgpu::util::TextureDataOrder::LayerMajor, bytemuck::cast_slice(of)).create_view(&Default::default())
+        };
+        let (table, shade) = (texture(d.around, &table), texture(crate::disc::SLOPES, &shade));
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.disc_reads,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&table) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&shade) },
+            ],
+        })
+    }
+
     /// Draw a picture `width` by `height` onto `to`, with `words` over it.
     pub fn draw(&mut self, card: &Card, p: &Picture, words: &Words, to: &wgpu::TextureView, width: u32, height: u32) {
         let (device, queue) = (&card.device, &card.queue);
@@ -448,6 +506,7 @@ impl Renderer {
         r[8].fill::<Puff>(device, queue, &p.puffs);
         r[9].fill::<Air>(device, queue, &p.airs);
 
+        let discs: Vec<wgpu::BindGroup> = p.discs.iter().map(|d| self.disc_of(card, d)).collect();
         let t = self.targets.as_ref().expect("made above");
         let r = &self.rooms;
         let mut enc = device.create_command_encoder(&Default::default());
@@ -531,6 +590,11 @@ impl Renderer {
                 return;
             }
             rp.set_bind_group(1, &t.for_rest, &[]);
+            for d in &discs {
+                rp.set_pipeline(&self.disc);
+                rp.set_bind_group(2, d, &[]);
+                rp.draw(0..6, 0..1);
+            }
             each(rp, &self.air, &r[9], 6);
         });
         let tone = device.create_bind_group(&wgpu::BindGroupDescriptor {

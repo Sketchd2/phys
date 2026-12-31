@@ -180,7 +180,7 @@ impl Camera {
         let Some(pose) = self.pose(known) else { return };
         let holds = |h: &crate::client::Held| {
             // A thing described by a shell round something else is not a place.
-            !matches!(h.described, Some(Described::Sheet(_) | Described::Sea(_) | Described::Air(_))) && h.facts.radius > 0.0
+            !matches!(h.described, Some(Described::Sheet(_) | Described::Sea(_) | Described::Air(_) | Described::Disc(_))) && h.facts.radius > 0.0
         };
         let near = |h: &crate::client::Held| (pose.at - h.place.at).norm() / h.facts.radius;
         let here = known.get(self.anchor).filter(|h| holds(h) && near(h) < LEAVES);
