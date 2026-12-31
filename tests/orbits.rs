@@ -51,21 +51,95 @@ fn what_outweighs_the_rest_is_measured() {
 #[test]
 fn a_lone_orbit_comes_back_to_where_it_was() {
     for e in [0.0, 0.3, 0.9] {
-        let (q, m) = (AU * (1.0 - e), STAR);
-        let v = (G * m / AU * (1.0 + e) / (1.0 - e)).sqrt();
-        let b = vec![body(m, 7e8, Vec3::ZERO, Vec3::ZERO), body(1.0, 1.0, v3(q, 0.0, 0.0), v3(0.0, v, 0.0))];
-        let year = std::f64::consts::TAU * (AU.powi(3) / (G * m)).sqrt();
+        let (q, gm) = (AU * (1.0 - e), G * STAR);
+        let v = (gm / AU * (1.0 + e) / (1.0 - e)).sqrt();
+        let year = std::f64::consts::TAU * (AU.powi(3) / gm).sqrt();
         for cuts in [1u32, 7, 50] {
-            let mut o = Orbits::of(&b, Some(year / cuts as f64)).unwrap();
+            let (mut pos, mut vel) = (v3(q, 0.0, 0.0), v3(0.0, v, 0.0));
             for _ in 0..100 * cuts {
-                o.step(&mut Through);
+                along(gm, &mut pos, &mut vel, year / cuts as f64);
             }
-            let off = (o.bodies[0].pos - v3(q, 0.0, 0.0)).norm() / AU;
+            let off = (pos - v3(q, 0.0, 0.0)).norm() / AU;
             // Rounding alone: a solve 10^4 times stricter is off by as much. The
             // nearer the star it goes, the more of the last digit it feels.
             assert!(off < 1e-10 / (1.0 - e).powi(2), "stretch {e}, {cuts} steps a turn: {off:e} off after 100 turns");
         }
     }
+}
+
+/// A body of no weight at its nearest to a star, `a` and `e` its plain orbit's.
+fn falling(a: f64, e: f64) -> Vec<Body> {
+    let v = (G * STAR / a * (1.0 + e) / (1.0 - e)).sqrt();
+    vec![body(STAR, 1.0, Vec3::ZERO, Vec3::ZERO), body(1.0, 1.0, v3(a * (1.0 - e), 0.0, 0.0), v3(0.0, v, 0.0))]
+}
+
+/// Which way an orbit's nearest point lies, and how stretched it is.
+fn lies(pos: Vec3, vel: Vec3) -> Vec3 {
+    vel.cross(pos.cross(vel)).scale(1.0 / (G * STAR)) - pos.scale(1.0 / pos.norm())
+}
+
+/// Relativity turns Mercury's orbit by 43 arc seconds a century, and does
+/// nothing else to it: not in energy, not in stretch.
+#[test]
+fn mercury_turns_as_it_does() {
+    let (a, e) = (5.7909e10f64, 0.2056);
+    let year = std::f64::consts::TAU * (a.powi(3) / (G * STAR)).sqrt();
+    let mut o = Orbits::of(&falling(a, e), None).unwrap();
+    let (was, first) = (o.energy(), lies(o.bodies[0].pos, o.bodies[0].vel));
+    let mut wide = 0.0f64;
+    while o.time() < 1000.0 * year {
+        o.step(&mut Through);
+        wide = wide.max((o.energy() / was - 1.0).abs());
+    }
+    let last = lies(o.bodies[0].pos, o.bodies[0].vel);
+    let turned = first.cross(last).z.atan2(first.dot(last)) / o.time() * 3.15576e9 * 206264.8;
+    let known = 6.0 * std::f64::consts::PI * G * STAR / (phys::units::C2 * a * (1.0 - e * e)) / year * 3.15576e9 * 206264.8;
+    println!("turned {turned:.3} arc seconds a century against {known:.3}; energy within {wide:.1e}, stretch {:+.1e}", last.norm() - first.norm());
+    assert!((turned / known - 1.0).abs() < 2e-3);
+    assert!(wide < 1e-9 && (last.norm() - first.norm()).abs() < 1e-6);
+}
+
+/// The pieces add up to the textbook's equation of motion: what is between the
+/// two is the next order, so it falls with the square of the pull's depth.
+#[test]
+fn relativity_is_the_textbooks_to_its_first_order() {
+    let mut off = Vec::new();
+    for deep in [1e-4, 1e-5] {
+        let (gm, e) = (G * STAR, 0.4);
+        let a = gm / (phys::units::C2 * deep);
+        let year = std::f64::consts::TAU * (a.powi(3) / gm).sqrt();
+        let b = falling(a, e);
+        let (mut q, mut v) = (b[1].pos, b[1].vel);
+        let h = 5.0 * year / 100_000.0;
+        let pull = |q: Vec3, v: Vec3| {
+            let r = q.norm();
+            q.scale(-gm / (r * r * r)) + (q.scale(4.0 * gm / r - v.norm2()) + v.scale(4.0 * q.dot(v))).scale(gm / (phys::units::C2 * r * r * r))
+        };
+        for _ in 0..100_000 {
+            let k1 = pull(q, v);
+            let (q2, v2) = (q + v.scale(h / 2.0), v + k1.scale(h / 2.0));
+            let k2 = pull(q2, v2);
+            let (q3, v3) = (q + v2.scale(h / 2.0), v + k2.scale(h / 2.0));
+            let k3 = pull(q3, v3);
+            let (q4, v4) = (q + v3.scale(h), v + k3.scale(h));
+            let k4 = pull(q4, v4);
+            q += (v + v2.scale(2.0) + v3.scale(2.0) + v4).scale(h / 6.0);
+            v += (k1 + k2.scale(2.0) + k3.scale(2.0) + k4).scale(h / 6.0);
+        }
+        let mut o = Orbits::of(&b, Some(5.0 * year / 20_000.0)).unwrap();
+        for _ in 0..20_000 {
+            o.step(&mut Through);
+        }
+        let mut c = b.clone();
+        assert!(o.give(&mut c));
+        let (mut plain, mut w) = (b[1].pos, b[1].vel);
+        along(gm, &mut plain, &mut w, 5.0 * year);
+        let gap = (c[1].pos - c[0].pos - q).norm() / a;
+        println!("depth {deep:e}: {gap:.2e} of the orbit apart after 5 turns, relativity's whole part {:.2e}", (plain - q).norm() / a);
+        off.push(gap);
+    }
+    let falls = off[0] / off[1];
+    assert!((60.0..160.0).contains(&falls), "falls {falls}, not by the square");
 }
 
 /// The energy of a stirred disc wanders by under a millionth, and what may not

@@ -22,20 +22,40 @@
 //! distance the caller asks about, are handed to it ([`Meetings`]), and what
 //! comes back carries on. The energy that goes is booked.
 //!
+//! **Relativity**, to its first order in (v/c)^2, for the heavy body's pull:
+//! what turns Mercury's orbit by 43 arc seconds a century. It is exact in
+//! pieces like the rest (Saha & Tremaine 1994), so nothing leaks through it:
+//! for a body of no weight, with `H` its energy on the plain orbit and `m` = GM,
+//!
+//! ```text
+//!     (1.5 H^2  -  m^2/r^2  -  p^4/2) / c^2
+//! ```
+//!
+//! is time running a little otherwise along the orbit ([`runs`]), a pull that
+//! goes as 1/r^3 ([`bent`]), and a drift that goes as the speed cubed
+//! ([`Orbits::recoil`]). That a pull is *late* is in it: in general relativity
+//! what lateness does at order v/c cancels whole, and what is left at (v/c)^2 is
+//! this. A pull merely looked up late feeds a stretched orbit energy at every
+//! turn. Left out: the same for the light ones' pulls, smaller by their share
+//! of the mass (at most a hundredth, [`heavy`]); the second order, smaller by
+//! (v/c)^2 again; and what gravity waves carry off, (v/c)^5, which brings a
+//! light body `m` in from `a` in 5 c^5 a^4 / (256 G^3 M^2 m).
+//!
 //! Units SI. Places are measured from the heavy body and velocities from the
 //! centre of mass of all, which is what the splitting asks for.
 
 use crate::math::{v3, Vec3};
 use crate::solvers::direct::{self, LANES};
 use crate::state::Body;
-use crate::units::G;
+use crate::units::{C2, G};
 
 /// One body on its way.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Moving {
     /// From the heavy body, metres.
     pub pos: Vec3,
-    /// From the centre of mass of all, m/s.
+    /// From the centre of mass of all, m/s: momentum over mass, which relativity
+    /// makes more than the speed by a part in c^2 ([`push_of`], [`speed_of`]).
     pub vel: Vec3,
     pub mass: f64,
     pub radius: f64,
@@ -183,7 +203,8 @@ impl Orbits {
             pull: None,
         };
         for (i, b) in bodies.iter().enumerate().filter(|(i, _)| *i != k) {
-            o.bodies.push(Moving { pos: b.pos - bodies[k].pos, vel: b.vel - middle.1, mass: b.mass, radius: b.radius, id: i as u64, reach: 0.0 });
+            let pos = b.pos - bodies[k].pos;
+            o.bodies.push(Moving { pos, vel: push_of(G * o.centre, pos, b.vel - middle.1), mass: b.mass, radius: b.radius, id: i as u64, reach: 0.0 });
         }
         let dt = dt.unwrap_or_else(|| o.shortest() / CUTS);
         o.stride(dt);
@@ -232,7 +253,8 @@ impl Orbits {
         let p = b.iter().fold(Vec3::ZERO, |s, x| s + x.vel.scale(x.mass));
         let mut e = 0.5 * p.norm2() / self.centre;
         for i in 0..b.len() {
-            e += b[i].mass * (0.5 * b[i].vel.norm2() - G * self.centre / b[i].pos.norm());
+            let (h, gr) = (0.5 * b[i].vel.norm2() - G * self.centre / b[i].pos.norm(), G * self.centre / b[i].pos.norm());
+            e += b[i].mass * (h + (1.5 * h * h - gr * gr - 0.5 * b[i].vel.norm2().powi(2)) / C2);
             for j in i + 1..b.len() {
                 e -= G * b[i].mass * b[j].mass * well((b[i].pos - b[j].pos).norm(), b[i].radius + b[j].radius);
             }
@@ -265,7 +287,7 @@ impl Orbits {
         for x in &self.bodies {
             let b = &mut bodies[x.id as usize];
             b.pos = q + x.pos;
-            b.vel = self.middle.1 + x.vel;
+            b.vel = self.middle.1 + speed_of(G * self.centre, x.pos, x.vel);
         }
         true
     }
@@ -317,11 +339,12 @@ impl Orbits {
         self.steps += 1;
     }
 
-    /// The heavy body's own motion, which its orbiters see as theirs.
+    /// The heavy body's own motion, which its orbiters see as theirs, and
+    /// relativity's drift.
     fn recoil(&mut self, h: f64) {
         let p = self.bodies.iter().fold(Vec3::ZERO, |s, b| s + b.vel.scale(b.mass / self.centre)).scale(h);
         for b in self.bodies.iter_mut() {
-            b.pos += p;
+            b.pos += p - b.vel.scale(2.0 * h * b.vel.norm2() / C2);
         }
     }
 
@@ -356,6 +379,7 @@ impl Orbits {
                 let b = &mut self.bodies[i];
                 if b.mass > 0.0 {
                     b.vel += a[k].scale(0.5 * h);
+                    let h = h * runs(gm, b.pos, b.vel);
                     along(gm, &mut b.pos, &mut b.vel, h);
                 }
             }
@@ -450,7 +474,8 @@ impl Orbits {
             return false;
         }
         let (mut mq, mut mv) = (p.pos + d.scale(q.mass / m), p.vel + u.scale(q.mass / m));
-        along(G * self.centre, &mut mq, &mut mv, self.dt);
+        let dt = self.dt * runs(G * self.centre, mq, mv);
+        along(G * self.centre, &mut mq, &mut mv, dt);
         let (mut d, mut u) = (d, u);
         along(gm, &mut d, &mut u, self.dt % (std::f64::consts::TAU * (a.powi(3) / gm).sqrt()));
         self.bodies[i].pos = mq - d.scale(q.mass / m);
@@ -525,6 +550,37 @@ impl Orbits {
         }
         Ok(o)
     }
+}
+
+/// How fast time runs along an orbit in the first piece of relativity: a
+/// second there is this many.
+fn runs(gm: f64, pos: Vec3, vel: Vec3) -> f64 {
+    1.0 + 3.0 * (0.5 * vel.norm2() - gm / pos.norm()) / C2
+}
+
+/// The second piece: a pull that goes as 1/r^3, m/s^2.
+fn bent(gm: f64, pos: Vec3) -> Vec3 {
+    let r2 = pos.norm2();
+    pos.scale(-2.0 * gm * gm / (C2 * r2 * r2))
+}
+
+/// Speed, from momentum over mass.
+pub fn speed_of(gm: f64, pos: Vec3, push: Vec3) -> Vec3 {
+    push.scale(1.0 - (0.5 * push.norm2() + 3.0 * gm / pos.norm()) / C2)
+}
+
+/// Momentum over mass, from speed: [`speed_of`] the other way, to rounding.
+pub fn push_of(gm: f64, pos: Vec3, vel: Vec3) -> Vec3 {
+    let mut p = vel;
+    for _ in 0..50 {
+        let next = vel.scale(1.0 / (1.0 - (0.5 * p.norm2() + 3.0 * gm / pos.norm()) / C2));
+        let done = next == p;
+        p = next;
+        if done {
+            break;
+        }
+    }
+    p
 }
 
 /// Half the long axis (negative if it is on its way out for good) and how
@@ -628,11 +684,13 @@ fn coast_all(gm: f64, b: &mut [Moving], dt: f64) {
         left += LANES;
         if !four(gm, c, dt) {
             for x in c.iter_mut() {
+                let dt = dt * runs(gm, x.pos, x.vel);
                 along(gm, &mut x.pos, &mut x.vel, dt);
             }
         }
     }
     for x in &mut b[left..] {
+        let dt = dt * runs(gm, x.pos, x.vel);
         along(gm, &mut x.pos, &mut x.vel, dt);
     }
 }
@@ -645,13 +703,14 @@ fn four(gm: f64, c: &mut [Moving], dt: f64) -> bool {
     let f = |g: &dyn Fn(&Moving) -> f64| -> L { [g(&c[0]), g(&c[1]), g(&c[2]), g(&c[3])] };
     let q = [f(&|x| x.pos.x), f(&|x| x.pos.y), f(&|x| x.pos.z)];
     let v = [f(&|x| x.vel.x), f(&|x| x.vel.y), f(&|x| x.vel.z)];
-    let (mut r0, mut b, mut u, mut s) = ([0.0; LANES], [0.0; LANES], [0.0; LANES], [0.0; LANES]);
+    let (mut r0, mut b, mut t, mut u, mut s) = ([0.0; LANES], [0.0; LANES], [0.0; LANES], [0.0; LANES], [0.0; LANES]);
     let mut far = 0.0f64;
     for k in 0..LANES {
         r0[k] = (q[0][k] * q[0][k] + q[1][k] * q[1][k] + q[2][k] * q[2][k]).sqrt();
         b[k] = 2.0 * gm / r0[k] - (v[0][k] * v[0][k] + v[1][k] * v[1][k] + v[2][k] * v[2][k]);
         u[k] = q[0][k] * v[0][k] + q[1][k] * v[1][k] + q[2][k] * v[2][k];
-        s[k] = dt / r0[k];
+        t[k] = dt * (1.0 - 1.5 * b[k] / C2);
+        s[k] = t[k] / r0[k];
         let w = u[k] / r0[k];
         s[k] -= 0.5 * w * s[k] * s[k];
         far = far.max((b[k] * s[k] * s[k]).abs()).max((w * s[k]).abs());
@@ -666,7 +725,7 @@ fn four(gm: f64, c: &mut [Moving], dt: f64) -> bool {
             g2[k] = s[k] * s[k] * c2;
             g3[k] = s[k] * s[k] * s[k] * c3;
             g1[k] = s[k] - b[k] * g3[k];
-            let f = r0[k] * g1[k] + u[k] * g2[k] + gm * g3[k] - dt;
+            let f = r0[k] * g1[k] + u[k] * g2[k] + gm * g3[k] - t[k];
             r[k] = r0[k] + u[k] * g1[k] + (gm - r0[k] * b[k]) * g2[k];
             ds[k] = -f / r[k];
             s[k] += ds[k];
@@ -684,7 +743,7 @@ fn four(gm: f64, c: &mut [Moving], dt: f64) -> bool {
         g2[k] += g1[k] * ds[k];
         g1[k] += (1.0 - b[k] * g2[k]) * ds[k];
         r[k] = r0[k] + u[k] * g1[k] + (gm - r0[k] * b[k]) * g2[k];
-        let (f, g) = (-gm * g2[k] / r0[k], dt - gm * g3[k]);
+        let (f, g) = (-gm * g2[k] / r0[k], t[k] - gm * g3[k]);
         let (df, dg) = (-gm * g1[k] / (r0[k] * r[k]), -gm * g2[k] / r[k]);
         let (p, w) = (v3(q[0][k], q[1][k], q[2][k]), v3(v[0][k], v[1][k], v[2][k]));
         c[k].pos = p + (p.scale(f) + w.scale(g));
@@ -735,6 +794,9 @@ fn far_pull(b: &[Moving], gm: f64, dt: f64) -> Pull {
             on[i] -= d.scale(k * b[j].mass);
             on[j] += d.scale(k * b[i].mass);
         }
+    }
+    for (a, x) in on.iter_mut().zip(b) {
+        *a += bent(gm, x.pos);
     }
     Pull { on, near: look }
 }
