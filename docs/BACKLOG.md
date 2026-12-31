@@ -18,7 +18,9 @@ done about it and in what order.
 
 ---
 
-## The frame's cost model over-reads on this container, so a budget test fails on and off
+## ~~The frame's cost model over-reads on this container, so a budget test fails on and off~~ — done
+
+**Closed:** Phase 6, 2026-12-31, by learning each sort of work's cost apart; `PLAY.md` Phase 8 says what it was.
 
 **Noticed:** Phase 5, item 7b, running the suite. **Owner's call:** the backlog,
 with a trigger, rather than the plan.

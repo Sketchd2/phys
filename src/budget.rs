@@ -43,13 +43,17 @@
 //! characteristic time and therefore comes due more often.
 
 use crate::ids::NodeIdx;
+use crate::solvers::SolverKind;
 
 /// The unit of schedulable work.
 #[derive(Debug, Clone, Copy)]
 pub struct Task {
     pub node: NodeIdx,
     pub kind: TaskKind,
-    /// Estimated cost in microseconds, from the calibrated model.
+    /// Which solver a step of it runs, for what a step costs is learned apart for each.
+    pub solver: Option<SolverKind>,
+    /// Estimated cost in microseconds, one pass of it where it is a step, by the constants of [`cost`]:
+    /// [`FrameBudget::adjust`] is what makes it this machine's.
     pub cost_us: f64,
     /// How many of this node's own characteristic times have passed since it
     /// was last solved. Below one it is not yet due.
@@ -74,7 +78,18 @@ pub enum TaskKind {
     Grow,
 }
 
+/// How many sorts of work are told apart: a step by each solver, and the five kinds that are no step.
+const SORTS: usize = 11;
+
 impl Task {
+    /// Which of the learned corrections is this task's.
+    fn sort(&self) -> usize {
+        match (self.kind, self.solver) {
+            (TaskKind::Step, Some(solver)) => 6 + solver as usize,
+            (kind, _) => kind as usize,
+        }
+    }
+
     #[inline]
     pub fn value(&self) -> f64 {
         self.lateness * self.urgency * self.error
@@ -127,8 +142,15 @@ pub struct FrameBudget {
     /// not the host's address space: a 32-bit target (wasm32) cannot even name
     /// four gigabytes, and the constant overflowed at compile time there.
     pub memory_cap: u64,
-    /// Multiplicative correction learned from measured frames.
-    calibration: f64,
+    /// How many times its estimate each sort of work takes on this machine, learned from the work itself.
+    ///
+    /// One number for all of it, learned from whole frames, was what this was. A pass of gravity takes 1.5 times its
+    /// estimate here and one of a fluid 2.2, drawing a node of four thousand parcels took sixty, and it was no
+    /// task of the frame's when a crossing asked for it: three frames of that and every plan was twice what
+    /// the frame took for the next twenty.
+    factors: [f64; SORTS],
+    /// What a frame takes beside its tasks, microseconds: looking the world over, carrying what is not solved, crossings.
+    aside_us: f64,
     /// Exponential moving average of the achieved frame time.
     pub measured_us: f64,
     pub frames: u64,
@@ -142,7 +164,8 @@ impl FrameBudget {
             target_us: 1e6 / ups,
             sim_fraction: 0.7,
             memory_cap: 4 * 1024 * 1024 * 1024,
-            calibration: 1.0,
+            factors: [1.0; SORTS],
+            aside_us: 0.0,
             measured_us: 0.0,
             frames: 0,
             overruns: 0,
@@ -154,18 +177,27 @@ impl FrameBudget {
         self.target_us * self.sim_fraction
     }
 
-    /// Correct a raw cost estimate by the learned calibration.
+    /// What a task takes on this machine, by what work of its sort has taken: one pass of it where it is a step.
     #[inline]
-    pub fn adjust(&self, raw_us: f64) -> f64 {
-        raw_us * self.calibration
+    pub fn adjust(&self, t: &Task) -> f64 {
+        t.cost_us * self.factors[t.sort()]
     }
 
-    /// Feed back the measured frame time and update the calibration.
-    ///
-    /// Deliberately asymmetric: it reacts fast to overruns and slowly to
-    /// underruns. Being late is visible to the user and being early is not, so
-    /// the controller should be eager to back off and reluctant to push.
-    pub fn observe_frame(&mut self, planned_us: f64, actual_us: f64) {
+    /// What a frame takes beside its tasks, as learned.
+    pub fn aside_us(&self) -> f64 {
+        self.aside_us
+    }
+
+    /// Feed back what a task took, by the pass where it was a step.
+    pub fn observe_task(&mut self, t: &Task, actual_us: f64) {
+        if t.cost_us > 0.0 && actual_us > 0.0 {
+            let f = &mut self.factors[t.sort()];
+            *f = learned(*f, actual_us / t.cost_us).clamp(0.02, 1000.0);
+        }
+    }
+
+    /// Feed back a whole frame's time, `tasks_us` of it spent on the plan's tasks.
+    pub fn observe_frame(&mut self, actual_us: f64, tasks_us: f64) {
         self.frames += 1;
         self.measured_us = if self.frames == 1 {
             actual_us
@@ -175,16 +207,10 @@ impl FrameBudget {
         if actual_us > self.target_us {
             self.overruns += 1;
         }
-        if planned_us > 1.0 && actual_us > 0.0 {
-            let ratio = actual_us / planned_us;
-            let rate = if ratio > 1.0 { 0.35 } else { 0.05 };
-            self.calibration = (self.calibration * (1.0 - rate) + ratio * self.calibration * rate)
-                .clamp(0.05, 20.0);
+        let aside = actual_us - tasks_us;
+        if aside > 0.0 {
+            self.aside_us = if self.aside_us > 0.0 { learned(self.aside_us, aside) } else { aside };
         }
-    }
-
-    pub fn calibration(&self) -> f64 {
-        self.calibration
     }
 
     /// Greedy knapsack by value density.
@@ -206,7 +232,8 @@ impl FrameBudget {
                 .then((a.kind as u8).cmp(&(b.kind as u8)))
         });
         let budget = self.sim_budget_us();
-        let mut plan = Plan::default();
+        // The frame's own work comes out of the same time.
+        let mut plan = Plan { planned_us: self.aside_us, ..Plan::default() };
         let mut bytes = current_bytes as i64;
         let cap = self.memory_cap as i64;
         // Highest density first, so this is the one to fall back on if nothing
@@ -214,7 +241,7 @@ impl FrameBudget {
         let first_choice = tasks.first().copied();
 
         for t in tasks {
-            let cost = self.adjust(t.cost_us);
+            let cost = self.adjust(&t);
             // Freeing work (coarsening) is always accepted: it costs little and
             // buys back the resource the next frame will need. Growth is too —
             // deferring it would make simulated time run at different rates for
@@ -247,10 +274,10 @@ impl FrameBudget {
         // one and overrun, and say so.
         if plan.accepted.is_empty() {
             if let Some(best) = first_choice {
-                plan.planned_us += self.adjust(best.cost_us);
+                plan.planned_us += self.adjust(&best);
                 plan.planned_bytes += best.bytes;
                 plan.deferred = plan.deferred.saturating_sub(1);
-                plan.deferred_us = (plan.deferred_us - self.adjust(best.cost_us)).max(0.0);
+                plan.deferred_us = (plan.deferred_us - self.adjust(&best)).max(0.0);
                 plan.unmet_value = (plan.unmet_value - best.value()).max(0.0);
                 plan.overrun = true;
                 plan.accepted.push(best);
@@ -258,6 +285,16 @@ impl FrameBudget {
         }
         plan
     }
+}
+
+/// What is believed after `seen`, having believed `was`.
+///
+/// Asymmetric on purpose: quick to believe that work is dear and slower to believe that it is cheap, since being late is visible
+/// to the user and being early is not. And no single time is believed further than twofold: one pass that was held up says
+/// little of the next, and what is truly seven times dearer is believed in six passes all the same.
+fn learned(was: f64, seen: f64) -> f64 {
+    let ratio = (seen / was).clamp(0.5, 2.0);
+    was * ratio.powf(if ratio > 1.0 { 0.5 } else { 0.25 })
 }
 
 /// Cost model constants, in microseconds.
