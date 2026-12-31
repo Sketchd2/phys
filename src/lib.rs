@@ -51,6 +51,8 @@ pub mod control;
 pub mod coords;
 pub mod crossing;
 pub mod dilation;
+pub mod disc;
+pub mod dna;
 pub mod engine;
 pub mod electrons;
 pub mod eos;

@@ -462,6 +462,12 @@ fn adjacent_pair(
     let mut w = World::new(sc.build(0xC0FFEE), 1.0);
     let root = w.tree.root;
     w.tree.nodes[0].spec.count = 64;
+    // Molten rock, and said to be: matter nobody has described is taken for a gas, and presses; and
+    // solid it would be given a surface.
+    let silica = w.substances.intern(phys::material::substances::silica_arrangement()).expect("silica is a substance");
+    let mut rock = phys::chem::Mixture::new();
+    rock.add(silica, phys::chem::Phase::Liquid, 1.0);
+    w.set_mixture(root, rock);
     // Paced to its subject. A world runs at one second per second (`PLAY.md`
     // D1) and two planet-sized chunks take centuries to equilibrate radiatively
     // — the conductance is right, the span is what has to be large.
@@ -567,6 +573,12 @@ fn heat_crosses_a_boundary_and_the_books_close() {
     let mut w = World::new(sc.build(0xC0FFEE), 1.0);
     let root = w.tree.root;
     w.tree.nodes[0].spec.count = 64;
+    // Molten rock, and said to be: matter nobody has described is taken for a gas, and presses; and
+    // solid it would be given a surface.
+    let silica = w.substances.intern(phys::material::substances::silica_arrangement()).expect("silica is a substance");
+    let mut rock = phys::chem::Mixture::new();
+    rock.add(silica, phys::chem::Phase::Liquid, 1.0);
+    w.set_mixture(root, rock);
     // Paced to its subject, as above: a second of radiative exchange between
     // planet-sized bodies moves nothing measurable.
     w.pace_to(root);
@@ -1263,6 +1275,7 @@ fn a_ball_loose_in_a_box_conserves_momentum_and_angular_momentum() {
             tip.push(*t);
         }
         nd.topology = Some(Topology {
+            whole: n as u32,
             bonds: Vec::new(),
             joints,
             support: (0..n).map(|i| if i == 0 { NO_SUPPORT } else { 0 }).collect(),
@@ -1496,6 +1509,7 @@ fn a_plank_struck_off_centre_turns_and_its_surface_turns_with_it() {
             b.mass = PLANK_MASS;
         }
         nd.topology = Some(Topology {
+            whole: 0,
             bonds: Vec::new(),
             joints: vec![Joint {
                 bond: phys::chem::SubstanceId::UNSPECIATED,
@@ -1682,6 +1696,7 @@ fn a_turned_plank_is_struck_where_its_wall_now_is() {
             b.mass = PLANK_MASS;
         }
         nd.topology = Some(Topology {
+            whole: 0,
             bonds: Vec::new(),
             joints: vec![Joint {
                 bond: phys::chem::SubstanceId::UNSPECIATED,

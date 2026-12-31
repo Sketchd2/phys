@@ -781,6 +781,15 @@ impl Matter {
         !self.is_described() || self.mixture.in_phase(crate::chem::Phase::Gas) >= 0.5
     }
 
+    /// Whether this is a gas that presses with the heat it holds, all of which is heat:
+    /// up to the size of a star's surroundings, past which what is called a temperature
+    /// is how fast stars go.
+    pub fn is_pressing_gas(&self) -> bool {
+        self.gas_law_applies()
+            && self.internal_energy > 0.0
+            && matches!(crate::units::Tier::containing(self.radius), crate::units::Tier::Planetary | crate::units::Tier::Continuum)
+    }
+
     /// Speed at which a disturbance crosses this node's contents, m/s.
     ///
     /// The gas formula, capped by what the internal energy can actually
@@ -852,7 +861,9 @@ impl Matter {
     /// accounts for; anything above it is motion the temperature does not
     /// explain, and is taken to be coherent.
     pub fn stirring_speed(&self) -> f64 {
-        if self.mass <= 0.0 {
+        // Nor is any of a gas's: what is above its stated temperature in it is heat all the
+        // same, as a star's is above its surface's, and it is drawn at rest.
+        if self.mass <= 0.0 || self.is_pressing_gas() {
             return 0.0;
         }
         let excess = self.internal_energy - self.thermal_energy();

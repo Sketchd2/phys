@@ -294,3 +294,68 @@ fn what_goes_round_still_raises_a_tide() {
     // Together they are pulled as a point is, but for the pair's own unevenness, 3 d^2 / r^2.
     assert!((mean / (G * mass / (away * away) * t) - 1.0).abs() < 0.01);
 }
+
+/// `small` of 3 kg and 10 cm goes round `big`, both in a node that lies in `sky` of its own, `far` off, if any.
+fn cubesat(big: (f64, f64), out: f64, sky: Option<(f64, f64, f64)>, frame: f64, turns: f64) -> (f64, f64, World, NodeIdx) {
+    let spec = SampleSpec { count: 2, profile: Profile::Uniform, spectrum: MassSpectrum::Equal, kind: BodyKind::Grain, composition_scatter: 0.0, turbulent_fraction: 0.0 };
+    let top = sky.map_or((big.0, big.1), |s| (s.0, s.1));
+    let tier = phys::tree::tier_for(top.1, Tier::Galactic);
+    let mut w = World::new(Tree::new(11, Matter::neutral(top.0, top.1, 280.0, Composition::crustal()), tier, spec), 20.0);
+    w.pace_fixed(frame);
+    w.experiment(Some(50_000.0));
+    let mut s = w.tree.root;
+    w.tree.refine(s);
+    if let Some((mass, _, far)) = sky {
+        let c = w.tree.promote(s, 0, spec);
+        let n = &mut w.tree.nodes[s.get()];
+        (n.bodies[1].mass, n.bodies[1].pos, n.bodies[1].vel) = (mass, Vec3::ZERO, Vec3::ZERO);
+        let n = &mut w.tree.nodes[c.get()];
+        n.matter = Matter::neutral(big.0, big.1, 280.0, Composition::crustal());
+        n.motion.offset = v3(far, 0.0, 0.0);
+        n.motion.velocity = v3(0.0, (G * (mass + big.0) / far).sqrt(), 0.0);
+        w.tree.sync_children(s);
+        w.tree.refine(c);
+        s = c;
+    }
+    let p = w.tree.promote(s, 0, spec);
+    // A speed in a node is against the node's own turning.
+    let turn = w.tree.own_turning(s);
+    let speed = (G * (big.0 + 3.0) / out).sqrt();
+    let n = &mut w.tree.nodes[s.get()];
+    (n.bodies[1].mass, n.bodies[1].radius, n.bodies[1].pos, n.bodies[1].vel) = (big.0, big.1, Vec3::ZERO, Vec3::ZERO);
+    let n = &mut w.tree.nodes[p.get()];
+    n.matter = Matter::neutral(3.0, 0.1, 280.0, Composition::crustal());
+    n.motion.offset = v3(out, 0.0, 0.0);
+    n.motion.velocity = v3(0.0, speed * 0.8, speed * 0.6) - turn.cross(v3(out, 0.0, 0.0));
+    w.tree.sync_children(s);
+    let whole = turns * std::f64::consts::TAU * out / speed;
+    let (mut near, mut far) = (f64::INFINITY, 0.0f64);
+    for _ in 0..(whole / frame).ceil() as usize {
+        w.step_frame(50_000.0);
+        let b = &w.tree.nodes[s.get()].bodies[1];
+        let r = (w.tree.position_at(p, w.time) - b.pos - b.vel.scale(w.time - w.tree.nodes[s.get()].time)).norm() / out;
+        (near, far) = (near.min(r), far.max(r));
+    }
+    println!("{big:?} at {out:.3e} m, {sky:?}: {near:.7} to {far:.7} of it, tier {:?}", w.tree.nodes[s.get()].tier);
+    (near, far, w, p)
+}
+
+/// How small a thing is says nothing of whether it goes round: 3 kg round an Earth, and round
+/// rocks of 250 m and 5 m in the open, stay where they were put.
+#[test]
+fn a_cubesat_keeps_its_orbit() {
+    for (big, out, frame) in [((5.972e24, 6.371e6), 6.791e6, 60.0), ((1.3e11, 250.0), 400.0, 200.0), ((1.4e6, 5.0), 9.0, 200.0)] {
+        let (near, far, ..) = cubesat(big, out, None, frame, 50.0);
+        assert!(near > 1.0 - 1e-6 && far < 1.0 + 1e-6, "{near} {far}");
+    }
+}
+
+/// And round what itself goes round a sun, 1 AU out, and turns as it goes: an Earth and a small rock.
+#[test]
+fn a_cubesat_keeps_its_orbit_round_a_rock_that_goes_round_a_star() {
+    for (big, out, frame) in [((5.972e24, 6.371e6), 6.791e6, 60.0), ((1.3e11, 250.0), 400.0, 200.0)] {
+        let (near, far, w, _) = cubesat(big, out, Some((SUN, 7.0e8, AU)), frame, 20.0);
+        assert!(w.tree.nodes.iter().any(|n| n.alive && !n.parent.is_none() && n.motion.spin_rate != Vec3::ZERO));
+        assert!(near > 1.0 - 1e-5 && far < 1.0 + 1e-5, "{near} {far}");
+    }
+}

@@ -90,6 +90,8 @@ struct Middle {
     goers: Vec<(usize, NodeIdx)>,
     /// Every body, from the middle's centre: place, mass, and whether one of `members`.
     pieces: Vec<(Vec3, f64, bool)>,
+    /// Which of the bodies are gas lying round the middle, from how near it to how far.
+    gas: Vec<Option<(f64, f64)>>,
     /// The long step, where all that is not the middle goes round it.
     whole: Option<f64>,
 }
@@ -97,7 +99,7 @@ struct Middle {
 impl World {
     fn middle_of(&self, idx: NodeIdx) -> Option<Middle> {
         let n = &self.tree.nodes[idx.get()];
-        if n.bodies.len() < 2 || !matches!(for_tier(n.tier), SolverKind::Gravity | SolverKind::GravityHydro) || n.ground.is_some() {
+        if n.bodies.len() < 2 || matches!(for_tier(n.tier), SolverKind::MolecularDynamics | SolverKind::Statistical) || n.ground.is_some() {
             return None;
         }
         let child = |k: usize| n.children.get(k).copied().filter(|c| !c.is_none() && self.tree.nodes[c.get()].alive);
@@ -114,9 +116,17 @@ impl World {
                 b.radius = self.tree.nodes[c.get()].matter.radius;
             }
         }
-        let one = orbits::heavy(&b);
+        // Gas that lies round a star goes where the star goes and is of the middle.
+        let gas: Vec<Option<(f64, f64)>> = (0..b.len()).map(|k| child(k).and_then(|c| self.tree.nodes[c.get()].disc.as_ref()).map(|d| (d.ring.place.inner, d.ring.place.outer))).collect();
+        let any = gas.iter().any(Option::is_some);
+        let one = if any {
+            let without: Vec<Body> = b.iter().zip(&gas).map(|(b, g)| Body { mass: if g.is_some() { 0.0 } else { b.mass }, ..*b }).collect();
+            Some(orbits::heavy(&without)?)
+        } else {
+            orbits::heavy(&b)
+        };
         let members: Vec<usize> = match one {
-            Some(k) => vec![k],
+            Some(j) => (0..b.len()).filter(|&k| k == j || gas[k].is_some()).collect(),
             None => (0..b.len()).filter(|&k| loose(k).is_none()).collect(),
         };
         if one.is_none() && members.len() == b.len() {
@@ -130,21 +140,28 @@ impl World {
         }
         let sum = |f: &dyn Fn(&Body) -> Vec3| members.iter().fold(Vec3::ZERO, |s, &k| s + f(&b[k]).scale(b[k].mass / mass));
         let (at, vel) = (sum(&|b| b.pos), sum(&|b| b.vel));
-        let extent = members.iter().map(|&k| (b[k].pos - at).norm() + b[k].radius).fold(0.0, f64::max);
+        let extent = members.iter().filter(|&&k| gas[k].is_none()).map(|&k| (b[k].pos - at).norm() + b[k].radius).fold(0.0, f64::max);
         let mut is = vec![false; b.len()];
         members.iter().for_each(|&k| is[k] = true);
         let clear = |k: usize| {
             let (a, e) = orbits::ellipse(G * (mass + b[k].mass), b[k].pos - at, b[k].vel - vel);
-            b[k].mass > 0.0 && a * (1.0 - e) > extent + b[k].radius
+            if !(b[k].mass > 0.0 && a * (1.0 - e) > extent + b[k].radius) {
+                return false;
+            }
+            // And held by it: what all this lies in must not pull the two apart harder than it pulls
+            // them together (Hill). So a small rock in the open keeps a thing the size of a hand
+            // going round it, and a boulder on the ground keeps nothing. No size decides.
+            let apart = self.tree.pull_from_outside(idx, b[k].pos) - self.tree.pull_from_outside(idx, at);
+            apart.norm() * (b[k].pos - at).norm2() < G * (mass + b[k].mass)
         };
         let goes: Vec<bool> = (0..b.len()).map(|k| !is[k] && clear(k)).collect();
         let goers: Vec<(usize, NodeIdx)> = (0..b.len()).filter(|&k| goes[k]).filter_map(|k| loose(k).map(|c| (k, c))).collect();
-        let whole = (one.is_some() && (0..b.len()).all(|k| is[k] || goes[k])).then(|| Orbits::of(&b, None).map(|o| o.dt)).flatten();
+        let whole = (one.is_some() && !any && (0..b.len()).all(|k| is[k] || goes[k])).then(|| Orbits::of(&b, None).map(|o| o.dt)).flatten();
         if goers.is_empty() && whole.is_none() {
             return None;
         }
         let pieces = b.iter().enumerate().map(|(k, b)| (b.pos - at, b.mass, is[k])).collect();
-        Some(Middle { mass, at, vel, extent, members, goers, pieces, whole })
+        Some(Middle { mass, at, vel, extent, members, goers, pieces, gas, whole })
     }
 
     /// Say of each child what it goes round, and of each node whether it is
@@ -224,11 +241,24 @@ impl World {
         }
         o.stride(span / steps);
         // What the middle is beyond a point, and what else there is.
-        let uneven = |o: &mut Orbits, h: f64| for x in o.bodies.iter_mut() {
+        let mut wind = self.wind_in(idx);
+        let mut uneven = |o: &mut Orbits, h: f64, first: bool| for x in o.bodies.iter_mut() {
             let slot = m.goers[x.id as usize].0;
+            // The wind is told how it goes before the first half push and after the last: between
+            // them its speed is not one it has.
+            if let (true, Some(w)) = (first, wind.as_mut()) {
+                x.vel += w.blow(x.pos, x.vel, x.mass, x.radius, h);
+            }
             let mut a = x.pos.scale(G * m.mass / x.pos.norm().powi(3));
             for (k, (p, mass, member)) in m.pieces.iter().enumerate() {
                 if k == slot || !(*member || m.goers.iter().all(|g| g.0 != k)) {
+                    continue;
+                }
+                if let Some((inner, outer)) = m.gas[k] {
+                    // Only what lies nearer the star pulls, as if at it: so it is exactly
+                    // for gas that thins as the distance (Mestel), and nearly for the rest.
+                    let r = x.pos.norm();
+                    a -= x.pos.scale(G * mass * crate::disc::share_within(inner, outer, r) / (r * r * r));
                     continue;
                 }
                 let d = *p - x.pos;
@@ -238,12 +268,15 @@ impl World {
                 }
             }
             x.vel += a.scale(h);
+            if let (false, Some(w)) = (first, wind.as_mut()) {
+                x.vel += w.blow(x.pos, x.vel, x.mass, x.radius, h);
+            }
         };
         let (h, plain) = (0.5 * o.dt, m.pieces.len() == m.goers.len() + 1);
         for _ in 0..steps as u64 {
-            if !plain { uneven(&mut o, h); }
+            if !plain { uneven(&mut o, h, true); }
             o.step(&mut orbits::Through);
-            if !plain { uneven(&mut o, h); }
+            if !plain { uneven(&mut o, h, false); }
         }
         if !o.give(&mut b) {
             return;
@@ -286,6 +319,9 @@ impl World {
             let b = &mut self.tree.nodes[idx.get()].bodies[k];
             b.pos += own;
             b.vel += own_v;
+        }
+        if let Some(w) = wind {
+            self.blown(idx, w);
         }
         self.look_round_in(idx);
     }

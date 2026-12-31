@@ -263,6 +263,11 @@ pub struct Branching {
     pub taper: f64,
     /// How many children a branch point has.
     pub splits: u8,
+    /// How long each is, of its parent, and how much longer where it spreads.
+    pub shorter: f64,
+    pub longer_spread: f64,
+    /// How far each fork is turned from the last, radians.
+    pub turn: f64,
     pub lean: f64,
     pub twist: f64,
     pub spread: f64,
@@ -290,7 +295,7 @@ impl Branching {
     }
 
     /// How many orders of branching this much mass supports.
-    fn depth(&self, g: Growth) -> usize {
+    pub fn depth(&self, g: Growth) -> usize {
         (2.0 + (g.built.max(SEED_MASS) / SEED_MASS).log10() * 1.4).clamp(1.0, 8.0) as usize
     }
 
@@ -374,11 +379,11 @@ impl Branching {
                 continue;
             }
             let child_rad = s.rad * self.taper;
-            let child_len = s.len * (0.62 + 0.12 * self.spread);
+            let child_len = s.len * (self.shorter + self.longer_spread * self.spread);
             for k in 0..splits {
                 let phi = self.twist
                     + k as f64 * std::f64::consts::TAU / splits as f64
-                    + s.depth as f64 * 0.7;
+                    + s.depth as f64 * self.turn;
                 let axis = v3(phi.cos(), phi.sin(), 0.0);
                 let dir = (s.dir + axis.scale(self.spread)).unit();
                 queue.push_back(Seg {
@@ -897,7 +902,7 @@ fn frac(x: f64) -> f64 {
 /// **Not a species.** D11: "Branching, coursed masonry and a subdivided street
 /// grid are genuinely different space-filling rules, and asserting they
 /// collapse into one would be an over-claim. What they do reduce to is a small
-/// set of **habits** — selected and parameterised by the genome instead of
+/// set of **habits** — selected and parameterised by its DNA instead of
 /// named by an enum." This is that set. A tree and a coral are one habit with
 /// different numbers; a wall and a stratum are one habit; a settlement and
 /// cracked mud are one habit.
@@ -936,12 +941,13 @@ const AIR_DENSITY: f64 = 1.225;
 /// species the table used to hold, and it is a measurement now.
 pub fn generate(
     habit: Habit,
-    genome: &[f32; 8],
+    dna: &crate::dna::Dna,
+    draws: &crate::dna::Draws,
     mass: f64,
     env: &crate::morph::Environment,
     material: &crate::material::Material,
 ) -> Recipe {
-    let gene = |i: usize, lo: f64, hi: f64| lo + (hi - lo) * genome[i % 8] as f64;
+    let gene = |i: usize, lo: f64, hi: f64| lo + (hi - lo) * draws[i % 8] as f64;
     let density = material.density.max(1e-6);
     let mass = mass.max(0.0);
     match habit {
@@ -953,14 +959,17 @@ pub fn generate(
             Recipe::Branching(Branching {
                 // A thing carrying its own weight in air tapers hard; one held
                 // up by the fluid it is in barely has to.
-                taper: 0.62 + 0.10 * wet,
+                taper: dna.taper + 0.10 * wet,
                 // More of what it is building with arrives from more
                 // directions, so a branch point has more children.
-                splits: (3.0 + wet.round()) as u8,
-                lean: gene(2, -0.12, 0.12),
-                twist: gene(3, 0.0, std::f64::consts::TAU),
-                spread: gene(4, 0.45, 0.85),
-                slenderness: gene(0, 0.8, 1.25),
+                splits: dna.forks + wet.round() as u8,
+                shorter: dna.shorter,
+                longer_spread: dna.longer_spread,
+                turn: dna.turn,
+                lean: dna.lean.of(draws),
+                twist: dna.twist.of(draws),
+                spread: dna.spread.of(draws),
+                slenderness: dna.slenderness.of(draws),
                 density,
                 // McMahon's buckling criterion, calibrated once so that a
                 // one-tonne thing of wood's density stands about fifteen
@@ -985,7 +994,7 @@ pub fn generate(
             let course = material.flaw_size.clamp(1e-3, 1.0);
             let volume = mass / density;
             // A wall is much longer than it is tall and much taller than it is
-            // thick. The proportions are the genome's; the size is the mass's.
+            // thick. The proportions are its own random value's; the size is the mass's.
             let slender = gene(0, 2.0, 5.0);
             let stoutness = gene(1, 0.12, 0.30);
             // volume = length * height * thickness, with
@@ -1018,7 +1027,7 @@ pub fn generate(
             let volume = mass / density;
             let side = (volume / SLAB_ASPECT).max(0.0).cbrt().max(1e-6);
             let mut relief = [0.0f32; 8];
-            relief.copy_from_slice(genome);
+            relief.copy_from_slice(draws);
             Recipe::Tiled(Tiled {
                 density,
                 sphere: 0.0,
@@ -1045,7 +1054,7 @@ pub fn generate(
             let cover = (1.0 - street) * (1.0 - street);
             let areal = density * height * cover;
             let side = (mass / areal.max(1e-9)).max(0.0).sqrt().max(1e-6);
-            Recipe::Subdivided(Subdivided { density, side, height, street, variation: genome[1] })
+            Recipe::Subdivided(Subdivided { density, side, height, street, variation: draws[1] })
         }
     }
 }
