@@ -5756,6 +5756,14 @@ the start of the phase, ahead of the renderer**. In order:
      with tin in it, the grains' angles drawn and not picked. After the crystals are
      found (E13). It bears on strength, and in part on conduction; not on melting or
      boiling.
+     **And the crystals copper and tin make together are in** (*the owner to Bell,
+     2026-12-31: "Make sure the mixed ones are on the list, along with those brittle
+     crystals too, as that affects the final values for solid bronze"*), in place of
+     the plan's fifth recommendation, which left them out: found by the search at
+     each simple proportion, how much of each there is, their strength, and their
+     seams with copper's crystal. One is said to repeat only after some 400 atoms,
+     which random starts will not find; if what is tried first fails the owner is
+     asked.
      *What is stored:* **the melting and boiling points as formulas per compound,
      which the world uses without ever running the molecular simulation** - the
      'derive once, store the shortcut' axiom, at intern and memoised by the
