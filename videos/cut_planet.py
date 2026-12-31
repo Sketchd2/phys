@@ -81,7 +81,8 @@ def corner(n):
     s = sec(name)
     left = ('Version 1 · 256 rocks · ' if v == 1 else 'Version 2 (experimental) · 32,768 rocks · ') + f'{s // 3600} h {s % 3600 // 60:02d} min'
     # The viewer's lamp is never put out: the camera shuts down as the rocks brighten, and by here the lamp no longer shows.
-    lit = 'lit by an added lamp' if v == 1 or s < 4720 else 'lit by their own heat'
+    # Version 1's rocks do not glow; the ball put in their place does, a little, beside the lamp.
+    lit = ('lit by an added lamp' + (' and its own heat' if s > SWAP else '')) if v == 1 else 'lit by an added lamp' if s < 4720 else 'lit by their own heat'
     return left, f'{NAME} · real engine output\n{lit}' + ('\nmade with AI help' if n / F > credit else '')
 
 
