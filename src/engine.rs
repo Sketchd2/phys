@@ -5606,8 +5606,11 @@ impl World {
         // shade, without a separate lighting system.
         let light = if !n.parent.is_none() {
             let p = &self.tree.nodes[n.parent.get()];
-            let d = n.motion.offset.norm().max(p.matter.radius * 0.01).max(1e-6);
-            (p.matter.luminosity / (4.0 * std::f64::consts::PI * d * d)).min(1400.0)
+            // At its surface a thing's light is what its surface sends out, and nothing on it or in it is lit by more.
+            // There is no other limit. There was one, the Earth's 1,400 W/m^2, and nothing nearer its star than the Earth
+            // was any warmer for it.
+            let d = n.motion.offset.norm().max(p.matter.radius).max(1e-6);
+            p.matter.luminosity / (4.0 * std::f64::consts::PI * d * d)
         } else {
             crate::morph::Environment::default().light_flux
         };
@@ -8912,9 +8915,29 @@ impl World {
             // between the two is why a body's equilibrium temperature is what
             // it is, and it falls out rather than being put in.
             let area = std::f64::consts::PI * r * r;
-            let radiated = crate::state::stefan_boltzmann(r, n.matter.temperature) * local;
             let absorbed = env.light_flux * area * local;
-            let net = absorbed - radiated;
+            // **At the temperature it comes to and not the one it has.** What it radiates goes as the fourth power of that, so a
+            // small thing in strong light is as warm as it gets in less than a frame, and a frame's worth at the
+            // rate it began with took it far past: 122,000 K where the balance is 3,700. The span ends where
+            // what was taken in, less what is given off there, is what the warming took: one root, between
+            // where it is and the balance, and the fall to it from above cannot overshoot.
+            let holds = n.matter.heat_capacity();
+            let from = n.matter.temperature;
+            let sends = |t: f64| crate::state::stefan_boltzmann(r, t) * local;
+            let net = if holds > 0.0 {
+                let mut t = from.max((absorbed / sends(1.0)).powf(0.25));
+                for _ in 0..60 {
+                    let step = (holds * (t - from) + sends(t) - absorbed) / (holds + 4.0 * sends(t) / t);
+                    t -= step;
+                    if !(step > 1e-13 * t) {
+                        break;
+                    }
+                }
+                holds * (t - from)
+            } else {
+                absorbed - sends(from)
+            };
+            let radiated = absorbed - net;
             if net == 0.0 {
                 continue;
             }
