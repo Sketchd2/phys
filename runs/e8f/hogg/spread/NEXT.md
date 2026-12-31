@@ -11,7 +11,7 @@ Waiting on the owner (asked 31 December, 07:55 AEST):
 
 Answered: **Bell's seven, 31 December: agreed to, if they follow the axioms and what is derived is then locked, so that experiments can be repeated** (PLAY.md section 7, E11). Bell has been told what that changes.
 
-**A crystal is to be found by the engine and not given** (the owner, 31 December; PLAY.md section 7, E13). Settled 31 December: **Bell** leads and does the search (a new file), **Pebble** slanted boxes in `src/learned` (its design agreed to), **Plumb** the placing of molecules and in how many ways they can lie, after the owner has answered on its report. The method comes to December before anything large is run.
+**A crystal is to be found by the engine and not given** (the owner, 31 December; PLAY.md section 7, E13). Settled 31 December: **Bell** leads and does the search (a new file), **Pebble** slanted boxes in `src/learned` (its design agreed to), **Plumb** the placing of molecules and in how many ways they can lie, after the owner has answered on its report. The method was agreed to on 31 December (Bell's branch has it). **Slanted boxes in `src/learned` are merged** (`1c75139b`, 31 December, 10:25 AEST): its library tests, `tests/learned` and the wasm check pass; **the whole suite is still to be run on it**, when this machine's tin cells are done. The electrons' solver is Pebble's next, then.
 
 **The same digits on any number of processors** since 31 December: the large network was summed in as many pieces as the machine had processors (Bell's find); four always now. Large network, small network and runs taught and run on 1, 2 and 4 processors are the same files.
 
