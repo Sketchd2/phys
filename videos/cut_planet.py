@@ -58,10 +58,11 @@ lines = [
     (t2 + .3, t2 + 3.4, 'Second try: 32,768 rocks,\nalready gathered in one place.'),
     (t2 + 3.6, t2 + 7.2, 'Real planets take tens of millions\nof years to gather this much.'),
     (t2 + 7.4, at(4700), 'Now they push back when they hit.'),
-    (at(4800), at(5700), 'The crash heats them\nuntil they glow.'),
-    (at(5800), at(7000), 'Some splash back out.\nMany fall in again.'),
-    (at(7200), at(10800), 'Nothing tells it to be round.\nIts own weight does that.'),
-    (at(11200), end - .4, 'Next: a real surface,\nthen water and air.'),
+    (at(4760), at(5380), 'The crash heats them\nuntil they glow.'),
+    (at(5420), at(6250), 'Until here a lamp I added lit them.\nNow their own heat outshines it.'),
+    (at(6300), at(7100), 'Some splash back out.\nMany fall in again.'),
+    (at(7200), at(10800), 'Gravity pulls it into a ball,\nas it does with real planets.'),
+    (at(11200), end - .4, 'Next: a planet that gathers\nits own rocks from a disc.'),
 ]
 credit = at(11200)
 if PART == 1:
@@ -79,7 +80,9 @@ def corner(n):
     v, name, _ = plan[n]
     s = sec(name)
     left = ('Version 1 · 256 rocks · ' if v == 1 else 'Version 2 (experimental) · 32,768 rocks · ') + f'{s // 3600} h {s % 3600 // 60:02d} min'
-    return left, f'{NAME} · real engine output' + ('\nmade with AI help' if n / F > credit else '')
+    # The viewer's lamp is never put out: the camera shuts down as the rocks brighten, and by here the lamp no longer shows.
+    lit = 'lit by an added lamp' if v == 1 or s < 4720 else 'lit by their own heat'
+    return left, f'{NAME} · real engine output\n{lit}' + ('\nmade with AI help' if n / F > credit else '')
 
 
 write(OUT, look, F, len(plan), lambda n: picture(P if plan[n][0] == 1 else H, *plan[n][1:]), lines, corner)
