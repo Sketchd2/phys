@@ -2,7 +2,9 @@
 
 **Paused from 00:24 to 01:03 AEST on 1 January** at the owner's word (usage), and everyone is at work again. The trees and leaves are kept as `runs/pending/trees-and-leaves.patch` (on `HEAD~1` of the commit that added it) till they are merged; the whole suite runs on them since 01:15.
 
-**Stage 1**: share 5 is done (`claude/spread-5` at `062345ef`); helper 5 has share 7 since 01:04. A helper that says ALL DONE gets a share of copper's second part next (11 to 15, `CELLS=cu-3.txt bash runs/e8f/heavy/law/turn.sh N` with `claude/copper-tin` merged in; one a turn, 13.3 GB).
+**Copper's second part**: share 11 to helper 4 at 01:32 AEST (merged with `-X theirs`); 12 to 15 not given yet.
+
+**Stage 1**: share 3 is done (`claude/spread-4` at `3bbb3eb7`); share 5 is done (`claude/spread-5` at `062345ef`); helper 5 has share 7 since 01:04. A helper that says ALL DONE gets a share of copper's second part next (11 to 15, `CELLS=cu-3.txt bash runs/e8f/heavy/law/turn.sh N` with `claude/copper-tin` merged in; one a turn, 13.3 GB).
 
 **31 December 2026, 07:52 AEST: water with rev-vdW-DF2, relativity and the finer basis boils at 393.2 +- 1.6 K and freezes at 346 +- 7** (measured 372.8 and 273.15). Written up in `../cheaper.md`,
 "What came of it". It is no better than vdW-DF2 at boiling and as far off at freezing on the other side, so **the engine's defaults stay as they are**.
