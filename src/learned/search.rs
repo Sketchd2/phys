@@ -15,7 +15,7 @@
 //! **What cannot be found** is what does not fit: more atoms than were tried. And what is lowest
 //! is lowest *by the law asked*: whether the electrons say so is asked of them after, of the lowest and of the least like what was taught.
 
-use super::crystal::still_leaning;
+use super::crystal::{still_leaning, waves};
 use super::network::pairs;
 use super::{leaning, shared, Answer, Arrangement};
 use crate::rng::{Purpose, Stream};
@@ -116,7 +116,7 @@ pub fn start(way: &Way, kinds: &[usize], alike: bool, number: usize) -> Option<A
         }
         let (edge, sides, lean) = leaning(of, lean);
         let a = Arrangement { edge, sides, lean, kinds: kinds.into(), at };
-        if pairs(&a, way.least).is_empty() {
+        if !within(&a, way.least) {
             return Some(a);
         }
     }
@@ -147,18 +147,32 @@ impl Turn {
 /// How many neighbours are looked at to tell crystals apart. Close-packed layers laid two ways are alike to the eighteenth.
 const LOOKED: usize = 32;
 
-/// The distances to an atom's neighbours, nearest first, each the mean over all atoms: the same however many of the
-/// crystal's repeats the box holds. Nothing if so many are not within `reach`.
-fn near(a: &Arrangement, room: f64) -> Vec<f64> {
-    let reach = 1.6 * (LOOKED as f64 * room * 3.0 / (4.0 * std::f64::consts::PI)).cbrt();
+/// Whether any two atoms, or an atom and its own image, are nearer than `r`.
+pub fn within(a: &Arrangement, r: f64) -> bool {
+    !pairs(a, r).is_empty()
+}
+
+/// How far to look for so many where each atom has `room`.
+fn reach(room: f64) -> f64 {
+    1.6 * (LOOKED as f64 * room * 3.0 / (4.0 * std::f64::consts::PI)).cbrt()
+}
+
+/// The distances to each atom's neighbours, nearest first; where there are not so many within `reach`, that.
+fn about(a: &Arrangement, reach: f64) -> Vec<Vec<f64>> {
     let mut about: Vec<Vec<f64>> = vec![Vec::new(); a.at.len()];
     for p in pairs(a, reach) {
         let r = p.d.iter().map(|x| x * x).sum::<f64>().sqrt();
         about[p.i].push(r);
         about[p.j].push(r);
     }
-    about.iter_mut().for_each(|x| x.sort_by(f64::total_cmp));
-    (0..LOOKED).map(|i| about.iter().map(|x| x.get(i).copied().unwrap_or(reach)).sum::<f64>() / a.at.len() as f64).collect()
+    about.iter_mut().for_each(|x| { x.sort_by(f64::total_cmp); x.resize(LOOKED, reach) });
+    about
+}
+
+/// The same, each the mean over all atoms: whatever the number of the crystal's repeats in the box.
+fn near(a: &Arrangement, room: f64) -> Vec<f64> {
+    let about = about(a, reach(room));
+    (0..LOOKED).map(|i| about.iter().map(|x| x[i]).sum::<f64>() / a.at.len() as f64).collect()
 }
 
 /// `starts` starts with `kinds` in a box, with symmetry and as many without, each brought to rest on `of`, joined to what was `found` before.
@@ -218,6 +232,71 @@ pub fn grow(of: &(dyn Fn(&Arrangement) -> Answer + Sync), way: &Way, unit: &[usi
         }
     }
     (found, most, false)
+}
+
+/// The same crystal with so many of its repeats in a box that no image of an atom is nearer than `across`, plane to plane.
+pub fn widened(a: &Arrangement, across: f64) -> Arrangement {
+    let rows = a.rows();
+    let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let many: [usize; 3] = std::array::from_fn(|k| {
+        let flat = cross(rows[(k + 1) % 3], rows[(k + 2) % 3]);
+        let apart = a.edge.powi(3) / flat.iter().map(|x| x * x).sum::<f64>().sqrt();
+        ((across / apart - 1e-9).ceil() as usize).max(1)
+    });
+    let (mut at, mut kinds) = (Vec::new(), Vec::new());
+    for i in 0..many[0] {
+        for j in 0..many[1] {
+            for l in 0..many[2] {
+                for (x, z) in a.at.iter().zip(a.kinds.iter()) {
+                    at.push(std::array::from_fn(|k| x[k] + i as f64 * rows[0][k] + j as f64 * rows[1][k] + l as f64 * rows[2][k]));
+                    kinds.push(*z);
+                }
+            }
+        }
+    }
+    Arrangement::laid(std::array::from_fn(|k| rows[k].map(|x| x * many[k] as f64)), kinds.into(), &at)
+}
+
+/// What a crystal's waves say of it.
+#[derive(Debug, Clone)]
+pub struct Waves {
+    /// Kelvin, lowest first, the whole's three moves left out. One below nothing grows: at rest the crystal does not hold, though heat may hold it up.
+    pub kelvins: Vec<f64>,
+    pub atoms: usize,
+}
+
+impl Waves {
+    /// Of a crystal in a box at least `across` wide, by the mass of each kind (electrons').
+    pub fn of(of: &(dyn Fn(&Arrangement) -> Answer + Sync), a: &Arrangement, masses: &[f64], across: f64) -> Waves {
+        let wide = widened(a, across);
+        let each: Vec<f64> = wide.kinds.iter().map(|k| masses[*k]).collect();
+        let mut kelvins = waves(of, &wide, &each).0;
+        kelvins.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+        kelvins.drain(..3);
+        kelvins.sort_by(f64::total_cmp);
+        Waves { kelvins, atoms: wide.at.len() }
+    }
+
+    pub fn hold(&self) -> bool {
+        self.kelvins[0] > 0.0
+    }
+
+    /// Their free energy an atom, hartree, the rest's motion included; none if one of them grows.
+    pub fn free(&self, t: f64) -> Option<f64> {
+        self.hold().then(|| self.kelvins.iter().map(|w| 0.5 * w + if t > 0.0 { t * (-(-w / t).exp()).ln_1p() } else { 0.0 }).sum::<f64>() * crate::liquid::K_B / self.atoms as f64)
+    }
+}
+
+/// How unlike anything `taught` a crystal is: how far an atom's distances to its neighbours are from those of the taught atom most like it, bohr (rms), the mean
+/// over its atoms. What a law says of the least like is worth the least, wherever it ranks them. The atoms' kinds are not looked at.
+pub fn unlike(a: &Arrangement, taught: &[Arrangement]) -> f64 {
+    let room = |a: &Arrangement| a.edge.powi(3) / a.at.len() as f64;
+    let reach = reach(room(a));
+    let known: Vec<Vec<f64>> = taught.iter().flat_map(|t| about(t, reach)).collect();
+    let its = about(a, reach);
+    its.iter().map(|x| {
+        known.iter().map(|y| x.iter().zip(y).map(|(p, q)| (p - q).powi(2)).sum::<f64>() / LOOKED as f64).fold(f64::INFINITY, f64::min).sqrt()
+    }).sum::<f64>() / its.len() as f64
 }
 
 /// How much of each kind, as whole numbers with nothing common to them.
@@ -329,6 +408,39 @@ mod tests {
         let stiff = (at(h) + at(-h) - 2.0 * at(0.0)) / (h * h) / (9.0 * free.at.edge.powi(3));
         let gives = 1.0 - c.room / free.room;
         assert!((gives / (p / stiff) - 1.0).abs() < 0.05, "gives {gives:.5}, by its stiffness {:.5}", p / stiff);
+    }
+
+    /// Of the same atoms the closest packing holds and the simple cube, whose neighbours can slide past each other, does not; a wider box is the same crystal; and
+    /// the waves' free energy at rest is half of each.
+    #[test]
+    fn what_holds_and_what_does_not() {
+        let cube = |n: usize| { let (edge, sides) = sides([5.0; 3]); widened(&Arrangement { edge, sides, lean: SQUARE, kinds: vec![0].into(), at: vec![[0.0; 3]] }, 5.0 * n as f64) };
+        assert_eq!((cube(1).at.len(), cube(2).at.len()), (1, 8));
+        let e = |a: &Arrangement| pulled(a).energy / a.at.len() as f64;
+        assert!((e(&cube(1)) - e(&cube(2))).abs() < 1e-12);
+        let one = Arrangement::laid([[0.0, 3.5, 3.5], [3.5, 0.0, 3.5], [3.5, 3.5, 0.0]], vec![0].into(), &[[0.0; 3]]);
+        let (packed, _, _) = still_leaning(&pulled, &one, false, 1e-8);
+        assert!((e(&packed) - e(&widened(&packed, 12.0))).abs() < 1e-12);
+        let masses = [1e5];
+        let holds = Waves::of(&pulled, &packed, &masses, 12.0);
+        assert!(holds.hold() && holds.atoms >= 8, "{:?}", &holds.kelvins[..4]);
+        assert_eq!(holds.kelvins.len(), 3 * holds.atoms - 3);
+        let half = holds.kelvins.iter().sum::<f64>() * 0.5 * crate::liquid::K_B / holds.atoms as f64;
+        assert!((holds.free(0.0).unwrap() / half - 1.0).abs() < 1e-12 && holds.free(300.0).unwrap() < half);
+        let falls = Waves::of(&pulled, &still(&pulled, &cube(1), false, 1e-8).0, &masses, 10.0);
+        assert!(!falls.hold() && falls.free(300.0).is_none(), "{:?}", &falls.kelvins[..4]);
+    }
+
+    /// A crystal that was taught is like what was taught, in whatever box; one that was not is less like it the more it differs.
+    #[test]
+    fn the_least_like_is_told() {
+        let taught = [laid("cubic", 5.0)];
+        let (edge, sides) = sides([5.0; 3]);
+        let cube = Arrangement { edge, sides, lean: SQUARE, kinds: vec![0].into(), at: vec![[0.0; 3]] };
+        let off = |a: &Arrangement| unlike(a, &taught);
+        assert!(off(&laid("cubic, two", 5.0)) < 1e-9);
+        assert!(off(&laid("hexagonal", 5.0)) > 0.05 && off(&cube) > 2.0 * off(&laid("hexagonal", 5.0)));
+        assert!(unlike(&cube, &[taught[0].clone(), cube.clone()]) < 1e-9);
     }
 
     /// What one more start would find: of five that came to rest two met something alone, and the others' counts are not mixed in.

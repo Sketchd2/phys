@@ -87,7 +87,7 @@ The two overlap in part: **about a week with six machines, about three weeks wit
 6. **Which crystal: found** (E13), below. No metal is handed its own.
 7. **Settings:** one set for every metal, by convergence. So far one set does for both: tin's checks above were made with copper's.
 
-**Locked.** A stored rule stays a function of temperature, pressure and share. It is derived once and written with its settings, seeds, commit and range; after that it is read and never derived again in place. A better one is a new version beside it.
+**Locked.** A stored rule stays a function of temperature, pressure and share. It is derived once and written with its settings, seeds, commit and range; after that it is read and never derived again in place. A better one is a new version beside it. The owner may switch to a better version by hand, seldom (31 December: "I should be able to admin override the parameters if new better ones become available"); for what is stored here that asks only that every rule carries its version and none is ever overwritten. The switching itself is the engine's.
 Every seed and setting is fixed before a run that counts, and one such run is made twice. *Measured so far* (31 December):
 
 | | asked twice, same machine | with 2 processors for 4 |
@@ -110,7 +110,7 @@ the functional's own error between crystals must be had without a measured cryst
 What it cannot find is said with it: more atoms than were tried; and a slanted find can be asked of the electrons only when their solver has slanted boxes too (Pebble, begun).
 
 *Built and tried on a made-up law* of atoms that only want to be near one another. With slanted boxes (Pebble's, 31 December) it ended by itself after 1, 2, 3 and 4 atoms, 192 starts in all: both closest packings lowest, the cubic in one atom, met 138 times, the hexagonal in two, met 18.
-Still to do before copper: the crystals least like what was taught, the waves of each, and two sets of seeds, all in the program that runs it.
+The program that runs it (`examples/metal_search.rs`) takes several networks and sets of seeds, finds each crystal's waves, and writes out the lowest and those least like what was taught for the electrons to answer. A trial of it is in `copper-tin.md`, section 4.
 
 **Until then one list for every element:** packed cubic, packed hexagonal, body-centred, simple cubic, diamond, and the square post that lies between diamond and body-centred, all free to change their sides. The first five are in every metal's first cells already, so the list
 costs one more kind: some 4 cells, about 2 hours of one machine a metal, and nothing on the law. It is a stand-in and will be said to be one: the last of the six is on it because tin is known to take it.
