@@ -19,3 +19,12 @@
 **What is found is pushed before it is set beside white and grey tin.** "White" and "grey" are not said of any find before that.
 
 **If it fails,** by coming to rest with atoms fallen into one another or by not finding white, that is reported as what the first law gave. Copper's first law fell in for want of cells with close pairs; tin's has none nearer than about 5.4 bohr. If it falls in, close pairs are drawn by copper's rule (`metal_draw`, `CLOSE`), and that is a second round and not a change of rule.
+
+## Changed after the first round's search, before anything was asked of the electrons
+
+What the first round found is in `sn-search-1.txt`, pushed as it came. Two rules did not say what to do with it:
+
+1. **Four of the five "least like anything taught" are the same nothing:** atoms so far apart that the law sees no neighbour (nearest 10.9 bohr and more). They counted as different because their room differs, and room is part of the sameness rule. *Now:* finds whose energy is that of an atom with nothing near it, to 4e-6 hartree, are one find, and it is asked for once, as one atom to a cell. The list of the least like goes on past them.
+2. **The two seeds' lists differ** (the lowest of each was met by neither the other), and only the first seed's were printed. *Now:* the lists are of every seed's finds together.
+
+Neither says anything of white or grey tin or of any energy. The numbers and the seeds are as they were.

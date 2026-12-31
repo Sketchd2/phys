@@ -7,7 +7,7 @@
 //! The law is the mean of the networks. CELLS and SOLVED are what they were taught: the room of those cells sets the range starts are drawn from and how near two atoms
 //! may begin, and what they hold says how unlike them a find is. STARTS a size with symmetry and as many without, up to MOST atoms, once
 //! for each of SEEDS. `PRESSURE=` bar, `KELVIN=` for the waves' free energy, `ASK=` how many of the lowest and of the least like are written out as cells for the electrons.
-use phys::learned::{atoms, large::Large, search::{grow, unlike, within, Found, Waves, Way}, Answer, Arrangement};
+use phys::learned::{atoms, large::Large, search::{grow, unlike, within, Crystal, Found, Waves, Way}, Answer, Arrangement};
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -55,26 +55,41 @@ fn main() {
     }
     let masses: Vec<f64> = elements.iter().map(|z| phys::chem::elements::Element(*z as u8).mass_kg().expect("a mass") / 9.1093837139e-31).collect();
     let ev = 27211.386;
-    let (first, rest) = sets.split_first().expect("a seed");
-    let floor = first.crystals[0].energy;
-    let odd: Vec<f64> = first.crystals.iter().map(|c| unlike(&c.at, &taught)).collect();
+    // Every seed's finds together, one of each. Atoms too far apart to feel each other are one thing whatever their room, and the one with the least stands for all: their energy is what they have with nothing near.
+    let one = |a: &Crystal, b: &Crystal| (a.energy - b.energy).abs() < 4e-6 && (a.room / b.room - 1.0).abs() < 0.01;
+    let by_itself = |k: usize| law(&Arrangement { edge: 10.0 * nets[0].reach, sides: phys::learned::CUBE, lean: phys::learned::SQUARE, kinds: vec![k].into(), at: vec![[0.0; 3]] }).energy;
+    let nothing: Vec<f64> = (0..elements.len()).map(by_itself).collect();
+    let felt = |c: &Crystal| (c.energy - c.at.kinds.iter().map(|k| nothing[*k]).sum::<f64>() / c.at.kinds.len() as f64).abs() > 4e-6;
+    let mut first: Vec<&Crystal> = Vec::new();
+    let mut alone: Vec<&Crystal> = Vec::new();
+    for c in sets.iter().flat_map(|s| &s.crystals) {
+        let list = if felt(c) { &mut first } else { &mut alone };
+        if !list.iter().any(|f| one(f, c)) {
+            list.push(c);
+        }
+    }
+    println!("{} crystals from all seeds together; {} more are atoms that do not feel each other, kept as one", first.len(), alone.len());
+    first.extend(alone.into_iter().min_by(|a, b| a.room.total_cmp(&b.room)));
+    first.sort_by(|a, b| a.energy.total_cmp(&b.energy));
+    let floor = first[0].energy;
+    let odd: Vec<f64> = first.iter().map(|c| unlike(&c.at, &taught)).collect();
     let mut by: Vec<usize> = (0..odd.len()).collect();
     by.sort_by(|i, j| odd[*j].total_cmp(&odd[*i]));
     let ask = number("ASK", 5.0) as usize;
     let mut asked: Vec<usize> = (0..ask.min(odd.len())).chain(by.into_iter().take(ask)).collect();
     asked.sort_unstable();
     asked.dedup();
-    println!("number, meV an atom above the lowest, A^3 an atom, atoms, met, met by the other seeds, unlike the taught (bohr), waves' lowest (K), with the waves at {kelvin} K meV above the lowest that holds");
-    let waves: Vec<Waves> = asked.iter().map(|&i| Waves::of(&law, &first.crystals[i].at, &masses, 15.0)).collect();
-    let free: Vec<Option<f64>> = asked.iter().zip(&waves).map(|(&i, w)| w.free(kelvin).map(|f| f + first.crystals[i].energy)).collect();
+    println!("number, meV an atom above the lowest, A^3 an atom, atoms, met by each seed, unlike the taught (bohr), waves' lowest (K), with the waves at {kelvin} K meV above the lowest that holds");
+    let waves: Vec<Waves> = asked.iter().map(|&i| Waves::of(&law, &first[i].at, &masses, 15.0)).collect();
+    let free: Vec<Option<f64>> = asked.iter().zip(&waves).map(|(&i, w)| w.free(kelvin).map(|f| f + first[i].energy)).collect();
     let best = free.iter().flatten().fold(f64::INFINITY, |m, x| m.min(*x));
     for ((&i, w), f) in asked.iter().zip(&waves).zip(&free) {
-        let c = &first.crystals[i];
-        let again = rest.iter().map(|r| r.crystals.iter().find(|d| (d.energy - c.energy).abs() < 4e-6 && (d.room / c.room - 1.0).abs() < 0.01).map_or(0, |d| d.met.len()).to_string()).collect::<Vec<_>>().join(",");
-        println!("{i:4} {:8.1} {:7.2} {:2} {:4} {again:>4} {:6.2} {:7.0} {}", (c.energy - floor) * ev, c.room * 0.529177f64.powi(3), c.at.at.len(), c.met.len(), odd[i], w.kelvins[0], f.map_or("does not hold at rest".into(), |f| format!("{:.1}", (f - best) * ev)));
+        let c = &first[i];
+        let met = sets.iter().map(|r| r.crystals.iter().find(|d| one(d, c)).map_or(0, |d| d.met.len()).to_string()).collect::<Vec<_>>().join(",");
+        println!("{i:4} {:8.1} {:7.2} {:2} {met:>7} {:6.2} {:7.0} {}", (c.energy - floor) * ev, c.room * 0.529177f64.powi(3), c.at.at.len(), odd[i], w.kelvins[0], f.map_or("does not hold at rest".into(), |f| format!("{:.1}", (f - best) * ev)));
     }
     for &i in &asked {
-        let c = &first.crystals[i].at;
+        let c = &first[i].at;
         println!("cell f{i:02} {}", c.box_said().replace(',', " "));
         c.at.iter().zip(c.kinds.iter()).for_each(|(x, k)| println!("{} {:.8} {:.8} {:.8}", elements[*k], x[0], x[1], x[2]));
     }
