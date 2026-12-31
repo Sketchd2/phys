@@ -28,3 +28,11 @@ What the first round found is in `sn-search-1.txt`, pushed as it came. Two rules
 2. **The two seeds' lists differ** (the lowest of each was met by neither the other), and only the first seed's were printed. *Now:* the lists are of every seed's finds together.
 
 Neither says anything of white or grey tin or of any energy. The numbers and the seeds are as they were.
+
+**The lone atom, put right (31 December):** it was asked with the next 11 bohr away, and the electrons put that 0.6 eV below one with the next at 18 (2.72 and 3.32 eV above the lowest crystal; 3.29 at 14). So 11 was not alone. Both are taught: f41 as what it is, f45 as the lone atom. Its electrons are paired here, as in every cell; a real lone tin atom's are not, so **this is not the heat of boiling tin**, only what the law needs to know that atoms hold together.
+
+## The second round, before its law is taught
+
+- Taught on the 35 cells and the eleven of `sn-2.txt` (f35 to f45); kept back by the same rule, their numbers, which now takes f39 and f44 too.
+- **One change:** the starts' room stays the first round's, 153.862 to 780.041 bohr³ an atom (`ROOM=`). It was to be what the taught cells have, and the lone atoms would carry it to 4124, so that most starts would be scattered atoms and not crystals.
+- All else as before, seeds 1 and 2 among it. Both seeds' finds are listed together, as said above.
