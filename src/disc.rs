@@ -271,6 +271,7 @@ pub struct Warmed {
 /// far out comes to its balance in days, and a step may be years.
 ///
 /// Not counted: the light one ring's face throws on another's, and what lifting the gas costs as it swells.
+/// **Nor the time warmth takes to get out from the middle**, where fine grains lie thick: ten thousand years at 1 AU, by `examples/disc_columns.rs`.
 ///
 /// **Whether the shadows are real is not settled.** Each ring here is as high as its warmth holds it, at once. Discs reckoned so fall
 /// into humps that shade what is behind them and walk inward (Watanabe and Lin 2008; Wu and Lithwick 2021), and so does this.
