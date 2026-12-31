@@ -1,0 +1,8 @@
+group t232 molecules 3 basis top2 functions 252
+part 012 converged true hf -228.1459216163 mp2 -0.7318632528 same-spin -0.1850400301 seconds 49.1 2.7
+part 12 converged true hf -152.0973481060 mp2 -0.4855009707 same-spin -0.1224593948 seconds 25.2 1.9
+part 02 converged true hf -152.0916402567 mp2 -0.4870311962 same-spin -0.1228284283 seconds 26.7 1.9
+part 2 converged true hf -76.0442916720 mp2 -0.2423493335 same-spin -0.0611621407 seconds 14.6 1.0
+part 01 converged true hf -152.0995778089 mp2 -0.4889109263 same-spin -0.1235045077 seconds 24.8 1.8
+part 1 converged true hf -76.0506213216 mp2 -0.2430121738 same-spin -0.0611486033 seconds 13.6 1.0
+part 0 converged true hf -76.0475572863 mp2 -0.2442339591 same-spin -0.0614442602 seconds 14.0 1.0
