@@ -1,0 +1,8 @@
+group t239 molecules 3 basis top2 functions 309
+part 012 converged true hf -168.6388781804 mp2 -0.6634066483 ccsd -0.7042023829 triples -0.0230328441 settled true in 13 among 146 seconds 143.8 634.4
+part 12 converged true hf -112.4294843954 mp2 -0.4398665738 ccsd -0.4670468113 triples -0.0150289665 settled true in 12 among 98 seconds 83.2 159.9
+part 02 converged true hf -112.4239820390 mp2 -0.4424261973 ccsd -0.4697622740 triples -0.0153707676 settled true in 13 among 98 seconds 98.4 150.8
+part 2 converged true hf -56.2140738576 mp2 -0.2197124104 ccsd -0.2333588431 triples -0.0075054904 settled true in 12 among 49 seconds 49.7 55.0
+part 01 converged true hf -112.4248628570 mp2 -0.4434620428 ccsd -0.4705676484 triples -0.0154682719 settled true in 13 among 98 seconds 89.7 199.4
+part 1 converged true hf -56.2156356168 mp2 -0.2200489278 ccsd -0.2335923023 triples -0.0075063061 settled true in 12 among 49 seconds 55.1 73.7
+part 0 converged true hf -56.2096971329 mp2 -0.2224716321 ccsd -0.2361301846 triples -0.0078093532 settled true in 12 among 49 seconds 47.7 69.2

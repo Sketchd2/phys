@@ -1,0 +1,4 @@
+group p115 molecules 2 basis top3 functions 292
+part 01 converged true hf -152.1188067150 mp2 -0.5334267067 same-spin -0.1308817222 seconds 33.0 1.7
+part 1 converged true hf -76.0649225337 mp2 -0.2634548032 same-spin -0.0646496073 seconds 13.0 1.0
+part 0 converged true hf -76.0536718193 mp2 -0.2696122313 same-spin -0.0660687984 seconds 12.0 0.8

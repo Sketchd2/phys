@@ -76,14 +76,22 @@ fn main() {
         let many = n / each;
         let mut out = format!("group {id} molecules {many} basis {basis} functions {}\n", whole.basis.size);
         // The whole first, then every smaller part, each named by its members.
+        // What is through is kept beside, so that a run that was stopped goes on where it was: `PARTS=directory`.
+        let beside = std::env::var("PARTS").ok().map(|d| format!("{d}/{}-{id}-{basis}-{up}-{least:?}.parts", a[1].replace('/', "_")));
+        let had = beside.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
         for part in (1..1usize << many).rev() {
             let clock = std::time::Instant::now();
+            let name: String = (0..many).filter(|i| part >> i & 1 == 1).map(|i| i.to_string()).collect();
+            if let Some(l) = had.split_inclusive('\n').find(|l| l.ends_with('\n') && l.starts_with(&format!("part {name} "))) {
+                out.push_str(l);
+                continue;
+            }
+            let begun = out.len();
             let keep: Vec<usize> = (0..n).filter(|i| part >> (i / each) & 1 == 1).collect();
             let p = whole.with_ghosts(&keep, keep.iter().map(|i| z[*i]).sum::<u32>() as f64);
             let hf = hartree_fock(&p, 100, 1e-9);
             let cores = frozen_core(&z, &keep);
             let solved = clock.elapsed().as_secs_f64();
-            let name: String = (0..many).filter(|i| part >> i & 1 == 1).map(|i| i.to_string()).collect();
             write!(out, "part {name} converged {} hf {:.10}", hf.converged, hf.energy).expect("a string");
             if up == "cc" {
                 let few = least.map(|x| trimmed(&p, &hf, cores, x));
@@ -95,8 +103,13 @@ fn main() {
                 write!(out, " mp2 {:.10} same-spin {:.10}", m.correlation, m.same_spin).expect("a string");
             }
             writeln!(out, " seconds {solved:.1} {:.1}", clock.elapsed().as_secs_f64() - solved).expect("a string");
+            if let Some(f) = &beside {
+                use std::io::Write as _;
+                std::fs::OpenOptions::new().create(true).append(true).open(f).and_then(|mut f| f.write_all(out[begun..].as_bytes())).expect("the part");
+            }
         }
         std::fs::write(&done, &out).expect("the result");
+        beside.iter().for_each(|f| drop(std::fs::remove_file(f)));
         print!("{out}");
     }
 }
