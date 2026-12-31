@@ -1739,6 +1739,7 @@ impl World {
         // Before anything is solved: a solve may carry its own node on to the
         // frame's instant, and what it goes round would never have its push.
         self.go_round(horizon);
+        self.flow_discs(horizon - self.time);
         let tasks = self.survey(horizon);
         let bytes = self.tree.detail_bytes();
         let plan = self.budget.plan(tasks, bytes);
@@ -3357,12 +3358,19 @@ impl World {
         // Read before the bodies are borrowed, because the report below cannot
         // reach the node once they are. See the `SolverKind::Hydro` arm.
         let gas_law = self.tree.nodes[idx.get()].matter.gas_law_applies();
+        // Whether it is a gas whose temperature is one, and whether light gets out of it.
+        let gas_here = gas_law && tier == Tier::Planetary;
+        let thin = {
+            let m = &self.tree.nodes[idx.get()].matter;
+            solvers::hydro::sees_through(m.mass, m.radius, m.temperature, m.composition.metallicity())
+        };
         let stand_ins = self.tree.nodes[idx.get()]
             .children
             .iter()
             .filter(|c| !c.is_none())
             .count();
         let mut eos_suspect = false;
+        let mut pressed = false;
         // What each body answers to when squeezed, in the order of the node's
         // bodies: a stand-in for a promoted child answers with the child's own
         // matter, and everything else with the node's. `eos.rs`.
@@ -3531,11 +3539,43 @@ impl World {
                     // observer could resolve the difference.
                     quadrupole: tier >= Tier::Planetary,
                 };
+                // **What presses is decided by what a thing is** and not by how large
+                // the node is: the parcels of a gas press as far as they reach, which is by the
+                // size each was drawn with and not by how large the node has become since,
+                // or a ball drawing in would press at an ever shorter reach and fall
+                // through itself. A star and its worlds, each far from the others in its own
+                // size, are out of one another's reach.
+                let presses: Vec<bool> = bodies
+                    .iter()
+                    .enumerate()
+                    .map(|(k, b)| {
+                        gas_here
+                            && !stand_in.get(k).copied().unwrap_or(false)
+                            && matches!(b.kind, crate::state::BodyKind::GasParcel | crate::state::BodyKind::Super)
+                            && b.mass > 0.0
+                    })
+                    .collect();
+                let reach = {
+                    let (n, sum) = bodies.iter().zip(&presses).filter(|(_, p)| **p).fold((0usize, 0.0), |(n, s), (b, _)| (n + 1, s + b.radius));
+                    pressed = n > 1 && sum > 0.0;
+                    solvers::gas::REACH * sum / n.max(1) as f64
+                };
                 if whole {
                     crate::rounds::whole(bodies, dt)
                 } else {
                     let was = crate::rounds::rest(bodies, &goers);
-                    let report = solvers::gravity::step_leapfrog(bodies, dt, params);
+                    let report = if pressed {
+                        let h = reach;
+                        let flow = solvers::hydro::HydroParams { h, cooling: thin, ..Default::default() };
+                        // No finer a pull than the pressure can answer.
+                        // And where there are few, every pair by itself: a gas at rest on itself is
+                        // moved by its own books otherwise, a part in a thousand of its weight.
+                        let theta = if count <= 64 { 0.0 } else { params.theta };
+                        let pull = solvers::gravity::GravityParams { softening: h, theta, ..params };
+                        solvers::gas::step(bodies, dt, Some(pull), flow, &presses, MAX_SUBSTEPS)
+                    } else {
+                        solvers::gravity::step_leapfrog(bodies, dt, params)
+                    };
                     // The even part of what the goers did to the rest is given
                     // with their orbits: here is left what is uneven.
                     if !goers.is_empty() && was.0 > 0.0 {
@@ -3678,6 +3718,7 @@ impl World {
                         None => radius / (count as f64).cbrt() * 1.2,
                     },
                     gravity: field,
+                    cooling: thin,
                     ..Default::default()
                 };
                 // Substep to what the Courant condition allows, for the same
@@ -3697,6 +3738,17 @@ impl World {
                 // that cannot afford the whole span covers the part it can
                 // integrate stably, reports it in `dt_used`, and lets the
                 // shortfall become lateness the scheduler can see.
+                //
+                // **Gas and nothing but gas is stepped as it is above ten kilometres**
+                // (`solvers::gas`): one law, whose weight is left out here because
+                // ten kilometres of a gas weigh nothing beside what they press with.
+                if walls.is_empty() && field == crate::math::Vec3::ZERO && eos.iter().all(|e| matches!(e, crate::eos::Eos::Gas)) {
+                    pressed = true;
+                    let own: Vec<f64> = bodies.iter().enumerate().filter(|(k, b)| !stand_in.get(*k).copied().unwrap_or(false) && b.radius > 0.0).map(|(_, b)| b.radius).collect();
+                    let params = if own.is_empty() || partitioned { params } else { solvers::hydro::HydroParams { h: solvers::gas::REACH * own.iter().sum::<f64>() / own.len() as f64, ..params } };
+                    let all = vec![true; bodies.len()];
+                    solvers::gas::step(bodies, dt, None, params, &all, MAX_SUBSTEPS)
+                } else {
                 let stable = solvers::hydro::courant_dt_with(bodies, params, 0.3, &eos, &walls).max(1e-30);
                 let wanted = (dt / stable).ceil();
                 let substeps = (wanted.clamp(1.0, MAX_SUBSTEPS as f64) as u32).max(1);
@@ -3720,6 +3772,7 @@ impl World {
                 }
                 total.dt_used = h * substeps as f64;
                 total
+                }
             }
             SolverKind::MolecularDynamics => {
                 let params = solvers::md::MdParams::default();
@@ -3763,10 +3816,10 @@ impl World {
             }
         };
 
-        // What the solve left out of balance, for contents held in a field —
-        // the only case where it is not zero at rest. See `Node::unrest`.
+        // What the solve left out of balance, for contents held in a field and for a gas
+        // that holds itself up: the cases where it is not zero at rest. See `Node::unrest`.
         self.tree.nodes[idx.get()].unrest =
-            if field != crate::math::Vec3::ZERO && report.unrest.is_finite() { report.unrest } else { 0.0 };
+            if (field != crate::math::Vec3::ZERO || pressed) && report.unrest.is_finite() { report.unrest } else { 0.0 };
 
         // Reported once the solver has let go of the bodies. See the
         // `SolverKind::Hydro` arm for what this means and why it is reported
@@ -5681,16 +5734,32 @@ impl World {
     /// all from under it. That is day and night, and the seasons, and none of them is written down anywhere.
     pub fn starlight(&self, idx: NodeIdx) -> f64 {
         let ground = self.stands_on(idx);
-        let mut star = match ground {
-            Some(p) => self.tree.nodes[p.get()].parent,
-            None => self.tree.nodes[self.tree.nodes[idx.get()].parent.get()].parent,
-        };
+        // What shines: everything above but its own parent, whose light is counted apart,
+        // and what goes beside any of them in a system of stars and worlds, where the
+        // star is one of those and holds none of them.
+        let mut stars = Vec::new();
+        let mut below = ground.unwrap_or(idx);
+        let mut up = self.tree.nodes[below.get()].parent;
+        while !up.is_none() {
+            let n = &self.tree.nodes[up.get()];
+            if ground.is_some() || below != idx {
+                stars.push(up);
+            }
+            if n.tier <= crate::units::Tier::Stellar {
+                // Everything warm shines. What gives less than a ten-thousandth of the brightest beside it is left
+                // out, or a thousand rocks would each be lit by a thousand.
+                let shines = |c: NodeIdx| if c.is_none() || c == below || !self.tree.nodes[c.get()].alive { 0.0 } else { self.tree.nodes[c.get()].matter.luminosity };
+                let most = n.children.iter().map(|c| shines(*c)).fold(0.0, f64::max);
+                stars.extend(n.children.iter().copied().filter(|c| shines(*c) > 1e-4 * most));
+            }
+            (below, up) = (up, n.parent);
+        }
         let mut light = 0.0;
-        while !star.is_none() {
+        for star in stars {
             let s = &self.tree.nodes[star.get()].matter;
             let (shines, r) = (s.luminosity, s.radius);
             if shines > 0.0 && r > 0.0 {
-                let to = self.tree.offset_from(star, idx, crate::math::Vec3::ZERO).value.scale(-1.0);
+                let to = self.tree.separation(star, crate::math::Vec3::ZERO, idx, crate::math::Vec3::ZERO).value.scale(-1.0);
                 let far = to.norm().max(r);
                 let bare = shines / (4.0 * std::f64::consts::PI * far * far);
                 // How hot its surface is by what it sends out, for a star's own temperature is that of its inside.
@@ -5710,7 +5779,6 @@ impl World {
                         }
                     };
             }
-            star = self.tree.nodes[star.get()].parent;
         }
         light
     }
@@ -7333,7 +7401,7 @@ impl World {
         // Its free bodies, and its sea and its air, which go with the ground
         // they are on.
         let goes_with = |c: NodeIdx| {
-            !c.is_none() && self.tree.nodes[c.get()].alive && (self.tree.nodes[c.get()].ocean.is_some() || self.tree.nodes[c.get()].atmosphere.is_some())
+            !c.is_none() && self.tree.nodes[c.get()].alive && (self.tree.nodes[c.get()].ocean.is_some() || self.tree.nodes[c.get()].atmosphere.is_some() || self.tree.nodes[c.get()].disc.is_some())
         };
         let (takers, mass): (Vec<(usize, f64, Vec3)>, f64) = {
             let n = &self.tree.nodes[idx.get()];
@@ -8541,6 +8609,10 @@ impl World {
         if turn == Vec3::ZERO {
             return false;
         }
+        // A gas goes about in its molecules and not in its parcels, and counts by them,
+        // unless its own gravity holds it: then it turns as one, as Jupiter does.
+        let heat: f64 = n.bodies.iter().map(|b| b.internal_energy.max(0.0)).sum();
+        let loose = n.matter.gas_law_applies() && -n.matter.gravitational_binding < heat;
         let (mut mass, mut ordered, mut random) = (0.0f64, 0.0f64, 0.0f64);
         for (k, b) in n.bodies.iter().enumerate() {
             if !(b.mass > 0.0) || !n.child_of(k).is_none() {
@@ -8549,6 +8621,9 @@ impl World {
             mass += b.mass;
             ordered += b.mass * turn.cross(b.pos).norm2();
             random += b.mass * b.vel.norm2();
+            if loose {
+                random += 2.0 * b.internal_energy.max(0.0);
+            }
         }
         mass > 0.0 && ordered > random
     }

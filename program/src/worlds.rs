@@ -4,6 +4,7 @@
 //! over the same line and through the same encoding. They are matter and
 //! nothing else: the shelf of `phys::scenario`, and one with an Earth in it.
 
+use phys::disc::{Grains, Ring, Sector};
 use phys::chem::{Arrangement, Bond, Element, Mixture, Order, Phase};
 use phys::engine::World;
 use phys::material::substances;
@@ -30,6 +31,7 @@ fn on_the_shelf<const K: usize>(seed: u64) -> World {
 
 pub const ALL: &[Offer] = &[
     Offer { name: "earth", blurb: "an Earth with its ground, sea and air, its moon and its sun", build: earth },
+    Offer { name: "young", blurb: "a young sun and the disc of gas and dust round it", build: young },
     Offer { name: "galaxy", blurb: scenario::ALL[0].blurb, build: on_the_shelf::<0> },
     Offer { name: "cloud", blurb: scenario::ALL[1].blurb, build: on_the_shelf::<1> },
     Offer { name: "sun", blurb: scenario::ALL[2].blurb, build: on_the_shelf::<2> },
@@ -82,6 +84,47 @@ const RADIUS: f64 = 6.371e6;
 const MOON: f64 = 7.342e22;
 const DISTANCE: f64 = 3.844e8;
 const DAY: f64 = 86_164.0;
+
+/// A sun and what worlds are made of: 0.07 suns of gas thinning as the distance and, past 20 of the Earth's
+/// distances, falling away as gas that has spread does (Lynden-Bell and Pringle 1974), and a hundredth as much of silica dust in five sizes. What stirs the gas and warms it is not
+/// in the engine yet: the warmth is that of starlight falling aslant on it, stated.
+fn young(seed: u64) -> World {
+    let spec = SampleSpec::new(1, Profile::Uniform, MassSpectrum::Equal, BodyKind::GasParcel);
+    let mut w = World::new(Tree::new(seed, Matter::neutral(M_SUN, R_SUN, 5772.0, Composition::solar()), Tier::Stellar, spec), 20.0);
+    let root = w.tree.root;
+    w.tree.refine(root);
+    (w.tree.nodes[root.get()].bodies[0].pos, w.tree.nodes[root.get()].bodies[0].vel) = (Vec3::ZERO, Vec3::ZERO);
+    let star = w.tree.promote(root, 0, SampleSpec::new(512, Profile::Uniform, MassSpectrum::Equal, BodyKind::GasParcel));
+    let binding = -0.6 * G * M_SUN * M_SUN / R_SUN;
+    let m = &mut w.tree.nodes[star.get()].matter;
+    (m.internal_energy, m.gravitational_binding, m.luminosity) = (-0.5 * binding, binding, 3.828e26);
+    let silica = w.substances.intern(substances::silica_arrangement()).expect("silica is a substance");
+    let hydrogen = Arrangement::molecule(vec![Element(1), Element(1)], vec![Bond::new(0, 1, Order::Single)]);
+    let h2 = w.substances.intern(hydrogen).expect("hydrogen is a substance");
+    let h2 = (h2, w.substances.get(h2).map_or(0.0, |s| s.props.unit_mass));
+    let (rings, dust, sizes) = (48, 0.01, [1e-6, 1e-5, 1e-4, 1e-3, 1e-2]);
+    let mut mix = Mixture::new();
+    mix.add(silica, Phase::Solid, dust / (1.0 + dust));
+    mix.add(h2.0, Phase::Gas, 1.0 / (1.0 + dust));
+    let of = mix.composition(&w.substances).0;
+    let density = w.substances.get(silica).map_or(2000.0, |s| s.props.density);
+    let (inner, outer) = (0.1 * AU, 200.0 * AU);
+    let ends = 20.0 * AU;
+    let thin = 0.07 * M_SUN / (std::f64::consts::TAU * ends);
+    let q = (outer / inner).powf(1.0 / rings as f64);
+    let laid = (0..rings).map(|k| {
+        let place = Sector::ring(inner * q.powi(k), inner * q.powi(k + 1));
+        let gas = thin / place.at() * (-place.at() / ends).exp();
+        let grains = sizes.map(|size| Grains { size, density, mass: dust * gas / sizes.len() as f64, inward: 0.0, around: 0.0 }).to_vec();
+        Ring { place, gas, temperature: 138.0 * (place.at() / AU).powf(-3.0 / 7.0), molecule: h2.1, width: 2.7e-10, inward: 0.0, around: 0.0, grains }
+    }).collect();
+    for c in w.lay_disc(root, laid, v3(0.0, 0.0, 1.0), of) {
+        w.set_mixture(c, mix);
+    }
+    let from = v3(-0.55, -0.75, 0.42).unit();
+    w.add_observer(phys::observe::Observer { anchor: root, offset: from.scale(250.0 * AU), look: Vec3::ZERO - from, angular_resolution: 1.5, ..Default::default() });
+    w
+}
 
 /// A sun, an Earth and its moon, let go on their orbits. The Earth is given its
 /// matter — silica, an ocean's mass of water and an atmosphere's of nitrogen —
