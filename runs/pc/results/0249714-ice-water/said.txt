@@ -22,3 +22,22 @@ a gap of 2.12 A: 0.2177 J/m2 of face, parted as it was
 a gap of 4.23 A: 0.2487 J/m2 of face, parted as it was
 the hardest pull as two faces part: 2.85 GPa
 a face left to settle: 0.2328 J/m2
+its waves: 72 K; the softest besides the three that move it whole 82 to 299; 0 grow; those three taken as 149
+a molecule leaves it at nothing kelvin for 6399 K (12.72 kcal/mol), the waves at rest counted
+kelvin, pascal of its vapour over it, and what a molecule takes along, kcal/mol
+  15.00 4.697e-178 12.835
+  20.00 3.066e-131 12.874
+  25.00 4.576e-103 12.912
+  30.00 3.147e-84 12.949
+  40.00 1.377e-60 13.019
+  50.00 2.508e-46 13.086
+  60.00 8.986e-37 13.149
+  70.00 6.455e-30 13.208
+  80.00 9.433e-25 13.263
+ 100.00 1.767e-17 13.365
+ 120.00 1.352e-12 13.455
+ 150.00 1.127e-7 13.572
+ 180.00 2.285e-4 13.669
+ 210.00 5.451e-2 13.748
+ 240.00 3.380e0 13.810
+ 273.15 1.143e2 13.861
