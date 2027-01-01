@@ -26,7 +26,7 @@ for w, r in zip(F.WHEN, F.ROWS):
     if not any(a <= w < b for a, b, *_ in F.SPOTS): knock(w + .15, min(1, r[2] ** .5), .10 + .5 * r[2] ** .5)
 for a, b, n, r, _ in F.SPOTS:
     if a < 1: continue
-    full = .8 if n in ('h191', 'm4') else 1; at = a + .25 * (b - a) / full
+    full = F.FULL.get(n, 1); at = a + .25 * (b - a) / full
     if n in ('h203', 'h255'): knock(at, 1, 1.5); knock(at + .5, 1, .8)
     elif n == 'h191': knock(at, .7, .8)
     elif n == 'm4': knock(at, .5, .45)
