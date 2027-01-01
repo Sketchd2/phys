@@ -10,3 +10,8 @@ cell f49 | 1e-4 0.1 0.01 200,24,16 4,4,3@half relativistic denser apart:0.15@0.5
 cell f46 | 1e-4 0.1 0.01 200,24,16 3,3,3@half relativistic denser apart:0.15@0.5 | atoms 2 ways 27 free -12361.78558811 cold -12361.77678390 heat 0.017608 fermi 0.31919 settled true full 3 coarse 11 left 1.1e-6 functions 528 kept 520 2201 s 4.7 GB forces | denser waves 105 free -12361.80406906 cold -12361.79852838 heat 0.011081 fermi 0.32328
   -0.04484570 -0.00000742 -0.06971655
   0.04484570 0.00000742 0.06971655
+cell r56 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 8 free -24723.71899491 cold -24723.70747237 heat 0.023045 fermi 0.47189 settled true full 3 coarse 12 left 1.6e-6 functions 1056 kept 1044 1392 s 8.0 GB forces
+  0.06813262 -0.01653161 0.12467740
+  -0.06755542 0.01965701 -0.12506374
+  0.00009220 0.00123943 -0.00331940
+  -0.00066940 -0.00436483 0.00370574
