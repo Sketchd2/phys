@@ -1,0 +1,2 @@
+cell a71 | 1e-4 0.1 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -1655.35614306 cold -1655.34468283 heat 0.022920 fermi -0.15617 settled true full 3 coarse 28 left 2.0e-7 functions 140 kept 140 12 s 0.2 GB forces
+  0.00000000 0.00000000 0.00000000
