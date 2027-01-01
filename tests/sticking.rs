@@ -5,7 +5,7 @@ use phys::solvers::sticking::grow;
 /// All meet alike: the number falls as `1 / (1 + t/2)`, and the mean weight over weight rises as `1 + t`. Then the heavier the more often, as both together: number `exp(-t)`.
 #[test]
 fn they_grow_as_smoluchowski_says() {
-    for (fine, near) in [(2.0, 0.25), (4.0, 0.12)] {
+    for (fine, near) in [(2.0, 0.01), (4.0, 0.01)] {
     let n = (30.0 * fine) as usize;
     let each: Vec<f64> = (0..n).map(|k| 2f64.powf(k as f64 / fine)).collect();
     for sum in [false, true] {

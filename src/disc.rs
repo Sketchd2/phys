@@ -654,6 +654,74 @@ pub fn settle(star: f64, ring: &mut Ring, headwind: f64, dt: f64) -> f64 {
     high.exp()
 }
 
+/// How fast grains of two sizes meet each other in a ring, m/s: knocked about by molecules, and each falling in, lagging and sinking at its own speed.
+/// The whole of them as the root of their squares, and sinking as it is on the whole where both lie. `s` is how long each takes to stop, in turns over `2 pi`.
+///
+/// Not counted: what the layer's own turning over, or any other stirring, adds; charge, which keeps the finest apart.
+fn meeting(ring: &Ring, w: f64, a: (&Grains, f64), b: (&Grains, f64)) -> f64 {
+    let weighs = |g: &Grains| 4.0 / 3.0 * PI * g.size.powi(3) * g.density;
+    let (m, n) = (weighs(a.0), weighs(b.0));
+    let knocked = 8.0 * K_B * ring.temperature * (m + n) / (PI * m * n);
+    let h = ring.warmth() / w;
+    let both = h * h / (a.0.settled.powi(-2) + b.0.settled.powi(-2));
+    // One too large for the gas to hold swings through the middle as fast as it lies high.
+    let sinks = |s: f64| w * s.min(1.0);
+    (knocked + (a.0.inward - b.0.inward).powi(2) + (a.0.around - b.0.around).powi(2) + (sinks(a.1) - sinks(b.1)).powi(2) * both).sqrt()
+}
+
+/// Grains that meet and stick, while they sink, for `dt`. `sticks(a, b, v)`: the part of meetings at `v` m/s between two of these sizes that make one.
+/// The sizes are the ring's own, the finest first; there should be room above for what they grow to.
+///
+/// Returns how hard the layer stirs itself at the end, as [`settle`].
+pub fn grow(star: f64, ring: &mut Ring, headwind: f64, dt: f64, sticks: impl Fn(&Grains, &Grains, f64) -> f64) -> f64 {
+    let n = ring.grains.len();
+    let w = turns(star, ring.place.at());
+    let each: Vec<f64> = ring.grains.iter().map(|g| 4.0 / 3.0 * PI * g.size.powi(3) * g.density).collect();
+    let (mut left, mut h, mut stirs) = (dt, dt, 0.0);
+    while left > 0.0 {
+        h = h.min(left);
+        let was = ring.clone();
+        stirs = settle(star, ring, headwind, h);
+        let own = ring.inward;
+        drift(star, ring, headwind);
+        let stop = stops(star, ring);
+        let thick = ring.warmth() / w;
+        let rate = |i: usize, j: usize| {
+            let (a, b) = (&ring.grains[i], &ring.grains[j]);
+            if !stop[i].is_finite() || !stop[j].is_finite() { return 0.0; }
+            let v = meeting(ring, w, (a, stop[i]), (b, stop[j]));
+            // Two layers laid over each other: how often one of each, over a square metre, are in the same place.
+            let over = (2.0 * PI * (a.settled * a.settled + b.settled * b.settled)).sqrt() * thick;
+            PI * (a.size + b.size).powi(2) * v / over * sticks(a, b, v)
+        };
+        let mut much: Vec<f64> = ring.grains.iter().map(|g| g.mass).collect();
+        let all: f64 = much.iter().sum();
+        let made = crate::solvers::sticking::grow(&each, &mut much, h, rate);
+        // How they lie and how fast they meet were taken as they were: not for longer than that holds.
+        let moved = much.iter().zip(&ring.grains).map(|(m, g)| (m - g.mass).abs()).sum::<f64>() / all.max(1e-300);
+        if moved > 0.5 && h > 1e-9 * dt {
+            *ring = was;
+            h *= (0.3 / moved).min(0.5);
+            continue;
+        }
+        // What two make lies on the whole as high as what it was made of: meeting lifts nothing and lowers nothing.
+        let x: Vec<f64> = ring.grains.iter().map(|g| g.settled * g.settled).collect();
+        let mut lie: Vec<(f64, f64)> = (0..n).map(|k| (ring.grains[k].mass * made.kept[k], ring.grains[k].mass * made.kept[k] * x[k])).collect();
+        for &(i, j, k, m) in &made.gave {
+            let (i, j, k) = (i as usize, j as usize, k as usize);
+            lie[k] = (lie[k].0 + m, lie[k].1 + m * (each[i] * x[i] + each[j] * x[j]) / (each[i] + each[j]));
+        }
+        for (k, g) in ring.grains.iter_mut().enumerate() {
+            g.mass = much[k];
+            if lie[k].0 > 0.0 && much[k] > 0.0 { g.settled = (lie[k].1 / lie[k].0).sqrt(); }
+        }
+        ring.inward = own;
+        left -= h;
+        if moved < 0.25 { h *= 1.5; }
+    }
+    stirs
+}
+
 /// The least, over all heights, of what it costs to lift what is there over what the slide there frees: Richardson's number.
 fn least_richardson(ring: &Ring, stop: &[f64], headwind: f64, w: f64) -> f64 {
     let h = ring.warmth() / w;

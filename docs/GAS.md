@@ -140,4 +140,9 @@ down to a quarter, a millimetre one a thousandth of that. In still gas nothing w
 fit; taken as if the layer did not go round, which is not shown to be harmless): it stays about 0.014 of the gas's thickness at 1 AU, with about as much dust in it as gas. The light, the drift and the saves all go by it. Not counted: other ways a layer
 of grains stirs itself (the streaming one, for centimetre grains and up), which want a small piece solved.
 
+**Grains sticking, begun 1 January 2027; not in a world yet** (`disc::grow`, `solvers::sticking`, `solvers::specks`). Two clumps of 128 micrometre specks each, held only by what their faces pull, stay whole to 2-4 m/s, keep about half at 6 and are in pieces at 8
+(`examples/clump_hit`), and letting a face roll ten times as far before it lets go changes that little. In one ring at 1 AU specks that all stick below 4 m/s take some 500 years to reach decimetres (`examples/disc_grow`), and about as much dust as gas then lies in the middle.
+**Not to be quoted beyond that:** what breaks is not made into smaller grains yet, so they grow on to the largest size there is room for; grains of one size are taken to meet at no speed but their warmth's; each size lies as a bell in height, where meeting
+really empties the middle first (to be held against a column cut by height); and grains that size fall toward the star at some 11 m/s, which one ring does not show.
+
 **An order that waits for no decision:** rings with warmth, thickness and drag; grains that drift; the grid solver, plain; the stress table; then the decision, with our own measurement of how little stirs.
