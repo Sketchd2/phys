@@ -288,7 +288,7 @@ fn say(t: f64, b: &[Body], x: &[Bit], h: f64, e0: f64) {
     println!("{:>7.2} h  pieces {:>4}  biggest {:.3} {:.3} of the mass  shape 1 : {:.2} : {:.2}  T {:.0} hottest {:.0} K  melted {:.3}  cracked {:.2}  boiling {:.4}  energy {:+.1e}", t / 3600.0, sets.len(), sets[0].len() as f64 / n, sets.get(1).map_or(0.0, |s| s.len() as f64 / n), a[1] / a[0], a[2] / a[0], mean(&|x| x.t), x.iter().map(|x| x.t).fold(0.0, f64::max), mean(&|x| x.melt), mean(&|x| x.broken as u8 as f64), mean(&|x| x.vap), (energy(b, x, h) - e0) / e0.abs());
 }
 
-fn main() {
+pub fn main() {
     let (m1, m2) = (env("MASS1", 0.0125) * 5.972e24, env("MASS2", 0.0125) * 5.972e24);
     let count = env("COUNT", 4000.0);
     WEIGHT.store(env("WEIGHT", 1.0) > 0.0, std::sync::atomic::Ordering::Relaxed);

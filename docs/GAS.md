@@ -2,7 +2,7 @@
 
 *For item 20 of `PLAY.md`, 31 December 2026. **Built so far** (`src/disc.rs`, `tests/disc.rs`, `tests/disc_world.rs`): rings as nodes beside the star,
 their thickness, headwind and slow-grain drag, grains drifting with the gas taking their turning, their weight on what goes round, saving, and what the viewer is sent.
-Built since: what warms it (`disc::warm`), and drag on rocks. Not built: what stirs the gas, sectors, grains settling or sticking. Numbers marked (r) are reckoned by
+Built since: what warms it (`disc::warm`), and drag on rocks. and grains settling (`disc::settle`). Not built: what stirs the gas, sectors, grains sticking. Numbers marked (r) are reckoned by
 `docs/experiments/disc-gas.py`, not simulated: a sun's mass and light, 0.07 suns of gas spread as 1/r out to 60 AU.*
 
 ## Two things to know first
@@ -122,5 +122,29 @@ a quiet disc, worlds at 1 AU will be made half of ice. So the start has to be ea
 **Shadows, settled 31 December 2026 as far as we can reach.** Reckoned with light going only up and down, a disc falls into humps that shade what is behind them and walk inward for good. With light going every way it
 does not: `docs/experiments/gaslit`. Tried with the gas flowing over 1 to 4 AU, and with it only rising and sinking over 1 to 12. `disc::warm` therefore cuts the rings into cells by height and lets light go every way. It holds for grains of a
 micrometre at a hundredth of the gas, mixed through it, and a star as bright as the Sun; settled or larger grains have not been tried.
+
+**Where warmth alone can stir it, reckoned 31 December 2026** (`docs/experiments/disc-stirs-where.py`, a published rule that our own runs in `docs/experiments/gasstir` agree with as to where stirring starts). A ripple stirs only if it loses its heat in a small
+part of a turn. In the middle plane, with micrometre grains, the longest that does is 0.003 of the gas's thickness at 1 AU, 0.1 at 10 and 0.5 at 30: **where rock planets form the layer as a whole cannot stir itself.** Three thicknesses up it can
+from about 3 AU out. Grains all of a millimetre or more are too few to let the heat go, and it stirs nowhere. How hard it stirs, which our runs have not settled, therefore matters only far out and high up; near the star it is for the magnetism.
+And what size the grains are decides it as much as anything: grains that stick are wanted before a stress table is.
+
+**Where a field can grip it, reckoned the same day** (`docs/experiments/disc-field-grips-where.py`). A field stirs gas only where enough of it is charged. With all the potassium in the gas, the usual rays from space and grains as they
+are, the middle at 1 AU falls short of the least that is held to be needed by 100,000 times with micrometre grains and by 150 with centimetre ones. Heat would do it only above 1,000 K, and it is at 138. The middle is gripped from about 5 to 10 AU
+outward; at 1 AU at most a skin some four thicknesses up. **So where rock planets form the middle of the gas is still, by warmth and by field both**, while the star alone warms it. The approved field is still wanted: for the outer disc, for the skin, and for the wind
+off it, which may be what brings the inner gas in. But a slice in the grid solver would show nothing at 1 AU, and all round the star alike a field there cannot keep itself up, so its strength needs all three directions.
+
+What follows for the order: in still gas grains sink to the middle and stick, and their size decides both reckonings. **Grains settling and sticking come first, then the field.**
+
+**Grains settling, built 31 December 2026** (`disc::settle`). Each size has a thickness of its own, kept as a share of the gas's. It sinks as grains followed one at a time do (to 0.1 % in `tests/disc.rs`): a micrometre grain at 1 AU takes 660,000 years to come
+down to a quarter, a millimetre one a thousandth of that. In still gas nothing would hold a layer but molecules' knocks, two kilometres thick. Before that its own slide against the headwind turns it over (Richardson's number at a quarter, a theorem and not a
+fit; taken as if the layer did not go round, which is not shown to be harmless): it stays about 0.014 of the gas's thickness at 1 AU, with about as much dust in it as gas. The light, the drift and the saves all go by it. Not counted: other ways a layer
+of grains stirs itself (the streaming one, for centimetre grains and up), which want a small piece solved.
+
+**Grains sticking, begun 1 January 2027; not in a world yet** (`disc::grow`, `solvers::sticking`, `solvers::specks`). Two clumps of 128 micrometre specks each, held only by what their faces pull, stay whole to 2-4 m/s, keep about half at 6 and are in pieces at 8
+(`examples/clump_hit`), and letting a face roll ten times as far before it lets go changes that little. In one ring at 1 AU specks that all stick below 4 m/s take some 500 years to reach decimetres (`examples/disc_grow`), and about as much dust as gas then lies in the middle.
+**Not to be quoted beyond that:** what breaks is not made into smaller grains yet, so they grow on to the largest size there is room for; grains of one size are taken to meet at no speed but their warmth's; each size lies as a bell in height, where meeting
+really empties the middle first (to be held against a column cut by height); and grains that size fall toward the star at some 11 m/s, which one ring does not show.
+
+**What runs on the PC for this from 1 January 2027, and how to read it:** `docs/experiments/young`.
 
 **An order that waits for no decision:** rings with warmth, thickness and drag; grains that drift; the grid solver, plain; the stress table; then the decision, with our own measurement of how little stirs.

@@ -1,6 +1,6 @@
 //! The gas of a disc against what is known in closed form.
 
-use phys::disc::{lit, warm, Shine, carry_grains, drag, drift, headwind, spread, stopping, turns, Grains, Ring, Sector};
+use phys::disc::{lit, warm, Shine, carry_grains, drag, drift, headwind, settle, spread, stopping, turns, Grains, Ring, Sector};
 use phys::units::{G, K_B};
 use std::f64::consts::PI;
 
@@ -121,7 +121,7 @@ fn the_headwind_is_what_the_pressure_leaves() {
 #[test]
 fn grains_drift_in_and_the_gas_out() {
     let mut r = disc(45, 0.3, 30.0)[12].clone();
-    let g = |size: f64, mass: f64| Grains { size, density: 1600.0, mass, inward: 0.0, around: 0.0 };
+    let g = |size: f64, mass: f64| Grains { size, density: 1600.0, mass, inward: 0.0, around: 0.0, settled: 1.0 };
     r.grains = vec![g(0.05, 0.3 * r.gas)];
     let s = stopping(SUN, &r, &r.grains[0]).unwrap() * turns(SUN, r.place.at());
     drift(SUN, &mut r, 40.0);
@@ -146,7 +146,7 @@ fn grains_drift_in_and_the_gas_out() {
 #[test]
 fn grains_are_carried_and_counted() {
     let mut b = disc(45, 0.3, 30.0);
-    for r in &mut b { r.grains = vec![Grains { size: 1e-3, density: 1600.0, mass: 0.01 * r.gas, inward: 0.0, around: 0.0 }]; }
+    for r in &mut b { r.grains = vec![Grains { size: 1e-3, density: 1600.0, mass: 0.01 * r.gas, inward: 0.0, around: 0.0, settled: 1.0 }]; }
     let all = |b: &[Ring]| b.iter().fold((0.0, 0.0), |(m, l), r| (m + r.weight(), l + r.weight() * (G * SUN * r.place.at()).sqrt()));
     let dust = |b: &[Ring]| b.iter().map(|r| r.grains[0].mass * r.place.area()).sum::<f64>();
     let (was, had, (mut m, mut l)) = (all(&b), dust(&b), (0.0, 0.0));
@@ -201,7 +201,7 @@ const WIDE: f64 = 6.957e8;
 fn dusty(n: usize, inner: f64, outer: f64, size: f64, share: f64) -> Vec<Ring> {
     let mut rings = disc(n, inner, outer);
     for r in &mut rings {
-        r.grains = vec![Grains { size, density: 2600.0, mass: share * r.gas, inward: 0.0, around: 0.0 }];
+        r.grains = vec![Grains { size, density: 2600.0, mass: share * r.gas, inward: 0.0, around: 0.0, settled: 1.0 }];
     }
     rings
 }
@@ -278,4 +278,79 @@ fn no_shadows_walk_through_a_disc() {
     assert!(most(&was, &now) < 0.01 && most(&other, &now) < 0.01);
     // The ends face nothing.
     for k in 2..22 { assert!((now[k] / (now[k - 1] * now[k + 1]).sqrt() - 1.0).abs() < 0.1, "a stair at {k}"); }
+}
+
+/// Micrometre grains sink as ones followed one at a time do, from every height, and the length of the steps makes no odds.
+#[test]
+fn grains_sink_as_each_would() {
+    let start = dusty(1, 0.99, 1.01, 1e-6, 1e-9)[0].clone();
+    let (h, w) = (start.thickness(SUN), turns(SUN, start.place.at()));
+    let long = 1.0 / (stopping(SUN, &start, &start.grains[0]).unwrap() * w * w);
+    for turns in [0.01, 0.1, 1.0, 3.0] {
+        let n = 400;
+        let (mut all, mut sq) = (0.0, 0.0);
+        for k in 0..n {
+            let z0 = (k as f64 + 0.5) * 6.0 / n as f64;
+            let mut z = z0 * h;
+            // Its own weight against its own drag, where it is; in short steps of how far it has come.
+            let mut t = 0.0;
+            while t < turns * long {
+                let there = stopping(SUN, &start, &start.grains[0]).unwrap() * start.density(SUN, 0.0) / start.density(SUN, z);
+                let dt = (0.01 / (there * w * w * (1.0 + (z / h).powi(2)))).min(turns * long - t);
+                z *= (-there * w * w * dt).exp();
+                t += dt;
+            }
+            let much = (-0.5 * z0 * z0).exp();
+            (all, sq) = (all + much, sq + much * (z / h).powi(2));
+        }
+        let should = (sq / all).sqrt();
+        let go = |n: usize| { let mut r = start.clone(); for _ in 0..n { settle(SUN, &mut r, 0.0, turns * long / n as f64); } r.grains[0].settled };
+        println!("{:.0} years: {:.4} of the gas's thickness, for {should:.4}; {:.4} in fifty steps", turns * long / YEAR, go(1), go(50));
+        assert!((go(1) / should - 1.0).abs() < 0.01 && (go(50) / go(1) - 1.0).abs() < 1e-3);
+    }
+}
+
+/// Left alone they lie as a gas of such molecules would; many of them turn their own layer over first, and stay thicker than that.
+#[test]
+fn sunk_grains_rest_on_what_holds_them() {
+    let r = dusty(1, 0.99, 1.01, 1e-6, 0.01)[0].clone();
+    let grain = 4.0 / 3.0 * PI * 1e-18 * 2600.0;
+    let mut still = r.clone();
+    assert!(settle(SUN, &mut still, 0.0, 1e12 * YEAR) == 0.0);
+    println!("in still gas {:.3e} of its thickness", still.grains[0].settled);
+    assert!((still.grains[0].settled / (r.molecule / grain).sqrt() - 1.0).abs() < 1e-9);
+    // With a headwind of 50 m/s: a slide of that over a layer `z` thick wants `z` of about `50 / (turns)` times a half over the root of 6.75, where it is heavy.
+    for share in [0.0001, 0.001, 0.01, 0.03] {
+        let mut b = r.clone();
+        b.grains[0].mass = share * b.gas;
+        let stir = settle(SUN, &mut b, 50.0, 1e12 * YEAR);
+        let (f, wide) = (b.grains[0].settled, 50.0 / b.warmth());
+        println!("{share}: {f:.4e} of its thickness, {:.3} of what the headwind crosses; as many as {:.2} of the gas there; stirs {stir:.1e}", f / wide, share / f);
+        assert!(stir > 0.0 && f < 0.3 * wide);
+        // It is at rest: longer changes nothing, and the same is come to from thinner.
+        let mut c = b.clone();
+        c.grains[0].settled = still.grains[0].settled;
+        settle(SUN, &mut c, 50.0, 1.0);
+        assert!((c.grains[0].settled / f - 1.0).abs() < 1e-3);
+    }
+    // Two sizes: the finer lies higher.
+    let mut two = r.clone();
+    two.grains = [1e-6, 1e-3].map(|size| Grains { size, density: 2600.0, mass: 0.005 * r.gas, inward: 0.0, around: 0.0, settled: 1.0 }).to_vec();
+    settle(SUN, &mut two, 50.0, 1e12 * YEAR);
+    println!("a micrometre {:.2e}, a millimetre {:.2e}", two.grains[0].settled, two.grains[1].settled);
+    assert!(two.grains[0].settled > 5.0 * two.grains[1].settled);
+}
+
+/// Sunk grains and gas still give each other what they lose, and so many in so little gas go in more slowly.
+#[test]
+fn sunk_grains_carry_the_gas_with_them() {
+    let mut r = dusty(1, 0.99, 1.01, 1e-3, 0.01)[0].clone();
+    drift(SUN, &mut r, 50.0);
+    let mixed = r.grains[0].inward;
+    r.grains[0].settled = 0.003;
+    r.inward = 0.0;
+    drift(SUN, &mut r, 50.0);
+    println!("in at {:.3} m/s mixed, {:.3} sunk", mixed, r.grains[0].inward);
+    assert!(r.grains[0].inward < 0.3 * mixed && r.grains[0].inward > 0.0);
+    assert!((r.gas * r.inward + r.grains[0].mass * r.grains[0].inward).abs() < 1e-12 * r.gas);
 }
