@@ -3,7 +3,7 @@
 **1 January 2027, 10:35 AEST, the owner: the week's tokens run out tonight and come back on Wednesday the 6th; they are home tonight and will start the PC's queue; what the YOUNG STAR simulation needs comes first; the helpers are wound down and the team prepares work for the PC.**
 Helpers 2 and 5 are archived; 1, 4 and 6 stop after the tin cell each is on, by 13:00. Asked of the three at 10:37, for 16:00 AEST, each with its jobs and what to do with what comes back: **Pebble** (leads) clumps hit, gas on a grid, discs, grains in rings; **Bell** what condenses where (item 16: iron, a magnesium silicate,
 silica, against their vapour); **Plumb** ice and the other ices (items 16, 20, 26), after counting stage 1. December merges, adds their programs to the runner's list (`src/bin/jobs.rs`, `PROGRAMS`, `SETTINGS`), points `02497-runner.job` at that commit, and names their jobs `02497...` so that they go before the 64 waters and the
-last of the 27. The hourly check is turned off; turn it on again on Wednesday. Items 24 to 26 of the plan wait till then too, 26 with Plumb's ice. Item 23 (the tree's foot) is done.
+last of the 27. The hourly check is turned off; turn it on again on Wednesday. Items 24 to 26 of the plan wait till then too, 26 with Plumb's ice. Item 23 (the tree's foot) is done. Helper 6 is archived too; left of its tin: f50 and f51 (Bell has f52). The tree short is approved; the storm video waits for item 24.
 
 **Copper's second part**: share 11 to helper 4 at 01:32 AEST (merged with `-X theirs`); 12 to helper 1 at 02:50, 13 to helper 5 at 02:52, 14 to helper 6 at 03:03; 15 to helper 2 at 03:47: all are given out. Helper 4 does Plumb's share 10 of stage 1 first.
 
