@@ -564,7 +564,7 @@ fn a_tree_that_snaps_at_the_foot_goes_over() {
     assert!((n.matter.mass - stood).abs() < 1e-9 * stood && (n.matter.mass + w.tree.nodes[t.get()].matter.mass - held).abs() < 1e-9 * held);
     assert_eq!(w.tree.nodes[planet.get()].matter.mass, weighed, "the planet is heavier for a tree that fell");
     let parts = &n.morphology.as_ref().unwrap().assembly().unwrap().parts;
-    let end = |p: &phys::state::Body, s: f64| n.motion.offset + n.motion.orientation.rotate(p.pos + p.orientation.rotate(v3(0.0, 0.0, s * p.half.z))) - w.tree.nodes[t.get()].motion.offset;
+    let end = |p: &phys::state::Body, s: f64| n.motion.offset + n.motion.orientation.rotate(p.pos + p.orientation.rotate(v3(0.0, 0.0, s * p.half.z))) - w.tree.nodes[t.get()].motion.offset - w.foot_from_node(t);
     let ends: Vec<_> = parts.iter().flat_map(|p| [end(p, 1.0), end(p, -1.0)]).collect();
     let (low, down) = ends.iter().fold((f64::INFINITY, 0.0f64), |(l, h), p| (l.min(p.z), h.max(p.z)));
     let along = ends.iter().map(|p| p.x).fold(0.0, f64::max);
@@ -668,4 +668,38 @@ fn a_struck_tree_is_let_go_of_and_is_the_same() {
     assert!((is.mass - was.mass).abs() < 1e-9 * was.mass && (is.temperature - was.temperature).abs() < 0.5);
     let again = bits(w.tree.refine(t));
     assert_eq!(again.iter().zip(&drawn).filter(|(a, b)| a != b).count(), 0, "and it is drawn as it was, to the last bit");
+}
+
+/// A tree stands where it was planted: as it grows, when a gale takes its top, and when it has been saved.
+///
+/// Its node is the middle of it, and nothing moved that as it grew: at forty years its foot was nine metres in the ground.
+#[test]
+fn a_tree_stands_where_it_was_planted() {
+    let (mut w, t) = on_an_earth(0x5EED, 4000.0, 6.0, 900);
+    w.plant(t, Program::Tree, Some(Environment::default()));
+    let planted = w.tree.nodes[t.get()].motion.offset;
+    let foot = |w: &mut World| {
+        w.tree.refine(t);
+        let n = &w.tree.nodes[t.get()];
+        n.motion.offset + n.motion.orientation.rotate(phys::solvers::fall::foot_of(n.topology.as_ref().unwrap()))
+    };
+    // To what a place is written to, on an Earth: a millionth of a metre.
+    let near = |p: phys::math::Vec3, what: &str| assert!((p - planted).norm() < 2e-6, "{what}, its foot is at {:?} from where it was planted", p - planted);
+    near(foot(&mut w), "a seedling");
+    for year in 0..40 {
+        w.grow_node(t, YEAR);
+        if year % 10 == 9 {
+            near(foot(&mut w), "grown");
+        }
+    }
+    let high = w.tree.nodes[t.get()].motion.offset.z - planted.z;
+    println!("  at forty years the middle of it is {high:.1} m over its foot");
+    assert!(high > 5.0);
+    let (_, out) = first_gale(&mut w, t);
+    assert!(out.broken_joints > 0);
+    near(foot(&mut w), "broken");
+    let mut back = World::from_snapshot(phys::persist::decode(&phys::persist::encode(w.view())).unwrap(), 20.0);
+    near(foot(&mut back), "read back");
+    w.tree.coarsen(t);
+    near(foot(&mut w), "let go of and drawn again");
 }

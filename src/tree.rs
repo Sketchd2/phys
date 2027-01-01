@@ -731,7 +731,27 @@ impl Tree {
         for (slot, sea) in seas {
             self.sync_from_child(i, slot, sea);
         }
+        self.stand(i);
         &self.nodes[i.get()].bodies
+    }
+
+    /// Put a structure that has just been drawn where it stands: its foot is where it was, and its node moves if the two are further
+    /// apart than they were, or nearer. See `Morphology::foot`.
+    fn stand(&mut self, i: NodeIdx) {
+        let n = &mut self.nodes[i.get()];
+        let (Some(m), Some(t)) = (n.morphology.as_mut().filter(|m| m.has_foot()), n.topology.as_ref()) else { return };
+        // With nothing standing there is no foot, and what is there is where it was.
+        let Some(foot) = crate::solvers::fall::foot_if_any(t) else { return };
+        let was = m.stands();
+        m.foot = [foot.x as f32, foot.y as f32, foot.z as f32];
+        let by = was - m.stands();
+        if by != Vec3::ZERO {
+            n.motion.offset += n.motion.orientation.rotate(by);
+            let (parent, slot) = (n.parent, n.slot as usize);
+            if !parent.is_none() && slot < self.nodes[parent.get()].bodies.len() {
+                self.sync_from_child(parent, slot, i);
+            }
+        }
     }
 
     /// The children of a node that are the fluid over what it holds — its
@@ -764,7 +784,16 @@ impl Tree {
         // so that the geometry and the number it was built with travel
         // together. A client regenerating this node reads the stored value
         // rather than working one out from a tree it only has part of.
-        let gravity = self.gravity_at(i);
+        //
+        // Where it stands, for what has a foot, and the field it was built in while it is that one to a billionth: its middle moves
+        // as its foot stays (`Tree::stand`), and the last place of a field a few metres off is another tree in its last place.
+        let stands = self.nodes[i.get()].morphology.as_ref().filter(|m| m.has_foot()).map(|m| m.stands());
+        let gravity = stands.map_or_else(|| self.gravity_at(i), |foot| {
+            let facing = self.facing(i);
+            facing.conjugate().rotate(self.gravity_at_point(i, facing.rotate(foot)))
+        });
+        let kept = self.nodes[i.get()].gravity;
+        let gravity = if stands.is_some() && (gravity - kept).norm() <= 1e-9 * gravity.norm() { kept } else { gravity };
         self.nodes[i.get()].gravity = gravity;
         let (matter, spec, epoch, morph) = {
             let n = &self.nodes[i.get()];
@@ -862,6 +891,7 @@ impl Tree {
             n.topology = topo;
         }
         n.surface = None;
+        self.stand(i);
     }
 
     /// Turn one materialised body into a node of its own, one tier finer.

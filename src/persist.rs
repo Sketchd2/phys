@@ -675,6 +675,10 @@ pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
     w.u32(shed.0);
     w.u32(shed.1);
     w.u32(shed.2);
+    // Appended: where it stands.
+    for x in m.foot {
+        w.u32(x.to_bits());
+    }
 }
 
 /// The generated program, where it is a rule rather than a parts list.
@@ -924,6 +928,7 @@ pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
             let (drawn, orders, forks) = (r.u32()?, r.u32()?, r.u32()?);
             program.dna().leaves.filter(|_| drawn > 0).map(|leaves| crate::dna::Foliage { leaves, seed, forks, orders, drawn })
         },
+        foot: [f32::from_bits(r.u32()?), f32::from_bits(r.u32()?), f32::from_bits(r.u32()?)],
     })
 }
 
