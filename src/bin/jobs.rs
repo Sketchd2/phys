@@ -73,11 +73,11 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// The examples a job may name.
-const PROGRAMS: [&str; 8] = ["substance", "learned", "surface_box", "pair_partners", "force_time", "coarse_first", "box_on_card", "box_vdw"];
+const PROGRAMS: [&str; 12] = ["substance", "learned", "surface_box", "pair_partners", "force_time", "coarse_first", "box_on_card", "box_vdw", "ice", "young_clumps", "young_layer", "young_rocks"];
 /// And the programs proper.
 const PROPER: [&str; 3] = ["phys-teach", "phys-crystal", "phys-properties"];
 /// The settings a job may give them.
-const SETTINGS: [&str; 21] = ["RELATIVISTIC", "CUT", "TURNS", "MOST", "BEADS", "SWUNG", "GROWN", "SEED", "SETTLE", "LONE", "FAR", "TOL", "ENERGY", "GRID", "GRIDS", "FULL", "SINGLE", "CARD", "ALONE", "ONLY", "PHYS_PROFILE"];
+const SETTINGS: [&str; 24] = ["RELATIVISTIC", "CUT", "TURNS", "MOST", "BEADS", "SWUNG", "GROWN", "SEED", "SETTLE", "LONE", "FAR", "TOL", "ENERGY", "GRID", "GRIDS", "FULL", "SINGLE", "CARD", "ALONE", "ONLY", "PHYS_PROFILE", "FROM", "STARTS", "WAVES"];
 /// How often what is there so far is pushed while a job runs.
 const PUSH_EVERY: Duration = Duration::from_secs(1200);
 /// Free memory under which a job is stopped, bytes, if it stays there a minute: a peak may
