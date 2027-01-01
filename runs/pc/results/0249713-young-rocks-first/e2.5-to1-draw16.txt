@@ -1,1 +1,2 @@
         0 yr  rocks  100  biggest [0.025, 0.025, 0.025, 0.025]  hits 0  near misses 0, 0 left a mark  lost 0  energy -0.0e0  spin +0.0e0  fine steps 0  29µs
+   167346 yr  rocks   75  biggest [0.128, 0.125, 0.100, 0.075]  hits 38  near misses 55, 29 left a mark  lost 0  energy -9.6e-6  spin +1.7e-7  fine steps 518194885  1800s
