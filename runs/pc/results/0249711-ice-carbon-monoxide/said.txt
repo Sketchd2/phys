@@ -2,3 +2,25 @@ carbon_monoxide: by itself -113.1437445397 hartree, waves 3069 K, turned onto it
 start 0: holds 2.233 kcal/mol a molecule in a cube of 10.974 bohr
 start 1: holds 2.141 kcal/mol a molecule in a cube of 10.542 bohr
 start 2: holds 2.182 kcal/mol a molecule in a cube of 11.080 bohr
+at rest: holds 2.373 kcal/mol a molecule (1194 K); 0.9909 g/cm3, sides 10.821 10.821 10.821 bohr; stiffness 1.66 GPa; nearest atoms 6.37 bohr; hardest pull left 2.5e-4
+  by pbe-df1 at the same places: 6.110
+  by df1 at the same places: 4.159
+  by cx at the same places: 3.661
+  by df2 at the same places: 3.196
+  by rev-df2 at the same places: 2.373
+  by optb88 at the same places: 3.631
+  by optb86b at the same places: 3.743
+a gap of 8.47 A: 0.0409 J/m2 of face, parted as it was
+  by pbe-df1: 0.0959
+  by df1: 0.0685
+  by cx: 0.0629
+  by df2: 0.0515
+  by rev-df2: 0.0409
+  by optb88: 0.0683
+  by optb86b: 0.0673
+a gap of 0.53 A: 0.0085 J/m2 of face, parted as it was
+a gap of 1.06 A: 0.0195 J/m2 of face, parted as it was
+a gap of 2.12 A: 0.0334 J/m2 of face, parted as it was
+a gap of 4.23 A: 0.0396 J/m2 of face, parted as it was
+the hardest pull as two faces part: 0.42 GPa
+a face left to settle: 0.0409 J/m2
