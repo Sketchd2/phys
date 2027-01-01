@@ -6280,6 +6280,10 @@ the start of the phase, ahead of the renderer**. In order:
    otherwise than before: growing, breaking, being cut. *Held against:* a tree grown forty years and
    then broken, whose foot has not moved; its weight, its motion and a save as they were. *Order:*
    first of the four, before trees are filmed on the planet.
+   *Done 1 January 2027* (`Morphology::foot`, `Tree::stand`; `tests/fragments.rs`): the foot is kept with
+   what stands, and its node is moved whenever it is drawn otherwise. What it is built for is the field at
+   its foot, which does not move with it, so that it comes out of a save as it was to the last bit. 12 bytes
+   more in a save; format 36.
 
 24. **The wind on what stands is less near the ground.** A standing tree is pushed as hard at its foot as at
    its top, and a piece of it that has fallen is not: that goes by the log-law the sea and the seabed

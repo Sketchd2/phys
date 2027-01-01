@@ -378,7 +378,7 @@ fn push_leaves(geometry: &mut Vec<f32>, leaves: &[crate::dna::Leaf], at: Vec3) {
 /// is what an observer needs to see: this wood is no longer part of a structure. What lies there is wood again.
 fn push_fallen(geometry: &mut Vec<f32>, world: &World, leaves: usize, within: NodeIdx, at: impl Fn(NodeIdx) -> Vec3) {
     for (node, piece) in world.falling() {
-        let at = at(*node);
+        let at = at(*node) + world.foot_from_node(*node);
         for ((a, b), j) in piece.members().into_iter().zip(&piece.topo.joints) {
             if j.radius > 0.0 {
                 push_member(geometry, a + at, b + at, j.radius, 1.0);
@@ -386,7 +386,7 @@ fn push_fallen(geometry: &mut Vec<f32>, world: &World, leaves: usize, within: No
         }
     }
     for (node, on_it) in world.leaves_falling(leaves) {
-        push_leaves(geometry, &on_it, at(node));
+        push_leaves(geometry, &on_it, at(node) + world.foot_from_node(node));
     }
     for node in world.lying(within) {
         let (at, turn) = (at(node), world.tree.nodes[node.get()].motion.orientation);
