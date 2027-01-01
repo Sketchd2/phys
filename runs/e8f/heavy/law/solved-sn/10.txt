@@ -1,0 +1,6 @@
+cell f55 | 1e-4 0.1 0.01 200,24,16 4,4,2@half relativistic denser apart:0.15@0.5 | atoms 1 ways 16 free -6180.92852577 cold -6180.92428967 heat 0.008472 fermi 0.15371 settled true full 3 coarse 10 left 4.8e-7 functions 264 kept 264 291 s 1.8 GB forces | denser waves 32 free -6180.93168002 cold -6180.92734608 heat 0.008668 fermi 0.15372
+  0.00000000 -0.00000000 0.00000000
+cell f54 | 1e-4 0.1 0.01 200,24,16 4,4,2@half relativistic denser apart:0.15@0.5 | atoms 1 ways 16 free -6180.92829420 cold -6180.92406469 heat 0.008459 fermi 0.11552 settled true full 3 coarse 10 left 4.6e-7 functions 264 kept 264 280 s 1.5 GB forces | denser waves 32 free -6180.93146387 cold -6180.92712472 heat 0.008678 fermi 0.11546
+  -0.00000000 0.00000000 0.00000000
+cell f53 | 1e-4 0.1 0.01 200,24,16 4,4,2@half relativistic denser apart:0.15@0.5 | atoms 1 ways 16 free -6180.92860887 cold -6180.92436751 heat 0.008483 fermi 0.16741 settled true full 3 coarse 10 left 6.8e-7 functions 264 kept 264 294 s 1.9 GB forces | denser waves 32 free -6180.93175588 cold -6180.92742584 heat 0.008660 fermi 0.16748
+  0.00000000 -0.00000000 -0.00000000
