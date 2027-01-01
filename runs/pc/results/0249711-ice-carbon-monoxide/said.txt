@@ -1,0 +1,4 @@
+carbon_monoxide: by itself -113.1437445397 hartree, waves 3069 K, turned onto itself in 1 ways
+start 0: holds 2.233 kcal/mol a molecule in a cube of 10.974 bohr
+start 1: holds 2.141 kcal/mol a molecule in a cube of 10.542 bohr
+start 2: holds 2.182 kcal/mol a molecule in a cube of 11.080 bohr
