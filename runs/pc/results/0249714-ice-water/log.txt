@@ -118,3 +118,28 @@ find0-15z: -610.8457076508 in 2 steps, 203 s
 gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
 gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
 gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+find0-16z: -610.8455272433 in 2 steps, 205 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+find0-17z: -610.8457383922 in 2 steps, 204 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+find0-18z: -610.8456098943 in 2 steps, 204 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+find0-19z: -610.8457647982 in 2 steps, 204 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+find0-20z: -610.8457065634 in 2 steps, 202 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+find0-21z: -610.8457715342 in 2 steps, 205 s
+the crystal given: holds 15.469 kcal/mol a molecule as it was given a box
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
