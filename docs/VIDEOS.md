@@ -30,6 +30,9 @@ Posted by the owner: the planet, both tries, 2026-12-31 UTC, https://youtube.com
 Sound (*the owner, 2026-12-31*): the planet short has music made here, with a rumble and ticks that follow the rocks (`videos/sound_planet.py --rocks`), and its description says the sound is made up. Some later videos
 will have the owner's own voice over them.
 
+The planet rehearsal, disc 10, makes two videos (*the owner, 2027-01-02*). The first is told in the owner's voice, shows all 261 hits close up, and ends at 30 million years
+(`videos/disc10_film.py`). The second is longer and separate, made when the PC's carrying on of the same disc comes in: "something for people to watch if they are interested in just watching it".
+
 The videos do not link to the code for now (*the owner, 2026-12-31*).
 
 ## What the last one needs
