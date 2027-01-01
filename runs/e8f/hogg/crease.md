@@ -23,7 +23,7 @@ What the larger set (`top3`) changes over `top2`, all pairs of a molecule togeth
 | (T) (threes of electrons) | -3.7 K | -0.4 K | **no** |
 | the row | 8.9 K | 7.6 K | |
 
-- So the row is nearly all the pairs of electrons in full. The change has the same sign on fifteen of the sixteen pairs, and is nothing on the last: it is an error of one kind that can be taken off, and not chance.
+- So the row is nearly all the pairs of electrons in full. The change has the same sign on fourteen of the sixteen pairs, and is nothing on the other two, far ones: it is an error of one kind that can be taken off, and not chance.
 - The easy form of the method, which mends MP2 alone, **would do nothing for this row**. The full form is wanted.
 - If what is left falls as the cube, which is the law for the crease, a further 5.3 K (water) and 3.4 K (ammonia) lie beyond `top3`.
 
