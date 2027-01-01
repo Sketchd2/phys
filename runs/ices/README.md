@@ -68,6 +68,17 @@ Carbon monoxide, one start and no waves, on the cloud machine's four cores witho
 molecules took 138 to 187 s, one of eight with a gap 333 to 369 s; 16 GB were enough. It holds 2.25 kcal/mol a molecule (2.2 to 5.9 by the seven functionals
 at the same places), 0.99 g/cm3, and a face costs 0.037 J/m^2 (0.037 to 0.088). One start only, so a better way to lie may exist: job 1 tries three.
 
+## From the PC (2 January 2027)
+
+**Water: to be used.** Nothing grows. It holds 15.63 kcal/mol; a molecule leaves at 0 K for 12.72; vapour 114 Pa at 273.15 K, 2.3e-4 at 180, 1.1e-7 at 150, 1.8e-17 at 100; a face 0.233 J/m^2 settled. The electrons so say within 1% and a third of
+the pressure what network `R2` said above. Too low a pressure by five times at 273 K against the measured 611 Pa, which is this functional's fault: at the same places the seven lie from 12.4 to 17.0.
+
+**Carbon monoxide: not yet.** It holds 2.373, a face 0.041 J/m^2, but **4 waves grow**: it stands on a ridge. That was the program's fault. A start whose molecules are turned alike keeps that on its way down and may end
+on a ridge; my trial here stopped on one at 2.248 and I did not see it, for it had no waves. Since then the program pushes the crystal off along the waves that grow, both ways, lets it down and looks again, three times at most
+(`ROUNDS`). Shown with ammonia's network and four molecules all turned one way: stuck at 6.51 with 4 growing (`ROUNDS=0`), 8.94 with none growing now. Ammonia from its usual starts gives what it gave.
+So carbon monoxide is to be run again, and the others only with the mended program. The line to look for is still `0 grow`. Each ridge costs as many solves again as the waves, and some tens: add a half to the hours.
+With `WAVES=0` (jobs 6 to 9) no ridge is seen: they rank starts that may stand on one, and are worth little now.
+
 ## What is left out
 
 Ices mixed or without order, which is how they lie on grains; other packings; a molecule that turns freely in its crystal (methane and
