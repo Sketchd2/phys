@@ -62,6 +62,12 @@ The stored networks that were taught with ice, in the electrons' place, through 
 - `R.surface` by itself falls into a hole in this small box and is not to be used for it; `R2` and the large networks agree to 0.03 kcal/mol.
 - Ammonia's network was never shown a crystal: its file there shows that the program runs, and its numbers are not ammonia's.
 
+## Tried with the electrons (`trial/`)
+
+Carbon monoxide, one start and no waves, on the cloud machine's four cores without a card: 105 minutes, every step to its end, no fault. A box of four
+molecules took 138 to 187 s, one of eight with a gap 333 to 369 s; 16 GB were enough. It holds 2.25 kcal/mol a molecule (2.2 to 5.9 by the seven functionals
+at the same places), 0.99 g/cm3, and a face costs 0.037 J/m^2 (0.037 to 0.088). One start only, so a better way to lie may exist: job 1 tries three.
+
 ## What is left out
 
 Ices mixed or without order, which is how they lie on grains; other packings; a molecule that turns freely in its crystal (methane and
