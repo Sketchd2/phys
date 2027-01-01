@@ -46,3 +46,10 @@ The same pairs with three times as many kept (`LEAST=1e-5`) say how much of that
 **What came of the looking into (18:52 UTC), and what follows from it.** With `LEAST=1e-5` the two jumps are gone: ammonia p001 +0.071 becomes +0.006 (top2 -0.002), p302 +0.026 becomes -0.002 (-0.001). One orbital more or
 less in the pair than in its two molecules made them. So the row "functions too few" is taken from `fine3` (top3, 1e-5) less `full` (top2, all orbitals), on the same sixteen pairs, instead of from `few3` less `few`:
 `shares/13.jobs` are the twelve not done yet. Four of the sixteen had been seen when this was written. It stays an error and is not used to move the answer.
+
+## Two cheap halves that were missing (1 January 2027, 01:20 UTC, written before they were run)
+
+The second count (`count2-*.txt`: water 358.8 +- 16.7 K, ammonia 235.4 +- 18.8 K) is the count by the rule and stands. It had been seen, and held
+against what is measured, when this was written. Its error table showed that `few less full` of the far threes, which moves water by some 10 K, rests on
+one group, t300; for t304 and t308 the dear half (`full`) was done and the cheap half (`few`) was never listed. Share 14 is those two. The rule is
+not touched; what it gives with them goes to `count3-*.txt`, and is **no blind number**, whichever way it goes.
