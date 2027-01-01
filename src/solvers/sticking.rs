@@ -1,7 +1,18 @@
-//! Many things of many weights that meet and make one: how many there are of each, later.
+//! Many things of many weights that meet, and make one or break: how many there are of each, later.
 //!
 //! Smoluchowski's (1916) sum over pairs, on weights that need not be evenly spaced. What two make falls between two of the weights and is
 //! shared between them so that neither what they weigh nor how many they are is changed by it (Kovetz and Olund 1969).
+
+/// What comes of two that meet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Meet {
+    /// How often one of each, both there once, do, a second.
+    pub often: f64,
+    /// What the heaviest piece afterwards weighs: both together, if they stick.
+    pub whole: f64,
+    /// Which of the ways to lie in pieces the rest of them takes, if there is any.
+    pub rest: usize,
+}
 
 /// What a [`grow`] did.
 #[derive(Debug, Clone, Default)]
@@ -13,39 +24,40 @@ pub struct Grown {
     pub steps: usize,
 }
 
-/// `much[k]` in things that weigh `each[k]` apiece (rising), after `dt`. `meets(i, j)`: how often one of each, both there once, come together and
-/// stay, a second. What would be heavier than the last stays as it was: there should be room.
+/// `much[k]` in things that weigh `each[k]` apiece (rising), after `dt`. `meets(i, j)` says what two that meet come to. `pieces[r][k]`: of what breaks
+/// off in the way `r`, the part in things of weight `k`; each adds up to one. What would be heavier than the last stays as it was: there should be room.
 ///
 /// No step is too long to be stable; they are cut so that nothing that matters changes by more than about a
 /// quarter in one. What they weigh together is kept to rounding.
-pub fn grow(each: &[f64], much: &mut [f64], dt: f64, meets: impl Fn(usize, usize) -> f64) -> Grown {
+pub fn grow(each: &[f64], much: &mut [f64], dt: f64, pieces: &[Vec<f64>], meets: impl Fn(usize, usize) -> Meet) -> Grown {
     let n = each.len();
     let mut done = Grown { kept: vec![1.0; n], ..Grown::default() };
     // Every pair: how fast, over what each weighs, and where what they make goes.
     let mut pairs: Vec<Pair> = Vec::new();
     for i in 0..n { for j in 0..=i {
-        let made = each[i] + each[j];
-        if made > each[n - 1] { continue; }
-        let rate = meets(i, j) * if i == j { 0.5 } else { 1.0 } / (each[i] * each[j]);
-        if !(rate > 0.0) { continue; }
-        let k = (each.partition_point(|&m| m <= made) - 1).min(n.max(2) - 2);
+        let (made, met) = (each[i] + each[j], meets(i, j));
+        let whole = met.whole.min(made);
+        let often = met.often * if i == j { 0.5 } else { 1.0 } / (each[i] * each[j]);
+        if whole > each[n - 1] || !(often > 0.0) { continue; }
+        let k = each.partition_point(|&m| m <= whole).clamp(1, n.max(2) - 1) - 1;
         // Of its weight, the part that goes to the lower.
-        let low = (each[k + 1] - made) / (each[k + 1] - each[k]) * each[k] / made;
-        pairs.push((i, j, rate, k, low));
+        let low = if whole <= each[k] { 1.0 } else { ((each[k + 1] - whole) / (each[k + 1] - each[k]) * each[k] / whole).max(0.0) };
+        let lost = if met.rest < pieces.len() { made - whole } else { 0.0 };
+        pairs.push(Pair { i, j, often, k, goes: [low * (made - lost), (1.0 - low) * (made - lost)], lost, rest: met.rest });
     } }
     if pairs.is_empty() || !(dt > 0.0) { return done; }
-    let mut gave = vec![[0.0f64; 2]; pairs.len()];
+    let mut gave = vec![0.0f64; pairs.len()];
     let all: f64 = much.iter().sum();
     let (mut left, mut h) = (dt, dt);
     while left > 0.0 && all > 0.0 {
         h = h.min(left);
         let was = much.to_vec();
         // Two parts, each stepped to its end: Alexander's (1977), right to the second order and with nothing left ringing.
-        let first = along(&pairs, each, &was, &was, PART * h);
+        let first = along(&pairs, each, pieces, &was, &was, PART * h);
         let last = first.as_ref().and_then(|f| {
             let mut from = was.clone();
-            gain(&pairs, each, f, (1.0 - PART) * h, &mut from);
-            along(&pairs, each, &from, f, PART * h)
+            gain(&pairs, each, pieces, f, (1.0 - PART) * h, &mut from);
+            along(&pairs, each, pieces, &from, f, PART * h)
         });
         let (first, now, good) = match (first, last) { (Some(f), Some(l)) => (f, l, true), _ => (was.clone(), was.clone(), false) };
         let moved = (0..n).map(|k| (now[k] - was[k]).abs() / (was[k].max(now[k]) + 0.01 * all)).fold(0.0, f64::max);
@@ -57,15 +69,18 @@ pub fn grow(each: &[f64], much: &mut [f64], dt: f64, meets: impl Fn(usize, usize
         // What moved is what the pairs say, so that it is kept to rounding.
         let mut lost = vec![0.0; n];
         let mut to = was.clone();
+        let mut broke = vec![0.0; pieces.len()];
         for (p, g) in pairs.iter().zip(&mut gave) {
-            let &(i, j, rate, k, low) = p;
-            let met = h * rate * ((1.0 - PART) * first[i].max(0.0) * first[j].max(0.0) + PART * now[i].max(0.0) * now[j].max(0.0));
-            let made = each[i] + each[j];
-            lost[i] += each[i] * met;
-            lost[j] += each[j] * met;
-            let (a, b) = (low * made * met, (1.0 - low) * made * met);
-            (to[k], to[k + 1]) = (to[k] + a, to[k + 1] + b);
-            (g[0], g[1]) = (g[0] + a, g[1] + b);
+            let met = h * p.often * ((1.0 - PART) * first[p.i].max(0.0) * first[p.j].max(0.0) + PART * now[p.i].max(0.0) * now[p.j].max(0.0));
+            lost[p.i] += each[p.i] * met;
+            lost[p.j] += each[p.j] * met;
+            to[p.k] += p.goes[0] * met;
+            to[p.k + 1] += p.goes[1] * met;
+            if p.lost > 0.0 { broke[p.rest] += p.lost * met; }
+            *g += met;
+        }
+        for (way, m) in pieces.iter().zip(&broke) {
+            for k in 0..n { to[k] += way[k] * m; }
         }
         for k in 0..n {
             // What came in this step may have gone on in it.
@@ -73,52 +88,79 @@ pub fn grow(each: &[f64], much: &mut [f64], dt: f64, meets: impl Fn(usize, usize
             done.kept[k] *= stays;
             much[k] = (to[k] - lost[k]).max(0.0);
         }
+        // Where things break and stick many times over in a step, as much goes round as would be rounded off by more than the last place: put back evenly.
+        let off = all / much.iter().sum::<f64>();
+        much.iter_mut().for_each(|m| *m *= off);
         done.steps += 1;
         left -= h;
         if moved < 0.2 { h *= 1.6; }
     }
-    for (p, g) in pairs.iter().zip(gave) {
-        for (to, g) in [p.3, p.3 + 1].into_iter().zip(g) {
-            if g > 0.0 { done.gave.push((p.0 as u32, p.1 as u32, to as u32, g)); }
-        }
+    for (p, met) in pairs.iter().zip(gave).filter(|g| g.1 > 0.0) {
+        let mut give = |to: usize, m: f64| if m > 0.0 { done.gave.push((p.i as u32, p.j as u32, to as u32, m * met)); };
+        give(p.k, p.goes[0]);
+        give(p.k + 1, p.goes[1]);
+        if p.lost > 0.0 { for (k, part) in pieces[p.rest].iter().enumerate() { give(k, part * p.lost); } }
     }
     done
 }
 
-/// Two weights, how fast they meet over what each weighs, the lower of the two weights what they make lies between, and its share.
-type Pair = (usize, usize, f64, usize, f64);
+/// Two weights; how often they meet, over what each weighs; the lower of the two weights the heaviest piece lies between, and what goes to each; and
+/// what breaks off, and how.
+struct Pair {
+    i: usize,
+    j: usize,
+    often: f64,
+    k: usize,
+    goes: [f64; 2],
+    lost: f64,
+    rest: usize,
+}
 
 const PART: f64 = 1.0 - std::f64::consts::FRAC_1_SQRT_2;
 
 /// Adds to `to` what `h` seconds of meeting among `now` bring.
-fn gain(pairs: &[Pair], each: &[f64], now: &[f64], h: f64, to: &mut [f64]) {
-    for &(i, j, rate, k, low) in pairs {
-        let met = h * rate * now[i] * now[j];
-        let made = (each[i] + each[j]) * met;
-        to[i] -= each[i] * met;
-        to[j] -= each[j] * met;
-        to[k] += low * made;
-        to[k + 1] += (1.0 - low) * made;
+fn gain(pairs: &[Pair], each: &[f64], pieces: &[Vec<f64>], now: &[f64], h: f64, to: &mut [f64]) {
+    let mut broke = vec![0.0; pieces.len()];
+    for p in pairs {
+        let met = h * p.often * now[p.i] * now[p.j];
+        to[p.i] -= each[p.i] * met;
+        to[p.j] -= each[p.j] * met;
+        to[p.k] += p.goes[0] * met;
+        to[p.k + 1] += p.goes[1] * met;
+        if p.lost > 0.0 { broke[p.rest] += p.lost * met; }
+    }
+    for (way, m) in pieces.iter().zip(&broke) {
+        for (t, part) in to.iter_mut().zip(way) { *t += part * m; }
     }
 }
 
 /// What has `from` behind it and `h` seconds of its own meeting; Newton's, begun at `guess`.
-fn along(pairs: &[Pair], each: &[f64], from: &[f64], guess: &[f64], h: f64) -> Option<Vec<f64>> {
+fn along(pairs: &[Pair], each: &[f64], pieces: &[Vec<f64>], from: &[f64], guess: &[f64], h: f64) -> Option<Vec<f64>> {
     let n = each.len();
     let all: f64 = from.iter().sum();
     let mut now = guess.to_vec();
-    let mut m = vec![0.0; n * n];
+    let (mut m, mut broke) = (vec![0.0; n * n], vec![0.0; n * pieces.len()]);
     for _ in 0..12 {
         m.fill(0.0);
+        broke.fill(0.0);
         for k in 0..n { m[k * n + k] = 1.0; }
         let mut b = from.to_vec();
-        gain(pairs, each, &now, h, &mut b);
+        gain(pairs, each, pieces, &now, h, &mut b);
         for k in 0..n { b[k] -= now[k]; }
-        for &(i, j, rate, k, low) in pairs {
-            let (r, made) = (h * rate, each[i] + each[j]);
-            for (to, part) in [(i, -each[i]), (j, -each[j]), (k, low * made), (k + 1, (1.0 - low) * made)] {
-                m[to * n + i] -= part * r * now[j];
-                m[to * n + j] -= part * r * now[i];
+        for p in pairs {
+            let (by_i, by_j) = (h * p.often * now[p.j], h * p.often * now[p.i]);
+            for (to, part) in [(p.i, -each[p.i]), (p.j, -each[p.j]), (p.k, p.goes[0]), (p.k + 1, p.goes[1])] {
+                m[to * n + p.i] -= part * by_i;
+                m[to * n + p.j] -= part * by_j;
+            }
+            if p.lost > 0.0 {
+                broke[p.rest * n + p.i] += p.lost * by_i;
+                broke[p.rest * n + p.j] += p.lost * by_j;
+            }
+        }
+        for (way, d) in pieces.iter().zip(broke.chunks(n)).filter(|(_, d)| d.iter().any(|&x| x != 0.0)) {
+            for (row, &part) in m.chunks_mut(n).zip(way).filter(|(_, &part)| part != 0.0) {
+                for (x, d) in row.iter_mut().zip(d) { *x -= part * d; }
             }
         }
         if !solve(&mut m, &mut b, n) { return None; }

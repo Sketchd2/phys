@@ -23,6 +23,7 @@ use crate::induction::erf;
 use crate::math::Vec3;
 use crate::solvers::gasgrid::Size;
 use crate::solvers::gaslight::{Lies, A, SKY};
+use crate::solvers::sticking::Meet;
 use crate::state::{Body, Composition, Matter};
 use crate::units::{C, G, H_PLANCK, K_B, SIGMA_SB};
 use crate::wire::{Reader, Result, Writer};
@@ -696,7 +697,7 @@ pub fn grow(star: f64, ring: &mut Ring, headwind: f64, dt: f64, sticks: impl Fn(
         };
         let mut much: Vec<f64> = ring.grains.iter().map(|g| g.mass).collect();
         let all: f64 = much.iter().sum();
-        let made = crate::solvers::sticking::grow(&each, &mut much, h, rate);
+        let made = crate::solvers::sticking::grow(&each, &mut much, h, &[], |i, j| Meet { often: rate(i, j), whole: each[i] + each[j], rest: 0 });
         // How they lie and how fast they meet were taken as they were: not for longer than that holds.
         let moved = much.iter().zip(&ring.grains).map(|(m, g)| (m - g.mass).abs()).sum::<f64>() / all.max(1e-300);
         if moved > 0.5 && h > 1e-9 * dt {
