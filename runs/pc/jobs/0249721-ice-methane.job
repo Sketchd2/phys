@@ -1,5 +1,5 @@
 # Some 10 hours.
-commit 2c953af029e8f2407c8af61ea79b734029ccff1d
+commit cb79cd43d68120c6cc43afd2409950de63ee074d
 crate gpu
 program ice
 env TOL 1e-6

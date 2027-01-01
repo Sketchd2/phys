@@ -1,0 +1,12 @@
+# Carbon monoxide again: it had settled on a ridge and not in a valley (4 waves grew), which the program now sees and leaves. Some 3 hours.
+commit cb79cd43d68120c6cc43afd2409950de63ee074d
+crate gpu
+program ice
+env TOL 1e-6
+arg runs/ices/carbon_monoxide.txt
+arg OUT
+arg partner/rev-df2
+arg with/TURNS/faces
+arg with/OTHERS/1
+needs card 6
+needs memory 16
