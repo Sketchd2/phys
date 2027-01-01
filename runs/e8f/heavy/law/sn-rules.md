@@ -49,3 +49,9 @@ It is chosen by the cells kept back, meV an atom off:
 | slab | 67 | 42 |
 
 Neither column says anything of white tin.
+
+## What the second round's search found, and what is asked next
+
+`sn-search-2.txt`, as it came. **The lowest find is false:** two atoms have fallen in to 2.34 A (4.4 bohr), and nothing nearer than 5.5 bohr had been taught. So, as the rules say above, close pairs are drawn by copper's rule (`metal_draw`, six of four atoms, r56 to r61, 3.8 to 4.9 bohr). The two seeds found different lowest crystals again. Under the false one, four crystals lie within 1.7 meV of each other on the law, which is far less than its error, so their order is for the electrons to say.
+
+Asked of the electrons (`sn-3.txt`, `asked-sn3.sh`): the five lowest, the false one among them; the five least like anything taught; the six close pairs. The third law is taught on all of these as well, from the lone atom, and searched with the same room, seeds and numbers.

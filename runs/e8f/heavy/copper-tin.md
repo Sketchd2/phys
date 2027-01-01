@@ -3,8 +3,8 @@
 Started 30 December 2026, branch `claude/copper-tin`. PBE, relativity on (the exact two-component operator, asked for here; the engine's defaults are
 untouched). Cells are solved by `examples/metal_cell.rs`, a cell a block of a text file.
 
-**Where it stands** (31 December): tin's two crystals are fitted (section 1). Copper's law is taught twice and its crystal searched for (sections 3 and 4), and the electrons put the same packing lowest at all three sizes asked.
-**Next step:** the electrons on what tin's first search found (`law/found-sn.sh`, running), its second law and search, and the hot cells for copper's next law.
+**Where it stands** (1 January, 7:45 am AEST): tin's two crystals are fitted (section 1). Copper's law is taught twice and its crystal searched for (sections 3 and 4), and the electrons put the same packing lowest at all three sizes asked. Tin's law is taught twice and searched twice; its crystal is not found yet (end of section 4).
+**Next step:** the electrons on what tin's second search asked (`law/asked-sn3.sh`, running), its third law and search, and the hot cells for copper's next law (helpers, shares 11 to 15).
 
 **Settings used and not yet answered by the owner** (`solver.md`, section 9): 200 radial points at 2 bohr, 24 angles and lmax 16 off the crystal
 (16 and 12 in a perfect one), diffuse primitives cut at 0.1, levels filled over 0.01 hartree with the cold energy.
@@ -251,4 +251,27 @@ near it only 394 meV above the crystal, which is far too little for any metal: n
 
 So the five lowest, the lone atom and four odd ones go to the electrons (`law/sn-2.txt`), and then the law is taught again.
 
-**Paused** on 1 January, unfinished: f36 of the ten is solved (3301 s: 75 waves to settle in is far more than a cell of one atom needs), f35 is running to its end, eight are not begun. To go on: `sh runs/e8f/heavy/law/found-sn.sh PROGRAM`, which skips what is in `solved-sn/6.txt`; look first at asking fewer waves to settle in. Copper's shares 11 to 15 are not begun.
+**The electrons on the first round's finds** (`law/solved-sn/6.txt`, `7.txt`, `python3 law/ranks.py`), meV an atom above the lowest, each at the size the law gave it:
+
+| find | what it is | electrons |
+|---|---|---|
+| f35 | close packed, two layers repeating | 0 |
+| f39 | body centred | 9.3 |
+| f36 | close packed, three layers repeating | 10.1 |
+| f38 | 7 near neighbours, 12 little further | 18.4 |
+| f37 | 10 neighbours | 29.2 |
+| f40, f42, f44, f43 | the thin ones, unlike anything taught | 296, 718, 1021, 1592 |
+| f41 | an atom with the next at 11 bohr | 2722 |
+| f45 | the same at 18 bohr: alone | 3320 (paired electrons, so not the heat of boiling) |
+
+The law had the five lowest within 16; the electrons spread them over 29 in another order.
+
+### Tin's second law and search (1 January, `law/sn-teach-2.txt`, `law/sn-search-2.txt`)
+
+**The law could not learn that atoms hold together.** Its lessons began from the mean of the cells' energies, and after being shown a lone atom it still put it 2.8 eV off. Begun from the
+lone atom instead (`LONE=`), its error on kept back crystals unlike the taught fell from 305 to 122 meV an atom, and on the search's finds from 206 to 66; on moved and jumbled atoms
+it rose from 27 and 25 to 34 and 41 (`law/sn-rules.md` has the table and why the change was made before the search was read).
+
+**The search's lowest is false:** a pair of atoms fallen in to 2.34 A, 134 meV under all else, where nothing nearer than 2.9 A had been taught. Copper's first law failed
+in the same way. Under it four crystals lie within 1.7 meV, at 29.1 to 31.3 A^3 an atom, and the two seeds do not agree on the lowest.
+So the crystal is not found. The ten asked of the electrons this time and six close pairs are `law/sn-3.txt`.
