@@ -24,7 +24,7 @@ Z = HIGH / H
 
 # (seconds, year at the end of it). The pace is steady within each.
 PACE = [(15, 10), (20, 2e5), (22, 1e6), (32, 1.495e7), (10, 1.508e7), (9, 1.69e7), (12, 1.702e7),
-        (12, 2.3615e7), (6, 2.37e7), (8, 2.761e7), (10, 2.769e7), (8, 3e7), (14, 3e7)]
+        (12, 2.3615e7), (6, 2.37e7), (8, 2.761e7), (10, 2.769e7), (8, 3e7), (20, 3e7)]
 T0 = np.cumsum([0] + [p[0] for p in PACE]); Y0 = np.array([0] + [p[1] for p in PACE], float)
 LONG = float(T0[-1])
 def year(t): return float(np.interp(t, T0, Y0))
@@ -33,13 +33,14 @@ def pace(t):
 
 LINES = [  # start, end, words. The engine's numbers, but for the last but one's Earth and Venus.
     (0.6, 5.2, 'A star, and 100 rocks going round it.\nTogether they weigh two and a half Earths.'),
-    (5.8, 10.4, 'The only rules are gravity,\nand what happens when two of them hit.'),
+    (5.8, 10.4, 'The only rules are gravity,\nand what happens when two of them hit, or nearly do.'),
     (10.9, 14.8, 'In the ninth year, the first two hit and join.'),
     (15.6, 20.6, 'Now it speeds up. They go round too fast to see,\nso each line is the whole path of one rock.'),
     (21.2, 26.2, 'Their gravity pulls each other’s paths out of shape.\nPaths cross, and rocks meet.'),
     (26.8, 33.6, 'Most of the first hits are gentle enough to join.'),
     (36.0, 41.0, 'After 200,000 years, one rock is well ahead.\nThe more it weighs, the harder it pulls.'),
-    (43.0, 48.0, 'From here on, fewer than half the hits\nend in one rock. The rest leave pieces.'),
+    (42.0, 46.0, 'From here on, fewer than half the hits\nend in one rock.'),
+    (46.4, 49.6, 'Some only graze. Others leave pieces.'),
     (50.0, 56.0, 'By a million years, it weighs seven tenths of an Earth.'),
     (57.8, 63.0, 'Faster again: nearly half a million years a second.'),
     (63.4, 68.8, 'The big one keeps sweeping up what crosses its path.\nThe rest are stirred into wilder ones.'),
@@ -50,12 +51,13 @@ LINES = [  # start, end, words. The engine's numbers, but for the last but one's
     (100.2, 107.0, 'Almost two million years later,\nthe same two meet again.'),
     (109.0, 113.8, 'This time they don’t miss.'),
     (114.2, 119.8, 'The two become one world, and nearly all of it melts.'),
-    (121.0, 127.0, 'What is left gets quieter.'),
+    (121.0, 127.0, 'What is left goes on colliding, and breaking.'),
     (132.4, 137.4, 'Farther out, a second world is growing.'),
-    (146.6, 151.0, 'And one last great hit makes it.'),
+    (146.6, 151.0, 'One more great hit makes it.'),
     (151.5, 155.6, 'Two worlds, out of a hundred rocks.'),
     (164.6, 170.4, 'Thirty million years on: one world of 1.43 Earths,\none of 0.56, and 92 small rocks.'),
-    (171.0, 177.4, 'It isn’t finished. This same disc goes on from here.'),
+    (171.0, 177.0, 'This was a rehearsal: no gas, and every rock the same stuff.\nThe real one will begin from gas and dust.'),
+    (177.6, 183.4, 'It isn’t finished. This same disc goes on from here.'),
 ]
 
 def load(p):
