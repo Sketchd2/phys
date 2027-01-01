@@ -28,6 +28,8 @@ Specks are silica as the engine derives it. Ice waits for `PLAY.md` item 26, iro
 
 ## `young_rocks`: worlds from more draws
 
+**First, the rehearsals 10 to 13 gone on with** (`rehearsal-N`), from where they stood on 1 January 2027 (`rehearsals/disc-N.run`: their saves, put into format 37 by hand; same rocks, year and energy as their logs). 10 had its two worlds at 30 million years (1.43 Earths at 0.67 AU, 0.56 at 1.23, 92 small rocks) and goes on to 100 million: does the rest get swept up, and do the two stay apart? `rehearsal-10.bin`, written when it ends or the hours are spent, has where every rock is each 10,000 years, for the film (layout as `planet_disc`'s `OUT`). These four come before the new draws, so four draws of the 24 may not be begun.
+
 `OUT/NAME.txt` is `planet_disc`'s own record, `NAME-hits.csv` its hits. `e2.5-to1`: as the rehearsals 10 to 13, with other draws. `to1.5`: the same out to 1.5 AU; `e4`: with more in it.
 
 * **Wanted:** how often a world of 0.5 to 2 Earths comes of it and when, and how many besides; whether the wider or the heavier disc does better; what hits make the largest. One draw says nothing, four of each a little.
