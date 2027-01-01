@@ -25,3 +25,8 @@
 09:31:44 UTC   running
 09:51:44 UTC   the card: 49 C, 300 of 2145 MHz, 14.10 of 170.00 W, 0% busy, 555 MB held, held back by 0x0000000000000001
 10:04:59 UTC   done after 2012 s 
+10:05:12 UTC 0249714-ice-water
+10:05:12 UTC   the card: 50 C, 300 of 2145 MHz, 14.02 of 170.00 W, 0% busy, 555 MB held, held back by 0x0000000000000001
+10:05:14 UTC   building ice at 2c953af0
+10:05:18 UTC   running
+10:25:18 UTC   the card: 68 C, 1890 of 2145 MHz, 103.92 of 170.00 W, 100% busy, 2712 MB held, held back by 0x0000000000000001

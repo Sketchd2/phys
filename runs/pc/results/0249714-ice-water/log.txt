@@ -1,0 +1,72 @@
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+lone-00z: -76.3307002414 in 2 steps, 14 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+lone-01z: -76.3310286431 in 2 steps, 14 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+lone-02z: -76.3310611289 in 2 steps, 14 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+lone-03z: -76.3310653003 in 2 steps, 13 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+lone-04z: -76.3310695830 in 2 steps, 13 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+lone-05z: -76.3310700953 in 2 steps, 14 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+lone-06z: -76.3310701358 in 2 steps, 14 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+lonewp000z: -76.3303334502 in 2 steps, 14 s
+lonewp001z: -76.3304047955 in 2 steps, 3 s
+lonewp002z: -76.3310685493 in 2 steps, 3 s
+lonewp003z: -76.3304793438 in 2 steps, 3 s
+lonewp004z: -76.3310157763 in 2 steps, 3 s
+lonewp005z: -76.3310692329 in 2 steps, 3 s
+lonewp006z: -76.3309684851 in 2 steps, 3 s
+lonewp007z: -76.3305193294 in 2 steps, 3 s
+lonewp008z: -76.3310695316 in 2 steps, 4 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+lonewm000z: -76.3304157614 in 2 steps, 14 s
+lonewm001z: -76.3304772668 in 2 steps, 3 s
+lonewm002z: -76.3310686345 in 2 steps, 3 s
+lonewm003z: -76.3304020842 in 2 steps, 3 s
+lonewm004z: -76.3310102612 in 2 steps, 3 s
+lonewm005z: -76.3310692488 in 2 steps, 3 s
+lonewm006z: -76.3309664314 in 2 steps, 3 s
+lonewm007z: -76.3304545784 in 2 steps, 3 s
+lonewm008z: -76.3310695206 in 2 steps, 3 s
+water: by itself -76.3310701358 hartree, waves 2291 5314 5465 K, turned onto itself in 2 ways
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+find0-00z: -610.8388518760 in 2 steps, 198 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+find0-01z: -610.8444066137 in 2 steps, 199 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+find0-02z: -610.8155544104 in 2 steps, 207 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+find0-03z: -610.8445772691 in 2 steps, 201 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)

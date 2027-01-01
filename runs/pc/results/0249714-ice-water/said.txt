@@ -1,0 +1,1 @@
+water: by itself -76.3310701358 hartree, waves 2291 5314 5465 K, turned onto itself in 2 ways
