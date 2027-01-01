@@ -364,3 +364,28 @@ wavem017z: -452.5897714784 in 2 steps, 32 s
 gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
 gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
 gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+wavem018z: -452.5895163840 in 2 steps, 44 s
+wavem019z: -452.5896299907 in 2 steps, 31 s
+wavem020z: -452.5897068785 in 2 steps, 31 s
+wavem021z: -452.5895149816 in 2 steps, 32 s
+wavem022z: -452.5896320488 in 2 steps, 32 s
+wavem023z: -452.5897182417 in 2 steps, 32 s
+its waves: 24 K; the softest besides the three that move it whole 12 to 80; 4 grow; those three taken as 56
+a molecule leaves it at nothing kelvin for 1010 K (2.01 kcal/mol), the waves at rest counted
+kelvin, pascal of its vapour over it, and what a molecule takes along, kcal/mol
+  15.00 8.867e-21 2.100
+  20.00 4.301e-13 2.121
+  25.00 1.918e-8 2.134
+  30.00 2.501e-5 2.142
+  40.00 2.009e-1 2.145
+  50.00 4.398e1 2.137
+  60.00 1.568e3 2.123
+  70.00 1.974e4 2.104
+  80.00 1.296e5 2.083
+ 100.00 1.735e6 2.036
+ 120.00 9.387e6 1.985
+ 150.00 4.811e7 1.905
+ 180.00 1.365e8 1.821
+ 210.00 2.780e8 1.736
+ 240.00 4.619e8 1.650
+ 273.15 6.946e8 1.553
