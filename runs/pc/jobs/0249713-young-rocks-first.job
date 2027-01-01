@@ -1,0 +1,5 @@
+# Discs of rock begin: half an hour.
+commit d6fdcc1b70c38820d6d6a515b0b1e13d3be0bcbe
+program young_rocks
+arg OUT
+arg 0.5

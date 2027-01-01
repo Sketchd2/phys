@@ -1,0 +1,7 @@
+# Do sunk grains gather into lumps that fall together into the first rocks? 10 hours.
+commit d6fdcc1b70c38820d6d6a515b0b1e13d3be0bcbe
+program young_layer
+arg OUT
+arg 10
+arg 128
+arg 60

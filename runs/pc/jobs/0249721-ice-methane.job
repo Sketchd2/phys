@@ -1,0 +1,12 @@
+# Some 10 hours.
+commit d6fdcc1b70c38820d6d6a515b0b1e13d3be0bcbe
+crate gpu
+program ice
+env TOL 1e-6
+arg runs/ices/methane.txt
+arg OUT
+arg partner/rev-df2
+arg with/TURNS/faces
+arg with/OTHERS/1
+needs card 6
+needs memory 16
