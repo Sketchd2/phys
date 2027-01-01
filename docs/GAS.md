@@ -145,4 +145,6 @@ of grains stirs itself (the streaming one, for centimetre grains and up), which 
 **Not to be quoted beyond that:** what breaks is not made into smaller grains yet, so they grow on to the largest size there is room for; grains of one size are taken to meet at no speed but their warmth's; each size lies as a bell in height, where meeting
 really empties the middle first (to be held against a column cut by height); and grains that size fall toward the star at some 11 m/s, which one ring does not show.
 
+**What runs on the PC for this from 1 January 2027, and how to read it:** `docs/experiments/young`.
+
 **An order that waits for no decision:** rings with warmth, thickness and drag; grains that drift; the grid solver, plain; the stress table; then the decision, with our own measurement of how little stirs.

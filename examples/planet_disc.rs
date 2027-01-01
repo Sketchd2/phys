@@ -167,7 +167,7 @@ fn disc(n: usize, earths: f64) -> Orbits {
     Orbits::of(&b, Some(env("DAYS", 4.0) * DAY)).expect("a star that outweighs its disc")
 }
 
-fn main() {
+pub fn main() {
     let (n, earths, years) = (env("COUNT", 200.0) as usize, env("EARTHS", 2.5), env("YEARS", 1e6));
     // What the disc was made from: a kept run goes on only with the same.
     let made = vec![n as f64, earths, env("INNER", 0.7), env("OUTER", 1.5), env("SEED", 7.0), env("FLOOR", 0.2)];
