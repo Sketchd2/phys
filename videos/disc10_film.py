@@ -65,10 +65,10 @@ def leg(a, b, y0, y1, share=.6):
 S0 = T['start'][0]; CT = [0., S0]; CY = [0., 0.]
 CT.append(T['lines'][1] - 2); CY.append(7.4); CT.append(T['first'][0]); CY.append(7.5)
 leg(T['first'][0], T['first'][1] - 1, 7.5, 2e5, .5); leg(T['first'][1] - 1, T['ahead'][0] + 15, 2e5, 1e6, .7)
-leg(T['ahead'][0] + 15, T['misses'][0] + 1, 1e6, 1.42e7, .7)
+leg(T['ahead'][0] + 15, T['misses'][0] + 1, 1e6, 1.42e7, .9)
 t = T['misses'][0] + 1; y = 1.42e7
 for a, b, n, r, _ in SPOTS[:8]:
-    c = a + .45 * (b - a); leg(t, c, y, r[0] - 1, .5); CT.append(b - .5); CY.append(r[0] + 1); t, y = b - .5, r[0] + 1
+    c = a + .45 * (b - a); leg(t, c, y, r[0] - 1, .85); CT.append(b - .5); CY.append(r[0] + 1); t, y = b - .5, r[0] + 1
 leg(t, T['big'][0] + 3.5, y, ROWS[203][0] - 100, .5)
 CT += [T['big'][1] - .5]; CY += [ROWS[203][0] + 1]
 leg(CT[-1], T['second'][1] - 13.5, CY[-1], ROWS[255][0] - 1, .7); CT += [T['second'][1] - 1]; CY += [ROWS[255][0] + 1]
@@ -82,7 +82,9 @@ WHEN = np.interp(HY + np.arange(len(HY)) * 1e-4, CY + np.arange(len(CY)) * 1e-6,
 PLACES = 6; TILE = 284; STAY = 3.0
 free = [-9.] * PLACES; SEAT = []
 for i, w in enumerate(WHEN):
-    p = int(np.argmin(free)); SEAT.append((p, w)); free[p] = w
+    # Only the bottom two are clear while an example is held up, and the right-hand three while a miss fills the screen.
+    can = [4, 5] if any(a - 1.3 <= w < b for a, b, *_ in SHOW) else [1, 3, 5] if T['misses'][0] - 1 < w < T['big'][0] + 4.2 else range(6)
+    p = min(can, key=lambda q: free[q]); SEAT.append((p, w)); free[p] = w
 NEXT = [min([b for q, b in SEAT[i + 1:] if q == p] + [1e9]) for i, (p, a) in enumerate(SEAT)]
 if '--times' in args:
     print('\n'.join(f'{n}: {a:.0f}-{b:.0f}, years {year(a):.0f} to {year(b):.0f}, hits {((WHEN>=a)&(WHEN<b)).sum()}' for n, (a, b) in T.items()))
@@ -148,7 +150,7 @@ def crossing():
     return best[1:]
 CROSS = None
 
-LENS = []
+LENS = []; PAIR = 0xffffb44a
 def lens(cv, t, k, pair, on):
     """Where the two lines cross, a good deal nearer."""
     X, Y, R, big = 1560, 560, 250, 9; c = D.flat(pair[2][None], t)[0]
@@ -196,7 +198,24 @@ def disc(cv, t, y):
         back = sorted({max(0, bisect.bisect_right(Y, year(t - z / FPS)) - 1) for z in range(10)})
         for z, q in enumerate(back): D.ovals(cv, D.kept(q), t, .12 + .3 * (z + 1) / len(back))
     glow = skia.Paint(AntiAlias=True, Shader=skia.GradientShader.MakeRadial((D.CX, D.CY), 46, [0xffffffff, 0xffffe3a8, 0x66ffb44a, 0x00ff9020], [0, .16, .34, 1]))
+    if T['misses'][0] <= t < M0:  # the two that the story now follows
+        i = int(np.argmin(np.abs(k['m'] - TWO[0][2]))); xy = D.flat(at({z: k[z][i:i + 1] for z in ('A', 'e', 'P', 'Q', 'b')}, D.RING[None]), t)[0]
+        p = paint(PAIR, Style=skia.Paint.kStroke_Style, StrokeWidth=4); p.setAlphaf(float(smooth((t - T['misses'][0]) / 1.5))); g = skia.Path(); g.addPoly([skia.Point(float(u), float(v)) for u, v in xy[:-1]], True); cv.drawPath(g, p)
     cv.drawCircle(D.CX, D.CY, 46, glow); cv.restore(); return k
+
+def tiles(cv, t, seen, big=None, gone=0):
+    """The hits, close up, as they come."""
+    X = 1265
+    for i in range(max(0, seen - 14), seen):
+        p, a = SEAT[i]
+        if t >= min(NEXT[i], a + 6) or big and p < 4 or gone > 0: continue
+        px, py = X + p % 2 * (TILE + 14), 196 + p // 2 * (TILE + 8); u = min(1, (t - a) / STAY); r = ROWS[i]; n = round(TILE * Z)
+        im = closeup(f'h{i:03d}', .1 + .9 * u, n, n, 2.9)
+        if im is not None: put(cv, im, px, py, TILE, TILE)
+        al = min(1, (a + 6 - t) / .8)
+        text(cv, f'{i + 1}', px + 10, py + 28, 21, 'mb', edge=5); text(cv, f'{r[1]:.2f} + {r[2]:.2g}' if r[2] < .01 else f'{r[1]:.2f} + {r[2]:.2f}', px + 10, py + TILE - 12, 18, 'm', DIM, edge=5)
+        p = paint(0xffffffff); p.setAlphaf(max(0., .5 - 2.5 * (t - a))); cv.drawRect(skia.Rect.MakeXYWH(px, py, TILE, TILE), p)
+        if al < 1: p = paint(BG); p.setAlphaf(1 - al); cv.drawRect(skia.Rect.MakeXYWH(px, py, TILE, TILE), p)
 
 def frame(j):
     t = j / FPS; y = year(t); s = skia.Surface(round(W * Z), HIGH); cv = s.getCanvas(); cv.clear(BG); cv.scale(Z, Z)
@@ -214,6 +233,7 @@ def frame(j):
             text(cv, 'year ' + years(row[0]), 60, 82, 46, 'mb', edge=8)
             text(cv, f'{row[1]:.2f} and {row[2]:.2f} Earths, {row[3] / 1000:.1f} km/s', 60, 118, 21, 'm', DIM, edge=6)
             text(cv, 'this moment, run again in more detail', 60, 148, 21, 'm', DIM, edge=6)
+        if part == 'misses': tiles(cv, t, int((WHEN <= t).sum()))
         v = smooth((t - a) / .35) * smooth((b - t) / .35)
         if v < 1: p = paint(BG); p.setAlphaf(1 - v); cv.drawRect(skia.Rect.MakeWH(W, H), p)
         words(cv, t, W / 2)
@@ -239,16 +259,7 @@ def frame(j):
         else: text(cv, f'{len(k["m"])} rocks', X, 146, 21, 'm', DIM)
         if t > T['ahead'][0]: text(cv, f'the biggest: {k["m"].max():.2f} Earths', X, 176, 21, 'm', HOT)
         big = next((q for q in SHOW if q[0] <= t < q[1]), None); gone = smooth((t - T['made'][0] - 12) / 2)
-        for i in range(max(0, seen - 14), seen):
-            p, a = SEAT[i]
-            if t >= min(NEXT[i], a + 6) or big and p < 4: continue
-            px, py = X + p % 2 * (TILE + 14), 196 + p // 2 * (TILE + 8); u = min(1, (t - a) / STAY); r = ROWS[i]; n = round(TILE * Z)
-            im = closeup(f'h{i:03d}', .1 + .9 * u, n, n, 2.9)
-            if im is not None: put(cv, im, px, py, TILE, TILE)
-            al = min(1, (a + 6 - t) / .8)
-            text(cv, f'{i + 1}', px + 10, py + 28, 21, 'mb', edge=5); text(cv, f'{r[1]:.2f} + {r[2]:.2g}' if r[2] < .01 else f'{r[1]:.2f} + {r[2]:.2f}', px + 10, py + TILE - 12, 18, 'm', DIM, edge=5)
-            p = paint(0xffffffff); p.setAlphaf(max(0., .5 - 2.5 * (t - a))); cv.drawRect(skia.Rect.MakeXYWH(px, py, TILE, TILE), p)
-            if al < 1: p = paint(BG); p.setAlphaf(1 - al); cv.drawRect(skia.Rect.MakeXYWH(px, py, TILE, TILE), p)
+        tiles(cv, t, seen, big, gone)
         if big:
             a, b, i, what = big; n = round(582 * Z); im = closeup(f'h{i:03d}', .08 + .92 * (t - a) / (b - a), n, n, 3.2); put(cv, im, X, 196, 582, 582)
             text(cv, f'{i + 1}', X + 14, 234, 28, 'mb', edge=6); text(cv, what, X + 14, 760, 26, 's', edge=6)
@@ -257,7 +268,10 @@ def frame(j):
                 r = 92 * np.cbrt(q); p = paint(c); p.setAlphaf(gone); cv.drawCircle(1400, 400 + 290 * z, float(r), p)
                 text(cv, l1, 1540, 395 + 290 * z, 36, 'sb', alpha=gone); text(cv, l2, 1540, 438 + 290 * z, 28, 's', DIM, alpha=gone)
             text(cv, 'sizes true to each other', X, 880, 19, 's', DIM, alpha=gone)
-        elif t > T['first'][0]: pass
+        elif T['misses'][0] + 1 < t < M0:
+            on = smooth((t - T['misses'][0] - 1) / 1.2)
+            for z, (q, c, l) in enumerate(((TWO[0][1], HOT, f'{TWO[0][1]:.2f} Earths'), (TWO[0][2], PAIR, f'{TWO[0][2]:.2f} Earths'))):
+                p = paint(c); p.setAlphaf(on); cv.drawCircle(1400, 400 + 270 * z, float(92 * np.cbrt(q)), p); text(cv, l, 1400, 412 + 270 * z + 118, 30, 'sb', mid=True, alpha=on)
         words(cv, t, 610)
     return s.makeImageSnapshot()
 
