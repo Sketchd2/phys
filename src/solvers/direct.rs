@@ -66,6 +66,11 @@ struct Block { x: Four, y: Four, z: Four, mass: Four, look: Four }
 /// two look added together (`i < j`, in order). `of` gives a body's place, mass
 /// and look; `soft` is a Plummer length, as [`super::gravity::GravityParams`]'s.
 pub fn pulls(n: usize, soft: f64, of: impl Fn(usize) -> (Vec3, f64, f64)) -> (Vec<Vec3>, Vec<(u32, u32)>) {
+    pulls_of(n, 0..n, soft, of)
+}
+
+/// The same for some of the pairs: those whose first is in `lines`.
+pub fn pulls_of(n: usize, lines: std::ops::Range<usize>, soft: f64, of: impl Fn(usize) -> (Vec3, f64, f64)) -> (Vec<Vec3>, Vec<(u32, u32)>) {
     // Filled out to whole fours with bodies of no mass, far off.
     let (far, no) = (Four::all(1e30), Four::all(0.0));
     let mut c = vec![Block { x: far, y: far, z: far, mass: no, look: no }; n.div_ceil(LANES)];
@@ -80,20 +85,20 @@ pub fn pulls(n: usize, soft: f64, of: impl Fn(usize) -> (Vec3, f64, f64)) -> (Ve
     }
     let mut a = vec![[no; 3]; c.len()];
     let mut near = Vec::new();
-    rows(n, soft * soft, &c, &mut a, &mut near);
+    rows(n, lines, soft * soft, &c, &mut a, &mut near);
     let on = (0..n).map(|i| { let (a, l) = (&a[i / LANES], i % LANES); v3(a[0].0[l], a[1].0[l], a[2].0[l]).scale(G) }).collect();
     (on, near)
 }
 
 wide! {
 /// One over distance cubed, each pair once, and which pairs to look at.
-fn rows(n: usize, soft2: f64, c: &[Block], a: &mut [[Four; 3]], near: &mut Vec<(u32, u32)>) {
+fn rows(n: usize, lines: std::ops::Range<usize>, soft2: f64, c: &[Block], a: &mut [[Four; 3]], near: &mut Vec<(u32, u32)>) {
     let nought = Four::all(0.0);
     let one = Four::all(1.0);
     // So small a length that two in one place pull with nothing, not nought
     // over nought.
     let soft2 = Four::all(soft2 + 1e-60);
-    for i in 0..n {
+    for i in lines {
         let (g, l) = (i / LANES, i % LANES);
         let me = &c[g];
         let (xi, yi, zi) = (Four::all(me.x.0[l]), Four::all(me.y.0[l]), Four::all(me.z.0[l]));

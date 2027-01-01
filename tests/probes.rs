@@ -115,32 +115,38 @@ fn the_resolution_floor_is_what_the_plan_says() {
 // §5.9 — a structure regrows what was removed from it
 // ---------------------------------------------------------------------------
 
-/// **Characterisation of a defect.** `MAX_EVENTS` is 64 and compaction drops the
-/// oldest half, so the sixty-fifth severance brings back every part the first
-/// thirty-two named. When `docs/BACKLOG.md`'s "A structure regrows what was
-/// removed from it" is fixed, this test should fail and be inverted: nothing
-/// severed may ever return.
+/// **What came off a tree stays off**, however much more comes off after it.
+///
+/// This was the characterisation of a defect: the log holds 64 events and dropped the oldest half of them when it was full, so
+/// the sixty-fifth severance brought back what the first thirty-two had taken. What is above a limb that is gone need not be
+/// said, and of the rest it is the smallest twigs that are forgotten first.
 #[test]
-fn the_sixty_fifth_severance_resurrects_the_first_thirty_two() {
+fn what_came_off_first_stays_off() {
     let mut m = matured(Program::Tree, 0xBEEF);
     let budget = 512;
     let sites: Vec<u32> = m.render(budget).site.iter().copied().take(65).collect();
-    assert!(sites.len() == 65, "need 65 distinct sites, got {}", sites.len());
-
-    for s in sites.iter().take(64) {
-        m.record(Event { at: m.age, kind: EventKind::Severed, site: *s, magnitude: 0.001 }, 290.0, Composition::organic());
+    let off = |m: &mut Morphology, site: u32| {
+        m.record(Event { at: m.age, kind: EventKind::Severed, site, magnitude: 0.001 }, 290.0, Composition::organic());
+    };
+    // From the top down, so that none is gone with another before its turn.
+    for s in sites.iter().rev() {
+        off(&mut m, *s);
     }
-    let at64 = m.render(budget);
-    let back64 = sites[..64].iter().filter(|s| at64.site.contains(s)).count();
-    assert_eq!(back64, 0, "at 64 severances the log still suppresses every one");
+    assert_eq!(sites.iter().filter(|s| m.render(budget).site.contains(s)).count(), 0);
 
-    m.record(Event { at: m.age, kind: EventKind::Severed, site: sites[64], magnitude: 0.001 }, 290.0, Composition::organic());
-    let at65 = m.render(budget);
-    let back65 = sites.iter().filter(|s| at65.site.contains(s)).count();
-    assert!(
-        back65 >= 32,
-        "the cap should have resurrected the oldest half; {back65} of 65 came back"
-    );
+    // And with more twigs gone than the log has room for, the limbs are not what comes back.
+    let mut m = matured(Program::Tree, 0xBEEF);
+    let all = m.render(budget).site;
+    let (limb, twigs): (u32, Vec<u32>) = (all[2], all.iter().copied().rev().take(100).collect());
+    off(&mut m, limb);
+    for t in &twigs {
+        off(&mut m, *t);
+    }
+    let left = m.render(budget).site;
+    assert!(!left.contains(&limb), "the limb that came off first is back");
+    let back = twigs.iter().filter(|t| left.contains(t)).count();
+    println!("  {back} twigs of {} are drawn again, and no limb", twigs.len());
+    assert!(back < 60 && m.events.len() <= 64);
 }
 
 /// Every habit honours a severance, because one place does it for all of them.
@@ -242,31 +248,30 @@ fn the_embodied_energy_check_has_the_digits() {
 }
 
 // ---------------------------------------------------------------------------
-// D11 — an undesigned genome
+// D11 — a random value nobody chose
 // ---------------------------------------------------------------------------
 
-/// D11's honesty test. A genome nobody designed must still render something
+/// D11's honesty test. A random value nobody chose must still render something
 /// finite; if the space needs hand-tuning to work at all then coefficients have
 /// merely replaced enum variants.
 #[test]
-fn an_undesigned_genome_renders_something_finite() {
+fn any_random_value_renders_something_finite() {
     for program in PROGRAMS {
         let mut st = Stream::at(0x6E0E, 0x99, 0, Purpose::Structure);
         for i in 0..100 {
             let mut m = matured(program, 0x6E0E);
-            for g in m.genome.iter_mut() {
-                *g = st.uniform() as f32;
-            }
+            m.seed = st.next_u64();
+            m.regenerate(&phys::morph::Environment::default(), &program.material());
             let sk = m.render(512);
             assert!(
                 sk.pos.iter().all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()),
-                "{} genome {i}: non-finite position",
+                "{} value {i}: non-finite position",
                 program.name()
             );
             assert!(
                 sk.mass.iter().all(|x| x.is_finite() && *x >= 0.0)
                     && sk.radius.iter().all(|x| x.is_finite() && *x >= 0.0),
-                "{} genome {i}: non-finite mass or radius",
+                "{} value {i}: non-finite mass or radius",
                 program.name()
             );
         }
@@ -278,7 +283,7 @@ fn an_undesigned_genome_renders_something_finite() {
 // ---------------------------------------------------------------------------
 
 /// **Characterisation of what D12 proposes to change.** `render` is pure in
-/// `(genome, age, built, progress, events)` and never sees `Environment`, so a
+/// `(seed, age, built, progress, events)` and never sees `Environment`, so a
 /// tree grown in deep shade and one grown in full sun are the *same shape* once
 /// they are the same size. Conditions reach form only through how much mass they
 /// grew. When D12 lands this must fail.

@@ -42,6 +42,7 @@
 //! See `docs/DESIGN.md` for the full argument and `docs/PERFORMANCE.md` for the
 //! measured numbers behind the budget.
 
+pub mod air;
 pub mod assembly;
 pub mod budget;
 pub mod causal;
@@ -50,6 +51,8 @@ pub mod control;
 pub mod coords;
 pub mod crossing;
 pub mod dilation;
+pub mod disc;
+pub mod dna;
 pub mod engine;
 pub mod electrons;
 pub mod eos;
@@ -80,6 +83,7 @@ pub mod shape;
 pub mod film;
 pub mod recipe;
 pub mod render;
+pub mod rounds;
 pub mod scenario;
 pub mod rng;
 pub mod solvers;
@@ -89,6 +93,7 @@ pub mod transport;
 pub mod tree;
 pub mod units;
 pub mod view;
+pub mod watch;
 #[cfg(feature = "postgres")]
 pub mod store_pg;
 pub mod wire;

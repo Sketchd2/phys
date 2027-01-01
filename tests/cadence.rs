@@ -85,6 +85,8 @@ fn the_cadence_matches_what_the_object_does() {
         let mut a = Matter::neutral(1e-15, 1.0e-5, 300.0, Composition::solar());
         a.internal_energy = 0.0;
         a.momentum = v3(2.0e-5 * 1e-15, 0.0, 0.0);
+        // Of water, more or less, and not of a gas, all of whose inside is heat.
+        a.mixture.add(phys::chem::SubstanceId(0), phys::chem::Phase::Liquid, 1.0);
         a
     };
     let tau_bug = bug.characteristic_time(bug.radius);

@@ -72,12 +72,35 @@ One cell, measured, four cores: copper, 4 atoms with forces 25 minutes and 7.8 G
 
 The two overlap in part: **about a week with six machines, about three weeks with one.** The solves are nearly all of it and split perfectly. The owner's PC would help from 2 January if the card can take these solves, which has not been tried.
 
-## Questions for the owner, with what I recommend
+## What the owner has said
 
-1. **How near is near enough for metals?** Water's aim is a degree. *Recommended:* take what this route gives (10 to 30 K, and PBE's error on top), store it with its error, and not spend machines on a degree that PBE does not have.
-2. **PBE for tin?** It is the decided one for metals, and published work has it melting tin much too low. *Recommended:* keep PBE through copper and tin, see how far off tin is, and only then ask about another. Changing it means solving every cell again.
-3. **Tin's spin and motion acting on one another (spin-orbit)?** It is not in the engine and touches tin's boiling point and heat of vaporisation. *Recommended:* add it for the lone atom and as a last correction to the metal, when step 4 is reached; not in the main solver.
-4. **What tin does to bronze's strength needs a law.** Tin atoms are too large for copper's places and pin the slips by which metal bends. *Recommended:* the elastic theory of a misfitting atom against a slip, its misfit in size and stiffness both taken from step 5. It would be a new law in `PHYSICS.md`.
-5. **How much tin?** Bronze as it was cast has up to some 12% by weight in one crystal, copper's. Past that come other crystals with cells of their own. *Recommended:* the liquid at every share, the solid only as copper's crystal with tin in it and pure tin, and say plainly that the crystals between are not there.
-6. **Which crystal is given, not found**, as for ice. *Recommended:* the same here: packed cubic copper, white and grey tin, each given and the best of them taken at each temperature.
-7. **The settings of `solver.md` section 9** are still unanswered (grid, cut of 0.1, width of filling); all of this uses them. *Recommended:* as there. For tin the grid has been checked (2 meV an atom); the cut is being checked now.
+31 December 2026: *"Metal plans are ok, as long as 1. Follows the axioms, 2. Once the temperature parameters are defined, they are locked in, so experiments are repeatable"*, and:
+*"We should try to figure out the crystals structure ourselves."* As read by the orchestrating session (`docs/PLAY.md` section 7, E11 and E13), and put to the owner again as that reading:
+
+**The axioms, question by question.** No measured value chooses anything; measured values are for the report alone.
+
+1. **Accuracy:** what this route gives, some 10 to 30 K. The error stored with a value is what the derivation can know of itself: its draws, its settings, how far its law misses the electrons. PBE's distance from measurement is not in it.
+2. **PBE stays for tin,** and is not changed because tin melts wrong. Only a rule that never saw the measured answer may change it.
+3. **Spin-orbit** is a last correction for every atom, worked out for each, and small where it is small. Not something for tin.
+4. **What tin does to bronze's strength** is elastic theory with every number derived. The usual textbook forms carry prefactors fitted to measured alloys; those are out. A draft goes to the orchestrator before anything is built.
+5. **How much tin:** as recommended, the liquid at every share, the solid as one crystal with the other's atoms in it. Outside what was derived the stored rule says that it does not know.
+6. **Which crystal: found** (E13), below. No metal is handed its own.
+7. **Settings:** one set for every metal, by convergence. So far one set does for both: tin's checks above were made with copper's.
+
+**Locked.** A stored rule stays a function of temperature, pressure and share. It is derived once and written with its settings, seeds, commit and range; after that it is read and never derived again in place. A better one is a new version beside it.
+Every seed and setting is fixed before a run that counts, and one such run is made twice. *Measured so far* (31 December):
+
+| | asked twice, same machine | with 2 processors for 4 |
+|---|---|---|
+| an electron solve (one and three coppers, forces) | the same to all that is written, 8 places | the same |
+| teaching the large network (60 lessons) | the same to the last digit | **not the same** |
+
+The second is because `large.rs` adds its sums up in as many pieces as there are processors. Until that is mended, networks that count are taught with four, and that is written with them.
+
+## The crystal, found
+
+The proposal, with the two other sessions now: from many random starts (1 to 8 atoms, sides and places drawn) each comes to rest on the taught law; like ones are counted as one; it ends when hardly any crystal has been met only once and the lowest has been met often;
+the lowest few are asked of the electrons and taught, and it is run again until nothing new comes lowest. **Tin is the fair trial:** its first cells (`law/sn-1.txt`, made by copper's own rule) hold no white tin, and the solves of white and grey here are kept out of its teaching.
+
+**Until then one list for every element:** packed cubic, packed hexagonal, body-centred, simple cubic, diamond, and the square post that lies between diamond and body-centred, all free to change their sides. The first five are in every metal's first cells already, so the list
+costs one more kind: some 4 cells, about 2 hours of one machine a metal, and nothing on the law. It is a stand-in and will be said to be one: the last of the six is on it because tin is known to take it.

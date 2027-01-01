@@ -191,6 +191,7 @@ impl Between for GpuNetwork {
         let mut atoms = Vec::new();
         for a in a {
             let sides = a.box_of();
+            assert!(a.square(), "the card has not been taught a box that leans");
             assert!(sides.iter().all(|l| self.reach < 1.5 * l), "a box so small that an atom sees past its nearest images");
             let first = atoms.len() as u32;
             for (x, k) in a.at.iter().zip(a.kinds.iter()) {

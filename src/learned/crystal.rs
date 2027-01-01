@@ -27,14 +27,39 @@ pub fn whole(surface: &Surface, net: &(dyn Fn(&Arrangement) -> Answer + Sync), a
 
 /// An arrangement with its box's sides grown by `by` (logarithms), every atom's place with them.
 fn grown(a: &Arrangement, by: [f64; 3]) -> Arrangement {
+    if !a.square() {
+        return slid(a, by, [0.0; 3]);
+    }
     let of: [f64; 3] = std::array::from_fn(|k| a.box_of()[k] * by[k].exp());
     let (edge, sides) = super::sides(of);
-    Arrangement { edge, sides, kinds: a.kinds.clone(), at: a.at.iter().map(|x| std::array::from_fn(|k| x[k] * by[k].exp())).collect() }
+    Arrangement { edge, sides, lean: a.lean, kinds: a.kinds.clone(), at: a.at.iter().map(|x| std::array::from_fn(|k| x[k] * by[k].exp())).collect() }
+}
+
+/// The same with the planes slid over each other too: `over` is how far x goes for each step along y, and x and y for each along z.
+/// Six ways are all there are, for the other three only turn the whole; and sliding changes no room. The box is not brought to its
+/// standard form, so that a small step is a small change.
+fn slid(a: &Arrangement, by: [f64; 3], over: [f64; 3]) -> Arrangement {
+    let g = by.map(f64::exp);
+    let go = |x: [f64; 3]| [x[0] * g[0] + over[0] * x[1] + over[1] * x[2], x[1] * g[1] + over[2] * x[2], x[2] * g[2]];
+    let [_, b, c] = a.rows().map(go);
+    let (edge, sides) = super::sides(std::array::from_fn(|k| a.box_of()[k] * g[k]));
+    Arrangement { edge, sides, lean: [b[0], c[0], c[1]].map(|x| x / edge), kinds: a.kinds.clone(), at: a.at.iter().map(|x| go(*x)).collect() }
 }
 
 /// Where the atoms and the three sides come to rest under no pressure, or, `held`, the atoms and the sides' shares of a box that keeps its room, the energy there (hartree, above molecules at rest
-/// by themselves), and the hardest push left, hartree/bohr. By the last steps' curvature (L-BFGS).
+/// by themselves), and the hardest push left, hartree/bohr. By the last steps' curvature (L-BFGS). A square box stays square, for its corners
+/// are held; [`still_leaning`] lets them give.
 pub fn still(of: &(dyn Fn(&Arrangement) -> Answer + Sync), from: &Arrangement, held: bool, gentle: f64) -> (Arrangement, f64, f64) {
+    rest(of, from, held, !from.square(), gentle)
+}
+
+/// The same with the box's corners free as well. What comes back is in its standard form ([`Arrangement::standard`]). A push that a crystal's own
+/// likeness makes nothing is not found: from exactly square corners, of a crystal that is even about them, they stay so.
+pub fn still_leaning(of: &(dyn Fn(&Arrangement) -> Answer + Sync), from: &Arrangement, held: bool, gentle: f64) -> (Arrangement, f64, f64) {
+    rest(of, from, held, true, gentle)
+}
+
+fn rest(of: &(dyn Fn(&Arrangement) -> Answer + Sync), from: &Arrangement, held: bool, corners: bool, gentle: f64) -> (Arrangement, f64, f64) {
     const REMEMBERED: usize = 20;
     const MOST: usize = 2000;
     let n = from.at.len();
@@ -44,6 +69,9 @@ pub fn still(of: &(dyn Fn(&Arrangement) -> Answer + Sync), from: &Arrangement, h
         const H: f64 = 1e-4;
         let mut asked = vec![a.clone()];
         (0..3).for_each(|k| [H, -H].iter().for_each(|h| asked.push(grown(a, std::array::from_fn(|j| if j == k { *h } else { 0.0 })))));
+        if corners {
+            (0..3).for_each(|k| [H, -H].iter().for_each(|h| asked.push(slid(a, [0.0; 3], std::array::from_fn(|j| if j == k { *h } else { 0.0 })))));
+        }
         let said = shared(&asked, |a| of(a));
         let mut g: Vec<f64> = said[0].forces.iter().flatten().map(|f| -f).collect();
         (0..3).for_each(|k| g.push((said[1 + 2 * k].energy - said[2 + 2 * k].energy) / (2.0 * H) / size));
@@ -51,12 +79,16 @@ pub fn still(of: &(dyn Fn(&Arrangement) -> Answer + Sync), from: &Arrangement, h
             let mean = g[3 * n..].iter().sum::<f64>() / 3.0;
             g[3 * n..].iter_mut().for_each(|g| *g -= mean);
         }
+        if corners {
+            (3..6).for_each(|k| g.push((said[1 + 2 * k].energy - said[2 + 2 * k].energy) / (2.0 * H) / size));
+        }
         (said[0].energy, g)
     };
     let moved = |a: &Arrangement, step: &[f64]| -> Arrangement {
         let mut b = a.clone();
         b.at.iter_mut().zip(step.chunks_exact(3)).for_each(|(x, s)| (0..3).for_each(|k| x[k] += s[k]));
-        grown(&b, std::array::from_fn(|k| step[3 * n + k] / size))
+        let by = std::array::from_fn(|k| step[3 * n + k] / size);
+        if corners { slid(&b, by, std::array::from_fn(|k| step[3 * n + 3 + k] / size)) } else { grown(&b, by) }
     };
     let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
     let mut a = from.clone();
@@ -113,7 +145,7 @@ pub fn still(of: &(dyn Fn(&Arrangement) -> Answer + Sync), from: &Arrangement, h
             past.clear();
         }
     }
-    (a, e, hardest(&g))
+    (if corners { a.standard() } else { a }, e, hardest(&g))
 }
 
 /// The crystal's waves where the box repeats them, kelvin, lowest first; one that grows and does not swing is below
@@ -221,7 +253,7 @@ pub fn beyond(surface: &Surface, engine: &dyn Between, rest: &Arrangement, still
     let vessels = (0..3 * way.boxes).map(|i| {
         let stream = Stream::at(way.seed, i as u128, 1, Purpose::Velocities);
         let mut v = Vessel::placed(surface, rest.at.clone(), rest.edge, kelvin, stream);
-        v.sides = rest.sides;
+        (v.sides, v.lean) = (rest.sides, rest.lean);
         v.tie = Some(std::sync::Arc::new(Tie { share: stops[i % 3].0, rest: rest.at.clone(), pull: pull.clone(), hold: 0.0 }));
         v
     }).collect();
@@ -359,6 +391,63 @@ mod tests {
         // Waves by themselves: hot, each is T ln(w/T).
         let one = [0.0, 0.0, 0.0, 10.0];
         assert!((swinging(&one, 1e4) / (R * 1e4 * (10.0f64 / 1e4).ln()) - 1.0).abs() < 1e-3);
+    }
+
+    /// Two atoms' pull by how far apart they are, and nothing past `REACH`: enough to hold a crystal together.
+    fn sticky(a: &Arrangement) -> Answer {
+        const REACH: f64 = 14.0;
+        let mut out = Answer { energy: 0.0, forces: vec![[0.0; 3]; a.at.len()], stretch: 0.0 };
+        for p in super::super::network::pairs(a, REACH) {
+            let r = p.d.iter().map(|x| x * x).sum::<f64>().sqrt();
+            // 6-12 about 5 bohr, brought to nothing with its slope at the reach.
+            let (s, t) = ((5.0 / r).powi(6), 1.0 - (r / REACH).powi(2));
+            let e = 0.01 * (s * s - 2.0 * s);
+            let slope = 0.12 * (s - s * s) / r * t * t - e * 4.0 * t * r / (REACH * REACH);
+            out.energy += e * t * t;
+            out.stretch += slope * r;
+            for x in 0..3 {
+                out.forces[p.i][x] += slope * p.d[x] / r;
+                out.forces[p.j][x] -= slope * p.d[x] / r;
+            }
+        }
+        out
+    }
+
+    /// Close-packed layers, stacked by threes and by twos, in the square boxes of four atoms that show them and in the
+    /// leaning ones of one atom and of two that are all they need: each comes to rest at the same energy and room an atom, from a
+    /// start knocked askew, with its corners free. A square box asked with its corners held is where it always was.
+    #[test]
+    fn a_leaning_cell_rests_where_its_square_one_does() {
+        let of = |a: &Arrangement| sticky(a);
+        let (a, r3) = (4.95, 3f64.sqrt());
+        let c = a * (8.0f64 / 3.0).sqrt();
+        let e = a * 2f64.sqrt();
+        let kinds = |n: usize| -> std::sync::Arc<[usize]> { vec![0; n].into() };
+        let threes = [
+            Arrangement::laid([[e, 0.0, 0.0], [0.0, e, 0.0], [0.0, 0.0, e]], kinds(4), &[[0.0; 3], [0.0, e / 2.0, e / 2.0], [e / 2.0, 0.0, e / 2.0], [e / 2.0, e / 2.0, 0.0]]),
+            Arrangement::laid([[0.0, e / 2.0, e / 2.0], [e / 2.0, 0.0, e / 2.0], [e / 2.0, e / 2.0, 0.0]], kinds(1), &[[0.0; 3]]),
+        ];
+        let twos = [
+            Arrangement::laid([[a, 0.0, 0.0], [0.0, a * r3, 0.0], [0.0, 0.0, c]], kinds(4), &[[0.0; 3], [a / 2.0, a * r3 / 2.0, 0.0], [0.0, a / r3, c / 2.0], [a / 2.0, a * r3 * 5.0 / 6.0, c / 2.0]]),
+            Arrangement::laid([[a, 0.0, 0.0], [-a / 2.0, a * r3 / 2.0, 0.0], [0.0, 0.0, c]], kinds(2), &[[0.0; 3], [0.0, a / r3, c / 2.0]]),
+        ];
+        for (name, [square, slant]) in [("threes", threes), ("twos", twos)] {
+            let each = |a: &Arrangement, e: f64| (e / a.at.len() as f64, a.edge.powi(3) / a.at.len() as f64);
+            let (b, eb, left) = still(&of, &square, false, 1e-8);
+            assert!(square.square() && b.square() && left < 1e-8);
+            let want = each(&b, eb);
+            let mut askew = slid(&slant, [0.03, -0.02, 0.04], [0.1, -0.07, 0.05]);
+            askew.at.iter_mut().enumerate().for_each(|(i, x)| x[i % 3] += 0.1 * i as f64);
+            let start = each(&askew, of(&askew).energy);
+            let (c, ec, left) = still_leaning(&of, &askew, false, 1e-8);
+            let got = each(&c, ec);
+            println!("{name}: {want:.9?} square; {got:.9?} leaning, from {start:.5?}; {:.5?}, push {left:.1e}", c.rows());
+            assert!(left < 1e-8 && !c.square());
+            assert!((got.0 - want.0).abs() < 1e-9 && (got.1 - want.1).abs() < 1e-3 && start.0 - got.0 > 1e-4);
+            // Held to its room the corners still find their way.
+            let (d, ed, _) = still_leaning(&of, &askew, true, 1e-8);
+            assert!((d.edge / askew.edge - 1.0).abs() < 1e-7 && ed >= ec && ed < of(&askew).energy);
+        }
     }
 
     /// Rings of few places are the true ones' as there are more of them, and one place is a thing without quanta.

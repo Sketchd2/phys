@@ -402,6 +402,7 @@ fn every_command_survives_the_wire() {
             value: 3.0,
         }),
         Command::Admin(Admin::Pin { target: NodeIdx(8) }),
+        Command::Admin(Admin::Experiment { frame_us: 5e4 }),
     ];
     for c in &cmds {
         let bytes = encode(c);
