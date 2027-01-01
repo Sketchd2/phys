@@ -1,5 +1,0 @@
-# How often a disc of rocks makes a world, and how large. 36 hours.
-commit 2c953af029e8f2407c8af61ea79b734029ccff1d
-program young_rocks
-arg OUT
-arg 36
