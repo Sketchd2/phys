@@ -2,3 +2,79 @@ cell aH | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -0
   -0.00000000 0.00000000 0.00000000
 cell aO | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -75.04651018 cold -75.02741476 heat 0.038191 fermi -0.31891 settled true full 2 coarse 5 left 3.2e-7 functions 206 kept 206 13 s 0.3 GB forces
   -0.00000000 0.00000000 0.00000000
+cell aMg | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -200.30550822 cold -200.30499093 heat 0.001035 fermi -0.10280 settled true full 2 coarse 4 left 2.1e-6 functions 192 kept 192 11 s 0.3 GB forces
+  -0.00000000 0.00000000 0.00000000
+cell aSi | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -289.91779593 cold -289.89870137 heat 0.038189 fermi -0.14037 settled true full 3 coarse 6 left 1.7e-7 functions 204 kept 204 48 s 0.6 GB forces
+  -0.00000000 -0.00000000 -0.00000000
+cell aFe | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -1272.89627202 cold -1272.85814722 heat 0.076250 fermi -0.14104 settled true full 3 coarse 11 left 1.1e-5 functions 304 kept 300 72 s 1.1 GB forces
+  0.00000000 0.00000000 0.00000000
+cell h1.3 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 2 ways 1 free -1.16348169 cold -1.16348169 heat 0.000000 fermi -0.19270 settled true full 3 coarse 8 left 1.4e-8 functions 188 kept 184 35 s 1.1 GB forces
+  0.00000077 0.00000045 -0.05177746
+  -0.00000077 -0.00000045 0.05177746
+cell h1.38 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 2 ways 1 free -1.16607489 cold -1.16607489 heat 0.000000 fermi -0.18932 settled true full 3 coarse 8 left 7.9e-9 functions 188 kept 186 37 s 1.1 GB forces
+  0.00000061 0.00000036 -0.01471202
+  -0.00000061 -0.00000036 0.01471202
+cell h1.46 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 2 ways 1 free -1.16606827 cold -1.16606827 heat 0.000000 fermi -0.18640 settled true full 3 coarse 8 left 4.2e-9 functions 188 kept 186 27 s 1.1 GB forces
+  0.00000052 0.00000030 0.01360876
+  -0.00000052 -0.00000030 -0.01360876
+cell h1.56 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 2 ways 1 free -1.16332538 cold -1.16332537 heat 0.000000 fermi -0.18360 settled true full 3 coarse 8 left 1.3e-9 functions 188 kept 186 22 s 1.1 GB forces
+  0.00000045 0.00000026 0.03976809
+  -0.00000045 -0.00000026 -0.03976809
+cell s2.65 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 2 ways 1 free -365.28339779 cold -365.28336042 heat 0.000075 fermi -0.16549 settled true full 3 coarse 10 left 6.4e-7 functions 410 kept 410 87 s 1.2 GB forces
+  0.00002171 0.00001256 -0.18676542
+  -0.00002171 -0.00001256 0.18676542
+cell s2.75 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 2 ways 1 free -365.29707082 cold -365.29702409 heat 0.000093 fermi -0.16865 settled true full 3 coarse 11 left 1.8e-7 functions 410 kept 410 89 s 1.2 GB forces
+  0.00002356 0.00001360 -0.09128162
+  -0.00002356 -0.00001360 0.09128162
+cell s2.85 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 2 ways 1 free -365.30246438 cold -365.30240310 heat 0.000123 fermi -0.17135 settled true full 3 coarse 12 left 2.8e-8 functions 410 kept 410 93 s 1.2 GB forces
+  0.00002578 0.00001490 -0.02005806
+  -0.00002578 -0.00001490 0.02005806
+cell s2.95 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 2 ways 1 free -365.30170904 cold -365.30162416 heat 0.000170 fermi -0.17342 settled true full 3 coarse 13 left 2.4e-8 functions 410 kept 410 93 s 1.2 GB forces
+  0.00002842 0.00001641 0.03253026
+  -0.00002842 -0.00001641 -0.03253026
+cell s3.1 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 2 ways 1 free -365.29251983 cold -365.29236796 heat 0.000304 fermi -0.17518 settled true full 3 coarse 10 left 6.4e-7 functions 410 kept 410 85 s 1.2 GB forces
+  0.00003287 0.00001899 0.08563927
+  -0.00003287 -0.00001899 -0.08563927
+cell w1.76_99 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 3 ways 1 free -76.44668804 cold -76.44668630 heat 0.000003 fermi -0.14297 settled true full 3 coarse 7 left 1.1e-6 functions 394 kept 390 60 s 1.2 GB forces
+  -0.00000150 0.00000281 -0.04234377
+  0.04171699 -0.00000382 0.02117274
+  -0.04171549 0.00000101 0.02117103
+cell w1.76_104 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 3 ways 1 free -76.44772636 cold -76.44772461 heat 0.000004 fermi -0.14220 settled true full 3 coarse 7 left 9.3e-7 functions 394 kept 390 60 s 1.2 GB forces
+  -0.00000197 0.00000253 -0.04798150
+  0.03502648 -0.00000375 0.02399149
+  -0.03502451 0.00000122 0.02399001
+cell w1.76_110 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 3 ways 1 free -76.44737182 cold -76.44737003 heat 0.000004 fermi -0.14143 settled true full 3 coarse 8 left 7.1e-7 functions 394 kept 390 63 s 1.2 GB forces
+  -0.00000196 0.00000225 -0.05509088
+  0.02833956 -0.00000363 0.02754560
+  -0.02833760 0.00000138 0.02754527
+cell w1.84_99 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 3 ways 1 free -76.45012614 cold -76.45012368 heat 0.000005 fermi -0.14334 settled true full 3 coarse 8 left 1.1e-6 functions 394 kept 390 65 s 1.2 GB forces
+  -0.00000157 0.00000320 0.01165509
+  0.00460478 -0.00000404 -0.00582718
+  -0.00460321 0.00000084 -0.00582791
+cell w1.84_104 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 3 ways 1 free -76.45069311 cold -76.45069062 heat 0.000005 fermi -0.14259 settled true full 3 coarse 8 left 1.0e-6 functions 394 kept 390 64 s 1.2 GB forces
+  -0.00000200 0.00000284 0.00340151
+  -0.00257197 -0.00000384 -0.00170034
+  0.00257396 0.00000100 -0.00170117
+cell w1.84_110 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 3 ways 1 free -76.44982923 cold -76.44982666 heat 0.000005 fermi -0.14186 settled true full 3 coarse 10 left 2.9e-8 functions 394 kept 390 69 s 1.2 GB forces
+  -0.00000239 0.00000248 -0.00703116
+  -0.00988521 -0.00000358 0.00351592
+  0.00988760 0.00000111 0.00351524
+cell w1.92_99 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 3 ways 1 free -76.44721890 cold -76.44721533 heat 0.000007 fermi -0.14425 settled true full 3 coarse 8 left 1.5e-6 functions 394 kept 390 63 s 1.2 GB forces
+  -0.00000170 0.00000320 0.05141443
+  -0.02322474 -0.00000396 -0.02570676
+  0.02322645 0.00000077 -0.02570767
+cell w1.92_104 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 3 ways 1 free -76.44736570 cold -76.44736204 heat 0.000007 fermi -0.14356 settled true full 3 coarse 10 left 2.7e-8 functions 394 kept 390 68 s 1.2 GB forces
+  -0.00000234 0.00000296 0.04122222
+  -0.03062221 -0.00000376 -0.02061057
+  0.03062455 0.00000081 -0.02061165
+cell w1.92_110 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 3 ways 1 free -76.44604946 cold -76.44604563 heat 0.000008 fermi -0.14292 settled true full 3 coarse 9 left 3.8e-8 functions 394 kept 390 65 s 1.2 GB forces
+  -0.00000281 0.00000264 0.02834638
+  -0.03825379 -0.00000359 -0.01417268
+  0.03825660 0.00000095 -0.01417371
+cell bs2.85 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 2 ways 1 free -365.30203082 cold -365.30196863 heat 0.000124 fermi -0.18340 settled true full 3 coarse 12 left 3.0e-8 functions 410 kept 410 53 s 1.2 GB forces
+  -0.00000488 -0.00000282 -0.01961528
+  0.00000488 0.00000282 0.01961528
+cell bw1.84_104 | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 3 ways 1 free -76.45054668 cold -76.45054404 heat 0.000005 fermi -0.14745 settled true full 4 coarse 11 left 1.0e-8 functions 394 kept 390 57 s 1.2 GB forces
+  -0.00000014 0.00000033 0.00353616
+  -0.00253024 -0.00000016 -0.00176803
+  0.00253038 -0.00000017 -0.00176813
