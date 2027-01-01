@@ -20,24 +20,25 @@ def ball(r):
         STAMP[r] = (r, z2 > 0, np.sqrt(np.maximum(z2, 0)), np.stack([x, -y, np.sqrt(np.maximum(z2, 0))], -1))
     return STAMP[r]
 
-def draw(b, size, wide, lean=.45, fat=1.45):
-    """One moment, `wide` metres across, as size x size x 3 in 0..1."""
+def draw(b, size, wide, lean=.45, fat=1.45, high=None):
+    """One moment, `wide` metres across, as high x size x 3 in 0..1."""
+    high = high or size
     c, s = np.cos(lean), np.sin(lean); p = b[:, :3]
     x, y, z = p[:, 0], p[:, 1] * c - p[:, 2] * s, p[:, 1] * s + p[:, 2] * c
-    k = size / wide; X, Y = size / 2 + x * k, size / 2 - y * k; R = b[:, 3] * k * fat
-    deep = np.full((size, size), -1e30, 'f4'); nor = np.zeros((size, size, 3), 'f4'); own = np.full((size, size), -1, 'i4')
+    k = size / wide; X, Y = size / 2 + x * k, high / 2 - y * k; R = b[:, 3] * k * fat
+    deep = np.full((high, size), -1e30, 'f4'); nor = np.zeros((high, size, 3), 'f4'); own = np.full((high, size), -1, 'i4')
     for i in range(len(b)):
         r, on, h, n = ball(R[i]); u, v = int(round(X[i])), int(round(Y[i]))
-        x0, x1, y0, y1 = max(0, u - r), min(size, u + r + 1), max(0, v - r), min(size, v + r + 1)
+        x0, x1, y0, y1 = max(0, u - r), min(size, u + r + 1), max(0, v - r), min(high, v + r + 1)
         if x0 >= x1 or y0 >= y1: continue
         a, d = slice(y0, y1), slice(x0, x1); q = (slice(y0 - v + r, y1 - v + r), slice(x0 - u + r, x1 - u + r))
         g = z[i] * k + h[q] * R[i]; w = on[q] & (g > deep[a, d])
         deep[a, d][w] = g[w]; nor[a, d][w] = n[q][w]; own[a, d][w] = i
-    out = np.zeros((size, size, 3)); w = own >= 0; i = own[w]
+    out = np.zeros((high, size, 3)); w = own >= 0; i = own[w]
     # Slopes are taken a little over their neighbours, so that bits read as one surface.
     m = nor.copy()
     for _ in range(3):
-        f = np.zeros_like(m); t = np.zeros((size, size, 1))
+        f = np.zeros_like(m); t = np.zeros((high, size, 1))
         for dy, dx in ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2)):
             o = np.roll(w, (dy, dx), (0, 1)); near = o & (np.abs(np.roll(deep, (dy, dx), (0, 1)) - deep) < 9 * size / 480)
             f += np.roll(m, (dy, dx), (0, 1)) * near[..., None]; t += near[..., None]
