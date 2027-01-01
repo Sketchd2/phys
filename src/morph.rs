@@ -336,6 +336,11 @@ pub struct Morphology {
     /// spread and the rest are is what the kind's [`crate::dna::Dna`] makes of it. Drawn once, from where it was first planted,
     /// and kept: a tree that is moved has another address and is the same tree.
     pub seed: u64,
+    /// **Where its foot is, from the middle of its node**, as it was last drawn: nothing for what has only been planted, whose node is where
+    /// it was put. A structure is drawn about its centre of mass and its node is that centre, so a tree that grew went down into
+    /// the ground by half of what it grew, and one that lost its top jumped. When it is drawn with its foot elsewhere it is the node that moves
+    /// (`Tree::stand`). Kept no finer than it is written down, so that what is added up of it comes out even.
+    pub foot: [f32; 3],
     /// For what was part of a plant and lies there as parts: what its leaves go by. Nothing for anything else.
     pub shed: Option<crate::dna::Foliage>,
     /// Developmental clock, seconds. Not the same as the node's coordinate
@@ -414,6 +419,7 @@ impl Morphology {
             program,
             seed: st.next_u64(),
             shed: None,
+            foot: [0.0; 3],
             age: 0.0,
             built: 0.0,
             lost: 0.0,
@@ -477,6 +483,18 @@ impl Morphology {
             }),
             _ => self.shed,
         }
+    }
+
+    /// [`Self::foot`], in the axes of its node.
+    pub fn stands(&self) -> crate::math::Vec3 {
+        let [x, y, z] = self.foot.map(f64::from);
+        crate::math::v3(x, y, z)
+    }
+
+    /// Whether it stands on a foot: what grew or was built does, and what is a list of parts or a piece of ground does not.
+    pub fn has_foot(&self) -> bool {
+        use crate::recipe::Recipe::*;
+        matches!(self.recipe, Some(Branching(_) | Coursed(_) | Framed(_) | Subdivided(_)))
     }
 
     /// What the recipe is a function of, right now.

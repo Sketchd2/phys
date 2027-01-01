@@ -80,6 +80,12 @@ pub struct Course {
     /// scaled for those is thrown far by a liquid's, and by their own coming and going.
     pub crowd: Option<f64>,
     pub seed: u64,
+    /// Whether a box's misses are counted by the size of its own forces ([`evened`]). Atoms pushed together have forces ten times a liquid's, and
+    /// counted as they are they are all that is learned: copper's 28 cells went from 2 to 29 meV an atom off when 7 such were taught beside them.
+    pub even: bool,
+    /// What an atom has before anything is seen of its neighbours, where the lessons begin: the boxes' mean, if nothing is said. The lessons hardly move it,
+    /// so a law that is to know what an atom by itself has must begin there: tin's, begun at the mean, had a lone atom 0.4 eV above the crystal for 3.3.
+    pub rest: Option<f64>,
 }
 
 impl Course {
@@ -97,8 +103,19 @@ impl Course {
             push: 0.71 / ANGSTROM,
             crowd: None,
             seed: 1,
+            even: false,
+            rest: None,
         }
     }
+}
+
+/// What each box counts: `t^2 / (t^2 + f^2)`, `f` its forces' root mean square and `t` the middle one of those that have any. So one without forces counts whole, the
+/// middle one half, and one with forces far greater by what share of them is missed.
+pub(super) fn evened(boxes: &[Box]) -> Vec<f64> {
+    let size: Vec<f64> = boxes.iter().map(|b| b.solved.forces.iter().flatten().map(|f| f * f).sum::<f64>() / (3 * b.solved.forces.len()) as f64).collect();
+    let mut some: Vec<f64> = size.iter().copied().filter(|f| *f > 0.0).collect();
+    some.sort_by(f64::total_cmp);
+    if some.is_empty() { vec![1.0; boxes.len()] } else { size.iter().map(|f| some[some.len() / 2] / (some[some.len() / 2] + f)).collect() }
 }
 
 /// A solved box with a name, less what is known without the network.
@@ -209,12 +226,16 @@ pub(super) fn lessons(boxes: &[Box], beside: &[Box], alone: &[Solved], two: &[(u
     // The unit is what the forces come to over a twentieth of the reach, so that what is
     // learned is of the size of one.
     let all = || boxes.iter().flat_map(|b| b.solved.forces.iter().flatten());
-    let force = (all().map(|f| f * f).sum::<f64>() / all().count() as f64).sqrt();
+    let counts = course.even.then(|| evened(boxes));
+    let force = match &counts {
+        None => (all().map(|f| f * f).sum::<f64>() / all().count() as f64).sqrt(),
+        Some(c) => (boxes.iter().zip(c).map(|(b, c)| c * b.solved.forces.iter().flatten().map(|f| f * f).sum::<f64>()).sum::<f64>() / boxes.iter().zip(c).map(|(b, c)| c * 3.0 * b.solved.forces.len() as f64).sum::<f64>()).sqrt(),
+    };
     let unit = force * course.reach / 20.0;
     let count = boxes.iter().map(|b| b.solved.a.at.len()).sum::<usize>() as f64;
     let rest = boxes.iter().map(|b| b.solved.energy).sum::<f64>() / count;
     let near = boxes.iter().map(|b| 2 * pairs(&b.solved.a, course.reach).len()).sum::<usize>() as f64 / count;
-    let mut net = Large::new(course.shape, course.reach, unit, course.crowd.unwrap_or(near), rest, course.seed);
+    let mut net = Large::new(course.shape, course.reach, unit, course.crowd.unwrap_or(near), course.rest.unwrap_or(rest), course.seed);
     let mut stream = Stream::at(course.seed, 1, 0, Purpose::Teaching);
     let mut kept = net.clone();
     let mut way = Descent::new(&net.numbers, course.steps, course.pace);
@@ -223,11 +244,15 @@ pub(super) fn lessons(boxes: &[Box], beside: &[Box], alone: &[Solved], two: &[(u
         if order.is_empty() {
             order = shuffled(boxes.len(), &mut stream);
         }
-        let solved = &boxes[order.pop().expect("a box")].solved;
+        let which = order.pop().expect("a box");
+        let solved = &boxes[which].solved;
         let along = step as f64 / course.steps as f64;
         let length = course.lengths[(along >= course.turn) as usize];
         let weight = |length: f64| (course.reach / length).powi(2);
         let (_, mut slope) = net.lesson::<f32>(solved, weight(length));
+        if let Some(c) = &counts {
+            slope.iter_mut().for_each(|x| *x *= c[which]);
+        }
         let mut more = |by: Vec<f64>| slope.iter_mut().zip(by).for_each(|(a, b)| *a += b);
         if course.alone > 0 && !alone.is_empty() && step % course.alone == 0 {
             more(net.lesson::<f32>(&alone[(stream.uniform() * alone.len() as f64) as usize % alone.len()], weight(length)).1);
@@ -643,6 +668,20 @@ mod tests {
     /// Two waters near each other in a box too small for the reach.
     fn two(surface: &Surface) -> Arrangement {
         Arrangement { lean: SQUARE, sides: CUBE, edge: 9.0, kinds: surface.kinds(2), at: vec![[0.3, 0.1, 0.2], [2.1, 0.3, 0.0], [-0.2, 1.9, 0.4], [4.9, 4.2, 3.1], [5.2, 6.0, 3.3], [6.4, 3.7, 3.9]] }
+    }
+
+    /// A box without forces counts whole, the middle one half, and one of a hundred times the middle's no more than its own share of misses; and the numbers taught
+    /// beside such a one are of the others' size.
+    #[test]
+    fn a_box_counts_by_its_own_forces() {
+        let of = |f: f64| Box { name: String::new(), solved: Solved { a: Arrangement { edge: 9.0, lean: SQUARE, sides: CUBE, kinds: vec![0, 0].into(), at: vec![[0.0; 3], [4.0; 3]] }, energy: 0.0, forces: vec![[f, 0.0, 0.0], [-f, 0.0, 0.0]] } };
+        let c = evened(&[of(0.0), of(0.01), of(0.02), of(0.02), of(2.0)]);
+        assert_eq!((c[0], c[2]), (1.0, 0.5));
+        assert!((c[1] - 0.8).abs() < 1e-12 && (c[4] * 1e4 - 1.0).abs() < 1e-3, "{c:?}");
+        let course = |even| Course { steps: 1, even, alone: 0, sizes: 0, ..Course::usual(1) };
+        let unit = |even, boxes: &[Box]| lessons(boxes, &[], &[], &[], &course(even), &mut |_, _| {}).unit;
+        let (few, with) = ([of(0.02), of(0.02), of(0.02)], [of(0.02), of(0.02), of(0.02), of(2.0)]);
+        assert!(unit(true, &with) / unit(true, &few) < 1.5 && unit(false, &with) / unit(false, &few) > 40.0);
     }
 
     #[test]

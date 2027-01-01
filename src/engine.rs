@@ -5585,13 +5585,14 @@ impl World {
                 drawn.insert(c.get(), (n.topology.clone().unwrap_or_default(), n.matter.temperature));
             }
         }
-        // A structure that stands has its foot where its node is. What was made of parts, and what fell and lies there is, is
+        // From foot to foot, for that is what a piece is placed by. What was made of parts, and what fell and lies there is, is
         // where its parts say it is.
-        for list in reached.values_mut() {
+        for (from, list) in reached.iter_mut() {
+            let stood = self.foot_from_node(NodeIdx(*from as u32));
             for (c, apart) in list.iter_mut() {
-                if self.tree.nodes[c.get()].morphology.as_ref().is_some_and(|m| m.is_assembled()) {
-                    *apart += crate::solvers::fall::foot_of(&drawn[&c.get()].0);
-                }
+                let m = self.tree.nodes[c.get()].morphology.as_ref();
+                *apart += if m.is_some_and(|m| m.is_assembled()) { crate::solvers::fall::foot_of(&drawn[&c.get()].0) } else { self.foot_from_node(*c) };
+                *apart = *apart - stood;
             }
         }
 
@@ -5654,9 +5655,8 @@ impl World {
         }
         let n = &self.tree.nodes[from.get()];
         let turn = n.motion.orientation;
-        // The structure stands with its foot where its node is.
         let body = Body {
-            pos: n.motion.offset + turn.rotate(piece.at),
+            pos: n.motion.offset + self.foot_from_node(from) + turn.rotate(piece.at),
             vel: n.motion.velocity,
             mass: parts.mass(),
             radius: parts.extent(),
@@ -5703,6 +5703,12 @@ impl World {
             Some((*node, piece.leaves(&f, most)))
         };
         self.falling.iter().filter_map(of).collect()
+    }
+
+    /// From a node to the foot of what stands in it, in the axes of what the node is in.
+    pub fn foot_from_node(&self, idx: NodeIdx) -> Vec3 {
+        let n = &self.tree.nodes[idx.get()];
+        n.morphology.as_ref().filter(|m| m.has_foot()).map_or(Vec3::ZERO, |m| n.motion.orientation.rotate(m.stands()))
     }
 
     /// What has come off the structures of a node and lies there.

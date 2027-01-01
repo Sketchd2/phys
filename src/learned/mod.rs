@@ -27,11 +27,13 @@ pub mod crystal;
 pub mod free;
 pub mod freezing;
 pub mod large;
+pub mod loose;
 pub mod network;
 pub mod other;
 pub mod own;
 pub mod ring;
 pub mod run;
+pub mod search;
 pub mod teach;
 pub mod whole;
 

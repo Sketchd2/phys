@@ -1,6 +1,9 @@
 # Matching any molecule without being told the answer (30 December 2026)
 
-**Next step:** the owner's five decisions at the end of section 6. If the answer to the second is yes: stage 1. Everything run is in `blind/`; nothing is running. The engine's own answers do not change by any of this.
+**Where it stands (1 January 2027):** stage 1 is counted (below). The owner said yes to the 100 hours of longer runs, after the young star. December begins them, from Wednesday 6 January, noon AEST: first the new rule, written and pushed; then two `top4` pairs, to see that trimming is quiet and memory suffices; then shares on the helpers' machines. Not decided: `exact-solver.md`, `crease.md`. Stages 2 and 3 wait.
+
+**Next step (31 December):** the owner said yes to stages 1 to 3, to the list of section 1, to 3 K across compounds as the goal, and named **methanol** as the blind substance (nothing measured or published of it is looked up from now on). Stage 1 runs:
+`blind/stage1/turn.sh N`, N = 1 to 6, 502 jobs of `blind/stage1/shares`; its counting is fixed beforehand in `blind/stage1/RULE.md`. When every job has its results: write and run `count.py` by that rule, report, then ice (stage 2), then methanol's rule, settings and seeds pushed before anything of it is run.
 
 ## In short
 
@@ -20,10 +23,40 @@
 - **Why it missed is mostly found, for water.** The liquid stretches each molecule a little, that costs energy, and *all seven functionals have that cost too small by the same amount* (12 K for water, perhaps 5 for ammonia). My count was of what is between molecules and left it out. As the functionals agree with each other on it, no comparison of them could ever have shown it.
 - What is left is 10 K and 6 K, with one part known to be missing (three molecules' dispersion, up to 6 and 8 K, most likely in the right direction) and a draw of groups too small for better than 6.
 
-**What I recommend.** Build that ledger properly, in four parts (the molecule itself, twos, what many do together, dispersion of threes), first for water and ammonia (2 to 3 days of a four-core machine), then for a crystal, as the liquid alone cannot tell which functional freezes water right, and then **a trial on a substance nobody has looked up**, which decides. A first goal of
+**What I recommend.** Build that ledger properly, in four parts (the molecule itself, twos, what many do together, dispersion of threes), first for water and ammonia (about 4 days of a four-core machine, or 17 hours of six; most of it reasoned and not yet timed), then for a crystal, as the liquid alone cannot tell which functional freezes water right, and then **a trial on a substance nobody has looked up**, which decides. A first goal of
 3 K of boiling with an honest error is what I would set; nothing here has shown yet that it can be reached, and one degree is at the edge. **It does not reach metals**, which need a road of their own.
 
 **What is the owner's:** five decisions at the end of section 6, each with my recommendation; the first is the list in section 1 of what counts as outside influence.
+
+## Stage 1 counted, twice (1 January 2027)
+
+Boiling point foretold at one atmosphere. The measured ones are used here for judging and nowhere else.
+
+| | water | ammonia | blind? |
+|---|---|---|---|
+| first count, as it came out (`stage1/count-*.txt`) | 389.5 +- 13.2 K | 272.7 +- 23.2 K | yes |
+| **second, by the mended rule** (`count2-*.txt`) | **358.8 +- 16.7 K** | **235.4 +- 18.8 K** | the mend was written before it was counted, but after the first had been seen to be too high |
+| with two cheap halves that were missing (`count3-*.txt`) | 363.7 +- 16.9 K | 244.6 +- 19.2 K | no: run after the second had been held against the measured |
+| measured | 373.1 | 239.8 | |
+
+**What it says.** The second lies 14 K too low for water and 4 K too low for ammonia, both within the error it states of itself; the first missed by 16 and 33, both
+outside. The goal is 3 K and the error to match, and this is **five times short of it**. Before the count I had reckoned 365 and 246. That two cheap solves of
+some eight minutes each moved ammonia by 9 K shows how thin the far threes are.
+
+**What each part of the error costs, and what would bring the whole to 3 K** (every part then has to come to some 1.3 K). Hours are of a machine with four cores, reckoned from what stage 1 took and not tried.
+
+| part | water | ammonia | what it takes | hours |
+|---|---|---|---|---|
+| groups drawn, and the simulations | 4.7 K | 3.6 K | some ten times the groups for the functionals, the two basis steps with them | 300 |
+| coupled clusters' mean | 3.1 | 3.3 | six times the groups | 115 |
+| trimmed clusters against whole ones | 9.7 | 10.7 | every near pair whole (24), ten more far and ten more near threes whole (40) | 65 |
+| too few functions in the coupled clusters | 8.9 | 7.6 | the larger functions' change taken off as a correction and not only counted as an error, on every pair | 10; what is left, perhaps 3 K, wants a larger basis still: some 25 more to 1 or 2 K, `crease.md` |
+| MP2 of the pairs carried past its largest functions: **left out of both counts**, put in later | 1.2 | 0.8 | with the row above, `crease.md` | |
+| past CCSD(T): **a guess**, a third of the triples | 8.6 | 11.4 | **a program this project does not have** (triples in full, and quadruples), on a few small pairs | its method, days and hours: `exact-solver.md` |
+| the molecule by itself | 0.8 | 5.4 | ammonia's own shape in a larger basis | a few |
+
+**For the owner:** some 500 hours, which is six machines for three and a half days, would bring water to some 9 K and ammonia to 12 and no nearer: the fifth row alone is most of that. The
+cheapest next step is rows 3 and 4 (75 hours: from 17 and 19 K to some 11 and 14). To say 3 K honestly the fifth row has to be measured and not guessed. Nothing of this is begun; it waits, with stages 2 and 3, for their word.
 
 ## The rule, written down before any energy of it was seen
 
@@ -198,7 +231,7 @@ is a check on it**, one part of an error the system states itself. The others ar
 
 | stage | what it would show | cost |
 |---|---|---|
-| **1. Close the ledger** for water and ammonia: CCSD(T) for threes and more near pairs, three times the draw, the four parts in one program | whether the four parts, with nothing chosen, come within the error they state. Water and ammonia are known by now and so **no longer blind**: this is a debugging stage | some 2 to 3 days of four cores, a few days of work |
+| **1. Close the ledger** for water and ammonia: CCSD(T) for threes and more near pairs, three times the draw, the four parts in one program | whether the four parts, with nothing chosen, come within the error they state. Water and ammonia are known by now and so **no longer blind**: this is a debugging stage | some 100 hours of four cores, as 300 jobs that need nothing of each other (17 hours on six machines). 70 of them are CCSD(T) of 20 threes, reasoned by scaling and not yet run; a few days of work |
 | **2. A crystal** by the same four parts: ice, and ammonia's | whether it tells rev-vdW-DF2 (freezes at 349 K) from vdW-DF2 (227), which the liquid cannot | about the same again |
 | **3. A blind trial that is one**: a substance no session has looked up, its rule and answer pushed before anybody opens a table | the honest test, and the one that decides | the runs of a new substance, plus stage 1's cost |
 | **4. Ten times faster**: groups on the card, orbitals trimmed to the pair, the pair's correction learned from fewer | a substance within the eight hours | weeks; not before stage 3 has come out well |

@@ -73,11 +73,11 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// The examples a job may name.
-const PROGRAMS: [&str; 8] = ["substance", "learned", "surface_box", "pair_partners", "force_time", "coarse_first", "box_on_card", "box_vdw"];
+const PROGRAMS: [&str; 13] = ["substance", "learned", "surface_box", "pair_partners", "force_time", "coarse_first", "box_on_card", "box_vdw", "ice", "young_clumps", "young_layer", "young_rocks", "crystal_rounds"];
 /// And the programs proper.
 const PROPER: [&str; 3] = ["phys-teach", "phys-crystal", "phys-properties"];
 /// The settings a job may give them.
-const SETTINGS: [&str; 21] = ["RELATIVISTIC", "CUT", "TURNS", "MOST", "BEADS", "SWUNG", "GROWN", "SEED", "SETTLE", "LONE", "FAR", "TOL", "ENERGY", "GRID", "GRIDS", "FULL", "SINGLE", "CARD", "ALONE", "ONLY", "PHYS_PROFILE"];
+const SETTINGS: [&str; 30] = ["RELATIVISTIC", "CUT", "TURNS", "MOST", "BEADS", "SWUNG", "GROWN", "SEED", "SETTLE", "LONE", "FAR", "TOL", "ENERGY", "GRID", "GRIDS", "FULL", "SINGLE", "CARD", "ALONE", "ONLY", "PHYS_PROFILE", "FROM", "STARTS", "WAVES", "UNITS", "ROOM", "LEAST", "FIRST", "APART", "ROUNDS"];
 /// How often what is there so far is pushed while a job runs.
 const PUSH_EVERY: Duration = Duration::from_secs(1200);
 /// Free memory under which a job is stopped, bytes, if it stays there a minute: a peak may
@@ -623,7 +623,8 @@ impl Runner {
         say(&format!("  building {} at {}", job.program, &job.commit[..8]));
         let build = log("build.log")?;
         let proper = PROPER.contains(&&job.program[..]);
-        let child = Command::new("cargo").args(["build", "--release", if proper { "--bin" } else { "--example" }, &job.program]).current_dir(&at).env("CARGO_TARGET_DIR", &target).stdin(Stdio::null()).stdout(build.try_clone().map_err(|e| e.to_string())?).stderr(build).spawn().map_err(|e| format!("cargo: {e}"))?;
+        // A thread that gives up is that thread's end and not the program's, for work of days that nobody watches.
+        let child = Command::new("cargo").args(["build", "--release", "--config", "profile.release.panic='unwind'", if proper { "--bin" } else { "--example" }, &job.program]).current_dir(&at).env("CARGO_TARGET_DIR", &target).stdin(Stdio::null()).stdout(build.try_clone().map_err(|e| e.to_string())?).stderr(build).spawn().map_err(|e| format!("cargo: {e}"))?;
         match self.attend(name, child, every) {
             End::Done => {}
             End::Failed(e) => return Ok(End::Failed(format!("the build: {e}"))),

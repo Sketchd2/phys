@@ -1,0 +1,4 @@
+group p202 molecules 2 basis top3 functions 362
+part 01 converged true hf -112.4309180759 mp2 -0.4840441632 ccsd -0.5088089661 triples -0.0174665446 settled true in 13 among 156 seconds 73.2 327.3
+part 1 converged true hf -56.2216275043 mp2 -0.2396732258 ccsd -0.2520932110 triples -0.0083857185 settled true in 12 among 77 seconds 32.5 54.7
+part 0 converged true hf -56.2090815678 mp2 -0.2442085179 ccsd -0.2565952982 triples -0.0090580991 settled true in 12 among 78 seconds 31.2 54.7

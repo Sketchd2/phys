@@ -1,0 +1,4 @@
+group p302 molecules 2 basis top3 functions 292
+part 01 converged true hf -152.1264109344 mp2 -0.5261482667 ccsd -0.5375777530 triples -0.0168405149 settled true in 12 among 126 seconds 27.5 90.4
+part 1 converged true hf -76.0640545549 mp2 -0.2635012918 ccsd -0.2691822678 triples -0.0084732677 settled true in 12 among 63 seconds 12.2 15.0
+part 0 converged true hf -76.0624038664 mp2 -0.2626499469 ccsd -0.2683952271 triples -0.0083669856 settled true in 12 among 63 seconds 13.3 17.9

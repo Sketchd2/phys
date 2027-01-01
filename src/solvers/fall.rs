@@ -81,12 +81,16 @@ impl<'a> Standing<'a> {
 /// Not the frame's own middle: a structure is drawn about its centre of mass, so when a limb is gone, or the whole of it above a
 /// stump, everything in that frame has moved. The foot has not.
 pub fn foot_of(topo: &Topology) -> Vec3 {
+    foot_if_any(topo).unwrap_or(Vec3::ZERO)
+}
+
+/// [`foot_of`], where anything stands.
+pub fn foot_if_any(topo: &Topology) -> Option<Vec3> {
     let foot = |i: usize| if topo.base[i].z <= topo.tip[i].z { topo.base[i] } else { topo.tip[i] };
     (0..topo.support.len())
         .filter(|&i| topo.support[i] == NO_SUPPORT && topo.joints[i].radius > 0.0)
         .map(foot)
         .min_by(|a, b| a.z.total_cmp(&b.z))
-        .unwrap_or(Vec3::ZERO)
 }
 
 /// One piece that has come away.

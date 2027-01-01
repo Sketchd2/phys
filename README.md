@@ -300,3 +300,5 @@ FITNESS FOR A PARTICULAR PURPOSE. The whole of it is in `LICENSE`.
 
 In short: use it, change it and sell it, and whoever gets your version, or uses
 it over a network, gets its source under the same terms.
+
+What may be others' in it, and on what terms, is in `THIRD-PARTY.md`.

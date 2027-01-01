@@ -1,0 +1,55 @@
+taught 35 cells; room 64.6 to 245.6 bohr^3, no nearer than 4.1 bohr; 5 networks
+seed 1: Way { seed: 1, room: [64.62205116326622, 245.58186370208102], least: 4.1000000000000005, pressure: 0.0, gentle: 1e-5, energy: 2e-6, share: 0.003 }
+  13 crystals from boxes of up to 4, two sizes running with nothing lower; 0 starts lost; 697 s
+  1 atoms: 12 at rest, unseen 0.17; with symmetry 12, unseen 0.08; the lowest met 10
+  2 atoms: 12 at rest, unseen 0.08; with symmetry 12, unseen 0.17; the lowest met 18
+  3 atoms: 12 at rest, unseen 0.00; with symmetry 12, unseen 0.17; the lowest met 19
+  4 atoms: 12 at rest, unseen 0.08; with symmetry 12, unseen 0.17; the lowest met 16
+seed 2: Way { seed: 2, room: [64.62205116326622, 245.58186370208102], least: 4.1000000000000005, pressure: 0.0, gentle: 1e-5, energy: 2e-6, share: 0.003 }
+  19 crystals from boxes of up to 4, two sizes running with nothing lower; 0 starts lost; 756 s
+  1 atoms: 12 at rest, unseen 0.17; with symmetry 12, unseen 0.17; the lowest met 8
+  2 atoms: 12 at rest, unseen 0.25; with symmetry 12, unseen 0.25; the lowest met 16
+  3 atoms: 12 at rest, unseen 0.08; with symmetry 12, unseen 0.08; the lowest met 22
+  4 atoms: 12 at rest, unseen 0.08; with symmetry 12, unseen 0.50; the lowest met 13
+number, meV an atom above the lowest, A^3 an atom, atoms, met, met by the other seeds, unlike the taught (bohr), waves' lowest (K), with the waves at 300 K meV above the lowest that holds
+   0      0.0   11.97  1   63   59   0.12      97 0.0
+   1      2.9   11.86  2    8    7   0.03     116 2.2
+   2    396.3   14.83  3    3    0   0.43     -81 does not hold at rest
+   3    588.1   18.74  4    1    1   0.50    -128 does not hold at rest
+   4    622.5   14.86  1   11   10   0.08    -261 does not hold at rest
+   6    712.8   31.48  2    1    1   1.28      -2 does not hold at rest
+   7    712.8   53.57  2    1    0   1.58      21 675.7
+  10   1116.9   33.70  1    1    0   1.34    -222 does not hold at rest
+  11   1125.7   42.52  1    2    0   1.46      13 1082.6
+  12   1131.4   43.24  4    1    0   1.59     -20 does not hold at rest
+cell f00 4.8516781849 4.8520117411 3.4311589009 0.0001310556 2.4258134439 -2.4258865174
+29 1.79496148 1.19731617 4.40510565
+cell f01 4.8203424002 4.1746472110 7.9574780499 2.4099909671 0.0008346013 0.0007652126
+29 -13.61723623 8.26160093 -7.87828462
+29 -8.79648082 5.47887763 -3.89943064
+cell f02 6.6944705388 6.6950883630 6.6964620966 0.0002414731 0.0008904397 0.0011899638
+29 1.61357012 -3.28787671 0.05985673
+29 1.61350800 0.05922251 -3.28843416
+29 4.96050913 -3.28817634 -3.28843195
+cell f03 8.2072807179 9.4769809225 6.5023402218
+29 1.88179327 2.95982620 2.35763132
+29 5.98543363 0.59057796 2.35763132
+29 1.88179327 7.69832019 2.35763132
+29 5.98543363 5.32908162 2.35763132
+cell f04 4.6464262765 4.6463974081 4.6463974081
+29 3.22752673 3.62438126 1.57760756
+cell f06 4.6513101545 7.8611985836 11.6192963688 0.0011910316 0.2141844678 -0.6730797509
+29 -4.55062439 5.13762210 11.67997374
+29 -2.43978619 1.87994058 0.84848207
+cell f07 4.6514399784 7.8636078899 19.7686560728 0.0001500382 2.0040791636 1.3789536924
+29 3.45072010 0.83694097 -7.44288402
+29 1.12506983 4.76875019 -6.66045459
+cell f10 11.4882163211 4.4491555621 4.4491555621
+29 1.82513714 4.38117609 3.23825860
+cell f11 4.7124414063 7.8027046773 7.8034214662 2.3562178378 2.3555035583 -0.0063586579
+29 -3.68440250 7.63518171 -6.66248433
+cell f12 7.8932967960 9.4248783192 15.6878816542 0.0000001916 0.0000000000 0.0000000000
+29 6.90611862 -7.48629361 3.97352054
+29 6.90715023 -0.41759785 11.81746137
+29 6.90611953 -2.77382020 3.97352054
+29 6.90715008 -5.13006690 11.81746137

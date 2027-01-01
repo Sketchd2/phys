@@ -1,0 +1,8 @@
+group t309 molecules 3 basis top2 functions 309
+part 012 converged true hf -168.6309082777 mp2 -0.6652056004 same-spin -0.1532230960 seconds 95.2 5.4
+part 12 converged true hf -112.4220054684 mp2 -0.4397998990 same-spin -0.1009748113 seconds 46.0 3.9
+part 02 converged true hf -112.4181174387 mp2 -0.4421088400 same-spin -0.1014913567 seconds 45.6 3.4
+part 2 converged true hf -56.2107901156 mp2 -0.2187181199 same-spin -0.0502709630 seconds 27.3 2.1
+part 01 converged true hf -112.4202182445 mp2 -0.4461804532 same-spin -0.1028025940 seconds 43.8 3.3
+part 1 converged true hf -56.2109937437 mp2 -0.2210846884 same-spin -0.0507000307 seconds 28.3 1.9
+part 0 converged true hf -56.2076361922 mp2 -0.2230830599 same-spin -0.0510755044 seconds 23.0 1.9

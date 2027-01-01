@@ -3,6 +3,8 @@
 //! ```sh
 //! metal_teach CELLS.txt ELEMENTS STARTS STEPS OUT SOLVED.txt.. ; as: metal_teach cu-1.txt 29 5 6800 copper solved/*.txt
 //! ```
+//! `EVEN=1` counts each cell by the size of its own forces. `LONE=f45` names the cell that is one atom out of every other's reach: every energy is then what is gained on
+//! it, which holds of the law too (one element only).
 //!
 //! Kept back is every cell whose number is 4 more than a multiple of five. STARTS networks are begun apart, one after another, each
 //! written to `OUT-SEED.large`; the score is printed for each and for their mean, all together and by kind of cell (its name's first letter).
@@ -18,13 +20,20 @@ fn main() {
     let said: String = a[5..].iter().map(read).collect();
     let cells = atoms::cells(&read(&a[0]), &elements).expect("cells");
     // What an atom has by itself: with one element any number serves, for the network takes the mean off.
-    let (boxes, without) = atoms::solved(&cells, &said, &vec![0.0; elements.len()]).expect("answers");
+    let (mut boxes, without) = atoms::solved(&cells, &said, &vec![0.0; elements.len()]).expect("answers");
+    let lone = std::env::var("LONE").ok();
+    if let Some(name) = &lone {
+        assert!(elements.len() == 1, "a lone atom of each element is wanted");
+        let at = boxes.iter().position(|b| b.name == *name).expect("the lone atom's answer");
+        let it = boxes.remove(at).solved.energy;
+        boxes.iter_mut().for_each(|b| b.solved.energy -= it * b.solved.a.at.len() as f64);
+    }
     let (kept, shown): (Vec<Box>, Vec<Box>) = boxes.into_iter().partition(|b| b.name[1..].parse::<usize>().expect("a cell's number") % 5 == 4);
     println!("taught {} cells, kept back {}, without an answer {}", shown.len(), kept.iter().map(|b| b.name.as_str()).collect::<Vec<_>>().join(" "), without.join(" "));
     let nets: Vec<Large> = (first..first + starts).map(|seed| {
         let began = std::time::Instant::now();
-        let course = Course { steps, seed, alone: 0, sizes: 0, ..Course::usual(elements.len()) };
-        let net = atoms::teach(&shown, false, &course, &mut |_, _| {});
+        let course = Course { steps, seed, alone: lone.is_some() as usize, rest: lone.is_some().then_some(0.0), sizes: 0, even: std::env::var_os("EVEN").is_some(), ..Course::usual(elements.len()) };
+        let net = atoms::teach(&shown, lone.is_some(), &course, &mut |_, _| {});
         std::fs::write(format!("{}-{seed}.large", a[4]), net.written()).expect("written");
         println!("start {seed}, {:.0} s", began.elapsed().as_secs_f64());
         score(&[&net], &shown, "taught");

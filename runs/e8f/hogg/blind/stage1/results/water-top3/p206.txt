@@ -1,0 +1,4 @@
+group p206 molecules 2 basis top3 functions 292
+part 01 converged true hf -152.1240931108 mp2 -0.5287473405 same-spin -0.1297663142 seconds 26.2 1.3
+part 1 converged true hf -76.0622782935 mp2 -0.2644457069 same-spin -0.0648797563 seconds 11.6 0.8
+part 0 converged true hf -76.0607881003 mp2 -0.2643855479 same-spin -0.0648903858 seconds 11.7 0.9

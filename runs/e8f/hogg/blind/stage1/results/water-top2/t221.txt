@@ -1,0 +1,8 @@
+group t221 molecules 3 basis top2 functions 252
+part 012 converged true hf -228.1730820287 mp2 -0.7192334876 same-spin -0.1821934805 seconds 50.7 2.7
+part 12 converged true hf -152.1146042107 mp2 -0.4755429937 same-spin -0.1202813446 seconds 22.8 1.9
+part 02 converged true hf -152.1168538400 mp2 -0.4774093493 same-spin -0.1204496618 seconds 25.4 1.9
+part 2 converged true hf -76.0619444214 mp2 -0.2348298114 same-spin -0.0593862336 seconds 14.5 1.1
+part 01 converged true hf -152.1106708424 mp2 -0.4837466351 same-spin -0.1224587677 seconds 25.6 1.9
+part 1 converged true hf -76.0523039268 mp2 -0.2402410195 same-spin -0.0606445049 seconds 14.4 1.1
+part 0 converged true hf -76.0548940838 mp2 -0.2424069466 same-spin -0.0609708293 seconds 14.7 1.1

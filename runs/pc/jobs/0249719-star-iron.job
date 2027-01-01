@@ -1,0 +1,12 @@
+# Iron, its spins paired, for the solver has no magnet: the least it can hold. 20 to 30 hours.
+commit 2c953af029e8f2407c8af61ea79b734029ccff1d
+program crystal_rounds
+env UNITS 26
+env ROOM 55,190
+env LEAST 3.6
+env MOST 4
+env FIRST 32
+env APART 0.35
+env ROUNDS 8
+arg OUT
+needs memory 16

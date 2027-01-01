@@ -1,0 +1,3 @@
+cell f45 | 1e-4 0.1 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -6180.84498105 cold -6180.82588566 heat 0.038191 fermi -0.10589 settled true full 3 coarse 10 left 7.2e-8 functions 264 kept 264 24 s 0.3 GB
+cell f45 | 1e-4 0.1 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -6180.84498105 cold -6180.82588566 heat 0.038191 fermi -0.10589 settled true full 3 coarse 10 left 7.2e-8 functions 264 kept 264 25 s 0.3 GB forces
+  0.00000000 -0.00000000 -0.00000000

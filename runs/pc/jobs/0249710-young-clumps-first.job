@@ -1,0 +1,6 @@
+# The young star (docs/experiments/young/README.md): one round of hits between clumps of dust, half an hour. Shows that it runs here.
+commit 2c953af029e8f2407c8af61ea79b734029ccff1d
+program young_clumps
+arg OUT
+arg 1
+arg 1

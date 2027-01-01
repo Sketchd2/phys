@@ -1,0 +1,4 @@
+group p101 molecules 2 basis top3 functions 362
+part 01 converged true hf -112.4289380508 mp2 -0.4767065602 ccsd -0.5024904393 triples -0.0166347332 settled true in 13 among 113 seconds 51.5 90.1
+part 1 converged true hf -56.2114405919 mp2 -0.2376772423 ccsd -0.2505167572 triples -0.0081804770 settled true in 11 among 56 seconds 23.8 24.2
+part 0 converged true hf -56.2181596622 mp2 -0.2379995520 ccsd -0.2510460584 triples -0.0082586982 settled true in 11 among 56 seconds 22.0 21.9

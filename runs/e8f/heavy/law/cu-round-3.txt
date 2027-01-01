@@ -1,0 +1,4 @@
+round 0: 68 cells solved, without an answer: 
+  [29]: the electrons' lowest is x005, -3353.9 meV an atom on its atoms by themselves, 11.97 A^3 an atom; inf lower than before this round
+  the law taught these is 22.3 meV an atom off them
+  [29]: 9 crystals, 0 starts lost, 299 s; meV an atom on its atoms by themselves, A^3 an atom, atoms, met: (-3369.7 11.98 1 68) (-3366.6 11.92 2 6) (-3330.0 11.97 4 1) (-3194.4 12.60 4 1) (-3092.6 12.92 4 1) (-3019.1 14.30 3 2) (-2899.5 13.83 1 11) (-2720.2 20.07 1 5)
