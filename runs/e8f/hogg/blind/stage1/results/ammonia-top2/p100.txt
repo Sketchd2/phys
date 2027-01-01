@@ -1,0 +1,4 @@
+group p100 molecules 2 basis top2 functions 206
+part 01 converged true hf -112.4100163798 mp2 -0.4443905027 same-spin -0.1022156126 seconds 27.2 1.3
+part 1 converged true hf -56.1992155986 mp2 -0.2224301201 same-spin -0.0510644437 seconds 10.0 0.7
+part 0 converged true hf -56.2110053450 mp2 -0.2209335989 same-spin -0.0506441638 seconds 8.7 0.7

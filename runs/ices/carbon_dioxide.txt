@@ -1,0 +1,5 @@
+# a shape near enough to come to rest, and no more; the electrons find the rest
+molecule carbon_dioxide 3
+6 0.000000 0.000000 0.000000
+8 0.000000 0.000000 2.200000
+8 0.000000 0.000000 -2.200000

@@ -1,0 +1,4 @@
+# a shape near enough to come to rest, and no more; the electrons find the rest
+molecule carbon_monoxide 2
+6 0.000000 0.000000 0.000000
+8 0.000000 0.000000 2.150000

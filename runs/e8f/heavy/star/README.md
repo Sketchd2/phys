@@ -16,6 +16,19 @@ electrons of what it found, and goes round again until two rounds running find n
 Where its starts are drawn comes from the solver's own numbers: SiO by itself is shortest at about 2.87 bohr, so no two atoms begin nearer than 2.8, and an atom has twice to six times that length's
 cube (45 to 140 bohr^3). For iron, which has no molecule solved here, copper's: 80.6 bohr^3 at rest, taken from 0.7 to 2.3 of it, and no nearer than 3.6.
 
+## The jobs for the PC
+
+`OUT` is where each writes, each answer whole; each goes on from there if run again with the same words. From the repository's top, for the basis files are read from it.
+
+| | program and settings | reckoned | what it answers |
+|---|---|---|---|
+| star-iron | `UNITS=26 ROOM=55,190 LEAST=3.6 MOST=4 FIRST=32 APART=0.35 ROUNDS=8`, `crystal_rounds`, no arguments | 20 to 30 h, 5 GB | iron's crystal and its energy, both spins alike |
+| star-rock | `UNITS="12,12,14,8,8,8,8 12,14,8,8,8 14,8,8 12,8" ROOM=45,140 LEAST=2.8 MOST=10 ROUNDS=20`, `crystal_rounds`, no arguments | as long as is given; a round 5 to 8 h, 10 GB | the crystals and energies of Mg2SiO4, MgSiO3, SiO2 and MgO on one law |
+| tin-rest | `RELATIVISTIC=1 FORCES=1`, `metal_cell runs/e8f/heavy/law/sn-3.txt OUT/solved.txt 1e-4 0.1 0.01 200,24,16 apart:0.3@half r57 r58 f50 f51` | 1 to 2 h, 6 GB | the last of tin's third asking |
+
+Measured on 4 cores: an iron cell of one atom 13 min (60 ways), a silicate of seven atoms 24 min and 4.7 GB, MgO 5 min. The hours suppose the PC twice as fast, which is not measured.
+Tried here: the first cells of both, and the whole round (teaching, searching, asking) on copper's 68 solved cells, `../law/cu-round-3.txt`: 4 and 5 minutes. The search on the oxides' law has not been timed.
+
 ## Two things it cannot say, known before it runs
 
 1. **Iron is no magnet here.** The solver has both spins alike; iron's do not pair (E12, not built). The true crystal is at or below what is found, so the heat of iron's vaporising found here is **the least it can

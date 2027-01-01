@@ -1,0 +1,4 @@
+group p213 molecules 2 basis top2 functions 168
+part 01 converged true hf -152.0971129682 mp2 -0.4716784075 same-spin -0.1192189990 seconds 11.6 0.5
+part 1 converged true hf -76.0568142616 mp2 -0.2333814675 same-spin -0.0590935829 seconds 4.1 0.3
+part 0 converged true hf -76.0396644293 mp2 -0.2383509242 same-spin -0.0601270660 seconds 4.1 0.3

@@ -194,7 +194,12 @@ fn the_field_a_structure_was_built_in_is_stored_on_the_node() {
         "the node should have recorded the field it was proportioned in, and \
          recorded {stored:?}"
     );
-    assert_eq!(stored, w.tree.gravity_at(node), "and it should be the derived one");
+    // At its foot, which stays where it was planted while its middle moves (`Tree::stand`): the tree's middle is some 1.1 m up, and the
+    // field there 3.4e-6 m/s^2 less.
+    let foot = w.tree.nodes[node.get()].morphology.as_ref().expect("a tree").stands();
+    let there = w.tree.gravity_at_point(node, foot);
+    assert!((stored - there).norm() < 1e-9 * there.norm(), "and it should be the derived one at its foot: {stored:?}, {there:?}");
+    assert!((stored - w.tree.gravity_at(node)).norm() > 1e-9 * there.norm(), "a test that cannot tell its foot from its middle");
 }
 
 /// A node on the side of a planet carries its weight along its own down.

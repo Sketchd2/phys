@@ -193,6 +193,8 @@ pub struct Node {
     /// The atmosphere this node is, if it is one: where it stands. See
     /// `ocean::Atmosphere`.
     pub atmosphere: Option<crate::ocean::Atmosphere>,
+    /// The piece of the gas round a young star that this node is, if it is one.
+    pub disc: Option<Box<crate::disc::Piece>>,
     /// The world instant this node's *motion* has been carried to, s.
     ///
     /// **Not the same clock as `time`**, which is how far the node's contents
@@ -206,6 +208,9 @@ pub struct Node {
     /// measured, a moon advanced 300 km per 3.6-day solve instead of 313,000.
     /// See `Tree::carry` and `Tree::position_at`.
     pub carried: f64,
+    /// What it goes round, if it goes round anything: found afresh each frame
+    /// and never saved. See `rounds.rs`.
+    pub round: Option<crate::rounds::Round>,
     /// The angular velocity of the frame this node is carried in between its
     /// parent's solves, rad/s, root-aligned: its parent's spin where the parent
     /// *holds* it, and zero where it does not.
@@ -321,11 +326,11 @@ impl Node {
     /// not, against a reported `structural_parts` of 510 — the same split, from
     /// the half that survives a round trip.
     /// Whether this node's contents are a description of the fluid it is —
-    /// a sea's grid, an atmosphere's profile, a sheet's columns — rather than
+    /// a sea's grid, an atmosphere's profile, a sheet's columns, a ring of a star's disc — rather than
     /// a drawing: it is never drawn as bodies, and its parent's solve leaves
     /// it out. Not a kind of node: any node may carry one.
     pub fn carries_fluid(&self) -> bool {
-        self.ocean.is_some() || self.sheet.is_some() || self.atmosphere.is_some()
+        self.ocean.is_some() || self.sheet.is_some() || self.atmosphere.is_some() || self.disc.is_some()
     }
 
     pub fn structural_mask(&self) -> Option<Vec<bool>> {
@@ -572,7 +577,9 @@ impl Tree {
             ocean: None,
             sheet: None,
             atmosphere: None,
+            disc: None,
             carried: 0.0,
+            round: None,
             turning: Vec3::ZERO,
             ground: None,
             bubble: 1.0,
@@ -713,7 +720,10 @@ impl Tree {
             (0..bodies.len()).any(|k| t.joints.get(k).map(|j| j.radius <= 0.0).unwrap_or(true))
         });
         let n = &mut self.nodes[i.get()];
-        n.unrest = if n.gravity != Vec3::ZERO && loose == Some(true) { f64::INFINITY } else { 0.0 };
+        // And a gas is drawn at rest, with its pull and its pressure not yet weighed
+        // against each other.
+        let gas = crate::sampler::parcels_press(&n.matter, &n.spec);
+        n.unrest = if gas || (n.gravity != Vec3::ZERO && loose == Some(true)) { f64::INFINITY } else { 0.0 };
         n.bodies = bodies;
         n.topology = topo;
         n.potential = report.potential;
@@ -721,7 +731,27 @@ impl Tree {
         for (slot, sea) in seas {
             self.sync_from_child(i, slot, sea);
         }
+        self.stand(i);
         &self.nodes[i.get()].bodies
+    }
+
+    /// Put a structure that has just been drawn where it stands: its foot is where it was, and its node moves if the two are further
+    /// apart than they were, or nearer. See `Morphology::foot`.
+    fn stand(&mut self, i: NodeIdx) {
+        let n = &mut self.nodes[i.get()];
+        let (Some(m), Some(t)) = (n.morphology.as_mut().filter(|m| m.has_foot()), n.topology.as_ref()) else { return };
+        // With nothing standing there is no foot, and what is there is where it was.
+        let Some(foot) = crate::solvers::fall::foot_if_any(t) else { return };
+        let was = m.stands();
+        m.foot = [foot.x as f32, foot.y as f32, foot.z as f32];
+        let by = was - m.stands();
+        if by != Vec3::ZERO {
+            n.motion.offset += n.motion.orientation.rotate(by);
+            let (parent, slot) = (n.parent, n.slot as usize);
+            if !parent.is_none() && slot < self.nodes[parent.get()].bodies.len() {
+                self.sync_from_child(parent, slot, i);
+            }
+        }
     }
 
     /// The children of a node that are the fluid over what it holds — its
@@ -754,7 +784,16 @@ impl Tree {
         // so that the geometry and the number it was built with travel
         // together. A client regenerating this node reads the stored value
         // rather than working one out from a tree it only has part of.
-        let gravity = self.gravity_at(i);
+        //
+        // Where it stands, for what has a foot, and the field it was built in while it is that one to a billionth: its middle moves
+        // as its foot stays (`Tree::stand`), and the last place of a field a few metres off is another tree in its last place.
+        let stands = self.nodes[i.get()].morphology.as_ref().filter(|m| m.has_foot()).map(|m| m.stands());
+        let gravity = stands.map_or_else(|| self.gravity_at(i), |foot| {
+            let facing = self.facing(i);
+            facing.conjugate().rotate(self.gravity_at_point(i, facing.rotate(foot)))
+        });
+        let kept = self.nodes[i.get()].gravity;
+        let gravity = if stands.is_some() && (gravity - kept).norm() <= 1e-9 * gravity.norm() { kept } else { gravity };
         self.nodes[i.get()].gravity = gravity;
         let (matter, spec, epoch, morph) = {
             let n = &self.nodes[i.get()];
@@ -852,6 +891,7 @@ impl Tree {
             n.topology = topo;
         }
         n.surface = None;
+        self.stand(i);
     }
 
     /// Turn one materialised body into a node of its own, one tier finer.
@@ -902,6 +942,57 @@ impl Tree {
             p.bodies.len() - 1
         };
         self.promote(parent, slot, spec)
+    }
+
+    /// Some of what `from` holds, `body`, becomes a node beside it: a limb that came off a tree and lies on the ground.
+    ///
+    /// `body` is in the axes of the node both are in. The matter is what `from` held, so nothing above them is any heavier for
+    /// it and `from` is lighter by it, with the heat it takes.
+    pub fn part_from(&mut self, from: NodeIdx, body: Body, spec: SampleSpec) -> NodeIdx {
+        let parent = self.nodes[from.get()].parent;
+        if parent.is_none() || !(body.mass > 0.0) || body.mass > self.nodes[from.get()].matter.mass {
+            return NodeIdx::NONE;
+        }
+        self.sync_children(parent);
+        let had: Vec<(NodeIdx, f64, Vec3)> = std::iter::successors(Some(parent), |u| {
+            let up = self.nodes[u.get()].parent;
+            (!up.is_none()).then_some(up)
+        })
+        .map(|u| (u, self.nodes[u.get()].matter.mass, self.nodes[u.get()].matter.momentum))
+        .collect();
+        let mut body = body;
+        {
+            let f = &self.nodes[from.get()].matter;
+            (body.composition, body.temperature) = (f.composition, f.temperature);
+            body.internal_energy = f.internal_energy * (body.mass / f.mass);
+        }
+        let child = self.place(parent, body, spec);
+        for (u, mass, momentum) in had {
+            let m = &mut self.nodes[u.get()].matter;
+            (m.mass, m.momentum) = (mass, momentum);
+        }
+        if child.is_none() {
+            return child;
+        }
+        let made_of = self.nodes[from.get()].matter;
+        let share = body.mass / made_of.mass;
+        let c = &mut self.nodes[child.get()].matter;
+        (c.mixture, c.internal_energy) = (made_of.mixture, body.internal_energy);
+        (c.baryon_number, c.lepton_number) = (share * made_of.baryon_number, share * made_of.lepton_number);
+        let f = &mut self.nodes[from.get()].matter;
+        f.mass -= body.mass;
+        f.baryon_number -= share * made_of.baryon_number;
+        f.lepton_number -= share * made_of.lepton_number;
+        f.internal_energy -= body.internal_energy;
+        // What it was drawn with holds it yet, and would give it back when the drawing is let go of: it is drawn again without.
+        if !self.nodes[from.get()].pinned {
+            self.shed_children(from);
+            let n = &mut self.nodes[from.get()];
+            n.bodies.clear();
+            n.topology = None;
+        }
+        self.sync_children(parent);
+        child
     }
 
     /// Take back what [`Tree::place`] put in: a node stated into the scene as
@@ -1148,7 +1239,9 @@ impl Tree {
             ocean: None,
             sheet: None,
             atmosphere: None,
+            disc: None,
             carried: self.nodes[i.get()].time,
+            round: None,
             turning: Vec3::ZERO,
             ground: None,
             bubble: 1.0,
@@ -1229,6 +1322,7 @@ impl Tree {
         // salt that dissolved. Those are collected before they are released and
         // blended into the parent by mass.
         let children = self.nodes[i.get()].children.clone();
+        self.meet_goers(i);
         let mut speciation: Option<(crate::chem::Mixture, f64)> = None;
         let mut child_mass = 0.0;
         // Collected before the children are released, because it is measured
@@ -1270,6 +1364,8 @@ impl Tree {
             self.persisted.insert(key, bodies);
         } else {
             self.stats.bodies_discarded += bodies.len() as u64;
+            // How they were joined is drawn again with them.
+            self.nodes[i.get()].topology = None;
         }
 
         // If the detail did not actually change the matter — the usual case
@@ -1440,6 +1536,7 @@ impl Tree {
     /// rule of their own.
     fn adopt(&mut self, i: NodeIdx, matter: Matter, turn: bool) {
         let arrived = matter.spin - self.nodes[i.get()].matter.spin;
+        let radius = self.nodes[i.get()].matter.radius;
         let n = &mut self.nodes[i.get()];
         // Preserve the node's own frame-level bookkeeping: `summarise` measures
         // the children in the node's frame, so the node's momentum and com are
@@ -1484,8 +1581,9 @@ impl Tree {
         // The morphology owns the structure's size, for the same reason it owns
         // its entropy: `summarise` measures the parts, but what the parts add up
         // to is the program's business.
+        // With nothing of it left standing, what is there is the ground it stood on, as wide as it was.
         if let Some(m) = &n.morphology {
-            n.matter.radius = m.extent().max(1e-30);
+            n.matter.radius = if m.height() > 0.0 { m.extent().max(1e-30) } else { radius };
         }
         // The matter this node holds has just been rewritten from its own
         // detail, and whatever angular momentum its contents gained or lost
@@ -1537,6 +1635,31 @@ impl Tree {
         gravity + n.matter.cohesive_binding + n.matter.external_potential + n.matter.chemical_energy
     }
 
+    /// Before a node is folded: if things go round what it holds, and that is
+    /// late, bring it to where they are — as it lies, its middle where it has got
+    /// to by then. They have pushed it for all of that time (`rounds.rs`).
+    fn meet_goers(&mut self, i: NodeIdx) {
+        let going = |t: &Tree, k: usize| {
+            let c = t.nodes[i.get()].child_of(k);
+            if c.is_none() || !t.nodes[c.get()].alive { None } else { t.nodes[c.get()].round.filter(|r| r.ahead).map(|r| (r, t.nodes[c.get()].carried)) }
+        };
+        let count = self.nodes[i.get()].bodies.len();
+        let Some((round, when)) = (0..count).find_map(|k| going(self, k)) else { return };
+        let rest: Vec<usize> = (0..count).filter(|&k| going(self, k).is_none()).collect();
+        let n = &mut self.nodes[i.get()];
+        if !(when > n.time) {
+            return;
+        }
+        let mass: f64 = rest.iter().map(|&k| n.bodies[k].mass).sum();
+        if mass > 0.0 {
+            let by = round.centre - rest.iter().fold(Vec3::ZERO, |s, &k| s + n.bodies[k].pos.scale(n.bodies[k].mass / mass));
+            for &k in &rest {
+                n.bodies[k].pos += by;
+            }
+        }
+        n.time = when;
+    }
+
     /// Write a promoted child's evolved matter back into the parent's body.
     fn sync_from_child(&mut self, parent: NodeIdx, slot: usize, child: NodeIdx) {
         let (mass, comp, temp, charge, spin, internal, radius, frame) = {
@@ -1584,7 +1707,7 @@ impl Tree {
     }
 
     /// Carry a node's motion to a world instant: where it is, in closed form,
-    /// at constant velocity and spin. The only thing that moves a node's
+    /// at constant velocity and spin, or along its orbit where it goes round something. The only thing that moves a node's
     /// motion forward. See `Node::carried`.
     pub fn carry(&mut self, i: NodeIdx, instant: f64) {
         let w = self.own_turning(self.nodes[i.get()].parent);
@@ -1593,7 +1716,8 @@ impl Tree {
         if dt > 0.0 && dt.is_finite() {
             let (offset, velocity) = (n.motion.offset, n.motion.velocity);
             n.motion.advance(dt);
-            let (at, v) = carry_in(offset, velocity, w, dt, n.turning != Vec3::ZERO);
+            let (at, v) = carry_on(offset, velocity, w, dt, n.turning != Vec3::ZERO, n.round);
+            n.round = n.round.map(|r| r.after(w, dt));
             n.motion.offset = at;
             n.motion.velocity = v;
             n.carried = instant;
@@ -1681,7 +1805,7 @@ impl Tree {
         if !dt.is_finite() {
             return n.motion.offset;
         }
-        carry_in(n.motion.offset, n.motion.velocity, self.own_turning(n.parent), dt, n.turning != Vec3::ZERO).0
+        carry_on(n.motion.offset, n.motion.velocity, self.own_turning(n.parent), dt, n.turning != Vec3::ZERO, n.round).0
     }
 
     /// Where a node is at an instant relative to an ancestor, root-aligned:
@@ -1707,7 +1831,7 @@ impl Tree {
         if !dt.is_finite() {
             return n.motion.velocity;
         }
-        carry_in(n.motion.offset, n.motion.velocity, self.own_turning(n.parent), dt, n.turning != Vec3::ZERO).1
+        carry_on(n.motion.offset, n.motion.velocity, self.own_turning(n.parent), dt, n.turning != Vec3::ZERO, n.round).1
     }
 
     /// Where a node is at an instant from its parent's centre, root-aligned.
@@ -1745,7 +1869,8 @@ impl Tree {
         let (at, v) = (self.position_at(i, instant), self.velocity_at(i, instant));
         let w = self.own_turning(self.nodes[i.get()].parent);
         let held = self.nodes[i.get()].turning != Vec3::ZERO;
-        let (at, v) = carry_in(at, v + dv, w, since, held);
+        let round = self.nodes[i.get()].round.map(|r| r.after(w, -since));
+        let (at, v) = carry_on(at, v + dv, w, since, held, round);
         let n = &mut self.nodes[i.get()];
         n.motion.offset = at;
         n.motion.velocity = v;
@@ -1961,7 +2086,7 @@ impl Tree {
             n.carried = n.carried.max(instant);
             return;
         }
-        let (at, v) = carry_in(pos, vel, w, since, n.turning != Vec3::ZERO);
+        let (at, v) = carry_on(pos, vel, w, since, n.turning != Vec3::ZERO, n.round.map(|r| r.after(w, -since)));
         n.motion.offset = at;
         n.motion.velocity = v;
     }
@@ -2088,6 +2213,11 @@ impl Tree {
     /// points. A ball includes itself by its own interior law.
     pub fn field_within(&self, idx: NodeIdx, local: Vec3) -> Vec3 {
         self.field_at(idx, local, true) + self.own_interior(idx, local)
+    }
+
+    /// The pull at a point in a node of all that the node lies in, and none of its own. Root-aligned.
+    pub fn pull_from_outside(&self, idx: NodeIdx, local: Vec3) -> Vec3 {
+        if self.nodes[idx.get()].parent.is_none() { Vec3::ZERO } else { self.field_at(idx, local, false) }
     }
 
     /// A ball's own pull at a point inside or around it, by its interior law;
@@ -2673,6 +2803,33 @@ impl Tree {
                 }
             }
         }
+        // **A gas is one where it presses.** Its parcels are samples of one thing and not
+        // things of their own: two that push on one another are together, however few there are
+        // to fill the room between. Asked by the resolution alone, a planet at rest in eight
+        // parcels was two regions whenever a gap opened among them, and came apart.
+        let node = &self.nodes[i.get()];
+        if crate::sampler::parcels_press(&node.matter, &node.spec) {
+            let parcels: Vec<(usize, Vec3, f64)> = (0..n)
+                .filter_map(|x| match nb.occupants()[x] {
+                    crate::neighbourhood::Occupant::Body(k) => node.bodies.get(k as usize).map(|b| (x, b.pos, b.radius)),
+                    _ => None,
+                })
+                .collect();
+            let reach = 2.0 * crate::solvers::gas::REACH * parcels.iter().map(|p| p.2).sum::<f64>() / parcels.len().max(1) as f64;
+            if reach > 0.0 {
+                let grid = crate::neighbourhood::NeighbourGrid::of_points(parcels.iter().map(|p| p.1), reach);
+                let mut near = Vec::new();
+                for (a, p) in parcels.iter().enumerate() {
+                    grid.neighbours(p.1, &mut near);
+                    for &b in near.iter().filter(|b| **b as usize > a && (parcels[**b as usize].1 - p.1).norm() < reach) {
+                        let (ra, rb) = (find(&mut label, p.0), find(&mut label, parcels[b as usize].0));
+                        if ra != rb {
+                            label[ra.max(rb)] = ra.min(rb);
+                        }
+                    }
+                }
+            }
+        }
         for x in 0..n {
             label[x] = find(&mut label, x);
         }
@@ -3124,7 +3281,10 @@ impl Tree {
         let r2 = crate::math::det_sum_by(count, &|k| {
             n.bodies[k].mass * (n.bodies[k].pos - com).norm2()
         }) / mass;
-        let radius = (r2.max(0.0).sqrt() * crate::state::RMS_TO_RADIUS).max(1e-30);
+        // And no smaller than the largest thing in it. Places are weighed by mass, so a star with a rock
+        // going round it measured metres, was taken for a thing of that size, and let the rock go.
+        let widest = n.bodies.iter().filter(|b| b.mass > 0.0).map(|b| b.radius).fold(1e-30, f64::max);
+        let radius = (r2.max(0.0).sqrt() * crate::state::RMS_TO_RADIUS).max(widest);
         if radius != n.matter.radius {
             self.nodes[i.get()].matter.radius = radius;
         }
@@ -3291,7 +3451,9 @@ impl Tree {
             ocean: None,
             sheet: None,
             atmosphere: None,
+            disc: None,
             carried: time,
+            round: None,
             turning: Vec3::ZERO,
             ground: None,
             bubble: self.nodes[i.get()].bubble,
@@ -3738,6 +3900,7 @@ impl Tree {
         {
             let n = &mut self.nodes[node.get()];
             n.parent = new_parent;
+            n.round = None;
             n.slot = new_slot as u32;
             n.motion.offset = offset;
             n.motion.velocity = velocity;
@@ -3862,7 +4025,10 @@ impl Tree {
             ocean: None,
             sheet: None,
             atmosphere: None,
+            disc: None,
             carried: n.carried,
+            // It goes round what the one it is put above went round.
+            round: n.round,
             turning: Vec3::ZERO,
             ground: None,
             bubble: n.bubble,
@@ -3882,6 +4048,7 @@ impl Tree {
         {
             let n = &mut self.nodes[node.get()];
             n.parent = new;
+            n.round = None;
             n.slot = 0;
             n.motion.offset = Vec3::ZERO;
             n.motion.velocity = Vec3::ZERO;
@@ -3940,9 +4107,11 @@ impl Tree {
         let spin_rate = into.rotate(self.angular_velocity(only) - self.angular_velocity(parent));
         let (key, depth, slot) = (self.nodes[level.get()].key, self.nodes[level.get()].depth, self.nodes[level.get()].slot);
         let level_carried = self.nodes[level.get()].carried;
+        let level_round = self.nodes[level.get()].round;
         {
             let n = &mut self.nodes[only.get()];
             n.parent = parent;
+            n.round = level_round;
             n.slot = slot;
             n.motion.offset = offset;
             n.motion.velocity = velocity;
@@ -4165,7 +4334,9 @@ impl Tree {
     /// the Earth was solved.
     fn in_parents_frame(&self, c: NodeIdx, t: crate::state::Conserved) -> crate::state::Conserved {
         let n = &self.nodes[c.get()];
-        let instant = self.nodes[n.parent.get()].time;
+        // Or where it is itself, if it goes round what may be late and has
+        // pushed it already: read back then, it would have its push and the other's too.
+        let instant = if n.round.is_some_and(|r| r.ahead) { n.carried } else { self.nodes[n.parent.get()].time };
         let at = self.place_at(c, instant);
         let v = self.motion_at(c, instant);
         let m = n.matter.mass.max(0.0);
@@ -4332,6 +4503,15 @@ pub fn turning_carry(w: Vec3, r: Vec3, v: Vec3, dt: f64) -> (Vec3, Vec3) {
     let turn = crate::math::Quat::from_rate(w, dt);
     let at = turn.rotate(at);
     (at, w.cross(at) + turn.rotate(rel))
+}
+
+/// [`carry_in`], or along an orbit for a loose thing that goes round something
+/// (`round` as it is at the start).
+fn carry_on(x: Vec3, v: Vec3, w: Vec3, dt: f64, held: bool, round: Option<crate::rounds::Round>) -> (Vec3, Vec3) {
+    match round {
+        Some(r) if !held && dt != 0.0 => r.carry(x, v, w, dt),
+        _ => carry_in(x, v, w, dt, held),
+    }
 }
 
 /// Carry a place and a velocity in a frame turning at `w` (in its own axes)

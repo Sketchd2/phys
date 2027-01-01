@@ -149,7 +149,17 @@ fn a_rocket_leaves_the_forest_and_the_engine_notices() {
 /// correct at every stage.
 #[test]
 fn the_rocket_reaches_the_star_and_keeps_its_gravity() {
+    // However much of it is solved in a frame. While nothing pressed in a planet's gas, more
+    // of it solved was more of it come apart: on a busy machine 2.0e24 of its 5.97e24 kg had gone,
+    // and the rocket met a piece of it on the way (`solvers::gas`).
+    for frame in [500.0, 2000.0, 20_000.0, 200_000.0] {
+        reaches_the_star(frame);
+    }
+}
+
+fn reaches_the_star(frame: f64) {
     let (mut w, star, planet, forest, rocket) = a_system(escape_velocity());
+    w.experiment(Some(frame));
 
     // What its own ancestry says its gravity is, against the closed form. The
     // engine walks the chain and applies the shell theorem per step; at the
@@ -377,6 +387,11 @@ fn a_crossing_generates_the_place_it_arrives_at() {
         n.bodies[1].vel = Vec3::ZERO;
         n.bodies[1].radius = 2000.0;
         n.bodies[1].mass = 1.0e9;
+        // Ground, as cold as the forest, and no parcel of the planet's gas: that would be pressed on and
+        // carried off, and it holds the heat of 10^23 kg.
+        n.bodies[1].kind = phys::state::BodyKind::Grain;
+        n.bodies[1].temperature = 3.0;
+        n.bodies[1].internal_energy = 0.0;
     }
     w.tree.pin(planet);
     println!(
@@ -394,7 +409,7 @@ fn a_crossing_generates_the_place_it_arrives_at() {
     let mut crossed_at = None;
     for f in 0..200 {
         w.step_frame(2000.0);
-        if w.tree.nodes[rocket.get()].parent != forest {
+        if w.stats.crossings > 0 {
             let here = w.tree.separation(planet, Vec3::ZERO, rocket, Vec3::ZERO).value;
             crossed_at = Some((f, here, (here - next_door).norm()));
             break;
@@ -415,7 +430,9 @@ fn a_crossing_generates_the_place_it_arrives_at() {
         w.stats.crossings_sideways,
         w.stats.crossings_generated
     );
-    assert_ne!(arrived, forest, "it never left");
+    // Forest and patch overlap and are of one gas, so once the patch is a place it is one place
+    // with the forest: it may have been made, arrived at and joined in the one frame.
+    assert!(arrived != forest || w.stats.merges == 1, "it never left");
     assert_ne!(arrived, planet, "it became a direct child of the planet, which D16 forbids");
     assert_eq!(w.tree.nodes[arrived.get()].parent, planet, "it should be inside the planet's other patch");
     assert_eq!(w.stats.crossings_sideways, 1, "this is the sideways case");

@@ -1,0 +1,29 @@
+water: by itself -76.3934953989 hartree, waves 2296 5309 5464 K, turned onto itself in 2 ways
+the crystal given: holds 15.381 kcal/mol a molecule as it was given a box
+at rest: holds 15.608 kcal/mol a molecule (7854 K); 1.0007 g/cm3, sides 8.294 14.366 13.545 bohr; stiffness 13.82 GPa; nearest atoms 3.17 bohr; hardest pull left 2.0e-4
+a gap of 8.47 A: 0.2470 J/m2 of face, parted as it was
+a gap of 0.53 A: 0.0730 J/m2 of face, parted as it was
+a gap of 1.06 A: 0.1555 J/m2 of face, parted as it was
+a gap of 2.12 A: 0.2259 J/m2 of face, parted as it was
+a gap of 4.23 A: 0.2447 J/m2 of face, parted as it was
+the hardest pull as two faces part: 3.12 GPa
+a face left to settle: 0.2304 J/m2
+its waves: 72 K; the softest besides the three that move it whole 61 to 301; 0 grow; those three taken as 135
+a molecule leaves it at nothing kelvin for 6438 K (12.79 kcal/mol), the waves at rest counted
+kelvin, pascal of its vapour over it, and what a molecule takes along, kcal/mol
+  15.00 3.411e-179 12.913
+  20.00 4.264e-132 12.951
+  25.00 9.361e-104 12.988
+  30.00 8.306e-85 13.024
+  40.00 4.972e-61 13.093
+  50.00 1.088e-46 13.158
+  60.00 4.400e-37 13.220
+  70.00 3.441e-30 13.278
+  80.00 5.355e-25 13.333
+ 100.00 1.094e-17 13.434
+ 120.00 8.866e-13 13.523
+ 150.00 7.826e-8 13.639
+ 180.00 1.648e-4 13.736
+ 210.00 4.038e-2 13.815
+ 240.00 2.555e0 13.877
+ 273.15 8.785e1 13.927

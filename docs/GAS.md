@@ -1,6 +1,8 @@
 # The gas of a young star's disc: what can be derived, what others fit, what it costs
 
-*For item 20 of `PLAY.md`, 31 December 2026. Nothing here is built. Numbers marked (r) are reckoned by
+*For item 20 of `PLAY.md`, 31 December 2026. **Built so far** (`src/disc.rs`, `tests/disc.rs`, `tests/disc_world.rs`): rings as nodes beside the star,
+their thickness, headwind and slow-grain drag, grains drifting with the gas taking their turning, their weight on what goes round, saving, and what the viewer is sent.
+Built since: what warms it (`disc::warm`), and drag on rocks. Not built: what stirs the gas, sectors, grains settling or sticking. Numbers marked (r) are reckoned by
 `docs/experiments/disc-gas.py`, not simulated: a sun's mass and light, 0.07 suns of gas spread as 1/r out to 60 AU.*
 
 ## Two things to know first
@@ -108,11 +110,17 @@ a quiet disc, worlds at 1 AU will be made half of ice. So the start has to be ea
 
 ## For the owner to decide
 
+**Decided, 31 December 2026: A.** ("Yes to the magnetism.") With it, 0.44 for the drag on large rocks and a grain's own shadow for the light, both until they are replaced, and neither in the final planet when it is published (`PLAY.md` item 20).
+
 **What moves the gas?**
 
 - **A. Derive the magnetism too** *(what I would do, after the plain gas works)*. The field that threads the disc is stated at the start as the gas's mass is, and everything after follows. It is the largest single piece of work in
   item 20: it wants the field in the grid solver, how many charges the gas has (heat near the star, which can be derived; rays from space farther out, a stated thing like the star's own light), and the wind.
 - **B. No magnetism.** Sooner, and nothing stated. The gas probably stays far too long and the system would likely be giants and lost worlds; we would find out.
 - **C. State one number for the stirring,** as everybody else does. Against the axioms; listed so that it is seen to have been looked at.
+
+**Shadows, settled 31 December 2026 as far as we can reach.** Reckoned with light going only up and down, a disc falls into humps that shade what is behind them and walk inward for good. With light going every way it
+does not: `docs/experiments/gaslit`. Tried with the gas flowing over 1 to 4 AU, and with it only rising and sinking over 1 to 12. `disc::warm` therefore cuts the rings into cells by height and lets light go every way. It holds for grains of a
+micrometre at a hundredth of the gas, mixed through it, and a star as bright as the Sun; settled or larger grains have not been tried.
 
 **An order that waits for no decision:** rings with warmth, thickness and drag; grains that drift; the grid solver, plain; the stress table; then the decision, with our own measurement of how little stirs.

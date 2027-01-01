@@ -86,6 +86,8 @@ impl Joint {
 /// The joints of one structure, in the same index space as its bodies.
 #[derive(Debug, Clone, Default)]
 pub struct Topology {
+    /// How many parts there are when none is gone: what a plant's leaves go by ([`crate::dna::Foliage`]).
+    pub whole: u32,
     pub joints: Vec<Joint>,
     /// Supporting part per body, parallel to the body list. `NO_SUPPORT` means
     /// the part is anchored, or is loose matter with no structural role.
@@ -210,6 +212,7 @@ impl Topology {
         base.resize(parts, Vec3::ZERO);
         tip.resize(parts, Vec3::ZERO);
         Topology {
+            whole: skel.whole,
             joints,
             support,
             site,
@@ -274,6 +277,7 @@ impl Topology {
             tip.push(m.tip);
         }
         Topology {
+            whole: n as u32,
             joints,
             support,
             site,

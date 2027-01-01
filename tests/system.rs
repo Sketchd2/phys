@@ -46,6 +46,9 @@ fn a_turning_planet(at: Vec3, velocity: Vec3) -> (World, NodeIdx, NodeIdx, NodeI
     {
         let n = &mut w.tree.nodes[planet.get()];
         n.matter = Matter::neutral(EARTH_MASS, EARTH_RADIUS, 290.0, Composition::primordial());
+        // Held together by its own gravity, which `Matter::neutral` does not state.
+        let held = G * EARTH_MASS * EARTH_MASS / EARTH_RADIUS;
+        (n.matter.internal_energy, n.matter.gravitational_binding) = (0.3 * held, -0.6 * held);
         n.matter.spin = v3(0.0, 0.0, std::f64::consts::TAU / DAY * n.matter.moment_of_inertia());
         n.spec.count = 8;
         n.motion.offset = v3(AU, 0.0, 0.0);
@@ -91,6 +94,21 @@ fn a_parcel_at_rest_in_space_leaves_its_turning_planet() {
         w.tree.offset_from(star, parcel, Vec3::ZERO).value - w.tree.offset_from(star, planet, Vec3::ZERO).value
     };
     let start = seen(&w);
+    // The parcel's turning about its planet, through space, by the two nodes' own
+    // places in whichever node holds both: what a parting could lose, with nothing as
+    // large as a star or its distance beside it to hide the loss.
+    let about = |w: &World| {
+        let (q, p) = (&w.tree.nodes[parcel.get()], &w.tree.nodes[planet.get()]);
+        let (x, v) = if q.parent == planet {
+            (q.motion.offset, q.motion.velocity + w.tree.own_turn(planet).cross(q.motion.offset))
+        } else {
+            assert_eq!(q.parent, p.parent);
+            let x = q.motion.offset - p.motion.offset;
+            (x, q.motion.velocity - p.motion.velocity + w.tree.own_turn(q.parent).cross(x))
+        };
+        w.tree.facing(q.parent).rotate(x.cross(v)) * q.matter.mass
+    };
+    let (own, own_spin) = (about(&w), w.tree.nodes[planet.get()].matter.spin);
     w.step_frame(2000.0);
     let system = w.tree.nodes[planet.get()].parent;
     // The books across the frame it parted in, where nothing else was solved.
@@ -100,11 +118,15 @@ fn a_parcel_at_rest_in_space_leaves_its_turning_planet() {
     let p = PARCEL * turn().cross(at).norm();
     let moved_by = (parted.momentum - before.momentum).norm() / p;
     let turned_by = (parted.angular_momentum - before.angular_momentum).norm() / (p * at.norm());
+    // The planet pulls the star in that frame too, a billionth of a metre a second,
+    // and what the star's pieces carry about its centre is kept to a few last places of a double.
+    let last: f64 = w.tree.nodes[star.get()].bodies.iter().map(|b| f64::EPSILON * b.mass * b.vel.norm() * b.pos.norm()).sum::<f64>() / (p * at.norm());
+    println!("  a last place of the star's own is {last:.1e}");
     println!(
         "  across the frame it parted in: momentum moved {moved_by:.1e} and angular momentum {turned_by:.1e} of the parcel's against the frame"
     );
     assert!(moved_by < 1e-6, "parting moved the world's momentum by {moved_by:e} of the parcel's");
-    assert!(turned_by < 1e-6, "parting moved the world's angular momentum by {turned_by:e} of the parcel's");
+    assert!(turned_by < 1e-6 + 8.0 * last, "parting moved the world's angular momentum by {turned_by:e} of the parcel's");
     println!(
         "  after one frame: {} parted, {} system nodes made; the planet's parent is {} (the star is {}), the parcel's {}",
         w.stats.parted,
@@ -113,6 +135,10 @@ fn a_parcel_at_rest_in_space_leaves_its_turning_planet() {
         star.get(),
         w.tree.nodes[parcel.get()].parent.get()
     );
+    let lost = (about(&w) - own).norm() / (p * at.norm());
+    let spun = (w.tree.nodes[planet.get()].matter.spin - own_spin).norm() / (p * at.norm());
+    println!("  about its planet: {lost:.1e} of the parcel's, and the planet's own spin {spun:.1e}");
+    assert!(lost < 1e-6 && spun < 1e-6, "parting moved the parcel's turning about its planet by {lost:e}, the planet's spin by {spun:e}");
     assert_ne!(system, star, "the planet is still the star's child: no system node was made");
     assert_eq!(w.tree.nodes[system.get()].parent, star, "the system node is not the star's child");
     assert_eq!(w.tree.nodes[parcel.get()].parent, system, "the parcel is still the turning planet's child");

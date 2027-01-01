@@ -129,6 +129,7 @@ fn boxed(seed: u64) -> (World, phys::ids::NodeIdx) {
         tip.push(*t);
     }
     nd.topology = Some(Topology {
+        whole: 0,
         bonds: Vec::new(),
         joints,
         support: (0..n).map(|i| if i == 0 { NO_SUPPORT } else { 0 }).collect(),

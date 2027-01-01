@@ -1,0 +1,4 @@
+group p103 molecules 2 basis top2 functions 168
+part 01 converged true hf -152.1112061204 mp2 -0.4718443259 ccsd -0.4843475977 triples -0.0138404687 settled true in 13 among 77 seconds 14.0 18.6
+part 1 converged true hf -76.0607348562 mp2 -0.2327269443 ccsd -0.2391111140 triples -0.0065787751 settled true in 11 among 38 seconds 4.9 5.6
+part 0 converged true hf -76.0488600717 mp2 -0.2384251551 ccsd -0.2446553909 triples -0.0071529917 settled true in 12 among 38 seconds 5.6 5.0

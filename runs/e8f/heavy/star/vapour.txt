@@ -1,0 +1,4 @@
+cell aH | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -0.47271156 cold -0.46578008 heat 0.013863 fermi -0.23670 settled true full 2 coarse 4 left 2.3e-7 functions 94 kept 94 8 s 0.2 GB forces
+  -0.00000000 0.00000000 0.00000000
+cell aO | 1e-4 0 0.01 200,24,16 1,1,1@half relativistic | atoms 1 ways 1 free -75.04651018 cold -75.02741476 heat 0.038191 fermi -0.31891 settled true full 2 coarse 5 left 3.2e-7 functions 206 kept 206 13 s 0.3 GB forces
+  -0.00000000 0.00000000 0.00000000

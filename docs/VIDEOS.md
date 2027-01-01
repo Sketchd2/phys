@@ -12,13 +12,21 @@ The world of `PLAY.md` Phase 6, item 19: a star, its gas and dust, and all that 
 
 | needed | item | where it stands, 31 December |
 |---|---|---|
-| planets stay on their orbits whatever the budget | 14 | built, its tests running |
-| rocks at their own pace; the disc in sectors | 15 | designed |
-| the gas: how it lies, drifts, slows, gathers, goes | 20 | on the plan; how it is stirred is the open law |
+| planets stay on their orbits whatever the budget | 14 | done, in the engine |
+| rocks at their own pace; the disc in sectors | 15 | the first done; rings as nodes built on a branch |
+| the gas: how it lies, drifts, slows, gathers, goes | 20 | rings of it built on a branch; its stirring is to be derived, magnetism with it |
 | what condenses where, and rocks of more than silica | 16, with E11 and E12 | on the plan; iron and a magnesium silicate are wanted |
 | what a hit does | 12 | depths settled; what motion is lost not yet |
 | giants: how gas on a core cools | 20, and the optics law | not begun |
 | something to film it with | Phase 7 | the viewer draws a galaxy, an Earth, a planet falling together and a disc of gas and grains; the engine does not yet have such a disc to give it (15) |
+
+**What has to be out of it first** (*the owner, 2026-12-31*). Two numbers stand in for laws the engine does not have yet. They may be in every run on the way, and
+**the final planet is not published while either is in it**: they are replaced and the world is made again.
+
+| stands in | for | replaced by |
+|---|---|---|
+| 0.44, a measured number: the drag on rocks larger than some 10 cm | how gas breaks up behind a ball | the engine's own flow past a ball, on the gas solver (20) |
+| a grain's own shadow: how much light dust stops, and so how warm the gas is | what a grain does to light | the optics law (Phase 7) |
 
 **Not needed for it:** a cooled world, water on it, that water could lie there (item 19's search for one can come after), ores (17), the creep of rock (13), copper and
 bronze, and the substances' boiling points. They go on beside it and are for living in the world and not for showing it. Where machines are short, what the table says goes first.
@@ -42,6 +50,8 @@ bronze, and the substances' boiling points. They go on beside it and are for liv
 | 31 Dec | Day and night, the seasons and a blue sky came out of a star, a turning planet and how nitrogen's electrons give. |
 | 31 Dec | A planet drifted out to six times its distance because its star was too much to work out in a frame. |
 | 31 Dec | Most of the heat of two rocks meeting was the arithmetic's own. The first mending of it was wrong too, and two slabs worked out by hand caught it within the hour. |
-| 31 Dec | Copper's crystal found from random starts, twice, by a law taught on 28 small boxes. |
+| 31 Dec | Copper's crystal found from random starts, twice, by a law taught on 28 small boxes. The electrons were then asked, at three sizes, and say the same. |
 | 31 Dec | The star that forgot to be pulled: its planet's orbit was right to a hundred-thousandth, and the star stood still every second frame. Only asking whether the near side was pulled harder than the far side showed it. |
 | 31 Dec | A rocket could not leave its planet on a busy computer. The planet was coming apart as fast as the rocket climbed: at that scale nothing had ever given a gas its pressure. |
+| 1 Jan | A tree that snapped at the foot vanished. The ground was looked for in what was left of the tree, there was nothing left, and so the ground was infinitely high and the trunk had already landed. Now it goes over in a second and one falling limb of 61 kg brings down 114 kg more. |
+| 1 Jan | A tree came back from its save 2.7 mm thinner in the limbs. It had been made out of an eighth of the planet: saving it made the planet lighter, and the tree needed less wood to stand. |

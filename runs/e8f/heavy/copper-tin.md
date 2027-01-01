@@ -3,8 +3,8 @@
 Started 30 December 2026, branch `claude/copper-tin`. PBE, relativity on (the exact two-component operator, asked for here; the engine's defaults are
 untouched). Cells are solved by `examples/metal_cell.rs`, a cell a block of a text file.
 
-**Where it stands** (1 January, 7:45 am AEST): tin's two crystals are fitted (section 1). Copper's law is taught twice and its crystal searched for (sections 3 and 4), and the electrons put the same packing lowest at all three sizes asked. Tin's law is taught twice and searched twice; its crystal is not found yet (end of section 4).
-**Next step:** the electrons on what tin's second search asked (`law/asked-sn3.sh`, running), its third law and search, and the hot cells for copper's next law (helpers, shares 11 to 15).
+**Put down on 1 January, 12:30 pm AEST,** at the owner's word, for what the young star needs first (`star/README.md`). Where it stands: tin's two crystals are fitted (section 1). **Copper's crystal is found** (end of section 4). Tin's law is taught twice and searched twice; its crystal is not found yet.
+**To go on with tin:** four cells of its third asking are left (r57, r58, f50, f51: the PC's list, `star/README.md`); then its third law on `sn-1`, `sn-2` and `sn-3.txt` and a third search, or all of it from here by `examples/crystal_rounds.rs`, which does these rounds by itself.
 
 **Settings used and not yet answered by the owner** (`solver.md`, section 9): 200 radial points at 2 bohr, 24 angles and lmax 16 off the crystal
 (16 and 12 in a perfect one), diffuse primitives cut at 0.1, levels filled over 0.01 hartree with the cold energy.
@@ -275,3 +275,13 @@ it rose from 27 and 25 to 34 and 41 (`law/sn-rules.md` has the table and why the
 **The search's lowest is false:** a pair of atoms fallen in to 2.34 A, 134 meV under all else, where nothing nearer than 2.9 A had been taught. Copper's first law failed
 in the same way. Under it four crystals lie within 1.7 meV, at 29.1 to 31.3 A^3 an atom, and the two seeds do not agree on the lowest.
 So the crystal is not found. The ten asked of the electrons this time and six close pairs are `law/sn-3.txt`.
+
+**The electrons on the third asking so far** (`law/solved-sn/8.txt` to `10.txt`), meV an atom above f35: f48 8.8, f49 44.4, f47 52.7; the single sheets f52 to f55 483 to 565; the false one f46 1323; close pairs 350 to 572.
+None is below f35. f50, f51, r57 and r58 are not solved.
+
+### Copper on all 68 of its cells (1 January, `law/cu-round-3.txt`)
+
+Its law taught from the lone atom on every cell solved, the 25 hot ones among them, and searched by `crystal_rounds` (one seed, 12 starts with symmetry and 12 without for each number of atoms to 4).
+**68 of the 96 starts come to the cubic close packing**, at 11.98 A^3 an atom, and 6 to the hexagonal, 3.1 meV an atom above; the electrons themselves have that as 6 to 9. Next is another stacking 40 above. None was lost.
+Nothing lower than what the electrons had put lowest already, so by the rule the search for copper's crystal is done. Two things are short of the rule as written for tin: one seed was run here and not two (the earlier searches had two), and no cell was kept back, so the
+law's 22.3 meV an atom is against what it was taught, close pairs and lone layers among it.

@@ -612,9 +612,7 @@ pub fn get_mixture(r: &mut Reader) -> Result<crate::chem::Mixture> {
 
 pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
     put_program(w, m.program);
-    for g in m.genome {
-        w.u32(g.to_bits());
-    }
+    w.u64(m.seed);
     w.f64(m.age);
     w.f64(m.built);
     w.f64(m.progress);
@@ -627,6 +625,7 @@ pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
     }
     w.f64(m.checkpoint_age);
     w.f64(m.design_mass);
+    w.f64(m.lost);
     // Appended, like everything else: the wire format encodes positions and a
     // reader of an older layout would misread anything inserted above.
     //
@@ -671,6 +670,15 @@ pub(crate) fn put_morphology(w: &mut Writer, m: &Morphology) {
     for v in m.substrate.0 {
         w.f64(v);
     }
+    // Appended: for what fell off a plant and lies there, what its leaves go by.
+    let shed = m.shed.map_or((0, 0, 0), |s| (s.drawn, s.orders, s.forks));
+    w.u32(shed.0);
+    w.u32(shed.1);
+    w.u32(shed.2);
+    // Appended: where it stands.
+    for x in m.foot {
+        w.u32(x.to_bits());
+    }
 }
 
 /// The generated program, where it is a rule rather than a parts list.
@@ -688,6 +696,9 @@ fn put_recipe(w: &mut Writer, r: Option<&crate::recipe::Recipe>) {
             w.u8(2);
             w.f64(b.taper);
             w.u8(b.splits);
+            w.f64(b.shorter);
+            w.f64(b.longer_spread);
+            w.f64(b.turn);
             w.f64(b.lean);
             w.f64(b.twist);
             w.f64(b.spread);
@@ -754,6 +765,9 @@ fn get_recipe(
         2 => Some(Recipe::Branching(Branching {
             taper: r.f64()?,
             splits: r.u8()?,
+            shorter: r.f64()?,
+            longer_spread: r.f64()?,
+            turn: r.f64()?,
             lean: r.f64()?,
             twist: r.f64()?,
             spread: r.f64()?,
@@ -835,10 +849,7 @@ const DEVIATION_MIN_BYTES: usize = 40;
 
 pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
     let program = get_program(r)?;
-    let mut genome = [0.0f32; 8];
-    for g in genome.iter_mut() {
-        *g = f32::from_bits(r.u32()?);
-    }
+    let seed = r.u64()?;
     let age = r.f64()?;
     let built = r.f64()?;
     let progress = r.f64()?;
@@ -854,13 +865,14 @@ pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
     }
     Ok(Morphology {
         program,
-        genome,
+        seed,
         age,
         built,
         progress,
         events,
         checkpoint_age: r.f64()?,
         design_mass: r.f64()?,
+        lost: r.f64()?,
         recipe: {
             let n = r.seq("assembly parts", PART_MIN_BYTES)?;
             let parts = if n == 0 {
@@ -912,6 +924,11 @@ pub(crate) fn get_morphology(r: &mut Reader) -> Result<Morphology> {
             }
             crate::state::Composition(c)
         },
+        shed: {
+            let (drawn, orders, forks) = (r.u32()?, r.u32()?, r.u32()?);
+            program.dna().leaves.filter(|_| drawn > 0).map(|leaves| crate::dna::Foliage { leaves, seed, forks, orders, drawn })
+        },
+        foot: [f32::from_bits(r.u32()?), f32::from_bits(r.u32()?), f32::from_bits(r.u32()?)],
     })
 }
 
@@ -998,6 +1015,7 @@ fn put_topology(w: &mut Writer, t: &Topology) {
         w.f64(tie.area);
         w.f64(tie.integrity);
     }
+    w.u32(t.whole);
 }
 
 const BOND_MIN_BYTES: usize = 4 + 4 + 24 + 8 + 8 + 4;
@@ -1044,7 +1062,7 @@ fn get_topology(r: &mut Reader) -> Result<Topology> {
     }
     // `bonds` is derived from each joint's substance, not stored. See
     // `World::derive_bonds`.
-    Ok(Topology { joints, support, site, base, tip, material, bonds: Vec::new(), ties })
+    Ok(Topology { whole: r.u32()?, joints, support, site, base, tip, material, bonds: Vec::new(), ties })
 }
 
 // ---------------------------------------------------------------------------
@@ -1093,7 +1111,9 @@ pub(crate) fn put_node_payload(w: &mut Writer, n: &Node) {
     w.f64(n.bubble);
     w.bool(n.alive);
     put_option(w, &n.morphology, put_morphology);
-    put_option(w, &n.topology, put_topology);
+    // How its parts are joined comes out of the drawing with them, so it is written where they are. A tree let go of was
+    // written with 432 kB of joints that its next drawing made again and never read.
+    put_option(w, if n.pinned { &n.topology } else { &None }, put_topology);
     w.u64(n.steps_taken);
     // Appended, never inserted: the position is the tag. See `wire.rs`.
     //
@@ -1155,6 +1175,11 @@ pub(crate) fn put_node_payload(w: &mut Writer, n: &Node) {
             w.f64(a.base);
         }
         None => w.bool(false),
+    }
+    // And the piece of a star's disc it is.
+    w.bool(n.disc.is_some());
+    if let Some(d) = &n.disc {
+        d.put(w);
     }
 }
 
@@ -1287,6 +1312,7 @@ pub(crate) fn get_node_payload(r: &mut Reader) -> Result<Node> {
         // A measurement of the last solve, and a reloaded node has not had one.
         unrest: 0.0,
         carried: r.f64()?,
+        round: None,
         turning: r.vec3()?,
         // Derived from the drawing on the first solve after it: see
         // `solvers::ground::Cache`.
@@ -1294,6 +1320,7 @@ pub(crate) fn get_node_payload(r: &mut Reader) -> Result<Node> {
         ocean: get_ocean(r)?,
         sheet: get_sheet(r)?,
         atmosphere: if r.bool()? { Some(crate::ocean::Atmosphere { base: r.f64()? }) } else { None },
+        disc: if r.bool()? { Some(Box::new(crate::disc::Piece::get(r)?)) } else { None },
         // Derived from the node's own contents, and regenerated on first use.
         // Storing it would be storing a derived value — the same reason
         // `last_report` is not written.
@@ -1428,6 +1455,7 @@ pub struct Snapshot {
     pub pace_mode: crate::engine::PaceMode,
     /// `FrameBudget::stated_us`: an experiment's frame.
     pub stated_us: Option<f64>,
+    pub stood_in: u32,
     pub labour_rate: f64,
     pub rejected_growth_steps: u64,
     pub environments: HashMap<EntityId, Environment>,
@@ -1462,6 +1490,8 @@ pub struct WorldView<'a> {
     pub pace_mode: crate::engine::PaceMode,
     /// `FrameBudget::stated_us`: an experiment's frame.
     pub stated_us: Option<f64>,
+    /// Which numbers stood in for laws in it: [`crate::disc::StandIn`].
+    pub stood_in: u32,
     pub labour_rate: f64,
     pub rejected_growth_steps: u64,
     pub environments: &'a HashMap<EntityId, Environment>,
@@ -1484,6 +1514,7 @@ impl Snapshot {
             paced_to: self.paced_to,
             pace_mode: self.pace_mode,
             stated_us: self.stated_us,
+            stood_in: self.stood_in,
             labour_rate: self.labour_rate,
             rejected_growth_steps: self.rejected_growth_steps,
             environments: &self.environments,
@@ -1559,6 +1590,7 @@ pub fn encode(s: WorldView<'_>) -> Vec<u8> {
     w.u32(s.paced_to.0);
     w.bool(s.pace_mode == crate::engine::PaceMode::Fixed);
     w.f64(s.stated_us.unwrap_or(0.0));
+    w.u32(s.stood_in);
     w.f64(s.labour_rate);
     w.u64(s.rejected_growth_steps);
 
@@ -1696,6 +1728,7 @@ pub fn decode(bytes: &[u8]) -> Result<Snapshot> {
         crate::engine::PaceMode::Follow
     };
     let stated_us = Some(r.f64()?).filter(|us| *us > 0.0);
+    let stood_in = r.u32()?;
     let labour_rate = r.f64()?;
     let rejected_growth_steps = r.u64()?;
 
@@ -1757,6 +1790,7 @@ pub fn decode(bytes: &[u8]) -> Result<Snapshot> {
         paced_to,
         pace_mode,
         stated_us,
+        stood_in,
         labour_rate,
         rejected_growth_steps,
         environments,
@@ -1821,12 +1855,13 @@ pub struct Flushed {
 /// something happened to it (`last_disturbed`). A node that was merely carried
 /// forward is not: its position at any instant is a closed-form function of the
 /// state already stored, so the reader can reconstruct it by coasting — which is
-/// exactly what [`Snapshot::catch_up`] does on load.
+/// exactly what [`Snapshot::catch_up`] does on load. **What goes round something is
+/// not that:** the others pull on it as it goes, so it is written.
 pub fn dirty_nodes(tree: &Tree, since: f64) -> Vec<usize> {
     (0..tree.nodes.len())
         .filter(|&i| {
             let n = &tree.nodes[i];
-            n.last_solved > since || n.last_disturbed > since
+            n.last_solved > since || n.last_disturbed > since || (n.round.is_some() && n.carried > since)
         })
         .collect()
 }

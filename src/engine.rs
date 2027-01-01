@@ -24,6 +24,7 @@ use crate::math::Vec3;
 use crate::observe::*;
 use crate::sampler::SampleSpec;
 use crate::rng::{Purpose, Stream};
+use crate::solvers::fall::Fragment;
 use crate::solvers::{self, SolverKind};
 use crate::state::{Matter, Body};
 use crate::tree::{Residency, Tree};
@@ -115,8 +116,6 @@ pub struct FallReport {
     pub secondary_breaks: usize,
     /// Mass those breaks brought down, kg.
     pub secondary_mass: f64,
-    /// Members that failed inside a piece while it was falling.
-    pub broken_while_falling: usize,
     /// Pieces that came to rest this step.
     pub settled: usize,
     /// Pieces still in the air.
@@ -128,36 +127,11 @@ pub struct FallReport {
     pub largest_impulse: f64,
 }
 
-/// Where the ground is, in a structure's own frame.
-///
-/// Not zero. A generated structure is recentred on its own centre of mass, so
-/// its foundations sit at whatever negative height that put them; assuming zero
-/// makes debris fall through the floor or land in mid-air depending on the
-/// structure. What anchors a structure is what it is standing on.
-fn ground_of(topo: &crate::topology::Topology) -> f64 {
-    let mut lowest = f64::INFINITY;
-    for i in 0..topo.support.len() {
-        if topo.support[i] == crate::morph::NO_SUPPORT && topo.joints[i].radius > 0.0 {
-            lowest = lowest.min(topo.base[i].z.min(topo.tip[i].z));
-        }
-    }
-    if lowest.is_finite() {
-        lowest
-    } else {
-        topo.base.iter().map(|p| p.z).fold(f64::INFINITY, f64::min)
-    }
-}
-
-/// How long a piece may fall before it is written off as litter. A limb that
-/// has been in the air for this long has either landed somewhere the collision
-/// search cannot see or is falling forever, and neither is worth a frame.
-pub const MAX_FALL_SECONDS: f64 = 12.0;
-
 /// How many pieces may be falling at once. A crown fire breaks thousands of
 /// joints; simulating every twig's descent would spend the whole budget on
 /// debris nobody is looking at, and the mass is already accounted for whether
 /// its fall is drawn or not.
-pub const MAX_FALLING: usize = 24;
+pub const MAX_FALLING: usize = 512;
 
 /// What a run of dynamics did.
 #[derive(Debug, Clone, Default)]
@@ -568,6 +542,9 @@ pub struct World {
     /// The same, for the same reason: a clock is something the budget made,
     /// not something that happened.
     pub clocks: HashMap<PathKey, Clock>,
+    /// Nodes all of whose contents go round one body, and the step that asks.
+    /// Found afresh each frame. See `rounds.rs`.
+    pub(crate) whole: HashMap<NodeIdx, f64>,
     /// Address to identity. The one index a move has to migrate.
     ///
     /// Every other side table is keyed by [`EntityId`], so `reparent` leaves
@@ -592,6 +569,8 @@ pub struct World {
     pub labour_rate: f64,
     /// Growth steps refused because their transaction did not balance.
     pub rejected_growth_steps: u64,
+    /// Which numbers stood in for laws in it, ever: [`World::stand_ins`].
+    pub(crate) stood_in: u32,
     /// Per-node environment overrides, keyed by path so they survive the node
     /// being coarsened and rebuilt.
     pub environments: HashMap<EntityId, crate::morph::Environment>,
@@ -611,7 +590,7 @@ pub struct World {
     shaking: Vec<(NodeIdx, crate::solvers::structure::DynamicStructure)>,
     /// Pieces that have come away and are still falling, with the node they
     /// fell from.
-    falling: Vec<(NodeIdx, crate::solvers::structure::Fragment)>,
+    falling: Vec<(NodeIdx, Fragment)>,
     history_depth: usize,
     /// Patches of ground already asked whether the sea stands over them, by
     /// address, with the epoch they were asked at: measuring a floor is not
@@ -645,6 +624,7 @@ impl World {
             paced_to: NodeIdx::NONE,
             histories: HashMap::new(),
             clocks: HashMap::new(),
+            whole: HashMap::new(),
             identities: HashMap::new(),
             next_entity: 1,
             stats: EngineStats::default(),
@@ -653,6 +633,7 @@ impl World {
             gpu: false,
             labour_rate: 0.0,
             rejected_growth_steps: 0,
+            stood_in: 0,
             environments: HashMap::new(),
             substances: crate::chem::Registry::new(),
             shaking: Vec::new(),
@@ -711,6 +692,7 @@ impl World {
             stated_us: self.budget.stated_us,
             labour_rate: self.labour_rate,
             rejected_growth_steps: self.rejected_growth_steps,
+            stood_in: self.stood_in,
             environments: &self.environments,
             identities: &self.identities,
             next_entity: self.next_entity,
@@ -768,6 +750,7 @@ impl World {
         w.budget.stated_us = s.stated_us;
         w.labour_rate = s.labour_rate;
         w.rejected_growth_steps = s.rejected_growth_steps;
+        w.stood_in = s.stood_in;
         w.environments = s.environments;
         w.identities = s.identities;
         w.next_entity = s.next_entity.max(1);
@@ -775,6 +758,8 @@ impl World {
         w.audit = s.audit;
         w.mailbox = crate::causal::Mailbox::restore(s.in_flight, s.delivered, s.in_flight_peak);
         w.stats.sim_time = s.time;
+        // What goes round what is found and not saved, and the books read it.
+        w.look_round();
         w
     }
 
@@ -1206,7 +1191,7 @@ impl World {
         m.design_mass = mass;
         m.progress = 1.0;
         let mut relief = [0.0f32; 8];
-        relief.copy_from_slice(&m.genome);
+        relief.copy_from_slice(&m.draws());
         // How many cells a patch divides into, from the resolution policy the
         // node already carries. Fixed in the recipe rather than read from
         // whoever is looking, because the address has to mean the same thing at
@@ -1729,6 +1714,11 @@ impl World {
         self.derive_layouts();
         self.approach();
         self.hold();
+        self.look_round();
+        // Before anything is solved: a solve may carry its own node on to the
+        // frame's instant, and what it goes round would never have its push.
+        self.go_round(horizon);
+        self.flow_discs(horizon - self.time);
         let tasks = self.survey(horizon);
         let bytes = self.tree.detail_bytes();
         let plan = self.budget.plan(tasks, bytes);
@@ -2870,7 +2860,16 @@ impl World {
         let mut steps = 0u32;
         while self.tree.nodes[idx.get()].time < horizon && steps < allowance {
             let remaining = horizon - self.tree.nodes[idx.get()].time;
-            let h = if self.tree.nodes[idx.get()].unrest == 0.0 && self.at_rest(idx, remaining) { remaining } else { (self.node_dt(idx) / rate).min(remaining) };
+            let h = if self.tree.nodes[idx.get()].unrest == 0.0 && self.at_rest(idx, remaining) {
+                remaining
+            } else if let Some(step) = self.whole.get(&idx) {
+                // Taken up once for as many of its steps as are allowed.
+                let many = (remaining * rate / step).ceil().clamp(1.0, (allowance - steps) as f64);
+                steps += many as u32 - 1;
+                (many * step / rate).min(remaining)
+            } else {
+                (self.node_dt(idx) / rate).min(remaining)
+            };
             if !(h > 0.0) {
                 break;
             }
@@ -3001,7 +3000,7 @@ impl World {
     /// morphology mixes in infinite time (correctly — no amount of waiting
     /// rearranges wood back into a sample), so **no grown or built thing ever
     /// coarsened, ever**. Measured on a thirty-year oak: 2 232 bodies resident
-    /// for the life of the world, against 288 bytes of genome and event log
+    /// for the life of the world, against 288 bytes of its kind, its random value and event log
     /// that regenerate them exactly.
     ///
     /// Three refusals, and each is a different thing that cannot be rebuilt:
@@ -3013,7 +3012,7 @@ impl World {
     /// * **A topology with no morphology to regenerate it** — structure that
     ///   nothing can draw again.
     ///
-    /// Otherwise: a morphology regenerates its bodies from `(matter, genome,
+    /// Otherwise: a morphology regenerates its bodies from `(matter, seed,
     /// age, events)` and may collapse whenever nothing is watching, and
     /// everything else may collapse once it has had a mixing time to forget
     /// what put it there.
@@ -3160,6 +3159,10 @@ impl World {
     /// the conservation check reported no drift at all, because every
     /// individual step was conserving the energy the previous one had invented.
     pub fn node_dt(&self, idx: NodeIdx) -> f64 {
+        // All of it round one body: what the shortest orbit asks.
+        if let Some(dt) = self.whole.get(&idx) {
+            return *dt;
+        }
         let n = &self.tree.nodes[idx.get()];
         let parts = if n.bodies.is_empty() { n.spec.count } else { n.bodies.len() };
         let flow = n.bodies.iter().map(|b| b.vel.norm()).fold(0.0f64, f64::max);
@@ -3253,12 +3256,16 @@ impl World {
         // shares the pushes its planet's contents take (`take_wrench`), which
         // keeps it moving with them from where it was made: at their centre of
         // mass, at their velocity (`Tree::withdraw`).
+        //
+        // Nor what goes round it at a size where the solve is of things that touch: it touches
+        // nothing here, and is carried by its orbit (`rounds.rs`).
+        let clear = if matches!(solvers::for_tier(self.tree.nodes[idx.get()].tier), SolverKind::Hydro) { self.goers_in(idx) } else { Vec::new() };
         let fluid_slots: Vec<(usize, crate::state::Body)> = {
             let n = &self.tree.nodes[idx.get()];
             (0..n.bodies.len())
                 .filter(|&k| {
                     let c = n.child_of(k);
-                    !c.is_none() && self.tree.nodes[c.get()].alive && self.tree.nodes[c.get()].carries_fluid()
+                    clear.contains(&k) || !c.is_none() && self.tree.nodes[c.get()].alive && self.tree.nodes[c.get()].carries_fluid()
                 })
                 .map(|k| (k, n.bodies[k]))
                 .collect()
@@ -3266,7 +3273,11 @@ impl World {
         for &(k, _) in &fluid_slots {
             self.tree.nodes[idx.get()].bodies[k].mass = 0.0;
         }
-        let promoted: Vec<usize> = promoted.into_iter().filter(|k| !fluid_slots.iter().any(|(f, _)| f == k)).collect();
+        // What goes round the rest is carried by its orbit, and this solve is
+        // the rest's: it feels them, and gives them nothing (`rounds.rs`).
+        let goers = self.goers_in(idx);
+        let whole = self.whole.contains_key(&idx);
+        let promoted: Vec<usize> = promoted.into_iter().filter(|k| !fluid_slots.iter().any(|(f, _)| f == k) && !goers.contains(k)).collect();
         // **Solved as it is in space.** A node's contents are kept in its own
         // turning axes — the owner's decision in Phase 5, that a child's place
         // is in its parent's — and every solver is written for things as they
@@ -3330,12 +3341,19 @@ impl World {
         // Read before the bodies are borrowed, because the report below cannot
         // reach the node once they are. See the `SolverKind::Hydro` arm.
         let gas_law = self.tree.nodes[idx.get()].matter.gas_law_applies();
+        // Whether it is a gas whose temperature is one, and whether light gets out of it.
+        let gas_here = gas_law && tier == Tier::Planetary;
+        let thin = {
+            let m = &self.tree.nodes[idx.get()].matter;
+            solvers::hydro::sees_through(m.mass, m.radius, m.temperature, m.composition.metallicity())
+        };
         let stand_ins = self.tree.nodes[idx.get()]
             .children
             .iter()
             .filter(|c| !c.is_none())
             .count();
         let mut eos_suspect = false;
+        let mut pressed = false;
         // What each body answers to when squeezed, in the order of the node's
         // bodies: a stand-in for a promoted child answers with the child's own
         // matter, and everything else with the node's. `eos.rs`.
@@ -3493,6 +3511,9 @@ impl World {
         } else if rigid {
             // Nothing inside it to integrate, and the whole span covered.
             solvers::SolveReport { dt_used: dt, ..Default::default() }
+        } else if whole {
+            // One thing and what goes round it, none touching: whatever their size, only pull acts.
+            crate::rounds::whole(bodies, dt)
         } else {
             match solvers::for_tier(tier) {
             SolverKind::Gravity | SolverKind::GravityHydro => {
@@ -3504,7 +3525,56 @@ impl World {
                     // observer could resolve the difference.
                     quadrupole: tier >= Tier::Planetary,
                 };
-                solvers::gravity::step_leapfrog(bodies, dt, params)
+                // **What presses is decided by what a thing is** and not by how large
+                // the node is: the parcels of a gas press as far as they reach, which is by the
+                // size each was drawn with and not by how large the node has become since,
+                // or a ball drawing in would press at an ever shorter reach and fall
+                // through itself. A star and its worlds, each far from the others in its own
+                // size, are out of one another's reach.
+                let presses: Vec<bool> = bodies
+                    .iter()
+                    .enumerate()
+                    .map(|(k, b)| {
+                        gas_here
+                            && !stand_in.get(k).copied().unwrap_or(false)
+                            && matches!(b.kind, crate::state::BodyKind::GasParcel | crate::state::BodyKind::Super)
+                            && b.mass > 0.0
+                    })
+                    .collect();
+                let reach = {
+                    let (n, sum) = bodies.iter().zip(&presses).filter(|(_, p)| **p).fold((0usize, 0.0), |(n, s), (b, _)| (n + 1, s + b.radius));
+                    pressed = n > 1 && sum > 0.0;
+                    solvers::gas::REACH * sum / n.max(1) as f64
+                };
+                {
+                    let was = crate::rounds::rest(bodies, &goers);
+                    let report = if pressed {
+                        let h = reach;
+                        let flow = solvers::hydro::HydroParams { h, cooling: thin, ..Default::default() };
+                        // No finer a pull than the pressure can answer.
+                        // And where there are few, every pair by itself: a gas at rest on itself is
+                        // moved by its own books otherwise, a part in a thousand of its weight.
+                        let theta = if count <= 64 { 0.0 } else { params.theta };
+                        let pull = solvers::gravity::GravityParams { softening: h, theta, ..params };
+                        solvers::gas::step(bodies, dt, Some(pull), flow, &presses, MAX_SUBSTEPS)
+                    } else {
+                        solvers::gravity::step_leapfrog(bodies, dt, params)
+                    };
+                    // The even part of what the goers did to the rest is given
+                    // with their orbits: here is left what is uneven.
+                    if !goers.is_empty() && was.0 > 0.0 {
+                        let took = if report.dt_used > 0.0 { report.dt_used.min(dt) } else { dt };
+                        let now = crate::rounds::rest(bodies, &goers);
+                        let (dv, by) = (was.1 - now.1, was.2 + was.1.scale(took) - now.2);
+                        for (k, b) in bodies.iter_mut().enumerate() {
+                            if !goers.contains(&k) {
+                                b.vel += dv;
+                                b.pos += by;
+                            }
+                        }
+                    }
+                    report
+                }
             }
             SolverKind::Hydro => {
                 // **The equation of state, applied outside its validity, says
@@ -3632,6 +3702,7 @@ impl World {
                         None => radius / (count as f64).cbrt() * 1.2,
                     },
                     gravity: field,
+                    cooling: thin,
                     ..Default::default()
                 };
                 // Substep to what the Courant condition allows, for the same
@@ -3651,6 +3722,17 @@ impl World {
                 // that cannot afford the whole span covers the part it can
                 // integrate stably, reports it in `dt_used`, and lets the
                 // shortfall become lateness the scheduler can see.
+                //
+                // **Gas and nothing but gas is stepped as it is above ten kilometres**
+                // (`solvers::gas`): one law, whose weight is left out here because
+                // ten kilometres of a gas weigh nothing beside what they press with.
+                if walls.is_empty() && field == crate::math::Vec3::ZERO && eos.iter().all(|e| matches!(e, crate::eos::Eos::Gas)) {
+                    pressed = true;
+                    let own: Vec<f64> = bodies.iter().enumerate().filter(|(k, b)| !stand_in.get(*k).copied().unwrap_or(false) && b.radius > 0.0).map(|(_, b)| b.radius).collect();
+                    let params = if own.is_empty() || partitioned { params } else { solvers::hydro::HydroParams { h: solvers::gas::REACH * own.iter().sum::<f64>() / own.len() as f64, ..params } };
+                    let all = vec![true; bodies.len()];
+                    solvers::gas::step(bodies, dt, None, params, &all, MAX_SUBSTEPS)
+                } else {
                 let stable = solvers::hydro::courant_dt_with(bodies, params, 0.3, &eos, &walls).max(1e-30);
                 let wanted = (dt / stable).ceil();
                 let substeps = (wanted.clamp(1.0, MAX_SUBSTEPS as f64) as u32).max(1);
@@ -3674,6 +3756,7 @@ impl World {
                 }
                 total.dt_used = h * substeps as f64;
                 total
+                }
             }
             SolverKind::MolecularDynamics => {
                 let params = solvers::md::MdParams::default();
@@ -3717,10 +3800,10 @@ impl World {
             }
         };
 
-        // What the solve left out of balance, for contents held in a field —
-        // the only case where it is not zero at rest. See `Node::unrest`.
+        // What the solve left out of balance, for contents held in a field and for a gas
+        // that holds itself up: the cases where it is not zero at rest. See `Node::unrest`.
         self.tree.nodes[idx.get()].unrest =
-            if field != crate::math::Vec3::ZERO && report.unrest.is_finite() { report.unrest } else { 0.0 };
+            if (field != crate::math::Vec3::ZERO || pressed) && report.unrest.is_finite() { report.unrest } else { 0.0 };
 
         // Reported once the solver has let go of the bodies. See the
         // `SolverKind::Hydro` arm for what this means and why it is reported
@@ -3889,6 +3972,10 @@ impl World {
                         self.add_heat_to(anc, -(gained + taken));
                     }
                 }
+            } else if whole {
+                // The solve is the account of how they went.
+                let reached = self.tree.nodes[idx.get()].time + report.dt_used.min(dt) / rate;
+                self.tree.hand_back(idx, &before, Some(reached));
             } else {
                 self.tree.apply_body_forces(idx, &before);
                 self.buoy_children(idx, &pulls, &ambient, None);
@@ -4000,6 +4087,9 @@ impl World {
         let physical = self.time_rate_of(idx).physical();
         if let Some(c) = self.clocks.get_mut(&key) {
             c.proper_time += coordinate * physical;
+        }
+        if whole {
+            self.look_round_in(idx);
         }
         report
     }
@@ -4981,14 +5071,15 @@ impl World {
         let node = &mut self.tree.nodes[idx.get()];
         let morph = node.morphology.as_mut()?;
         let was = (morph.built, morph.progress);
-        let txn = morph.advance(dt, &env);
+        let mut txn = morph.advance(dt, &env);
         if txn.validate().is_err() {
             // A program that cannot balance its books does not get to run. This
             // is a bug in the program, not a condition to be smoothed over.
             self.rejected_growth_steps += 1;
             return None;
         }
-        let extent = morph.extent().max(1e-30);
+        // Nothing left standing leaves the ground it stood on, and no smaller a node.
+        let extent = if morph.height() > 0.0 { morph.extent().max(1e-30) } else { node.matter.radius };
         let stored = morph.stored_energy();
         let (morph_built, morph_progress) = (morph.built, morph.progress);
 
@@ -4997,9 +5088,23 @@ impl World {
         // number are all unchanged, and only the energy and entropy accounts
         // move. What crosses the boundary is energy, and it is booked.
         node.matter.chemical_energy = stored;
-        // Only the thermalised share stays. What was re-radiated has left the
-        // node, and adding it here would cook a forest in a season.
-        node.matter.internal_energy += txn.heat_released;
+        // Only the thermalised share warms it, and it gives that off again: what it holds over what it has at its surroundings'
+        // warmth falls as it radiates it, while more comes. Kept, it was 231 times all the heat a tree of forty years has, and
+        // was a temperature of a thousand kelvin the moment the tree was measured by what it held.
+        let m = &mut node.matter;
+        let had = m.internal_energy;
+        let over = m.internal_energy - m.thermal_energy();
+        let holds = m.heat_capacity();
+        let sheds = 4.0 * crate::state::stefan_boltzmann(extent, m.temperature) / m.temperature.max(1e-9);
+        if over >= 0.0 && holds > 0.0 && sheds > 0.0 {
+            let stays = (-sheds * dt / holds).exp();
+            m.internal_energy += over * (stays - 1.0) + txn.heat_released / dt * holds / sheds * (1.0 - stays);
+        } else {
+            m.internal_energy += txn.heat_released;
+        }
+        let stayed = m.internal_energy - had;
+        txn.energy_radiated += txn.heat_released - stayed;
+        txn.heat_released = stayed;
         node.matter.entropy += txn.entropy_local;
         node.matter.entropy_exported += txn.entropy_exported;
         node.matter.radius = extent;
@@ -5099,6 +5204,7 @@ impl World {
         field.apply(&st::weather::gravity(self.tree.gravity_at(idx)), &bodies, &topo);
 
         let (loads, indeterminate, iters) = st::analyse_with(&bodies, &topo, &field);
+        let whole = topo.clone();
         let failures = st::apply_failures(&bodies, &mut topo, &loads, &field);
 
         out.peak_utilisation = failures.peak_utilisation;
@@ -5139,21 +5245,34 @@ impl World {
             .collect();
         ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         let mut sites: Vec<u32> = ranked.into_iter().map(|(_, s)| s).collect();
-        sites.dedup();
+        let mut said = std::collections::HashSet::new();
+        sites.retain(|s| said.insert(*s));
         sites.truncate(NOTABLE_BREAKS);
 
-        // Everything that lost its support is now its own falling object.
-        if !failures.broken_members.is_empty() {
-            let cut = st::detach(&topo, &failures.broken_members);
+        // Everything that lost its support is now its own falling object. What was made of parts loses a part instead, below:
+        // that is a node where it is at once.
+        let assembled = self.tree.nodes[idx.get()].morphology.as_ref().is_some_and(|m| m.is_assembled());
+        if !failures.broken_members.is_empty() && !assembled {
+            // Cut where the log says, and nowhere else: a twig that is not named is drawn on what it was on still, be that the tree or
+            // the limb that fell with it.
+            let named: Vec<u32> = failures.broken_members.iter().copied().filter(|&m| sites.contains(&topo.site[m as usize])).collect();
+            let cut = st::detach(&whole, &named);
             for piece in &cut.pieces {
                 if self.falling.len() >= MAX_FALLING {
                     break;
                 }
-                if let Some(frag) = st::Fragment::new(&bodies, &topo, piece) {
+                if let Some(frag) = Fragment::new(&bodies, &whole, piece, None, ambient) {
                     out.detached_pieces += 1;
                     self.falling.push((idx, frag));
                 }
             }
+        }
+
+        // What bore it is as it was, and nothing is to be drawn again or kept as a change. A tree hit by a falling limb that broke
+        // nothing was thrown away and drawn again each time, and held to be one that could never be let go of.
+        if failures.broken_sites.is_empty() && failures.consumed_mass <= 0.0 {
+            self.tree.stats.damage_events += 1;
+            return out;
         }
 
         // **An assembled thing loses a part, not a fraction.** D15's break: the
@@ -5198,7 +5317,8 @@ impl World {
                     // The atoms stay in the node as combustion products, so mass
                     // and baryon number are untouched; only the energy moves.
                     node.matter.chemical_energy -= burn.energy_released;
-                    node.matter.internal_energy += burn.heat_released;
+                    // A bolt that burns a limb leaves what is round it warmer, and it is to say so.
+                    node.matter.add_heat(burn.heat_released);
                     node.matter.entropy += burn.entropy_local;
                     node.matter.entropy_exported += burn.entropy_exported;
                     out.energy_released = burn.energy_released;
@@ -5207,7 +5327,10 @@ impl World {
                 }
             }
             node.matter.chemical_energy = m.stored_energy();
-            node.matter.radius = m.extent().max(1e-30);
+            // With nothing left standing the node is still the ground it stood on, and no smaller.
+            if m.height() > 0.0 {
+                node.matter.radius = m.extent().max(1e-30);
+            }
         }
         // The structure it would generate has changed.
         node.bodies.clear();
@@ -5342,16 +5465,6 @@ impl World {
         // support forest towards its roots, and a branch still carrying its old
         // support index would be analysed as though the trunk were holding it
         // up — which is exactly what stopped being true.
-        let cut = st::detach(&topo, &members);
-        for piece in &cut.pieces {
-            if self.falling.len() >= MAX_FALLING {
-                break;
-            }
-            if let Some(frag) = st::Fragment::new(&bodies, &topo, piece) {
-                out.detached_pieces += 1;
-                self.falling.push((idx, frag));
-            }
-        }
         let mut ranked: Vec<(f64, u32)> = members
             .iter()
             .filter_map(|&m| {
@@ -5361,9 +5474,23 @@ impl World {
             .collect();
         ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         let mut sites: Vec<u32> = ranked.iter().map(|&(_, s)| s).collect();
-        sites.dedup();
+        let mut said = std::collections::HashSet::new();
+        sites.retain(|s| said.insert(*s));
         sites.truncate(NOTABLE_BREAKS);
-        let detached: f64 = ranked.iter().map(|&(m, _)| m).sum();
+        // Cut where the log says, as in `damage`.
+        let named: Vec<u32> = members.iter().copied().filter(|&m| sites.contains(&topo.site[m as usize])).collect();
+        let cut = st::detach(&topo, &named);
+        for piece in &cut.pieces {
+            if self.falling.len() >= MAX_FALLING {
+                break;
+            }
+            if let Some(frag) = Fragment::new(&bodies, &topo, piece, Some(ds), ambient) {
+                out.detached_pieces += 1;
+                self.falling.push((idx, frag));
+            }
+        }
+        // All that came away, and not only the members that broke.
+        let detached: f64 = cut.pieces.iter().flatten().map(|&m| bodies[m as usize].mass).sum();
 
         let structural_mass = self.tree.nodes[idx.get()]
             .morphology
@@ -5379,7 +5506,10 @@ impl World {
                 out.detached_mass = txn.mass_detached;
             }
             node.matter.chemical_energy = m.stored_energy();
-            node.matter.radius = m.extent().max(1e-30);
+            // With nothing left standing the node is still the ground it stood on, and no smaller.
+            if m.height() > 0.0 {
+                node.matter.radius = m.extent().max(1e-30);
+            }
         }
         node.bodies.clear();
         node.topology = None;
@@ -5396,12 +5526,17 @@ impl World {
     }
 
     /// Pieces currently falling from a node.
-    pub fn falling(&self) -> &[(NodeIdx, crate::solvers::structure::Fragment)] {
+    pub fn falling(&self) -> &[(NodeIdx, Fragment)] {
         &self.falling
     }
 
     /// Advance every falling piece, and hand what they hit to the structures
-    /// they hit it with.
+    /// they hit it with, in air that is still.
+    pub fn drop_fragments(&mut self, dt: f64) -> FallReport {
+        self.drop_fragments_in(dt, &[])
+    }
+
+    /// Advance every falling piece in a wind.
     ///
     /// This is what makes a break more than a bookkeeping entry. A limb that
     /// comes away is re-rooted into its own object — its old support index
@@ -5410,157 +5545,74 @@ impl World {
     /// mechanism vocabulary, so what happens next is the same stress
     /// calculation that decides everything else, and a limb heavy enough to
     /// break what it lands on produces another falling limb.
-    pub fn drop_fragments(&mut self, dt: f64) -> FallReport {
-        use crate::solvers::frame::Dof;
+    pub fn drop_fragments_in(&mut self, dt: f64, weather: &[crate::solvers::structure::Mechanism]) -> FallReport {
+        use crate::solvers::fall::Standing;
         use crate::solvers::structure as st;
         let mut report = FallReport::default();
         if self.falling.is_empty() || dt <= 0.0 {
             return report;
         }
+        let mut nodes: Vec<NodeIdx> = self.falling.iter().map(|(n, _)| *n).collect();
+        nodes.sort_unstable_by_key(|n| n.get());
+        nodes.dedup();
 
-        // What the debris is falling onto has to exist. `damage` clears a
-        // node's detail when it breaks something, so without this the
-        // collision test runs against nothing and every piece falls through
-        // the tree it came off.
-        let nodes: Vec<NodeIdx> = {
-            let mut v: Vec<NodeIdx> = self.falling.iter().map(|(n, _)| *n).collect();
-            v.sort_unstable_by_key(|n| n.get());
-            v.dedup();
-            v
-        };
-        let mut struck: HashMap<usize, (Vec<crate::state::Body>, crate::topology::Topology)> =
-            HashMap::new();
-        // The field each of them is actually falling in, derived from what they
-        // are inside rather than assumed. `PLAY.md` D6: the constant goes, and g
-        // comes from the mass and radius of the thing underneath. Gathered here
-        // because the loop below holds `self.falling` mutably.
-        let mut field: HashMap<usize, crate::math::Vec3> = HashMap::new();
-        for node in nodes {
-            let bodies = self.tree.refine(node).to_vec();
-            if let Some(topo) = self.tree.nodes[node.get()].topology.clone() {
-                struck.insert(node.get(), (bodies, topo));
-            }
-            field.insert(node.get(), self.tree.gravity_at(node));
-        }
-
-        // What else a piece falling out of each node could reach. `docs/PLAY.md`
-        // Phase 1 asks for "a branch lands on the next tree", and until this a
-        // piece could strike only the structure it came off: `struck` was keyed
-        // by the falling piece's own node and nothing else was tested. Measured,
-        // on two trees 8 m apart whose crowns overlap by two metres — radius
-        // 10.4 and 10.5 — nine limbs came off one in a gale, made 225 contacts
-        // and struck 160 members, every one of them in the tree they fell from.
-        //
-        // The candidates are the node's siblings, which is where D3's adjacency
-        // index earns its place: the parent already knows what is next to what,
-        // and a sibling with a topology is a thing that can be landed on. Each
-        // carries the offset into the falling piece's frame, so the geometry is
-        // compared in one frame rather than two.
-        //
-        // Index 0 is always the node itself, which is what makes the ground
-        // test — a property of one structure — stay attached to the right one.
-        let mut targets: HashMap<usize, Vec<(NodeIdx, crate::math::Vec3)>> = HashMap::new();
-        for node in self.falling.iter().map(|(n, _)| *n).collect::<Vec<_>>() {
-            if targets.contains_key(&node.get()) {
-                continue;
-            }
-            let mut list = vec![(node, crate::math::Vec3::ZERO)];
+        // What a piece falling out of each node could reach: that node first, and those beside it that hold a structure
+        // (`docs/PLAY.md` Phase 1, "a branch lands on the next tree"), each with how far off it stands. A node with
+        // nothing left standing is still there, for the ground is under its foot.
+        let mut reached: HashMap<usize, Vec<(NodeIdx, Vec3)>> = HashMap::new();
+        for &node in &nodes {
+            let mut list = vec![(node, Vec3::ZERO)];
             let parent = self.tree.nodes[node.get()].parent;
             if !parent.is_none() {
                 let nb = self.tree.neighbourhood(parent);
                 let reach = nb.reach();
-                if let Some(near) = nb.near(self.tree.nodes[node.get()].motion.offset, reach) {
-                    for occ in near {
-                        let crate::neighbourhood::Occupant::Child(c) = occ else { continue };
-                        if c == node || c.is_none() || !self.tree.nodes[c.get()].alive {
-                            continue;
-                        }
-                        if self.tree.nodes[c.get()].topology.is_none()
-                            && self.tree.nodes[c.get()].morphology.is_none()
-                        {
-                            continue;
-                        }
-                        // Where the neighbour sits, seen from the falling
-                        // piece's frame.
-                        let offset = self.tree.separation(node, crate::math::Vec3::ZERO, c, crate::math::Vec3::ZERO);
-                        list.push((c, offset.value));
+                for occ in nb.near(self.tree.nodes[node.get()].motion.offset, reach).into_iter().flatten() {
+                    let crate::neighbourhood::Occupant::Child(c) = occ else { continue };
+                    if c == node || c.is_none() || !self.tree.nodes[c.get()].alive || self.tree.nodes[c.get()].morphology.is_none() {
+                        continue;
                     }
+                    list.push((c, self.tree.separation(node, Vec3::ZERO, c, Vec3::ZERO).value));
                 }
             }
-            for (c, _) in list.iter().skip(1).map(|(c, o)| (*c, *o)).collect::<Vec<_>>() {
-                let bodies = self.tree.refine(c).to_vec();
-                if let Some(topo) = self.tree.nodes[c.get()].topology.clone() {
-                    struck.insert(c.get(), (bodies, topo));
-                }
+            reached.insert(node.get(), list);
+        }
+        let mut drawn: HashMap<usize, (crate::topology::Topology, f64)> = HashMap::new();
+        for &(c, _) in reached.values().flatten() {
+            if !drawn.contains_key(&c.get()) {
+                // `damage` clears a node's detail when it breaks something.
+                self.tree.refine(c);
+                let n = &self.tree.nodes[c.get()];
+                drawn.insert(c.get(), (n.topology.clone().unwrap_or_default(), n.matter.temperature));
             }
-            targets.insert(node.get(), list);
+        }
+        // From foot to foot, for that is what a piece is placed by. What was made of parts, and what fell and lies there is, is
+        // where its parts say it is.
+        for (from, list) in reached.iter_mut() {
+            let stood = self.foot_from_node(NodeIdx(*from as u32));
+            for (c, apart) in list.iter_mut() {
+                let m = self.tree.nodes[c.get()].morphology.as_ref();
+                *apart += if m.is_some_and(|m| m.is_assembled()) { crate::solvers::fall::foot_of(&drawn[&c.get()].0) } else { self.foot_from_node(*c) };
+                *apart = *apart - stood;
+            }
         }
 
-        let mut strikes: Vec<(NodeIdx, u32, crate::math::Vec3)> = Vec::new();
-        for (node, frag) in self.falling.iter_mut() {
-            frag.age += dt;
-            let n = frag.dynamics.dynamics.frame.joints.len();
-            let mut load = vec![Dof::default(); n];
-            // A piece falls in the field of whatever it is inside: Earth's
-            // surface on Earth, a sixth of it on a moon, and essentially nothing
-            // adrift between stars. It used to be 9.80665 m/s^2 down the
-            // structure's own negative z, everywhere.
-            let g = field.get(&node.get()).copied().unwrap_or(crate::math::Vec3::ZERO);
-            for i in 0..n {
-                let m = frag.dynamics.dynamics.frame.lumped[i].t.z;
-                load[i].t = g.scale(m);
-            }
-            let rep = frag.dynamics.dynamics.step(&load, dt);
-            report.broken_while_falling += rep.broken.len();
-
-            let candidates = targets.get(&node.get()).cloned().unwrap_or_default();
-            let mut contacts = Vec::new();
-            for (k, (target, offset)) in candidates.iter().enumerate() {
-                match struck.get(&target.get()) {
-                    Some((bodies, topo)) => contacts.extend(frag.contacts_on(
-                        bodies,
-                        topo,
-                        ground_of(topo),
-                        k as u32,
-                        *offset,
-                    )),
-                    None if k == 0 => contacts.extend(frag.contacts_on(
-                        &[],
-                        &crate::topology::Topology::default(),
-                        0.0,
-                        0,
-                        crate::math::Vec3::ZERO,
-                    )),
-                    None => {}
+        let mut strikes: HashMap<usize, (NodeIdx, Vec<st::Mechanism>)> = HashMap::new();
+        for &node in &nodes {
+            // A piece falls in the field of whatever it is inside: Earth's surface on Earth, a sixth of it on a moon, and
+            // essentially nothing adrift between stars.
+            let g = self.tree.gravity_at(node);
+            let near = &reached[&node.get()];
+            let standing: Vec<Standing> = near.iter().map(|(c, apart)| { let (t, k) = &drawn[&c.get()]; Standing::new(t, *apart, *k) }).collect();
+            for (_, frag) in self.falling.iter_mut().filter(|(n, _)| *n == node) {
+                let fell = frag.step(g, weather, &standing, dt);
+                report.contacts += fell.contacts;
+                for g in fell.gave {
+                    // What a struck member has to bear is the hardest it was pushed.
+                    let hit = near[g.target as usize].0;
+                    strikes.entry(hit.get()).or_insert_with(|| (hit, Vec::new())).1.push(st::Mechanism::PointImpulse { at: g.member, impulse: g.force });
+                    report.largest_impulse = report.largest_impulse.max(g.impulse.norm());
+                    report.struck_members += 1;
                 }
-            }
-            report.contacts += contacts.len();
-            // Derived, not chosen. This was `0.15` with the comment "Wood on
-            // wood: it does not bounce", which is true at the speed it was
-            // tuned at and less true at every other one — the same two pieces
-            // of timber return a third of the approach at a walking pace and a
-            // seventh of it at twenty metres a second. `docs/PLAY.md` D3 is
-            // partly about this constant.
-            //
-            // The speed is the fastest of the contacts rather than the mean:
-            // `resolve` takes one restitution for the whole set, and it is the
-            // hardest contact that decides whether the piece bounces or stays.
-            let closing = contacts
-                .iter()
-                .map(|c| c.closing.abs())
-                .fold(0.0f64, f64::max);
-            let mine = crate::neighbourhood::Resilience::of(&frag.topo.material);
-            let theirs = struck
-                .get(&node.get())
-                .map(|(_, t)| crate::neighbourhood::Resilience::of(&t.material))
-                .unwrap_or(mine);
-            let e = crate::neighbourhood::restitution(&mine, &theirs, closing);
-            for (target, member, impulse) in frag.resolve(&contacts, e) {
-                let hit = candidates
-                    .get(target as usize)
-                    .map(|(n, _)| *n)
-                    .unwrap_or(*node);
-                strikes.push((hit, member, impulse));
             }
         }
 
@@ -5569,24 +5621,7 @@ impl World {
         // structure to answer for them one at a time is both wrong — each
         // answer regenerates the structure and renumbers the members the next
         // impulse was aimed at — and unaffordable, at ninety contacts a step.
-        //
-        // An impulse is also not a force. The mechanism takes a force, and what
-        // a struck member feels is the impulse spread over the step it arrived
-        // in: at fifty steps a second that is fifty times what handing the
-        // impulse over unconverted would suggest, and it is the difference
-        // between a limb that breaks what it lands on and one that settles into
-        // it without a sound.
-        let mut by_node: HashMap<usize, (NodeIdx, Vec<st::Mechanism>)> = HashMap::new();
-        for (node, member, impulse) in strikes {
-            let entry = by_node.entry(node.get()).or_insert_with(|| (node, Vec::new()));
-            entry.1.push(st::Mechanism::PointImpulse {
-                at: member,
-                impulse: impulse.scale(1.0 / dt),
-            });
-            report.largest_impulse = report.largest_impulse.max(impulse.norm());
-            report.struck_members += 1;
-        }
-        let mut ordered: Vec<(usize, (NodeIdx, Vec<st::Mechanism>))> = by_node.into_iter().collect();
+        let mut ordered: Vec<(usize, (NodeIdx, Vec<st::Mechanism>))> = strikes.into_iter().collect();
         ordered.sort_by_key(|(k, _)| *k);
         for (_, (node, mechanisms)) in ordered {
             let out = self.damage(node, &mechanisms);
@@ -5595,16 +5630,96 @@ impl World {
             report.secondary_mass += out.detached_mass;
         }
 
-        // Pieces that have landed and stopped stop being simulated: a branch
-        // lying on the ground is litter, and the node already accounts for its
-        // mass. Keeping it would spend a frame budget on something that has
-        // finished happening.
-        let before = self.falling.len();
-        self.falling
-            .retain(|(_, f)| !f.at_rest() && f.age < MAX_FALL_SECONDS);
-        report.settled = before - self.falling.len();
+        // What has come to rest is a thing of its own, where it lies.
+        let (settled, falling) = std::mem::take(&mut self.falling).into_iter().partition(|(_, f)| f.at_rest());
+        self.falling = falling;
+        for (node, piece) in settled {
+            self.lay_down(node, &piece);
+            // Its drawing held what came off; whoever looks at it is to find it drawn.
+            self.tree.refine(node);
+            report.settled += 1;
+        }
         report.still_falling = self.falling.len();
         report
+    }
+
+    /// A piece that has come to rest becomes a node beside what it fell from, made of its parts as they lie, and what it fell from
+    /// holds that much less.
+    ///
+    /// *The owner's axiom:* everything is a node or a body. It used to be in neither, on a list of its own for twelve seconds
+    /// and then gone, with its wood still counted in the tree it had left.
+    fn lay_down(&mut self, from: NodeIdx, piece: &Fragment) -> NodeIdx {
+        let parts = piece.parts();
+        if parts.is_empty() {
+            return NodeIdx::NONE;
+        }
+        let n = &self.tree.nodes[from.get()];
+        let turn = n.motion.orientation;
+        let body = Body {
+            pos: n.motion.offset + self.foot_from_node(from) + turn.rotate(piece.at),
+            vel: n.motion.velocity,
+            mass: parts.mass(),
+            radius: parts.extent(),
+            orientation: turn,
+            kind: crate::state::BodyKind::Grain,
+            ..Body::default()
+        };
+        let (spec, program) = (n.spec, n.morphology.as_ref().map_or(crate::morph::Program::Tree, |m| m.program));
+        let child = self.tree.part_from(from, body, SampleSpec { count: parts.len(), ..spec });
+        if !child.is_none() {
+            let grown = self.tree.nodes[from.get()].morphology.as_ref();
+            let shed = grown.and_then(|m| m.foliage(piece.topo.whole));
+            let m = self.tree.assemble(child, program, parts);
+            if let Some(shed) = shed {
+                (m.seed, m.shed) = (shed.seed, Some(shed));
+            }
+            self.tree.record_edit(child);
+            self.identify(child);
+            self.disturb(child);
+        }
+        child
+    }
+
+    /// The leaves on a plant as it is drawn, no more than some `most` of them, where its shoots are if `placed` says otherwise than its
+    /// drawing. See [`crate::dna::Foliage`].
+    pub fn leaves(&self, idx: NodeIdx, most: usize, placed: Option<&[(Vec3, Vec3)]>) -> Vec<crate::dna::Leaf> {
+        let n = &self.tree.nodes[idx.get()];
+        let (Some(m), Some(t)) = (n.morphology.as_ref(), n.topology.as_ref()) else { return Vec::new() };
+        let Some(f) = m.foliage(t.whole) else { return Vec::new() };
+        let wood = (0..t.support.len()).filter(|&k| t.joints[k].radius > 0.0);
+        f.on(
+            wood.map(|k| {
+                let (a, b) = placed.and_then(|p| p.get(k)).copied().unwrap_or((t.base[k], t.tip[k]));
+                (t.site[k], a, b)
+            }),
+            most,
+        )
+    }
+
+    /// The leaves on the pieces that are falling, each with the node it fell from.
+    pub fn leaves_falling(&self, most: usize) -> Vec<(NodeIdx, Vec<crate::dna::Leaf>)> {
+        let of = |(node, piece): &(NodeIdx, Fragment)| {
+            let f = self.tree.nodes[node.get()].morphology.as_ref()?.foliage(piece.topo.whole)?;
+            Some((*node, piece.leaves(&f, most)))
+        };
+        self.falling.iter().filter_map(of).collect()
+    }
+
+    /// From a node to the foot of what stands in it, in the axes of what the node is in.
+    pub fn foot_from_node(&self, idx: NodeIdx) -> Vec3 {
+        let n = &self.tree.nodes[idx.get()];
+        n.morphology.as_ref().filter(|m| m.has_foot()).map_or(Vec3::ZERO, |m| n.motion.orientation.rotate(m.stands()))
+    }
+
+    /// What has come off the structures of a node and lies there.
+    pub fn lying(&self, within: NodeIdx) -> Vec<NodeIdx> {
+        let made = |c: &NodeIdx| !c.is_none() && self.tree.nodes[c.get()].morphology.as_ref().is_some_and(|m| m.is_assembled());
+        self.tree.nodes[within.get()].children.iter().copied().filter(made).collect()
+    }
+
+    /// Stop what stands from swaying, as when it has grown: what falls goes on falling.
+    pub fn stop_swaying(&mut self) {
+        self.shaking.clear();
     }
 
     /// Stop integrating everything, releasing the dynamic state.
@@ -5628,16 +5743,32 @@ impl World {
     /// all from under it. That is day and night, and the seasons, and none of them is written down anywhere.
     pub fn starlight(&self, idx: NodeIdx) -> f64 {
         let ground = self.stands_on(idx);
-        let mut star = match ground {
-            Some(p) => self.tree.nodes[p.get()].parent,
-            None => self.tree.nodes[self.tree.nodes[idx.get()].parent.get()].parent,
-        };
+        // What shines: everything above but its own parent, whose light is counted apart,
+        // and what goes beside any of them in a system of stars and worlds, where the
+        // star is one of those and holds none of them.
+        let mut stars = Vec::new();
+        let mut below = ground.unwrap_or(idx);
+        let mut up = self.tree.nodes[below.get()].parent;
+        while !up.is_none() {
+            let n = &self.tree.nodes[up.get()];
+            if ground.is_some() || below != idx {
+                stars.push(up);
+            }
+            if n.tier <= crate::units::Tier::Stellar {
+                // Everything warm shines. What gives less than a ten-thousandth of the brightest beside it is left
+                // out, or a thousand rocks would each be lit by a thousand.
+                let shines = |c: NodeIdx| if c.is_none() || c == below || !self.tree.nodes[c.get()].alive { 0.0 } else { self.tree.nodes[c.get()].matter.luminosity };
+                let most = n.children.iter().map(|c| shines(*c)).fold(0.0, f64::max);
+                stars.extend(n.children.iter().copied().filter(|c| shines(*c) > 1e-4 * most));
+            }
+            (below, up) = (up, n.parent);
+        }
         let mut light = 0.0;
-        while !star.is_none() {
+        for star in stars {
             let s = &self.tree.nodes[star.get()].matter;
             let (shines, r) = (s.luminosity, s.radius);
             if shines > 0.0 && r > 0.0 {
-                let to = self.tree.offset_from(star, idx, crate::math::Vec3::ZERO).value.scale(-1.0);
+                let to = self.tree.separation(star, crate::math::Vec3::ZERO, idx, crate::math::Vec3::ZERO).value.scale(-1.0);
                 let far = to.norm().max(r);
                 let bare = shines / (4.0 * std::f64::consts::PI * far * far);
                 // How hot its surface is by what it sends out, for a star's own temperature is that of its inside.
@@ -5657,7 +5788,6 @@ impl World {
                         }
                     };
             }
-            star = self.tree.nodes[star.get()].parent;
         }
         light
     }
@@ -7280,7 +7410,7 @@ impl World {
         // Its free bodies, and its sea and its air, which go with the ground
         // they are on.
         let goes_with = |c: NodeIdx| {
-            !c.is_none() && self.tree.nodes[c.get()].alive && (self.tree.nodes[c.get()].ocean.is_some() || self.tree.nodes[c.get()].atmosphere.is_some())
+            !c.is_none() && self.tree.nodes[c.get()].alive && (self.tree.nodes[c.get()].ocean.is_some() || self.tree.nodes[c.get()].atmosphere.is_some() || self.tree.nodes[c.get()].disc.is_some())
         };
         let (takers, mass): (Vec<(usize, f64, Vec3)>, f64) = {
             let n = &self.tree.nodes[idx.get()];
@@ -8280,6 +8410,16 @@ impl World {
     /// behind by every move, and the symptom would be a thrown object arriving
     /// without its chemistry. Add the line with the table.
     pub fn reparent(&mut self, node: NodeIdx, new_parent: NodeIdx) -> bool {
+        // Where all goes round one body, the contents are solved as seldom as that
+        // asks. What comes or goes finds them where it is itself, or the time
+        // between would be solved again with it, or never.
+        if let Some((now, old)) = self.tree.nodes.get(node.get()).map(|n| (n.carried, n.parent)) {
+            for side in [old, new_parent] {
+                if self.whole.contains_key(&side) {
+                    self.advance_to(side, now, MAX_SUBSTEPS);
+                }
+            }
+        }
         let Some(moved) = self.tree.reparent(node, new_parent) else {
             return false;
         };
@@ -8478,6 +8618,10 @@ impl World {
         if turn == Vec3::ZERO {
             return false;
         }
+        // A gas goes about in its molecules and not in its parcels, and counts by them,
+        // unless its own gravity holds it: then it turns as one, as Jupiter does.
+        let heat: f64 = n.bodies.iter().map(|b| b.internal_energy.max(0.0)).sum();
+        let loose = n.matter.gas_law_applies() && -n.matter.gravitational_binding < heat;
         let (mut mass, mut ordered, mut random) = (0.0f64, 0.0f64, 0.0f64);
         for (k, b) in n.bodies.iter().enumerate() {
             if !(b.mass > 0.0) || !n.child_of(k).is_none() {
@@ -8486,6 +8630,9 @@ impl World {
             mass += b.mass;
             ordered += b.mass * turn.cross(b.pos).norm2();
             random += b.mass * b.vel.norm2();
+            if loose {
+                random += 2.0 * b.internal_energy.max(0.0);
+            }
         }
         mass > 0.0 && ordered > random
     }

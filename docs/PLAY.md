@@ -5755,6 +5755,14 @@ the start of the phase, ahead of the renderer**. In order:
      experiment mode"), which does the same work each frame on any machine. *To be settled when it is built:* what becomes of
      the energy in a substance whose rule changes under it, which has to stay in the
      books.
+     **A metal's own resistance is derived and no share of its stiffness** (*the
+     owner, 2026-12-31: "the strength should be axiom derived, whereas that 1/100th
+     is an approximation that needs to be overridden"*). `Material::yield_stress`
+     says `G/100` for every metal. The engine's own slip box, one half of the
+     crystal slid over the other, says it for each, and takes the place of the
+     share as each metal's box is solved: copper and bronze first, iron with E12.
+     What still stands on `G/100` till then is an approximation to be got rid of,
+     and not a law. How many slip lines hammering has made is Phase 12's.
      **Where two grains meet is part of the metals' strength** (*the owner to Bell,
      2026-12-31: "For metals, a simple repeating box may be insufficient. We may
      need to figure out how the forces work where two grains meet, so we may need a
@@ -6057,6 +6065,15 @@ the start of the phase, ahead of the renderer**. In order:
    - **The solar system is a node, and what it holds are nodes:** the star, each world,
      each rock large enough to matter to its neighbours, followed by itself, and the
      parts of the disc. The star is one of them and not what holds the others.
+   - **What is a place in the world is a node, and is saved as one** (*the owner to
+     Pebble, the same day: "Make sure those regions are synonymous with nodes. They
+     need to use the same object structure, for the eventual back end databases"*): one
+     record for all, and nothing beside the tree with a store of its own. A ring's or a
+     sector's gas and dust are part of its node's record, as a sea and an air are.
+   - **However small it is, it can go round something** (*the owner, the same: "Please ensure
+     that small objects can be allowed to orbit, as things like cubesats are quite
+     small"*). A node that holds a heavy thing and a light one is never measured smaller
+     than what is in it, or the light one is dropped from its orbit, as a rock of 20 m was.
    - **The disc's parts are sectors of rings.** A sector goes round with its ring, so
      what it holds moves alike and it is about as long as it is wide: a ball round it
      is mostly full, where one round a ring is hollow, and what the engine asks of
@@ -6178,10 +6195,113 @@ the start of the phase, ahead of the renderer**. In order:
    - **Gas gathering on a core** as fast as it can cool: giants. It asks what gas takes
      up of light, the optics law, which is in Phase 7 and is wanted here.
    - **Its end:** what the star takes and what its light drives off.
+   *What a region says of its gas and dust is a function over it, and not one number*
+   (*the owner to Pebble, 2026-12-31: "could it be stored as a continuous function of
+   density across the regions volume? Should be more accurate than just a simple count,
+   and local relative velocity could be stored that way too"*): a level and its slopes
+   outward and round for the density of the gas and of each size of grain, and for how each
+   goes against a round orbit, the whole kept exactly and none below nothing. Up and
+   down follows from settling. One speed at a place is right for grains the gas holds;
+   where streams cross, things are followed as bodies.
+   *Decided* (*the owner, 2026-12-31, on `docs/GAS.md`*):
+   - **The magnetism is derived too** ("Yes to the magnetism"), after the plain gas
+     works: the field that threads the disc is stated at the start as the gas's mass
+     is, and what it does follows. No number for the stirring is stated.
+   - **Drag on rocks larger than some 10 cm** goes by the measured number, 0.44, "for now,
+     until we replace it". The engine's own flow past a ball is to replace it.
+   - **How warm the gas is** goes by a grain's own shadow, a stand-in for the optics
+     law, which is to replace it.
+   - **Neither of those two may stand in the final planet**: "note that as a limit before
+     we can publish the final planet". Both are replaced, and the world made again
+     with what replaces them, before the last video goes out. What is run till then
+     says on it that they are in it.
    *Held against:* closed forms where there are any (a layer's thickness, a grain's
    drift, a ring that spreads), and then real young discs: how long their gas lasts and
    how it thins with distance. *Order:* after items 14 and 15, whose nodes it lives in.
    *Until then* the disc runs of rocks alone are practice.
+
+21. **One law for a gas, at every size.** *The owner, 2026-12-31: "These gas rules
+   should be fairly universal, so I'm not sure why it works in one frame of reference
+   and not another."* It did not: the engine chooses what it works out by how large a
+   region is (`solvers::for_tier`). Up to 10 km gas has its pressure and not its own
+   weight; from there to a planet's orbit it had its weight and no pressure, though
+   `PHYSICS.md`'s table says both; and a gas cut into pieces gave them all its heat as
+   motion, which was then all that held it up. *Measured:* a ball of gas of 1e27 kg and
+   2e8 m that should stand still was 3.2 times its size in eight of its own times as
+   64 pieces and 5.9 times as 512.
+   *To be:* what presses is decided by what a thing is, heat and room, and not by the
+   size of the node it is in; the pieces keep their heat as heat; weight and pressure are stepped
+   together. *Held against:* a ball that should stand still stands, pressure that pushes
+   out no more than it is given, one gas in a small node and a large one answering alike.
+   *Order:* now, by December; giants (item 20) stand on it.
+   *Done the same day* (`solvers::gas`, `Matter::is_pressing_gas`, `sampler::parcels_press`,
+   `tests/gas.rs`): the ball stands, 0.66 to 0.97 of its size over the run with its energy
+   kept to some 0.3 per cent; the same gas in a node of 5 km and one of 15 answers alike to
+   1 per cent. What nobody described counts as a gas, so rock that is meant as rock is to
+   say so. The rocket's test passes on however little of a frame it is given.
+
+22. **What makes a kind of plant: its DNA.** *The owner to the video session, 2026-12-31:*
+   "Essentially we need something like dna that controls how a plant behaves. Obviously we
+   cannot simulate the dna of every plant and animal in a galaxy, but a simplified
+   instruction set should suffice, with a random seed stored within each promoted tree to
+   give it distinctiveness. This random seed would interact with the 'dna' in the Program to
+   give the plant a fixed outcome." And: "I think broad concepts apply to every plant, such
+   as a leaf cell, and a trunk cell, but the way each type of plant grows would depend on a
+   set of rules about where leaves grow and when etc. leaves would need to be on the tree as
+   it grows"; "the surrounding also have an effect. The values that are derived already, I.e.
+   lean, twist etc, should be values that are output by the dna from the single random value.
+   So only a single random value is required to be stored"; "write the DNA by hand for now".
+   *So:* the kind's DNA, once for the kind; one random value, kept with each plant (and not
+   worked out again from its address, which changes when it moves); and what it stands in and
+   has been through. The three together are the plant, the same every time, and a drought or
+   a shade still reaches it. A kind is data and no new variant of `Program` (D11). That a kind's
+   DNA is written by hand is the owner's exception to "derived, never tabulated", **for now**.
+   *The first version, for the video of the tree:* one kind of tree. Its DNA says how a
+   shoot forks, how much thinner and shorter what comes of it is, how it is turned from the one before,
+   between which bounds lean, twist, spread and slenderness are drawn from the one value,
+   and where leaves stand: on the outermost shoots at every age, so that wood they
+   have grown past is bare, how many to a shoot, how each is turned from the last, how long and
+   how wide. The eight numbers kept with a tree today go. A leaf goes with its limb. Seen from
+   far off, fewer and larger leaves of the same area stand for those not drawn.
+   *Not yet:* what leaves weigh, the light and wind they take, and seasons ("Grow and break
+   only for this video").
+   *Built, 1 January 2027* (`src/dna.rs`, `Morphology::seed`, `tests/dna.rs`): the first version as
+   above. Leaves are not bodies and are not kept, but come of the shoots there are each time they are
+   asked for. A thirty-year tree adds some 380 bytes to a save. A tree has forked as often as it ever will, eight
+   times, by the time it weighs two kilograms, so that wood it has grown past is bare in its
+   first year only.
+
+*The owner, 2027-01-01, on four faults found in the night's work: "Put the four on the plan."*
+
+23. **What grows stands where it was planted.** A structure is drawn about its centre of mass and its
+   node is that centre, so as a tree grows taller its foot goes down into the ground, and when it
+   loses its top what is left jumps. The pages put it right for themselves (`solvers::fall::foot_of`);
+   the program does not. *To be:* the foot stays and the node moves, whenever what it holds is drawn
+   otherwise than before: growing, breaking, being cut. *Held against:* a tree grown forty years and
+   then broken, whose foot has not moved; its weight, its motion and a save as they were. *Order:*
+   first of the four, before trees are filmed on the planet.
+   *Done 1 January 2027* (`Morphology::foot`, `Tree::stand`; `tests/fragments.rs`): the foot is kept with
+   what stands, and its node is moved whenever it is drawn otherwise. What it is built for is the field at
+   its foot, which does not move with it, so that it comes out of a save as it was to the last bit. 12 bytes
+   more in a save; format 36.
+
+24. **The wind on what stands is less near the ground.** A standing tree is pushed as hard at its foot as at
+   its top, and a piece of it that has fallen is not: that goes by the log-law the sea and the seabed
+   have (`ocean.rs`). One law for both. *It will change* in what wind a tree breaks, and where: the
+   push is higher up. *Order:* after 23.
+
+25. **What stops a log.** Nothing takes anything from a thing that rolls, so a round log on level
+   ground goes on for ever; one that has crept for five seconds is taken to lie still
+   (`fall::CREEP_SECONDS`), which is a rule and not a law. *What it is:* the ground gives under it and is
+   pushed up before it, by how hard the ground is and how heavy the log. The law is brought to the
+   owner before it is built. *Order:* after 24.
+
+26. **What holds a solid of molecules is what is between them.** `Material::of` counts all the bonds of a
+   substance as holding its solid, those inside each molecule too: ice comes out at 144 GPa and
+   2.6 J/m^2, where measured ice is some 9 and 0.1. Found by Pebble. *To be:* the energy it takes to part
+   the molecules from each other, for what is made of molecules; for quartz, iron and a salt, which
+   are bonds throughout, nothing changes. *Held against:* ice, and then what else of molecules has been
+   measured. *Order:* before the grains of the disc are icy (item 20).
 
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
@@ -6595,6 +6715,11 @@ and alloys, which are to give iron its melting point and its strength. *Moved he
 needs iron's second crystal or its trapped carbon. What they need of the list above: smelting ore with charcoal, casting, hot metal giving way, and **working it
 cold**, which is how a bronze edge is hardened and so comes before iron's laws and not after. One law is theirs and not yet named: **what tin does in copper**, which
 makes it melt lower and hold harder than either by itself.
+
+**Hammering is lines in the crystal, and they are to be counted here** (*the owner, 2026-12-31: "Add those hammered slip lines over with the blacksmithing, it
+shouldn't matter much until then"*). A metal gives way along lines where one half of a crystal has slid a step over the other; working it cold makes more of them, they
+stand in one another's way, and it is harder; warming it lets them go. The engine keeps no number for how many there are. Till this phase E11's strength law
+takes the least there can be, one line across a grain.
 
 *Done when*, for the smith's part: the owner's to state when the phase starts.
 
