@@ -1,2 +1,20 @@
 water: by itself -76.3310701358 hartree, waves 2291 5314 5465 K, turned onto itself in 2 ways
 the crystal given: holds 15.469 kcal/mol a molecule as it was given a box
+at rest: holds 15.632 kcal/mol a molecule (7866 K); 0.9819 g/cm3, sides 8.347 14.457 13.630 bohr; stiffness 17.82 GPa; nearest atoms 3.21 bohr; hardest pull left 2.0e-4
+  by pbe-df1 at the same places: 16.993
+  by df1 at the same places: 12.413
+  by cx at the same places: 15.679
+  by df2 at the same places: 13.853
+  by rev-df2 at the same places: 15.632
+  by optb88 at the same places: 16.002
+  by optb86b at the same places: 16.176
+a gap of 8.47 A: 0.2542 J/m2 of face, parted as it was
+  by pbe-df1: 0.2818
+  by df1: 0.2316
+  by cx: 0.2668
+  by df2: 0.2355
+  by rev-df2: 0.2542
+  by optb88: 0.2730
+  by optb86b: 0.2729
+a gap of 0.53 A: 0.0715 J/m2 of face, parted as it was
+a gap of 1.06 A: 0.1469 J/m2 of face, parted as it was
