@@ -49,7 +49,7 @@ some eight minutes each moved ammonia by 9 K shows how thin the far threes are.
 | coupled clusters' mean | 3.1 | 3.3 | six times the groups | 115 |
 | trimmed clusters against whole ones | 9.7 | 10.7 | every near pair whole (24), ten more far and ten more near threes whole (40) | 65 |
 | too few functions in the coupled clusters | 8.9 | 7.6 | the larger functions' change taken off as a correction and not only counted as an error, on every pair | 10; what is left, perhaps 3 K, wants a larger basis still |
-| past CCSD(T): **a guess**, a third of the triples | 8.6 | 11.4 | **a program this project does not have** (triples in full, and quadruples), on a few small pairs | a week or two of writing; the hours not known |
+| past CCSD(T): **a guess**, a third of the triples | 8.6 | 11.4 | **a program this project does not have** (triples in full, and quadruples), on a few small pairs | its method, days and hours: `exact-solver.md` |
 | the molecule by itself | 0.8 | 5.4 | ammonia's own shape in a larger basis | a few |
 
 **For the owner:** some 500 hours, which is six machines for three and a half days, would bring water to some 9 K and ammonia to 12 and no nearer: the fifth row alone is most of that. The
