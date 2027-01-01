@@ -15,3 +15,5 @@ cell r56 | 1e-4 0.1 0.01 200,24,16 apart:0.3@half relativistic | atoms 4 ways 8 
   -0.06755542 0.01965701 -0.12506374
   0.00009220 0.00123943 -0.00331940
   -0.00066940 -0.00436483 0.00370574
+cell f52 | 1e-4 0.1 0.01 200,24,16 4,4,1@half relativistic denser apart:0.15@0.5 | atoms 1 ways 8 free -6180.93389951 cold -6180.92997082 heat 0.007857 fermi 0.09879 settled true full 3 coarse 13 left 3.8e-8 functions 264 kept 264 592 s 1.3 GB forces | denser waves 122 free -6180.93327602 cold -6180.93014128 heat 0.006269 fermi 0.09668
+  0.00000000 0.00000000 -0.00000000
