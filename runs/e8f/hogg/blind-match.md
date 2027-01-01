@@ -48,7 +48,8 @@ some eight minutes each moved ammonia by 9 K shows how thin the far threes are.
 | groups drawn, and the simulations | 4.7 K | 3.6 K | some ten times the groups for the functionals, the two basis steps with them | 300 |
 | coupled clusters' mean | 3.1 | 3.3 | six times the groups | 115 |
 | trimmed clusters against whole ones | 9.7 | 10.7 | every near pair whole (24), ten more far and ten more near threes whole (40) | 65 |
-| too few functions in the coupled clusters | 8.9 | 7.6 | the larger functions' change taken off as a correction and not only counted as an error, on every pair | 10; what is left, perhaps 3 K, wants a larger basis still |
+| too few functions in the coupled clusters | 8.9 | 7.6 | the larger functions' change taken off as a correction and not only counted as an error, on every pair | 10; what is left, perhaps 3 K, wants a larger basis still: some 25 more to 1 or 2 K, `crease.md` |
+| MP2 of the pairs carried past its largest functions: **left out of both counts**, put in later | 1.2 | 0.8 | with the row above, `crease.md` | |
 | past CCSD(T): **a guess**, a third of the triples | 8.6 | 11.4 | **a program this project does not have** (triples in full, and quadruples), on a few small pairs | its method, days and hours: `exact-solver.md` |
 | the molecule by itself | 0.8 | 5.4 | ammonia's own shape in a larger basis | a few |
 
