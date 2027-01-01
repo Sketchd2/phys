@@ -129,7 +129,7 @@ pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_
                 return None;
             }
             let (q, dq_dn, dq_dg2) = q0_and_slopes(*n, g[0] * g[0] + g[1] * g[1] + g[2] * g[2], z_ab);
-            Some(Point { at, r: wrapped(*r, cell.lengths), wn, n: *n, q, dq_dn, dq_dg2 })
+            Some(Point { at, r: wrapped(*r, cell), wn, n: *n, q, dq_dn, dq_dg2 })
         })
         .collect();
     // The kept points in the cell, neighbours next to one another, and every image that
@@ -140,11 +140,11 @@ pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_
     let fade = far.map(|f| f.fade());
     let cutoff = far.map_or(cutoff, |f| f.cutoff);
     let mut among = Columns::default();
-    whole_blocks(&points.iter().map(|p| p.r).collect::<Vec<_>>(), cell.lengths, fade.as_ref().map_or(cutoff, |f| f.to), |r, i| match i {
+    whole_blocks(&points.iter().map(|p| p.r).collect::<Vec<_>>(), cell, fade.as_ref().map_or(cutoff, |f| f.to), |r, i| match i {
         Some(i) => among.push(r, points[i].wn, points[i].q),
         None => among.push(r, 0.0, 1.0),
     });
-    let volume: f64 = cell.lengths.iter().product();
+    let volume = cell.volume();
     let spread = 4.0 * std::f64::consts::PI / (3.0 * volume * cutoff.powi(3));
     let rows_of: Vec<RowPoint> = points.iter().map(|p| RowPoint { r: p.r, wn: p.wn, q: p.q }).collect();
     lap(&format!("  {} rows and {} columns listed, q from {:.3}", points.len(), among.wn.len(), points.iter().map(|p| p.q).fold(f64::INFINITY, f64::min)));
@@ -152,7 +152,7 @@ pub fn nonlocal_in_box(cell: &Cell, grid: &Grid, density: &[(f64, [f64; 3])], z_
         (Some(spec), Some(fade)) => {
             let mut near = row_engine().near_rows(&rows_of, &among, fade, table, with_c);
             lap("  the double sum, near");
-            for (row, more) in near.iter_mut().zip(far_rows(&rows_of, cell.lengths, fade, table, spec, with_c)) {
+            for (row, more) in near.iter_mut().zip(far_rows(&rows_of, cell, fade, table, spec, with_c)) {
                 row.a += more.a;
                 row.b += more.b;
                 row.c.iter_mut().zip(more.c).for_each(|(x, y)| *x += y);
@@ -218,7 +218,7 @@ impl BoxNonlocalGrid {
         let mut f = nonlocal_in_box(cell, &self.grid, dens, spec.z_ab, spec.floor, super::super::vdw::kernel_table(), CUTOFF, spec.far.as_ref(), with_c);
         if spec.smooth {
             let mut lap = laps();
-            take_kink_off(&mut f, &self.grid, dens, spec.z_ab, spec.floor, Some((cell.lengths, CUTOFF)), Some(&FarSpec::default()), with_c);
+            take_kink_off(&mut f, &self.grid, dens, spec.z_ab, spec.floor, Some((cell, CUTOFF)), Some(&FarSpec::default()), with_c);
             lap("  taking the kink off");
         }
         f

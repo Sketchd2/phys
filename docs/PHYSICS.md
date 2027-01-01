@@ -96,19 +96,26 @@ measurement finer than that.
 
 Every claim below is a passing assertion in `tests/solvers.rs`.
 
-### Gravity — Barnes-Hut with retardation
+### Gravity — Barnes-Hut with relativity's first order
 
-Sources are evaluated at their retarded position. The naive version of this idea
-is famously wrong: aberrating the position alone produces a tangential force
-that does net work on a bound orbit and unbinds it — Laplace's objection to
-finite-speed gravity. The physical field of a uniformly moving source points at
-its *instantaneous* position; the retardation is cancelled by the
-velocity-dependent part of the field, and what survives is the gravitomagnetic
-term proportional to relative radial velocity.
+A pull travels at the speed of light, and it does not follow that a body is
+pulled towards where the other one was. The field of a moving mass points, to
+order v/c, at where the mass is *now*; in general relativity nothing of the
+lateness is left at that order (Laplace's objection to finite-speed gravity,
+resolved). What is left is of order (v/c)²: Einstein, Infeld and Hoffmann's
+equation for two bodies of any two masses, `gravity::relativity`, used at the
+Planetary tier.
+
+*Changed 2026-12-31.* The step kept a term of order v/c along the line of sight,
+and its (v/c)² term had the wrong sign and lacked a part. On Mercury's orbit the
+first added 9.1 × 10⁻⁵ of the energy and 2.1 × 10⁻⁴ of stretch at every turn, and the
+second turned it by 14 arc seconds a century.
 
 | Test | Result |
 |---|---|
-| Earth–Sun, 50 orbits, retarded | dE/E = 3.1 × 10⁻⁸, dL/L = 2.1 × 10⁻¹⁴, radius drift 5.3 × 10⁻⁶ |
+| Mercury's orbit turns, arc seconds a century | 42.98 (general relativity: 42.98); the same for two alike with the same sum of masses |
+| Stretch relativity adds to it, a turn | 4 × 10⁻¹⁵ |
+| Sun and Earth's mass, 50 orbits, stretch 0 / 0.21 / 0.6 | dE/E = 6 × 10⁻¹⁵ / 2 × 10⁻¹¹ / 2 × 10⁻¹⁰ |
 | Leapfrog convergence order | error ratio 4.0 per halving (second order, confirmed) |
 
 Leapfrog rather than a higher-order non-symplectic scheme on purpose: a

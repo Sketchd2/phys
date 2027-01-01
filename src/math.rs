@@ -338,6 +338,18 @@ impl Quat {
         Quat { w: half.cos(), v: axis.scale(half.sin() / n) }
     }
 
+    /// The shortest turn that brings one direction to another.
+    pub fn between(from: Vec3, to: Vec3) -> Quat {
+        let (a, b) = (from.unit(), to.unit());
+        let w = 1.0 + a.dot(b);
+        if w > 1e-12 {
+            return Quat { w, v: a.cross(b) }.unit();
+        }
+        // Straight back: about anything across it.
+        let aside = if a.x.abs() < 0.8 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) };
+        Quat { w: 0.0, v: a.cross(aside).unit() }
+    }
+
     /// The rotation an angular velocity produces in `dt` seconds. Exact for
     /// constant `omega`, which is what a rigid body has between torques.
     pub fn from_rate(omega: Vec3, dt: f64) -> Quat {

@@ -106,7 +106,7 @@ fn key_from(b: &[u8]) -> Result<PathKey> {
 /// Refused, not migrated. There is no migration while the project is pre-alpha
 /// and `PostgresStore::reset` is the whole answer: drop the tables and rebuild
 /// the world.
-pub const SCHEMA_VERSION: i32 = 8;
+pub const SCHEMA_VERSION: i32 = 9;
 
 pub const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -125,6 +125,7 @@ CREATE TABLE IF NOT EXISTS world (
     time_throttle  double precision NOT NULL,
     paced_to       bigint           NOT NULL,
     pace_fixed     boolean          NOT NULL,
+    stated_us      double precision,
     labour_rate    double precision NOT NULL,
     rejected       bigint           NOT NULL,
     next_entity    bigint           NOT NULL,
@@ -325,8 +326,8 @@ impl PostgresStore {
             .execute(
                 "INSERT INTO world (id, format, world_seed, root, instant, pace, time_rate,
                                     time_throttle, paced_to, pace_fixed, labour_rate, rejected,
-                                    next_entity, tree_stats)
-                 VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                                    next_entity, tree_stats, stated_us)
+                 VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
                  ON CONFLICT (id) DO UPDATE SET
                     format = EXCLUDED.format, world_seed = EXCLUDED.world_seed,
                     root = EXCLUDED.root, instant = EXCLUDED.instant, pace = EXCLUDED.pace,
@@ -334,7 +335,7 @@ impl PostgresStore {
                     paced_to = EXCLUDED.paced_to, pace_fixed = EXCLUDED.pace_fixed,
                     labour_rate = EXCLUDED.labour_rate,
                     rejected = EXCLUDED.rejected, next_entity = EXCLUDED.next_entity,
-                    tree_stats = EXCLUDED.tree_stats",
+                    tree_stats = EXCLUDED.tree_stats, stated_us = EXCLUDED.stated_us",
                 &[
                     &(crate::wire::FORMAT_VERSION as i32),
                     &v.tree.world_seed.to_be_bytes().to_vec(),
@@ -349,6 +350,7 @@ impl PostgresStore {
                     &(v.rejected_growth_steps as i64),
                     &(v.next_entity as i64),
                     &stats.finish(),
+                    &v.stated_us,
                 ],
             )
             .map_err(db)?;
@@ -792,6 +794,7 @@ fn load_impl(store: &mut PostgresStore) -> Result<Snapshot> {
             } else {
                 crate::engine::PaceMode::Follow
             },
+        stated_us: world.get("stated_us"),
         labour_rate: world.get("labour_rate"),
         rejected_growth_steps: world.get::<_, i64>("rejected") as u64,
         environments,

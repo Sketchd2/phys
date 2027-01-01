@@ -79,6 +79,11 @@ const SURFACE_G: phys::math::Vec3 = phys::math::Vec3 { x: 0.0, y: 0.0, z: -9.806
 
 fn tree(mass: f64) -> (Matter, Morphology) {
     let mut m = Morphology::new(Program::Tree, 0xACE, 0x1234, 0);
+    // One in the middle of its kind for how slender it is and how it spreads: what is asked below is asked of trees, and a slender
+    // one of 900 kg loses limbs in a storm that a stout one stands in.
+    let middling = |seed: &u64| [0, 4].iter().all(|&d| (phys::dna::draws(*seed)[d] - 0.5).abs() < 0.02);
+    m.seed = (0..).find(middling).unwrap();
+    m.regenerate(&phys::morph::Environment::default(), &Program::Tree.material());
     m.built = mass;
     m.age = 40.0 * YEAR;
     let mut matter = Matter::neutral(mass, m.extent(), 291.0, Composition::organic());

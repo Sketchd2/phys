@@ -263,6 +263,8 @@ fn a_bubble_is_lifted_by_setting_it_back_to_one() {
 fn a_bubble_makes_a_node_proportionately_late() {
     let mut w = a_world();
     let d = deep(&mut w);
+    // Once solved, so that its pull and its pressure have been weighed: till then it is due at once.
+    w.step_frame(20_000.0);
     let horizon = w.tree.nodes[d.get()].last_solved + 1.0;
 
     let plain = w.lateness(d, horizon);
@@ -524,7 +526,6 @@ fn round_trip(tier: Tier) -> (f64, f64) {
             let params = phys::solvers::gravity::GravityParams {
                 theta: 0.5,
                 softening: radius / (count as f64).cbrt() * 0.3,
-                retarded: true,
                 post_newtonian: tier == Tier::Planetary,
                 quadrupole: tier >= Tier::Planetary,
             };
