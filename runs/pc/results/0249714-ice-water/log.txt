@@ -429,3 +429,12 @@ wavep047z: -610.8476443869 in 2 steps, 192 s
 gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
 gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
 gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
+wavep048z: -610.8477763410 in 2 steps, 198 s
+wavep049z: -610.8474153532 in 2 steps, 196 s
+wavep050z: -610.8477622224 in 2 steps, 197 s
+wavep051z: -610.8475264624 in 2 steps, 196 s
+wavep052z: -610.8476947199 in 2 steps, 197 s
+wavep053z: -610.8477536860 in 2 steps, 195 s
+gpu images (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu matrices of changes (f32, NVIDIA GeForce RTX 2060 via Vulkan)
+gpu forces (f64, NVIDIA GeForce RTX 2060 via Vulkan: forces, whole densities and matrices)
