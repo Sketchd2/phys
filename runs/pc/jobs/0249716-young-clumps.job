@@ -1,5 +1,5 @@
 # Which clumps of dust stick, bounce or break, and into what. 14 hours.
-commit d6fdcc1b70c38820d6d6a515b0b1e13d3be0bcbe
+commit 2c953af029e8f2407c8af61ea79b734029ccff1d
 program young_clumps
 arg OUT
 arg 14

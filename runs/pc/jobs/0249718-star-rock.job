@@ -1,5 +1,5 @@
 # What rock condenses as (runs/e8f/heavy/star/README.md): the crystals of two magnesium silicates, silica and magnesium oxide. 5 to 8 hours a round till nothing lower is found.
-commit d6fdcc1b70c38820d6d6a515b0b1e13d3be0bcbe
+commit 2c953af029e8f2407c8af61ea79b734029ccff1d
 program crystal_rounds
 env UNITS 12,12,14,8,8,8,8;12,14,8,8,8;14,8,8;12,8
 env ROOM 45,140
