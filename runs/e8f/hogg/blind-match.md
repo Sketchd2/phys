@@ -26,6 +26,35 @@
 
 **What is the owner's:** five decisions at the end of section 6, each with my recommendation; the first is the list in section 1 of what counts as outside influence.
 
+## Stage 1 counted, twice (1 January 2027)
+
+Boiling point foretold at one atmosphere. The measured ones are used here for judging and nowhere else.
+
+| | water | ammonia | blind? |
+|---|---|---|---|
+| first count, as it came out (`stage1/count-*.txt`) | 389.5 +- 13.2 K | 272.7 +- 23.2 K | yes |
+| **second, by the mended rule** (`count2-*.txt`) | **358.8 +- 16.7 K** | **235.4 +- 18.8 K** | the mend was written before it was counted, but after the first had been seen to be too high |
+| with two cheap halves that were missing (`count3-*.txt`) | 363.7 +- 16.9 K | 244.6 +- 19.2 K | no: run after the second had been held against the measured |
+| measured | 373.1 | 239.8 | |
+
+**What it says.** The second lies 14 K too low for water and 4 K too low for ammonia, both within the error it states of itself; the first missed by 16 and 33, both
+outside. The goal is 3 K and the error to match, and this is **five times short of it**. Before the count I had reckoned 365 and 246. That two cheap solves of
+some eight minutes each moved ammonia by 9 K shows how thin the far threes are.
+
+**What each part of the error costs, and what would bring the whole to 3 K** (every part then has to come to some 1.3 K). Hours are of a machine with four cores, reckoned from what stage 1 took and not tried.
+
+| part | water | ammonia | what it takes | hours |
+|---|---|---|---|---|
+| groups drawn, and the simulations | 4.7 K | 3.6 K | some ten times the groups for the functionals, the two basis steps with them | 300 |
+| coupled clusters' mean | 3.1 | 3.3 | six times the groups | 115 |
+| trimmed clusters against whole ones | 9.7 | 10.7 | every near pair whole (24), ten more far and ten more near threes whole (40) | 65 |
+| too few functions in the coupled clusters | 8.9 | 7.6 | the larger functions' change taken off as a correction and not only counted as an error, on every pair | 10; what is left, perhaps 3 K, wants a larger basis still |
+| past CCSD(T): **a guess**, a third of the triples | 8.6 | 11.4 | **a program this project does not have** (triples in full, and quadruples), on a few small pairs | a week or two of writing; the hours not known |
+| the molecule by itself | 0.8 | 5.4 | ammonia's own shape in a larger basis | a few |
+
+**For the owner:** some 500 hours, which is six machines for three and a half days, would bring water to some 9 K and ammonia to 12 and no nearer: the fifth row alone is most of that. The
+cheapest next step is rows 3 and 4 (75 hours: from 17 and 19 K to some 11 and 14). To say 3 K honestly the fifth row has to be measured and not guessed. Nothing of this is begun; it waits, with stages 2 and 3, for their word.
+
 ## The rule, written down before any energy of it was seen
 
 Whoever wrote this had read `cheaper.md` and so knew which functional lands where on both boiling points. So the trial is blind by its

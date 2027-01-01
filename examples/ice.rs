@@ -313,6 +313,7 @@ impl Ice {
 pub fn run(args: Vec<String>) {
     let [given, out, solver @ ..] = &args[..] else { panic!("ice MOLECULE.txt OUT SOLVER [ARGUMENT..]") };
     std::fs::create_dir_all(format!("{out}/solved")).expect("a directory");
+    // `FROM=3 STARTS=9` are nine starts after the first three.
     let setting = |name: &str, or: usize| std::env::var(name).map_or(or, |v| v.parse().expect("a count"));
     let text = std::fs::read_to_string(given).unwrap_or_else(|e| panic!("{given}: {e}"));
     let (mut molecule, mut begun) = (None, None);
@@ -385,7 +386,7 @@ pub fn run(args: Vec<String>) {
         (Ice { at: x, ..ice }, s, h)
     } else {
         let mut found: Vec<(Ice, Said, Matrix)> = Vec::new();
-        for n in 0..setting("STARTS", 3) {
+        for n in setting("FROM", 0)..setting("FROM", 0) + setting("STARTS", 3) {
             let mut stream = Stream::at(20270101, n as u128, 0, Purpose::Structure);
             // Balls in a cube's corners and its faces' middles.
             let seats: [V; 4] = [[0.0; 3], [0.5, 0.5, 0.0], [0.0, 0.5, 0.5], [0.5, 0.0, 0.5]];
@@ -405,11 +406,11 @@ pub fn run(args: Vec<String>) {
             }
             let put = |edge: f64| Ice { sides: [edge; 3], at: turned.iter().enumerate().map(|(i, x)| std::array::from_fn(|k| x[k] + edge * seats[i / atoms][k])).collect(), atoms };
             let mut edge = 30.0;
-            while put(edge).nearest() > 5.5 {
+            while put(edge).nearest() > 6.3 {
                 edge *= 0.99;
             }
             let mut least: Option<(f64, f64)> = None;
-            for k in 0..9 {
+            for k in 0..12 {
                 let ice = put(edge * 0.95f64.powi(k));
                 let Some(s) = electrons.ask(&[(format!("push{n}-{k}z"), ice.sides, ice.at.clone())]).remove(0) else { break };
                 if least.is_some_and(|l| s.energy > l.0) {
@@ -461,6 +462,10 @@ pub fn run(args: Vec<String>) {
         let to = sizes[low].0.sized((room / sizes[low].0.room()).cbrt());
         let (x, s, h) = electrons.rest("rest", to.sides, &to.at, sizes[low].2.clone(), 40, 3e-4).expect("the crystal at rest");
         (ice, now, learned) = (Ice { at: x, ..to }, s, h);
+    } else {
+        // What follows is then of no crystal at rest, and is said to be.
+        (ice, now, learned) = sizes.swap_remove(low);
+        say("NO SIZE FOUND between two that hold less: what follows is of the last one tried".into());
     }
     let n = ice.molecules();
     let grams = mass.iter().sum::<f64>() / AMU * phys::units::AMU * 1e3 * n as f64 / (ice.room() * (BOHR * 100.0).powi(3));
@@ -492,8 +497,11 @@ pub fn run(args: Vec<String>) {
     }
     let joules = |e: f64| (e - layers as f64 * now.energy) / (2.0 * area) * HARTREE / (BOHR * BOHR);
     let wide = |g: f64| [ice.sides[0], ice.sides[1], layers as f64 * ice.sides[2] + g];
+    // The gaps and what they cost, to take the steepest rise from: two faces' cost over how far they were moved.
+    let mut parted: Vec<(f64, f64)> = vec![(0.0, 0.0)];
     for g in [16.0, 1.0, 2.0, 4.0, 8.0] {
         let Some(s) = electrons.ask(&[(format!("face{g:02.0}z"), wide(g), slab.clone())]).remove(0) else { continue };
+        parted.push((g, joules(s.energy)));
         say(format!("a gap of {:.2} A: {:.4} J/m2 of face, parted as it was", g * BOHR * 1e10, joules(s.energy)));
         for ((who, _), (b, c)) in s.others.iter().zip(s.others.iter().map(|x| x.1).zip(now.others.iter().map(|x| x.1))) {
             if g == 16.0 {
@@ -501,6 +509,9 @@ pub fn run(args: Vec<String>) {
             }
         }
     }
+    parted.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let pull = parted.windows(2).map(|p| 2.0 * (p[1].1 - p[0].1) / ((p[1].0 - p[0].0) * BOHR)).fold(0.0f64, f64::max);
+    say(format!("the hardest pull as two faces part: {:.2} GPa", pull * 1e-9));
     let many = Ice { sides: wide(16.0), at: slab.clone(), atoms };
     if let Some((_, s, _)) = electrons.rest("bare", many.sides, &many.at, first(&many), 6, 1e-3) {
         say(format!("a face left to settle: {:.4} J/m2", joules(s.energy)));
@@ -560,4 +571,53 @@ fn onto(own: &[V], x: &[V]) -> [V; 3] {
 #[allow(dead_code)]
 fn main() {
     run(std::env::args().skip(1).collect());
+}
+
+/// `cargo test --example ice`.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Water 2, ammonia 3, methane 12, a bent molecule of three kinds 1 way; a straight one 2 if its ends are alike and 1 if not.
+    #[test]
+    fn a_molecule_is_turned_onto_itself_in_as_many_ways_as_it_has() {
+        let r = 1.19;
+        let methane = [[0.0; 3], [r, r, r], [r, -r, -r], [-r, r, -r], [-r, -r, r]];
+        assert_eq!(alike(&[6, 1, 1, 1, 1], &methane), 12);
+        let c = |k: f64| (k * 2.0943951).cos() * 1.8;
+        let n = |k: f64| (k * 2.0943951).sin() * 1.8;
+        assert_eq!(alike(&[7, 1, 1, 1], &[[0.0, 0.0, 0.7], [c(0.0), n(0.0), 0.0], [c(1.0), n(1.0), 0.0], [c(2.0), n(2.0), 0.0]]), 3);
+        assert_eq!(alike(&[8, 1, 1], &[[0.0; 3], [1.8, 0.0, 0.0], [-0.45, 1.743, 0.0]]), 2);
+        assert_eq!(alike(&[6, 8, 8], &[[0.0; 3], [0.0, 0.0, 2.2], [0.0, 0.0, -2.2]]), 2);
+        assert_eq!(alike(&[6, 8], &[[0.0; 3], [0.0, 0.0, 2.1]]), 1);
+    }
+
+    /// A step that turns a molecule by half a right angle, as a straight line, leaves every length within it as it was.
+    #[test]
+    fn a_molecule_that_is_turned_is_not_stretched() {
+        let at = [[3.0, 1.0, 0.0], [4.8, 1.0, 0.0], [2.55, 2.743, 0.4]];
+        let middle: V = std::array::from_fn(|k| at.iter().map(|x| x[k]).sum::<f64>() / 3.0);
+        let step: Vec<f64> = at.iter().flat_map(|x| cross([0.3, 0.5, 0.5], off(*x, middle))).collect();
+        let to = carried(&at, &step, 3);
+        for (i, j) in [(0, 1), (0, 2), (1, 2)] {
+            assert!((far(to[i], to[j]) - far(at[i], at[j])).abs() < 1e-9);
+        }
+        assert!(far(to[1], at[1]) > 0.3);
+    }
+
+    /// A spring of known strength between two atoms swings as it should, and a wave's free energy is that of its steps summed.
+    #[test]
+    fn waves_and_their_free_energy() {
+        let (k, m) = (0.5, [12.0 * AMU, 16.0 * AMU]);
+        let mut h = Matrix::zeros(6);
+        for (i, j, v) in [(2, 2, k), (5, 5, k), (2, 5, -k), (5, 2, -k)] {
+            h.a[i * 6 + j] = v;
+        }
+        let w = waves(&h, &m)[5];
+        let by_hand = (k * (1.0 / m[0] + 1.0 / m[1])).sqrt() / K_B;
+        assert!((w / by_hand - 1.0).abs() < 1e-9);
+        let (w, t) = (200.0, 150.0);
+        let sum: f64 = (0..200).map(|n| (-(n as f64 + 0.5) * w / t).exp()).sum();
+        assert!((swing(w, t) + t * sum.ln()).abs() < 1e-9);
+    }
 }

@@ -3,7 +3,7 @@
 //! `phys-substance` is tried on before a day of the electrons is given to it.
 //!
 //! ```sh
-//! cargo run --release --example stand_in -- BOXES.txt OUT ID...      # STAND_IN=water.surface,A.large
+//! cargo run --release --example stand_in -- BOXES.txt OUT ID...      # STAND_IN=water.surface[,A.large]
 //! ```
 use phys::learned::large::Large;
 use phys::learned::teach::arrangements;
@@ -14,8 +14,9 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let read = |f: &str| std::fs::read_to_string(f).unwrap_or_else(|e| panic!("{f}: {e}"));
     let given = std::env::var("STAND_IN").expect("STAND_IN=SURFACE,LARGE");
-    let (surface, large) = given.split_once(',').expect("a surface and a large network");
-    let (surface, large) = (Surface::read(&read(surface)).expect("a surface"), Large::read(&read(large)).expect("a network"));
+    // A surface by itself answers with its own small network.
+    let (surface, large) = given.split_once(',').map_or((&given[..], None), |(s, l)| (s, Some(l)));
+    let (surface, large) = (Surface::read(&read(surface)).expect("a surface"), large.map(|l| Large::read(&read(l)).expect("a network")));
     std::fs::create_dir_all(&a[1]).expect("a directory for the results");
     let atoms = surface.own.atoms;
     for (id, x) in arrangements(&surface, &read(&a[0])).expect("arrangements") {
@@ -25,7 +26,7 @@ fn main() {
         }
         // A molecule by itself is its own energy: the network was only taught to say nothing of it.
         let alone = x.at.len() == atoms;
-        let (between, charges) = (large.answer(&x), surface.charges.answer(&x));
+        let (between, charges) = (large.as_ref().map_or_else(|| surface.network.answer(&x), |l| l.answer(&x)), surface.charges.answer(&x));
         let mut energy = if alone { 0.0 } else { between.energy } + charges.energy;
         let mut forces = charges.forces;
         if !alone {
