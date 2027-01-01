@@ -51,7 +51,7 @@ VISITS = [('m0', 12), ('m1', 5), ('m2', 5), ('h191', 8.5), ('m3', 4.5), ('m4', 1
 SPOTS = []; t = M0
 for (n, d), w in zip(VISITS, ('A miss.', 'Another miss.', 'Another.', 'Then they graze, and both get away.', 'Miss.', 'This time it’s so close that they scrape,\nand the small one is pulled out to twice as long as it is wide.', 'Miss.', 'And miss.')):
     row = ROWS[191] if n == 'h191' else TWO[int(n[1])]
-    SPOTS.append((t, t + d, n, row, '')); SAY.append((t + (.9 if n != 'm0' else 8.9), t + d - .4, w)); t += d
+    SPOTS.append((t, t + d, n, row, '')); SAY.append((t + (.9 if n != 'm0' else 9.6), t + d - .4, w)); t += d
 assert abs(t - T['misses'][1]) < 2, t - T['misses'][1]
 SPOTS += [(T['open'][0], T['open'][1], 'h203', None, ''), (T['big'][0] + 4.2, T['big'][1], 'h203', ROWS[203], ''), (T['second'][1] - 13, T['second'][1], 'h255', ROWS[255], '')]
 SHOW = [(T['ahead'][0] + 26, T['ahead'][0] + 30.4, 64, 'a graze'), (T['ahead'][0] + 30.6, T['ahead'][0] + 37, 81, 'in pieces')]  # held up larger
