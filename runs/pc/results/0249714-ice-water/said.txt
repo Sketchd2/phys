@@ -18,3 +18,6 @@ a gap of 8.47 A: 0.2542 J/m2 of face, parted as it was
   by optb86b: 0.2729
 a gap of 0.53 A: 0.0715 J/m2 of face, parted as it was
 a gap of 1.06 A: 0.1469 J/m2 of face, parted as it was
+a gap of 2.12 A: 0.2177 J/m2 of face, parted as it was
+a gap of 4.23 A: 0.2487 J/m2 of face, parted as it was
+the hardest pull as two faces part: 2.85 GPa
