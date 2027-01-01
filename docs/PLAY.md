@@ -6271,6 +6271,34 @@ the start of the phase, ahead of the renderer**. In order:
    times, by the time it weighs two kilograms, so that wood it has grown past is bare in its
    first year only.
 
+*The owner, 2027-01-01, on four faults found in the night's work: "Put the four on the plan."*
+
+23. **What grows stands where it was planted.** A structure is drawn about its centre of mass and its
+   node is that centre, so as a tree grows taller its foot goes down into the ground, and when it
+   loses its top what is left jumps. The pages put it right for themselves (`solvers::fall::foot_of`);
+   the program does not. *To be:* the foot stays and the node moves, whenever what it holds is drawn
+   otherwise than before: growing, breaking, being cut. *Held against:* a tree grown forty years and
+   then broken, whose foot has not moved; its weight, its motion and a save as they were. *Order:*
+   first of the four, before trees are filmed on the planet.
+
+24. **The wind on what stands is less near the ground.** A standing tree is pushed as hard at its foot as at
+   its top, and a piece of it that has fallen is not: that goes by the log-law the sea and the seabed
+   have (`ocean.rs`). One law for both. *It will change* in what wind a tree breaks, and where: the
+   push is higher up. *Order:* after 23.
+
+25. **What stops a log.** Nothing takes anything from a thing that rolls, so a round log on level
+   ground goes on for ever; one that has crept for five seconds is taken to lie still
+   (`fall::CREEP_SECONDS`), which is a rule and not a law. *What it is:* the ground gives under it and is
+   pushed up before it, by how hard the ground is and how heavy the log. The law is brought to the
+   owner before it is built. *Order:* after 24.
+
+26. **What holds a solid of molecules is what is between them.** `Material::of` counts all the bonds of a
+   substance as holding its solid, those inside each molecule too: ice comes out at 144 GPa and
+   2.6 J/m^2, where measured ice is some 9 and 0.1. Found by Pebble. *To be:* the energy it takes to part
+   the molecules from each other, for what is made of molecules; for quartz, iron and a salt, which
+   are bonds throughout, nothing changes. *Held against:* ice, and then what else of molecules has been
+   measured. *Order:* before the grains of the disc are icy (item 20).
+
 Four test scenarios were recalibrated because they named a water *mass* where
 they meant a *volume* (bucket 250 -> 150 kg and 600 -> 360, a pour 382 ->
 229), and one tree node was given room (900 -> 1100 kg); each is in its commit.
