@@ -100,7 +100,8 @@ def draw(cv,t,say=True):
     x=see(X); v=v*sm((x[1]-60)/60) if v>.5 else v
     if v>.5: pn=D.paint(D.INK,Style=skia.Paint.kStroke_Style,StrokeWidth=3); pn.setAlphaf(float((v-.5)*2)); cv.drawCircle(float(x[0]),float(x[1]),26,pn); D.text(cv,'where they hit' if th>0 else 'where they will hit',float(x[0])+40,float(x[1])-16,24,'s',D.DIM,alpha=float((v-.5)*2),edge=6)
     D.text(cv,'year 16,592,000',60,82,46,'mb',edge=8); D.text(cv,'collision 202: 0.05 and 0.05 Earths, 9.8 km/s',60,118,21,'m',D.DIM,edge=6); D.text(cv,'run again in more detail, false colours',60,148,21,'m',D.DIM,edge=6)
-    if th>12: D.text(cv,'loose debris gathered into a few rocks; side of the hit chosen to fit',60,178,21,'m',D.DIM,edge=6,alpha=sm((th-12)/20))
+    if th>12:
+        for y,l in ((178,'loose debris gathered into a few rocks'),(208,'side of the hit chosen to fit')): D.text(cv,l,60,y,21,'m',D.DIM,edge=6,alpha=sm((th-12)/20))
     A=abs(th); q=f'{A/24:.0f} days' if A>=47 else f'{A:.0f} hours' if A>=1.5 else '1 hour' if A>=.7 else ''; D.text(cv,(q+(' before' if th<0 else ' later')) if q else 'they meet' if th<.05 else 'the first hour',1860,82,34,'mb',right=True,edge=8)
     for a,e,w in SAY if say else ():
         v=sm((t-a)/.35)*sm((e-t)/.35)
