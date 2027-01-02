@@ -13,7 +13,13 @@
 //! `marks_within`).
 //!
 //! `COUNT EARTHS INNER OUTER YEARS DAYS SEED FRAMES OUT HITS PASSES MINUTES
-//! BITS HITHOURS SAVE SAVE_EVERY`
+//! BITS HITHOURS SAVE SAVE_EVERY MEETINGS`
+//!
+//! `MEETINGS` is the full record, hits and near misses alike, a line each: both
+//! rocks' names, sizes, places and velocities as they met, and all that goes on
+//! (`Meeting::line`), and how much of each piece was the first rock's. A rock
+//! keeps its name until something changes it; its pieces get new ones, and the
+//! line says whose they were. Names begin at 1, in the order of the first frame.
 //!
 //! `SAVE` keeps the whole run in a file every `SAVE_EVERY` minutes (5) and at
 //! the end. Started again with the same file it goes on from there, to the same
@@ -54,8 +60,9 @@ const BEARS: f64 = 0.19245008972987526;
 const UNSURE: f64 = 2e-3;
 
 /// Ask the rock solver. Pieces come back about the pair's centre of mass, in
-/// the disc's own directions.
-fn ask(solver: &str, p: &Moving, q: &Moving, floor: f64) -> Option<(Vec<(f64, Vec3, Vec3)>, f64, f64)> {
+/// the disc's own directions; then what got away and melted, and how much of
+/// each piece was `p`'s.
+fn ask(solver: &str, p: &Moving, q: &Moving, floor: f64) -> Option<(Vec<(f64, Vec3, Vec3)>, f64, f64, Vec<f64>)> {
     let (a, b) = if p.mass >= q.mass { (p, q) } else { (q, p) };
     let (d, v) = (b.pos - a.pos, b.vel - a.vel);
     let x = v.scale(-1.0 / v.norm());
@@ -78,9 +85,9 @@ fn ask(solver: &str, p: &Moving, q: &Moving, floor: f64) -> Option<(Vec<(f64, Ve
         .output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     let line = |l: &str| l.split_whitespace().skip(1).map(|x| x.parse::<f64>().unwrap()).collect::<Vec<_>>();
-    let mut got = vec![]; let (mut free, mut melt) = (0.0, 0.0);
+    let mut got = vec![]; let mut own = vec![]; let (mut free, mut melt) = (0.0, 0.0);
     for l in text.lines() {
-        if l.starts_with("PIECE") { let n = line(l); let turn = |i: usize| x.scale(n[i]) + y.scale(n[i + 1]) + z.scale(n[i + 2]); got.push((n[0], turn(1), turn(4))); }
+        if l.starts_with("PIECE") { let n = line(l); let turn = |i: usize| x.scale(n[i]) + y.scale(n[i + 1]) + z.scale(n[i + 2]); got.push((n[0], turn(1), turn(4))); let k = n.get(7).map_or(f64::NAN, |k| k / n[0]); own.push(if p.mass >= q.mass { k } else { 1.0 - k }); }
         if l.starts_with("FREE") { free = line(l)[0] / m; }
         if l.starts_with("MELT") { melt = line(l)[0]; }
     }
@@ -90,7 +97,7 @@ fn ask(solver: &str, p: &Moving, q: &Moving, floor: f64) -> Option<(Vec<(f64, Ve
     for g in got.iter_mut() { g.0 *= m / sum; }
     let (mp, mv) = got.iter().fold((Vec3::ZERO, Vec3::ZERO), |s, g| (s.0 + g.1.scale(g.0 / m), s.1 + g.2.scale(g.0 / m)));
     for g in got.iter_mut() { g.1 -= mp; g.2 -= mv; }
-    Some((got, free, melt))
+    Some((got, free, melt, own))
 }
 
 /// Whether the smaller rock is too small beside the other for the rock solver:
@@ -102,7 +109,7 @@ fn crumb(p: &Moving, q: &Moving) -> bool { 3000.0 * p.mass.min(q.mass) < 4.0 * (
 type Log = Option<std::io::BufWriter<std::fs::File>>;
 
 /// What a meeting does, and the record of it.
-struct Hits { solver: Option<String>, floor: f64, hits: u64, passes: u64, marked: u64, log: Log, near_log: Log }
+struct Hits { solver: Option<String>, floor: f64, hits: u64, passes: u64, marked: u64, log: Log, near_log: Log, all: Log, last: (f64, f64, Vec<f64>) }
 
 impl Meetings for Hits {
     fn within(&self, p: &Moving, q: &Moving) -> f64 { if self.solver.is_some() { marks_within(p, q) } else { p.radius + q.radius } }
@@ -114,7 +121,9 @@ impl Meetings for Hits {
         let one = |got: &[(f64, Vec3, Vec3)], k: usize| got.get(k).map_or(0.0, |g| g.0 / EARTH);
         if x.touching {
             self.hits += 1;
-            let (got, free, melt) = match &self.solver { Some(_) if crumb(p, q) => (vec![(m, Vec3::ZERO, Vec3::ZERO)], f64::NAN, f64::NAN), Some(s) => ask(s, p, q, self.floor).expect("no answer from the rock solver"), None => (vec![(m, Vec3::ZERO, Vec3::ZERO)], 0.0, 0.0) };
+            let whole = vec![(m, Vec3::ZERO, Vec3::ZERO)];
+            let (got, free, melt, own) = match &self.solver { Some(_) if crumb(p, q) => (whole, f64::NAN, f64::NAN, vec![p.mass / m]), Some(s) => ask(s, p, q, self.floor).expect("no answer from the rock solver"), None => (whole, 0.0, 0.0, vec![p.mass / m]) };
+            self.last = (free, melt, own);
             let (escape, angle) = ((2.0 * G * m / touch).sqrt(), (d.cross(v).norm() / (d.norm() * v.norm())).min(1.0).asin().to_degrees());
             if let Some(f) = self.log.as_mut() { writeln!(f, "{year:.1},{big:.5},{small:.5},{:.0},{escape:.0},{angle:.1},{},{:.5},{:.5},{free:.4},{melt:.4}", v.norm(), got.len(), one(&got, 0), one(&got, 1)).unwrap(); f.flush().unwrap(); }
             return made(&got);
@@ -126,15 +135,35 @@ impl Meetings for Hits {
         let was = fast - G * m / d.norm();
         if crumb(p, q) {
             if let Some(f) = self.near_log.as_mut() { writeln!(f, "{year:.1},{big:.5},{small:.5},{:.0},{:.3},{:.4},{:.4},2,{big:.5},{small:.5},NaN,NaN", v.norm(), d.norm() / touch, was / fast, was / fast).unwrap(); f.flush().unwrap(); }
+            self.last = (f64::NAN, f64::NAN, vec![1.0, 0.0]);
             return None;
         }
-        let (got, free, melt) = ask(self.solver.as_ref()?, p, q, self.floor).expect("no answer from the rock solver");
+        let (got, free, melt, own) = ask(self.solver.as_ref()?, p, q, self.floor).expect("no answer from the rock solver");
         let now = if got.len() == 2 { 0.5 * (got[1].2 - got[0].2).norm2() - G * m / (got[1].1 - got[0].1).norm() } else { f64::NAN };
         if let Some(f) = self.near_log.as_mut() { writeln!(f, "{year:.1},{big:.5},{small:.5},{:.0},{:.3},{:.4},{:.4},{},{:.5},{:.5},{free:.4},{melt:.4}", v.norm(), d.norm() / touch, was / fast, now / fast, got.len(), one(&got, 0), one(&got, 1)).unwrap(); f.flush().unwrap(); }
-        if got.len() == 2 && (got[0].0 / EARTH - big).abs() < 1e-3 * m / EARTH && (now - was).abs() < UNSURE * fast { return None }
+        if got.len() == 2 && (got[0].0 / EARTH - big).abs() < 1e-3 * m / EARTH && (now - was).abs() < UNSURE * fast { self.last = (free, melt, vec![1.0, 0.0]); return None }
+        self.last = (free, melt, own);
         self.marked += 1;
         made(&got)
     }
+    fn after(&mut self, x: &Meeting, left: &[Moving]) {
+        let Some(f) = self.all.as_mut() else { return };
+        let (free, melt, own) = &self.last;
+        write!(f, "{},{:.3},{free:.5},{melt:.5},{}", self.hits + self.passes, x.time / YEAR, x.line(left)).unwrap();
+        for k in own { write!(f, ",{k:.4}").unwrap(); }
+        writeln!(f).unwrap(); f.flush().unwrap();
+    }
+}
+
+/// The record of all meetings: what was written after the save gone on from is
+/// cut off, by the number each line begins with.
+fn meetings(path: &str, kept: u64) -> Log {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let good = |l: &&str| l.ends_with('\n') && (l.starts_with("number") || l.split(',').next().and_then(|n| n.parse::<u64>().ok()).is_some_and(|n| n <= kept));
+    let len: usize = text.split_inclusive('\n').take_while(good).map(str::len).sum();
+    let mut f = append_from(path.as_ref(), len as u64).unwrap_or_else(|e| panic!("{path}: {e}"));
+    if len == 0 { writeln!(f, "number,year,got_away,melted,{},left_...,of_a_in_each", Meeting::HEAD).unwrap(); }
+    Some(std::io::BufWriter::new(f))
 }
 
 /// The run as it is kept.
@@ -195,7 +224,8 @@ pub fn main() {
     let sizes = run.sizes;
     let file = |k: &str, i: usize| -> Log { std::env::var(k).ok().map(|f| std::io::BufWriter::new(append_from(f.as_ref(), sizes[i]).unwrap_or_else(|e| panic!("{f}: {e}")))) };
     let mut out = file("OUT", 0);
-    let mut hits = Hits { solver: std::env::var("SOLVER").ok(), floor: env("FLOOR", 0.2) * earths * EARTH / n as f64, hits: run.hits, passes: run.passes, marked: run.marked, log: file("HITS", 1), near_log: file("PASSES", 2) };
+    let mut hits = Hits { solver: std::env::var("SOLVER").ok(), floor: env("FLOOR", 0.2) * earths * EARTH / n as f64, hits: run.hits, passes: run.passes, marked: run.marked, log: file("HITS", 1), near_log: file("PASSES", 2),
+        all: std::env::var("MEETINGS").ok().and_then(|f| meetings(&f, run.hits + run.passes)), last: (0.0, 0.0, vec![]) };
     let (frames, began, limit) = (env("FRAMES", 1500.0), std::time::Instant::now(), env("MINUTES", 1e9) * 60.0);
     let every = env("SAVE_EVERY", 5.0);
     let mut saved = began;

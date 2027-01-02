@@ -238,12 +238,13 @@ fn shape(b: &[Body], who: &[usize]) -> [f64; 3] {
 /// that gets away in bits finer than `FLOOR` (kg) is gathered into rocks of about
 /// that mass by which way it flies; less than one such rock's worth in all is
 /// counted as fallen back on the biggest.
-fn pieces(b: &[Body], h: f64) {
+/// Each piece's mass, middle and speed, and how much of it was the first rock's.
+fn pieces(b: &[Body], x: &[Bit], h: f64) {
     let floor = env("FLOOR", 0.0);
     let grid = NeighbourGrid::build(b, 1.5 * h);
-    let mut g = vec![false; b.len()]; let mut sets: Vec<(f64, Vec3, Vec3)> = Vec::new(); let mut nb = Vec::new();
-    let join = |a: (f64, Vec3, Vec3), c: (f64, Vec3, Vec3)| { let m = a.0 + c.0; (m, (a.1.scale(a.0) + c.1.scale(c.0)).scale(1.0 / m), (a.2.scale(a.0) + c.2.scale(c.0)).scale(1.0 / m)) };
-    for i in 0..b.len() { if g[i] { continue; } g[i] = true; let mut todo = vec![i]; let mut s = (0.0, Vec3::ZERO, Vec3::ZERO); while let Some(i) = todo.pop() { s = join(s, (b[i].mass, b[i].pos, b[i].vel)); grid.neighbours(b[i].pos, &mut nb); for &j in &nb { let j = j as usize; if !g[j] && (b[i].pos - b[j].pos).norm() < 1.5 * h { g[j] = true; todo.push(j); } } } sets.push(s); }
+    let mut g = vec![false; b.len()]; let mut sets: Vec<(f64, Vec3, Vec3, f64)> = Vec::new(); let mut nb = Vec::new();
+    let join = |a: (f64, Vec3, Vec3, f64), c: (f64, Vec3, Vec3, f64)| { let m = a.0 + c.0; (m, (a.1.scale(a.0) + c.1.scale(c.0)).scale(1.0 / m), (a.2.scale(a.0) + c.2.scale(c.0)).scale(1.0 / m), a.3 + c.3) };
+    for i in 0..b.len() { if g[i] { continue; } g[i] = true; let mut todo = vec![i]; let mut s = (0.0, Vec3::ZERO, Vec3::ZERO, 0.0); while let Some(i) = todo.pop() { s = join(s, (b[i].mass, b[i].pos, b[i].vel, if x[i].of == x[0].of { b[i].mass } else { 0.0 })); grid.neighbours(b[i].pos, &mut nb); for &j in &nb { let j = j as usize; if !g[j] && (b[i].pos - b[j].pos).norm() < 1.5 * h { g[j] = true; todo.push(j); } } } sets.push(s); }
     sets.sort_by(|a, b| b.0.total_cmp(&a.0));
     // Small pieces go to what holds them most tightly, if anything does.
     let mut big: Vec<_> = sets.iter().copied().filter(|s| s.0 >= floor).collect();
@@ -251,7 +252,7 @@ fn pieces(b: &[Body], h: f64) {
     let cores = big.clone();
     let mut loose = vec![];
     for s in sets.iter().skip(big.len()) {
-        let hold = |c: &(f64, Vec3, Vec3)| 0.5 * (c.2 - s.2).norm2() - G * (c.0 + s.0) / (c.1 - s.1).norm();
+        let hold = |c: &(f64, Vec3, Vec3, f64)| 0.5 * (c.2 - s.2).norm2() - G * (c.0 + s.0) / (c.1 - s.1).norm();
         let k = (0..cores.len()).min_by(|&i, &j| hold(&cores[i]).total_cmp(&hold(&cores[j]))).unwrap();
         if hold(&cores[k]) < 0.0 { big[k] = join(big[k], *s); } else { loose.push(*s); }
     }
@@ -263,11 +264,11 @@ fn pieces(b: &[Body], h: f64) {
         let mut own = vec![0; loose.len()];
         for _ in 0..30 {
             for (o, s) in own.iter_mut().zip(&loose) { *o = (0..n).min_by(|&i, &j| (mid[i] - s.2).norm2().total_cmp(&(mid[j] - s.2).norm2())).unwrap(); }
-            for k in 0..n { let s = loose.iter().zip(&own).filter(|(_, o)| **o == k).fold((0.0, Vec3::ZERO, Vec3::ZERO), |a, (s, _)| join(a, *s)); if s.0 > 0.0 { mid[k] = s.2; } }
+            for k in 0..n { let s = loose.iter().zip(&own).filter(|(_, o)| **o == k).fold((0.0, Vec3::ZERO, Vec3::ZERO, 0.0), |a, (s, _)| join(a, *s)); if s.0 > 0.0 { mid[k] = s.2; } }
         }
-        for k in 0..n { let s = loose.iter().zip(&own).filter(|(_, o)| **o == k).fold((0.0, Vec3::ZERO, Vec3::ZERO), |a, (s, _)| join(a, *s)); if s.0 > 0.0 { big.push(s); } }
+        for k in 0..n { let s = loose.iter().zip(&own).filter(|(_, o)| **o == k).fold((0.0, Vec3::ZERO, Vec3::ZERO, 0.0), |a, (s, _)| join(a, *s)); if s.0 > 0.0 { big.push(s); } }
     }
-    for s in &big { println!("PIECE {:e} {:e} {:e} {:e} {:e} {:e} {:e}", s.0, s.1.x, s.1.y, s.1.z, s.2.x, s.2.y, s.2.z); }
+    for s in &big { println!("PIECE {:e} {:e} {:e} {:e} {:e} {:e} {:e} {:e}", s.0, s.1.x, s.1.y, s.1.z, s.2.x, s.2.y, s.2.z, s.3); }
     println!("FREE {:e}", free.max(0.0));
 }
 
@@ -410,6 +411,6 @@ pub fn main() {
         while t < end { t += step(&mut b, &mut x, &rock, h, 0.0); }
         say(t, &b, &x, h, e);
     }
-    if env("FLOOR", 0.0) > 0.0 { pieces(&b, h); println!("MELT {:.4}", x.iter().map(|x| x.melt).sum::<f64>() / x.len() as f64); }
+    if env("FLOOR", 0.0) > 0.0 { pieces(&b, &x, h); println!("MELT {:.4}", x.iter().map(|x| x.melt).sum::<f64>() / x.len() as f64); }
     println!("took {:.0?}", began.elapsed());
 }
