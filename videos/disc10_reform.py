@@ -1,69 +1,112 @@
-# A hit that leaves more rocks than it found, followed for twelve hours: collision 202 of
-# disc 10. The two tear each other open and their own weight draws each back together; then
-# the paths round the star, before and after, from the long run. Run long first:
-#   MASS1=.05465 MASS2=.05062 SPEED=9822 ANGLE=24.3 COUNT=3000 HOURS=12 FRAMES=480 FROM=2 OUT=long/p201.bin planet_hit
-# The two big ones form in the run again as in the record (0.300 and 0.275 of the mass, still
-# gathering, against 0.348 and 0.308). The five small ones are the disc's own gathering of loose debris into
-# a few rocks by the way it flew (planet_hit.rs, `pieces`), which is a rule and not a law.
+# A hit that leaves more rocks than it found, in one shot: collision 202 of disc 10. In from
+# the two paths round the star to the two rocks; they tear each other open and their own weight
+# draws each back together; and out again with the pieces as they go their own ways.
+#   MASS1=.05465 MASS2=.05062 SPEED=9822 ANGLE=24.3 COUNT=1600 HOURS=24 FRAMES=960 FROM=2 FLOOR=2.986e22 OUT=long/q1600.bin planet_hit > long/q1600_24.txt
+# Before the hit the two go round on the paths in the save before it. After it, each piece goes
+# round on the path that its own speed in that run gives it, from where the two hit. Which side
+# the blow fell on is not recorded: the side is taken whose two big pieces come nearest to the
+# paths the long run has for them in its next save. Pieces lighter than a fifth of a first rock
+# are what the disc itself makes of loose debris: gathered into a few by the way it flew, which
+# is a rule and not a law. Pull between pieces is left out once they are a day apart.
 #   python3 disc10_reform.py OUT [HIGH] [stills: 1,2,3]     from the folder with the data
 import sys; HI=int(sys.argv[2]) if len(sys.argv)>2 else 720; OUTF=sys.argv[1]; ST=sys.argv[3] if len(sys.argv)>3 else ''
 sys.argv=['x','.','x']
-import disc10_film as f, disc10 as D, closeup as C, disc10_look as V, numpy as np, skia, subprocess
+import disc10_film as f, disc10 as D, closeup as C, disc10_look as V, numpy as np, skia, subprocess, os
 from multiprocessing import Pool
-K=201; BIN='long/p201.bin'; RATE=40; LONG=31; sm=D.smooth; W,H=1920,1080; PAL=[0xff9fb8ae,0xffd0b060,0xffe76f51,0xffffd166,0xfff7b7a3,0xffd98fb0,0xffb8c480]
+K=201; RUN='q1600'; RATE=40; LONG=42; W,H=1920,1080; AU=D.AU; GM=D.MU; HR=3600.; sm=D.smooth; EARTH=5.972e24
+SAY=((.5,4.4,'Sometimes, two rocks become many.'),(5,8.8,'These two are about to meet.'),(10.2,13.6,'They tear each other open.'),(14.4,18.4,'But each one’s own gravity\npulls it back together.'),(19.2,23.2,'And what got away goes off on its own.'),(26.5,30.5,'Two paths have become seven.'),(31.2,36,'They all lead back near the place where they began.'),(36.6,41.2,'In the full run, three of the small ones\nwent on to hit the blue world.'))
+PAL=[0xffd9b65c,0xff9fc4b6,0xffe76f51,0xffffe08a,0xfff7b7a3,0xffd98fb0,0xffb8d080]
+KEY=np.array([(0,-3000,6.4e11,0),(4,-1150,6.4e11,0),(6.2,-90,2.4e10,0),(7.6,-10,5.5e8,0),(8.8,-1.1,6e7,0),(9.6,-.12,2.9e7,0),(9.9,0,2.9e7,0),(12.2,.8,4.5e7,0),(14.8,2.7,7e7,.1),(17.2,5.2,3.2e7,1),(21,11,3.1e7,1),(23.2,19,3.6e8,.3),(25.6,80,7e9,0),(28.6,800,6.4e11,0),(31,1900,6.4e11,0),(42,9300,6.4e11,0)])
+def cam(t):
+    """Hours from the moment they touch, how wide the picture is (m), and how far it has gone over to the one rock."""
+    z=t+np.linspace(-.5,.5,31); w=1-np.abs(np.linspace(-1,1,31))+.03; w/=w.sum(); T=KEY[:,0]
+    s=(np.interp(z,T,np.sign(KEY[:,1])*np.log1p(np.abs(KEY[:,1])*4))*w).sum(); return np.sign(s)*np.expm1(abs(s))/4,float(np.exp((np.interp(z,T,np.log(KEY[:,2]))*w).sum())),float((np.interp(z,T,KEY[:,3])*w).sum())
+class Path:
+    def __init__(o,r,v,at=0.):
+        o.r,o.v=r,v; R=np.linalg.norm(r); h=np.cross(r,v); e=np.cross(v,h)/GM-r/R; o.e=np.linalg.norm(e); o.a=1/(2/R-v@v/GM); o.P=e/o.e; o.Q=np.cross(h/np.linalg.norm(h),o.P); o.b=o.a*np.sqrt(1-o.e**2); o.E=np.arctan2(r@o.Q/o.b,r@o.P/o.a+o.e); o.n=np.sqrt(GM/o.a**3); o.M=o.E-o.e*np.sin(o.E)-o.n*at
+    def at(o,E): E=np.asarray(E,float); return o.a*(np.cos(E)-o.e)[...,None]*o.P+o.b*np.sin(E)[...,None]*o.Q
+    def ecc(o,s):
+        M=o.M+o.n*s; E=M
+        for _ in range(30): E=E-(E-o.e*np.sin(E)-M)/(1-o.e*np.cos(E))
+        return E
+    def line(o,s):
+        z=np.concatenate([-np.unique(np.r_[np.geomspace(1e-7,np.pi,120),np.linspace(.01,np.pi,240)])[::-1],[0],np.unique(np.r_[np.geomspace(1e-7,np.pi,120),np.linspace(.01,np.pi,240)])]); return o.at(o.ecc(s)+z)
 def start():
-    global F,TR,COL,LI,P0,P1,ids,a,b,X,i,w1
-    f.start(); F=C.read(BIN); w=F[0,:,7]; s=w==1; G=F[-1]; p=G[:,:3]; h=G[0,3]/.62*1.95; g=np.full(len(p),-1); near=((p[:,None]-p[None])**2).sum(-1)<h*h; n=0; sz=[]
-    for i0 in range(len(p)):
-        if g[i0]>=0: continue
-        st=[i0]; g[i0]=n; c=0
-        while st:
-            q=st.pop(); c+=1
-            for z in np.flatnonzero(near[q]):
-                if g[z]<0: g[z]=n; st.append(z)
-        sz.append(c); n+=1
-    o=np.argsort(sz)[::-1][:2]; m=[g==z for z in o]; TR=np.stack([np.median(F[:,q,:3],1) for q in m],1); TR[:,0]=np.median(F[:,m[0],:3],1)
-    V.STEP=3600/RATE; V.MASS['h201']=sum(f.ROWS[K][1:3]); V.VIEW.clear(); T,COL,LI=V.view('h201',F,s); F[:,:,:3]=F[:,:,:3]@T.T; TR=TR@T.T
-    N=V.N; i=int(np.searchsorted(D.Y,f.ROWS[K][0])); a,b=(int(q) for q in N['hits'][K][1:3]); old=set(map(int,N['names'][i-1])); ids=[a,b]+[int(q) for q in N['names'][i] if int(q) not in old]; X=N['hits'][K][3]['x']
-def km(x): return float(x)/1e3
+    global F,LI,COL,CL,i,X,PRE,COM,POST,PM,TC,BAS,TR,BLUE,DUST,MV,REL0,ROT,PR
+    f.start(); F=C.read(f'long/{RUN}.bin').copy(); N=V.N; r=f.ROWS[K]; s=F[0,:,7]==1; i=int(np.searchsorted(D.Y,r[0])); a,b=(int(q) for q in N['hits'][K][1:3]); X=N['hits'][K][3]['x']*AU
+    k0,k1=D.path(D.F[i-1][1]),D.path(D.F[i][1]); n0,n1=([int(z) for z in N['names'][j]] for j in (i-1,i))
+    PRE=[]
+    for q in (a,b):  # each on its own path, moved by the little it takes to put both in the one place
+        j=n0.index(q); E=np.linspace(0,2*np.pi,40001); P=k0['a'] if 0 else D.at({z:v[j:j+1] for z,v in k0.items() if z!='col'},E[None])[0]*AU; m=np.argmin(np.linalg.norm(P-X,axis=1)); d=P[(m+1)%40000]-P[m-1]; PRE.append(Path(X,d/np.linalg.norm(d)*np.sqrt(GM*(2/np.linalg.norm(X)-1/(k0['A'][j]*AU)))))
+    m1,m2=r[1],r[2]; com=(m1*PRE[0].v+m2*PRE[1].v)/(m1+m2); COM=Path(X,com)
+    rows=[list(map(float,l.split()[1:])) for l in open(f'long/{RUN}_24.txt') if l.startswith('PIECE')]; PM=np.array([z[0] for z in rows])/EARTH; pp=np.array([z[1:4] for z in rows]); pv=np.array([z[4:7] for z in rows]); w=PM/PM.sum(); pp-=w@pp; pv-=w@pv
+    V.STEP=HR/RATE; V.MASS['h201']=m1+m2; best=None
+    want=[k1['A'][n1.index(q)] for q in (a,b)]; wv=N['hits'][K][3]['v']; u=np.cross(wv,[0,0,1.])/np.linalg.norm(wv); u/=np.linalg.norm(u); z=np.cross(wv/np.linalg.norm(wv),u)
+    out=X/np.linalg.norm(X); ac=np.cross(out,[0,0,1.]); ac/=np.linalg.norm(ac); up=np.cross(ac,out); BAS=(ac,up,out); B=np.stack([ac,up,-out])
+    for h in np.radians(np.arange(0,360,10)):
+        V.SIDE['h201']=np.cos(h)*u+np.sin(h)*z; V.VIEW.clear(); T,COL,LI=V.view('h201',F,s); R=B.T@T; pa=[Path(X,com+R@v) for v in pv]; c=sum(abs(np.log(p.a/AU/q)) for p,q in zip(pa,want))
+        if best is None or c<best[0]: best=c,h,R,pa,T
+    c,h,R,POST,T=best; ROT=R
+    V.SIDE['h201']=np.cos(h)*u+np.sin(h)*z; V.VIEW.clear(); T,COL,LI=V.view('h201',F,s)
+    F[:,:,:3]=F[:,:,:3]@R.T; PR=pp@R.T; MV=pv@R.T
+    # which bits make each of the two big pieces at the end, and so where each is all along
+    TR=[]
+    for q in (0,1): near=np.linalg.norm(F[-1,:,:3]-PR[q],axis=1)<6e6; TR.append(np.median(F[:,near,:3],1))
+    TR=np.stack(TR,1); sep=lambda j: np.linalg.norm(F[j,s,:3].mean(0)-F[j,~s,:3].mean(0)); touch=np.ptp(F[0,s,0])/2+np.ptp(F[0,~s,0])/2
+    TC=next(j for j in range(80) if sep(j)<touch*1.01)/RATE
+    end=(len(F)/RATE-TC)*HR; E=COM.ecc(end); o=COM.at(E); ov=(COM.at(COM.ecc(end+5))-COM.at(COM.ecc(end-5)))/10; POST=[Path(o+p,ov+v,end) for p,v in zip(PR,MV)]
+    print('big two in the run',[tuple(np.round(COL[q].mean(0),2)) for q in (s,~s)])
+    REL0=[F[0,q,:3].mean(0) for q in (s,~s)]; CL=s
+    DUST=[D.at({z:v[j:j+1] for z,v in k0.items() if z!='col'},D.RING[None])[0]*AU for j,q in enumerate(n0) if q not in (1,a,b)]; BLUE=[D.at({z:v[j:j+1] for z,v in k0.items() if z!='col'},np.linspace(0,2*np.pi,721)[None])[0]*AU for j,q in enumerate(n0) if q==1][0]
+    return dict(side=np.degrees(h),off=c,TC=TC,want=want,got=[(round(p.a/AU,3),round(p.e,2),round(float(m),4)) for p,m in zip(POST,PM)],save=[(round(float(k1['A'][n1.index(q)]),3),round(float(k1['e'][n1.index(q)]),2),round(float(k1['m'][n1.index(q)]),4)) for q in [a,b]+[q for q in n1 if q not in n0]],pre=[(round(p.a/AU,3),round(p.e,2)) for p in PRE])
 def draw(cv,t):
-    cv.clear(0xff000000)
-    if t<18.5:
-        u=np.interp(t,[0,2.2,4.6,9.6],[0,.2,.95,4.2]) if t<9.6 else 3.4+(12-3.4)*((t-9.6)/8.9)**1.2
-        k=u*RATE; B=C.moment(F,k).copy(); q=min(int(k),len(F)-2); c=TR[q]+(TR[q+1]-TR[q])*(k-q); sep=np.linalg.norm(c[0]-c[1])
-        if t<9.6: mid=c.mean(0); wide=max(2.9*6.3e6,1.75*sep)
-        else: mid=c[0]; wide=2.9*6.3e6
-        B[:,:3]-=mid; n=round(W*HI/1080); im=C.draw(B,n,wide*1.5,0,high=HI,rock=COL,light=LI); f.put(cv,im,0,0,W,H)
-        D.text(cv,'year 16,592,000',60,82,46,'mb',edge=8); D.text(cv,f'collision 202: 0.05 and 0.05 Earths, 9.8 km/s',60,118,21,'m',D.DIM,edge=6); D.text(cv,'run again in more detail, false colours',60,148,21,'m',D.DIM,edge=6)
-        D.text(cv,f'{max(0,u-.25):.0f} hours later' if u>=1.2 else 'the first hour',1860,82,34,'mb',right=True,edge=8)
-        v=sm(t/.5)*(sm(abs(t-9.6)/.5))*sm((18.5-t)/.6)
-        if v<1: p=D.paint(0xff000000); p.setAlphaf(float(1-v)); cv.drawRect(skia.Rect.MakeWH(W,H),p)
-    else:
-        q=t-18.5; cv.clear(D.BG); cx,cy,S=700,500,330; see=lambda p:np.stack([cx+S*p[...,0],cy-S*.9*p[...,1]],-1)
-        D.text(cv,'Re: Creation · real engine output',60,60,21,'m',D.DIM); D.text(cv,'false colours; loose debris gathered into a few rocks',60,88,21,'m',D.DIM); D.text(cv,'year 16,595,000' if q>3 else 'year 16,590,000',1330,82,46,'mb')
-        af=sm((q-3)/1.2)
-        for j,who,al in ((i-1,ids[:2],1-.999*af),(i,ids,af)):
-            if al<.01: continue
-            k=D.path(D.F[j][1]); n=[int(z) for z in V.N['names'][j]]; P=see(D.at(k,np.broadcast_to(D.RING,(len(n),97))))
-            def ln(z,c,w,o,part=1.):
-                p=D.paint(c,Style=skia.Paint.kStroke_Style,StrokeWidth=w); p.setAlphaf(float(o)); g=skia.Path(); g.addPoly([skia.Point(float(x),float(y)) for x,y in P[n.index(z)][:-1]],True); cv.drawPath(g,p)
-            for z in n:
-                if z not in who and z!=1: ln(z,0xff8f8b82,1,.10*al)
-            ln(1,0xff3987e5,4.5,.9*al)
-            for y,z in enumerate(who): ln(z,PAL[y],3.4 if y<2 else 2.4,al*(1 if y<2 else sm((q-3.6-.35*y)/.6)))
-        cv.drawCircle(cx,cy,46,skia.Paint(AntiAlias=True,Shader=skia.GradientShader.MakeRadial((cx,cy),46,[0xffffffff,0xffffe3a8,0x66ffb44a,0x00ff9020],[0,.16,.34,1])))
-        c=see(X); p=D.paint(D.INK,Style=skia.Paint.kStroke_Style,StrokeWidth=3.5); cv.drawCircle(float(c[0]),float(c[1]),24+3*np.sin(t*4),p); D.text(cv,'where they hit',float(c[0])+38,float(c[1])-20,24,'s',D.DIM)
-        for y,(z,l) in enumerate(((PAL[0],'0.04 Earths'),(PAL[1],'0.03 Earths'))):
-            p=D.paint(z); p.setAlphaf(float(af)); cv.drawCircle(1380,330+120*y,30,p); D.text(cv,l,1440,342+120*y,32,'sb',alpha=af)
-        for y in range(5): p=D.paint(PAL[2+y]); p.setAlphaf(float(sm((q-3.6-.35*(y+2))/.6))); cv.drawCircle(1372+62*y,570,15,p)
-        D.text(cv,'and five small ones',1352,640,32,'sb',alpha=sm((q-5)/.8)); D.text(cv,'the blue world’s path is in blue',1352,720,24,'s',D.DIM)
-        v=sm(q/.6)*sm((LONG-t)/.8)
-        if v<1: p=D.paint(0xff000000); p.setAlphaf(float(1-v)); cv.drawRect(skia.Rect.MakeWH(W,H),p)
-    for s,e,w in ((.4,4.6,'Sometimes, two rocks become many.'),(5,9.3,'These two tear each other open.'),(10.2,14,'But each one’s own gravity\npulls it back together.'),(14.3,18,'And what got away goes off on its own.'),(19,21.6,'Two paths.'),(22,25.6,'Now there are seven.'),(26,30.4,'Three of the small ones will end up hitting the blue world.')):
-        v=sm((t-s)/.35)*sm((e-t)/.35)
+    th,wide,go=cam(t); cv.clear(D.BG if 0 else 0xff07080b); ac,up,out=BAS; far=sm((np.log10(wide)-8.3)/2.6); ph=np.radians(64)*far
+    U=up*np.cos(ph)+out*np.sin(ph); T=-out*np.cos(ph)+up*np.sin(ph); Rc=np.stack([ac,U,T]); sim=th+TC; s=th*HR
+    o=COM.at(COM.ecc(s)); k=np.clip(sim*RATE,0,len(F)-1.001); j=int(k); g=k-j
+    if sim<=0: rel=[p.at(p.ecc(s))-o for p in PRE]; fix=[REL0[q]-(PRE[q].at(PRE[q].ecc(-TC*HR))-COM.at(COM.ecc(-TC*HR))) for q in (0,1)]; rel=[x+y*np.exp((sim)/.8) for x,y in zip(rel,fix)]; focus=np.zeros(3)
+    else: focus=(TR[j]*(1-g)+TR[j+1]*g)[0]*go if sim<len(F)/RATE-.05 else (TR[-1,0]+(TR[-1,0]-TR[-5,0])/4*(sim*RATE-len(F)+1))*go
+    cen=(o+focus)*(1-min(1,wide/6.4e11)**1.0)+np.array([0,0,0.])
+    see=lambda p:(lambda q:np.stack([W/2+q[...,0]*W/wide,H/2-20*far-q[...,1]*W/wide],-1))((np.asarray(p)-cen)@Rc.T)
+    def line(p,c,w,al):
+        if al<.01: return
+        q=see(p); ok=np.abs(q).max(-1)<3e4; pen=D.paint(c,Style=skia.Paint.kStroke_Style,StrokeWidth=w); pen.setAlphaf(float(al)); path=skia.Path(); pen_down=False
+        for (x,y),z in zip(q,ok):
+            if not z: pen_down=False; continue
+            path.lineTo(float(x),float(y)) if pen_down else path.moveTo(float(x),float(y)); pen_down=True
+        cv.drawPath(path,pen)
+    near=1-sm((np.log10(wide)-8.75)/.5)
+    if near>.01:
+        if sim<=0: b=F[0].copy(); b[CL,:3]+=rel[0]-REL0[0]; b[~CL,:3]+=rel[1]-REL0[1]
+        elif sim<len(F)/RATE-.05: b=C.moment(F,k).copy()
+        else: b=F[-1].copy(); b[:,:3]+=(F[-1,:,:3]-F[-5,:,:3])/4*(sim*RATE-len(F)+1)
+        b[:,:3]=(b[:,:3]-(cen-o))@Rc.T; n=round(W*HI/1080); im=C.draw(b,n,wide,0,high=HI,rock=COL,light=LI); f.put(cv,im*near+(1-near)*np.array([7,8,11])/255,0,0,W,H)
+    if far>.3:
+        for p in DUST: line(p,0xff8f8b82,1,.13*(far-.3)/.7)
+    line(BLUE,0xff3987e5,4,.9*far)
+    on=sm((t-17.5)/2.5)
+    if t<10.5:
+        for q in (0,1): line(PRE[q].line(s),PAL[q],3,(.75 if wide>1e8 else .75)*(1-sm((t-9.3)/.8)))
+    for q,p in enumerate(POST): line(p.line(s),PAL[q],3.2 if q<2 else 2.2,on*(.55+.4*far))
+    c=see(np.zeros(3))
+    if far>.2 and abs(c).max()<4e3:
+        cv.save(); cv.translate(float(c[0]),float(c[1])); pn=skia.Paint(AntiAlias=True,Shader=skia.GradientShader.MakeRadial((0,0),46,[0xffffffff,0xffffe3a8,0x66ffb44a,0x00ff9020],[0,.16,.34,1])); cv.drawCircle(0,0,46,pn); cv.restore()
+    dot=sm((np.log10(wide)-8.5)/.6)
+    if dot>.01:
+        P=[see(o+x) for x in rel] if sim<=0 else [see(p.at(p.ecc(s))) for p in POST]
+        for q,x in enumerate(P): pn=D.paint(PAL[q]); pn.setAlphaf(float(dot)); cv.drawCircle(float(x[0]),float(x[1]),float(12 if q<2 else 7),pn)
+    v=far if far>.5 and wide>2.5e11 else 0
+    x=see(X); v=v*sm((x[1]-60)/60) if v>.5 else v
+    if v>.5: pn=D.paint(D.INK,Style=skia.Paint.kStroke_Style,StrokeWidth=3); pn.setAlphaf(float((v-.5)*2)); cv.drawCircle(float(x[0]),float(x[1]),26,pn); D.text(cv,'where they hit' if th>0 else 'where they will hit',float(x[0])+40,float(x[1])-16,24,'s',D.DIM,alpha=float((v-.5)*2),edge=6)
+    D.text(cv,'year 16,592,000',60,82,46,'mb',edge=8); D.text(cv,'collision 202: 0.05 and 0.05 Earths, 9.8 km/s',60,118,21,'m',D.DIM,edge=6); D.text(cv,'run again in more detail, false colours',60,148,21,'m',D.DIM,edge=6)
+    if th>12: D.text(cv,'loose debris gathered into a few rocks',60,178,21,'m',D.DIM,edge=6,alpha=sm((th-12)/20))
+    A=abs(th); q=f'{A/24:.0f} days' if A>=47 else f'{A:.0f} hours' if A>=1.5 else '1 hour' if A>=.7 else ''; D.text(cv,(q+(' before' if th<0 else ' later')) if q else 'they meet' if th<.05 else 'the first hour',1860,82,34,'mb',right=True,edge=8)
+    for a,e,w in SAY:
+        v=sm((t-a)/.35)*sm((e-t)/.35)
         if v>.01:
             L=w.split('\n')
-            for z,l in enumerate(L): D.text(cv,l,960,(970 if len(L)>1 else 994)+50*z,40,'sb',mid=True,edge=10,alpha=float(v))
+            for y,l in enumerate(L): D.text(cv,l,960,(970 if len(L)>1 else 994)+50*y,40,'sb',mid=True,edge=10,alpha=float(v))
+    v=sm(t/.6)*sm((LONG-t)/.8)
+    if v<1: p=D.paint(0xff000000); p.setAlphaf(float(1-v)); cv.drawRect(skia.Rect.MakeWH(W,H),p)
 def frame(j): s=skia.Surface(round(W*HI/1080),HI); cv=s.getCanvas(); cv.scale(HI/1080,HI/1080); draw(cv,j/30); return s.makeImageSnapshot()
 def piece(r):
     o=f'{OUTF}.{r[0]}.mp4'; p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','bgra','-s',f'{round(W*HI/1080)}x{HI}','-r','30','-i','-','-c:v','libx264','-threads','1','-crf','19','-pix_fmt','yuv420p',o],stdin=subprocess.PIPE)
@@ -71,15 +114,12 @@ def piece(r):
     p.stdin.close(); p.wait(); return o
 if __name__=='__main__':
     if ST:
-        start()
-        k=D.path(D.F[i][1]); n=[int(z) for z in V.N['names'][i]]
-        for z in ids:
-            P=D.at(k,np.broadcast_to(np.linspace(0,6.283,2000),(len(n),2000)))[n.index(z)]; print(z,'mass %.4f'%k['m'][n.index(z)],'passes %.3f AU from the place'%np.linalg.norm(P-X,axis=1).min())
-        s=skia.Surface(1920*2//1,1080*2); cv=s.getCanvas()
-        for y,t in enumerate(map(float,ST.split(','))): cv.drawImageRect(frame(int(t*30)),skia.Rect.MakeXYWH(y%4*960,y//4*540,960,540))
-        s.makeImageSnapshot().save('s1.png',skia.kPNG)
+        for k,v in start().items(): print(k,v)
+        L=ST.split(','); s=skia.Surface(3840,540*((len(L)+3)//4)); cv=s.getCanvas()
+        for y,t in enumerate(map(float,L)): print(t,['%.3g'%z for z in cam(t)],end=' '); cv.drawImageRect(frame(round(t*30)),skia.Rect.MakeXYWH(y%4*960,y//4*540,960,540))
+        s.makeImageSnapshot().save(OUTF+'.png',skia.kPNG)
     else:
         n=LONG*30
-        with Pool(4,start) as p: L=p.map(piece,[(q,min(n,q+60)) for q in range(0,n,60)],1)
-        open(OUTF+'.txt','w').write(''.join(f"file '{__import__('os').path.abspath(q)}'\n" for q in L)); subprocess.run(['ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',OUTF+'.txt','-c','copy','-movflags','+faststart',OUTF],check=True)
-        for q in L+[OUTF+'.txt']: __import__('os').remove(q)
+        with Pool(3,start) as p: L=p.map(piece,[(q,min(n,q+42)) for q in range(0,n,42)],1)
+        open(OUTF+'.txt','w').write(''.join(f"file '{os.path.abspath(q)}'\n" for q in L)); subprocess.run(['ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',OUTF+'.txt','-c','copy','-movflags','+faststart',OUTF],check=True)
+        for q in L+[OUTF+'.txt']: os.remove(q)
