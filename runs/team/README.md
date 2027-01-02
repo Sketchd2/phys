@@ -20,4 +20,6 @@ and how we work together; `runs/e8f/hogg/spread/NEXT.md` what runs now and what 
 **What only the platform we began on has,** and what stands in for it elsewhere: messages between sessions (a file here, or the owner carries it); push notifications (the owner says how they want to be told); timed checks (any scheduler);
 many machines at once (the owner's PC takes its work from `runs/pc/jobs` whatever assistant writes the list, `docs/CLUSTER.md`). Nothing of the work itself hangs on any of it.
 
+**The branches,** beside the main one: `claude/grains-settle` (Pebble), `claude/blind-match` (Plumb), `claude/copper-tin` (Bell), `claude/videos` (Reel; the scripts of the videos are only there), `claude/planet-rehearsal-saves` (what disc 10's films are made from), `claude/pc-results` (what the PC did).
+
 **Kept up by each:** when something is decided, learnt or finished that the one who comes after would need, it goes in the file the same day.
