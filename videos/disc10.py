@@ -123,7 +123,7 @@ def ovals(cv, k, t, fade, faint=1):
     for i in np.argsort(k['m']):
         m = k['m'][i]; big = i == top and m > .06
         p = paint(int(k['col'][i]) if 'col' in k else HOT if big else COOL, Style=skia.Paint.kStroke_Style, StrokeWidth=float(1 + 4.2 * np.sqrt(m)))
-        p.setAlphaf(float(fade * faint * (1 if big else min(.85, .13 + 1.5 * np.sqrt(m) * .55))))
+        p.setAlphaf(float(fade * faint * (1 if big else min(.85, (.24 if 'col' in k else .13) + 1.5 * np.sqrt(m) * .55))))
         g = skia.Path(); g.addPoly([skia.Point(float(a), float(b)) for a, b in xy[i][:-1]], True); cv.drawPath(g, p)
 
 def frame(j):

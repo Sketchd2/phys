@@ -22,17 +22,18 @@ TWO = [r for r in (list(map(float, r)) for r in csv.reader(open(f'{DATA}/r10.pas
 # Each part: its length, and its captions. A number before a line is a silence, in seconds.
 PARTS = [
  ('open', 19, ['This is two worlds hitting each other,\nat nearly ten kilometres a second.', 'Over the two and a half million years before this,\nthey passed close to each other seven times, and grazed once.', 'This time, they don’t miss.']),
- ('what', 24.5, ['I’m building a world from physical laws.\nI’m a software engineer, not a physicist.', 'I set the goal and the rules, and AI writes the code.', 'Last time, I piled up the rocks by hand to make a planet.', 'This time I wanted to know:\nwould they gather by themselves?']),
- ('start', 33, ['So here is a star, and a hundred rocks going round it.', 'The colours aren’t real. I gave each rock its own,\nso you can follow it.', 'Each one weighs about as much as two of our Moons.\nTogether, they weigh two and a half Earths.', 'From here on, nobody steers. There is gravity,\nand there are rules for how rock breaks, heats up and melts.', 'That’s all.']),
- ('line', 23.5, ['Keep your eye on this one rock.\nIt takes less than a year to go round the star.', 'Let’s have it draw a line behind it.', 'Once round, and that line is its path.', 'It will follow almost the same line next time,\nand the time after that.']),
- ('lines', 33, ['Now, this took millions of years, so I have to speed it up,\nto thousands of years every second.', 'The rocks would be going round too fast to see.\nSo I’ll take the rocks away, and leave the lines.', 'One line is one rock. A thicker line is a heavier rock.', 'And where two lines cross, two rocks can meet.']),
- ('first', 40, ['And they do meet. Every time two of them hit,\nyou’ll see it up close, over here.', 'Every one of them, all 261.', .8, 'The number at the top is which hit it is.\nThe ones at the bottom are what the two rocks weigh, in Earths.', 2, 'In the first two hundred thousand years there are 46,\nand most of them just stick together.']),
+ ('what', 26, ['I’m building a world from just the physical laws.', 'I’m a software engineer, not a physicist, so I set the goal\nand the rules, and AI writes the code.', 'Last time, we piled up the rocks by hand to make a planet.', 'This time I wanted to know:\nwould they gather by themselves?']),
+ ('start', 33, ['So here is a star, and a hundred rocks going round it.', 'The colours aren’t real. We gave each rock its own,\nso you can follow it.', 'Each one weighs about as much as two of our Moons.\nTogether, they weigh two and a half Earths.', 'From here on, nobody steers. There is gravity,\nand there are rules for how rock breaks, heats up and melts.', 'That’s all.']),
+ ('line', 23.5, ['Keep your eye on this one rock.\nIt takes less than a year to go round the star.', 'Let’s have it draw a line behind it.', 'Once round the star, and that line is its path.', 'It will follow almost the same line next time,\nand the time after that.']),
+ ('lines', 35, ['Now, this took millions of years, so we have to speed it up,\nto thousands of years every second.', 'The rocks would be going round too fast to see.', 'So we’ll take the rocks away, and leave the lines.', 'One line is one rock. A thicker line is a heavier rock.', 'And where two lines cross, two rocks can meet.']),
+ ('first', 41, ['And they do meet. Every time two of them hit,\nyou’ll see it up close, over here.', 1.5, 'The number at the top of each box is which collision it is.', 'The numbers at the bottom are what the two rocks weigh,\nin Earth masses.', 1.5, 'In the first two hundred thousand years there are 46 collisions,\nand most of them end with the rocks sticking together.']),
  ('ahead', 44, ['Then one rock gets ahead. It’s the blue line.', 'The heavier it gets, the harder it pulls,\nand the more it hits.', 'After a million years, it weighs seven tenths of an Earth.', 2, 'But it isn’t all building. From here on,\nfewer than half of the hits end in one rock.', 'Some just graze.', 2.5, 'Others break into pieces.']),
- ('heavy', 46, [14, 'At six point four million years,\nit weighs as much as the Earth.', 'And it has made a mess of everyone else.', 'All those neat circles are now stretched,\ntilted and crossing each other.']),
- ('misses', 72, ['Then there are these two. This one weighs more than the Earth.\nThis one is a fifth of that.', 'Their paths cross, and for two and a half million years\nthey keep almost meeting.', 'While we watch these two, the rest of the disc carries on.\nIf anything else hits, it’ll show up on the right.']),
- ('big', 34, ['And then, just before seventeen million years.', 12, 'Nearly all of it melts.', 1.5, 'Where there were two worlds, there is one.']),
- ('second', 42, [3, 'Farther out, something else has been growing.', 15, 'Two rocks, about a third and a quarter of an Earth,\nend up on crossing paths.', 'They hit at nearly seven kilometres a second,\nand that’s our second world.']),
- ('made', 50, ['So, after thirty million years: a hundred rocks have become\ntwo worlds, and 92 small rocks that are still flying about.', 'One world is heavier than the Earth,\nand its year is 198 days.', 'The other is about half an Earth,\nand its year is 496.', 'I never told it how many planets to make.', 'This was a rehearsal. There’s no gas in it,\nand every rock is made of the same stuff.', 'The real one will begin from gas and dust.']),
+ ('heavy', 54, [14, 'At six point four million years,\nit weighs as much as the Earth.', 'And it has made a mess of everyone else.', 'All those neat circles are now stretched,\ntilted and crossing each other.']),
+ ('misses', 94, ['Now the blue one has company. It weighs more than the Earth.\nThis red one is a fifth of that.', 'Their paths cross, and for two and a half million years\nthey keep almost meeting.', 'While we watch these two, the rest of the disc carries on.\nIf anything else hits, it’ll show up on the right.']),
+ ('big', 36, ['And then, just before seventeen million years:', 3.4, 'They don’t miss.', 9.5, 'Nearly all of it melts.', 1.5, 'Where there were two worlds, there is one.']),
+ ('second', 43, [3, 'Farther out, something else has been growing.', 15, 'Two rocks, about a third and a quarter of an Earth,\nend up on crossing paths.', 'They hit at nearly seven kilometres a second,', 2.5, 'and that’s our second world.']),
+ ('made', 73, ['So, after thirty million years: a hundred rocks have become\ntwo worlds, and 92 small rocks that are still flying about.', 'One world is heavier than the Earth,\nand its year is 198 days.', 'The other is about half an Earth,\nand its year is 496.', 'We never told it how many planets to make.', 'This was a rehearsal for the final simulation, which will decide\nwhat our world’s solar system starts out with.', 'There’s no gas in it yet,\nand every rock is made of the same stuff.', 'But it was a great proof of concept: the engine can follow\na hundred rocks as they hit, melt and grow into worlds.', 'The next version is meant to begin from gas and dust,\nwith more than one kind of material.', 'And this disc doesn’t stop here. A longer run of it is coming\nas its own video, with no talking, just the disc.', 'Subscribe if you’d like to see it.']),
+ ('end', 20, []),  # room for YouTube's own buttons
 ]
 T = {}; t0 = 0
 for n, L, _ in PARTS: T[n] = (t0, t0 + L); t0 += L
@@ -47,9 +48,11 @@ for n, L, lines in PARTS:
 # In the misses, the words are laid on the pictures: each pass, and the graze among them.
 M0 = next(a for a, b, q in SAY if q.startswith('While we watch')) - .3  # the panel is up as the line about it is said
 FULL = {'h191': .74, 'm4': .68}  # how much of these two clips is played
-VISITS = [('m0', 12), ('m1', 5), ('m2', 5), ('h191', 8.5), ('m3', 4.5), ('m4', 10), ('m5', 7), ('m6', 4.5)]
+VISITS = [('m0', 12), ('m1', 5), ('swing', 21), ('m2', 5), ('h191', 8.5), ('m3', 4.5), ('m4', 10), ('m5', 7), ('m6', 4.5)]
 SPOTS = []; t = M0
-for (n, d), w in zip(VISITS, ('A miss.', 'Another miss.', 'Another.', 'Then they graze, and both get away.', 'Miss.', 'This time it’s so close that they scrape,\nand the small one is pulled out to twice as long as it is wide.', 'Miss.', 'And miss.')):
+for (n, d), w in zip(VISITS, ('A miss.', 'Another miss.', '', 'Another miss.', 'Then they graze, and both get away.', 'Miss.', 'This time it’s so close that they scrape,\nand the small one is pulled out to twice as long as it is wide.', 'Miss.', 'And miss.')):
+    if n == 'swing':  # how the miss just seen changed both paths, drawn by disc10_swing.py
+        SPOTS.append((t, t + d, n, None, '')); SAY += [(t + z * d / 24, t + q * d / 24, l) for z, q, l in ((.5, 5.8, 'They never touch,'), (6.2, 12.4, 'but gravity swings each of them round as they pass.'), (13, 17.8, 'So both come out on new paths.'), (18.2, 23.7, 'The small one’s year drops from about 249 days to 180.'))]; t += d; continue
     row = ROWS[191] if n == 'h191' else TWO[int(n[1])]
     SPOTS.append((t, t + d, n, row, '')); SAY.append((t + (.9 if n != 'm0' else 9.6), t + d - .4, w)); t += d
 assert abs(t - T['misses'][1]) < 2, t - T['misses'][1]
@@ -66,9 +69,14 @@ def leg(a, b, y0, y1, share=.6):
 S0 = T['start'][0]; CT = [0., S0]; CY = [0., 0.]
 CT.append(T['lines'][1] - 2); CY.append(7.4); CT.append(T['first'][0]); CY.append(7.5)
 leg(T['first'][0], T['first'][1] - 1, 7.5, 2e5, .5); leg(T['first'][1] - 1, T['ahead'][0] + 15, 2e5, 1e6, .7)
-leg(T['ahead'][0] + 15, T['misses'][0] + 1, 1e6, 1.42e7, .9)
+said = lambda l: next(a for a, b, q in SAY if q.startswith(l))
+EARTH1, TANGLE = said('At six point four'), said('All those neat')
+leg(T['ahead'][0] + 15, EARTH1, 1e6, 6.4e6, .9); leg(EARTH1, TANGLE, 6.4e6, 7.1e6, .9)
+CT.append(TANGLE + 8); CY.append(7.13e6)  # slow, so as to look at the tangle
+leg(TANGLE + 8, T['misses'][0] + 1, 7.13e6, 1.42e7, .9)
 t = T['misses'][0] + 1; y = 1.42e7
-for a, b, n, r, _ in SPOTS[:8]:
+for a, b, n, r, _ in SPOTS[:9]:
+    if n == 'swing': CT.append(b); CY.append(y); t = b; continue
     c = a + .45 * (b - a); leg(t, c, y, r[0] - 1, .85); CT.append(b - .5); CY.append(r[0] + 1); t, y = b - .5, r[0] + 1
 leg(t, T['big'][0] + 3.5, y, ROWS[203][0] - 100, .5)
 CT += [T['big'][1] - .5]; CY += [ROWS[203][0] + 1]
@@ -87,6 +95,7 @@ for i, w in enumerate(WHEN):
     can = [4, 5] if any(a - 1.3 <= w < b for a, b, *_ in SHOW) else [1, 3, 5] if T['misses'][0] - 1 < w < T['big'][0] + 4.2 else range(6)
     p = min(can, key=lambda q: free[q]); SEAT.append((p, w)); free[p] = w
 NEXT = [min([b for q, b in SEAT[i + 1:] if q == p] + [1e9]) for i, (p, a) in enumerate(SEAT)]
+HERE = said('And they do meet') + 3.4  # 'over here'
 if '--times' in args:
     print('\n'.join(f'{n}: {a:.0f}-{b:.0f}, years {year(a):.0f} to {year(b):.0f}, hits {((WHEN>=a)&(WHEN<b)).sum()}' for n, (a, b) in T.items()))
     gone = np.array([n - a for (_, a), n in zip(SEAT, NEXT)]); print('shortest shown', np.sort(gone)[:8].round(2), 'under 1.5 s:', (gone < 1.5).sum(), LONG); sys.exit()
@@ -121,8 +130,8 @@ def put(cv, a, x, y, w, h):
     cv.drawImageRect(skia.Image.fromarray(a, colorType=skia.kRGBA_8888_ColorType), skia.Rect.MakeXYWH(x, y, w, h), skia.SamplingOptions(skia.FilterMode.kLinear))
 
 def start():
-    D.start(f'{DATA}/r10.bin', f'{DATA}/r10.csv')
-    global LAST; LAST = None; V.start(DATA)
+    global LAST, SW; import disc10_swing as SW
+    D.start(f'{DATA}/r10.bin', f'{DATA}/r10.csv'); SW.start(); LAST = None; V.start(DATA)
 def last(i):
     """The planet short, as it was posted."""
     global LAST
@@ -173,7 +182,7 @@ def disc(cv, t, y):
     a, b = T['line'], T['lines']; ONE = 7
     alone = smooth((t - a[0]) / 1.5) * (1 - smooth((t - b[0] - 1) / 2))       # only one rock
     drawn = smooth((t - b[0] - 2) / 6) if t > b[0] else 0                       # the others' lines
-    rocks = 1 - smooth((t - b[0] - 14) / 3)
+    rocks = 1 - smooth((t - said('So we’ll take') - .5) / 1.6)
     if t < T['first'][0] + .2:
         M = k['M'] + k['n'] * (y - Y[i]) * D.YEAR; E = M.copy()
         for _ in range(12): E = E - (E - k['e'] * np.sin(E) - M) / (1 - k['e'] * np.cos(E))
@@ -188,7 +197,7 @@ def disc(cv, t, y):
             if long <= 0: continue
             e = np.linspace(E[q] - long, E[q], max(3, int(97 * long / 6.28) + 1)); xy = D.flat(at({z: k[z][q:q + 1] for z in ('A', 'e', 'P', 'Q', 'b')}, e[None]), t)[0]
             p = paint(INK if q == one and alone > .1 or pair and q in pair[:2] else k['col'][q], Style=skia.Paint.kStroke_Style, StrokeWidth=2.6 if q == one and alone > .1 or pair and q in pair[:2] else 1.7)
-            p.setAlphaf(float(1 if q == one and alone > .1 else .36 if not pair else 1 if q in pair[:2] else .36 - .26 * on)); g = skia.Path(); g.addPoly([skia.Point(float(u), float(v)) for u, v in xy], False); cv.drawPath(g, p)
+            p.setAlphaf(float(1 if q == one and alone > .1 else .62 if not pair else 1 if q in pair[:2] else .62 - .5 * on)); g = skia.Path(); g.addPoly([skia.Point(float(u), float(v)) for u, v in xy], False); cv.drawPath(g, p)
         xy = D.flat(at(k, E[:, None]), t)[:, 0]
         for q in range(len(E)):
             p = paint(INK if q == one and alone > .1 else k['col'][q]); p.setAlphaf(float(rocks * (1 if q == one else 1 - .86 * alone))); cv.drawCircle(float(xy[q, 0]), float(xy[q, 1]), 9 if q == one and alone > .1 else 6.7, p)
@@ -220,7 +229,7 @@ def tiles(cv, t, seen, big=None, gone=0):
         im = closeup(f'h{i:03d}', .1 + .9 * u, n, n, 2.9)
         if im is not None: put(cv, im, px, py, TILE, TILE)
         al = min(1, (a + 6 - t) / .8)
-        text(cv, f'hit {i + 1}', px + 10, py + 28, 21, 'mb', edge=5); text(cv, f'{weigh(r[1])} + {weigh(r[2])} Earths', px + 10, py + TILE - 12, 18, 'm', DIM, edge=5)
+        text(cv, f'collision {i + 1}', px + 10, py + 28, 21, 'mb', edge=5); text(cv, f'{weigh(r[1])} + {weigh(r[2])} Earths', px + 10, py + TILE - 12, 18, 'm', DIM, edge=5)
         p = paint(0xffffffff); p.setAlphaf(max(0., .5 - 2.5 * (t - a))); cv.drawRect(skia.Rect.MakeXYWH(px, py, TILE, TILE), p)
         if al < 1: p = paint(0xff191b22 if part_of(t) == 'misses' and t >= M0 else BG); p.setAlphaf(1 - al); cv.drawRect(skia.Rect.MakeXYWH(px, py, TILE, TILE), p)
 
@@ -228,7 +237,11 @@ def frame(j):
     t = j / FPS; y = year(t); s = skia.Surface(round(W * Z), HIGH); cv = s.getCanvas(); cv.clear(BG); cv.scale(Z, Z)
     part = next(n for n, (a, b) in T.items() if a <= t < b); w, h = round(W * Z), HIGH
     spot = next((q for q in SPOTS if q[0] <= t < q[1]), None)
-    if spot:
+    if spot and spot[2] == 'swing':
+        a, b = spot[:2]; SW.draw(cv, (t - a) / (b - a) * 24, False); v = smooth((t - a) / .5) * smooth((b - t) / .5)
+        if v < 1: p = paint(BG); p.setAlphaf(1 - v); cv.drawRect(skia.Rect.MakeWH(W, H), p)
+        words(cv, t, W / 2)
+    elif spot:
         a, b, n, row, _ = spot; u = (t - a) / (b - a)
         if part == 'open': u = .02 + .1975 * u / .93 if u < .93 else .2175 + .012 * (u - .93) / .07  # they touch, and it fades
         elif n[0] == 'm' and n != 'm4': u *= .55
@@ -238,9 +251,9 @@ def frame(j):
         cv.clear(0xff000000)
         if im is not None: put(cv, im, 0, -60, wide, H)
         if row:
-            left = 950 if side else 60  # clear of the small one, which comes in at the left
+            left = 880 if side else 60  # clear of the small one, which comes in at the left
             text(cv, 'year ' + years(row[0]), left, 82, 46, 'mb', edge=8)
-            text(cv, (f'hit {int(n[1:]) + 1}: ' if n[0] == 'h' else 'a miss: ') + f'{row[1]:.2f} and {row[2]:.2f} Earths, {row[3] / 1000:.1f} km/s', left, 118, 21, 'm', DIM, edge=6)
+            text(cv, (f'collision {int(n[1:]) + 1}: ' if n[0] == 'h' else 'a miss: ') + f'{row[1]:.2f} and {row[2]:.2f} Earths, {row[3] / 1000:.1f} km/s', left, 118, 21, 'm', DIM, edge=6)
             text(cv, 'run again in more detail, false colours', left, 148, 21, 'm', DIM, edge=6)
         v = smooth((t - a) / .35) * smooth((b - t) / (1.2 if part == 'open' else .35))
         if v < 1: p = paint(BG); p.setAlphaf(1 - v); cv.drawRect(skia.Rect.MakeWH(wide, H), p)
@@ -250,6 +263,14 @@ def frame(j):
             n = int((WHEN <= t).sum()); tiles(cv, t, n)
             if not any(t < min(NEXT[i], SEAT[i][1] + 6) for i in range(n - 8, n) if i != 191): text(cv, 'none just now', 1563, 226, 22, 's', DIM)
         words(cv, t, wide / 2)
+    elif part == 'end':
+        q = t - T['end'][0]; im = closeup('h203', .1 + .9 * q / 20, w, h, 2.9); cv.clear(0xff000000); put(cv, im, 0, 0, W, H)
+        p = paint(BG); p.setAlphaf(.5); cv.drawRect(skia.Rect.MakeWH(W, H), p); line = paint(DIM, Style=skia.Paint.kStroke_Style, StrokeWidth=2)
+        text(cv, 'Re: Creation', W / 2, 170, 96, 'sb', mid=True, edge=10); text(cv, 'directed by me, coded by AI', W / 2, 226, 28, 'm', DIM, mid=True, edge=6)
+        cv.drawCircle(330, 560, 130, line); text(cv, 'Subscribe', 330, 760, 34, 'sb', mid=True, edge=8)
+        cv.drawRect(skia.Rect.MakeXYWH(1230, 402, 560, 315), line); text(cv, 'Watch next', 1510, 760, 34, 'sb', mid=True, edge=8)
+        v = smooth(q / 1) * smooth((20 - q) / 1.5)
+        if v < 1: p = paint(BG); p.setAlphaf(1 - v); cv.drawRect(skia.Rect.MakeWH(W, H), p)
     elif part == 'what':
         q = t - T['what'][0]
         g = next(a for a, b, l in SAY if l.startswith('Last time')) - T['what'][0]
@@ -268,14 +289,15 @@ def frame(j):
         text(cv, 'year ' + years(y), X, 82, 46, 'mb'); q = pace(t)
         text(cv, 'stopped' if q < .01 else 'slowed down' if q < 1 else f'about {float(f"{q:.1g}"):,.0f} years a second', X, 116, 21, 'm', DIM)
         seen = int((WHEN <= t).sum())
-        if t >= T['first'][0]: text(cv, f'{len(k["m"])} rocks · hit {seen} of 261', X, 146, 21, 'm', DIM)
+        if t >= T['first'][0]: text(cv, f'{len(k["m"])} rocks · collision {seen} of 261', X, 146, 21, 'm', DIM)
         else: text(cv, f'{len(k["m"])} rocks', X, 146, 21, 'm', DIM)
         if t > T['ahead'][0]: text(cv, f'the biggest: {k["m"].max():.2f} Earths', X, 176, 21, 'm', HOT)
         big = next((q for q in SHOW if q[0] <= t < q[1]), None); gone = smooth((t - T['made'][0] - 12) / 2)
-        tiles(cv, t, seen, big, gone)
+        tiles(cv, t, seen, big, gone); v = smooth((t - HERE) / .5) * (1 - smooth((t - HERE - 3) / .8))
+        if v > .01: p = paint(INK, Style=skia.Paint.kStroke_Style, StrokeWidth=4); p.setAlphaf(float(v)); cv.drawRoundRect(skia.Rect.MakeLTRB(X - 18, 180, X + 2 * TILE + 32, 1074), 14, 14, p)
         if big:
             a, b, i, what = big; n = round(582 * Z); im = closeup(f'h{i:03d}', .08 + .92 * (t - a) / (b - a), n, n, 3.2); put(cv, im, X, 196, 582, 582)
-            text(cv, f'hit {i + 1}', X + 14, 234, 28, 'mb', edge=6); text(cv, what, X + 14, 760, 26, 's', edge=6)
+            text(cv, f'collision {i + 1}', X + 14, 234, 28, 'mb', edge=6); text(cv, what, X + 14, 760, 26, 's', edge=6)
         if gone > 0:
             for z, (q, c, l1, l2) in enumerate(((1.43, 0xff3987e5, '1.43 Earths', 'its year: 198 days'), (.557, SAND, '0.56 Earths', 'its year: 496 days'))):
                 r = 92 * np.cbrt(q); p = paint(c); p.setAlphaf(gone); cv.drawCircle(1400, 400 + 290 * z, float(r), p)

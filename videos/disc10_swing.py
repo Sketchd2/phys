@@ -7,8 +7,10 @@
 # python3 disc10_swing.py DATA OUT [--high 540] [--still 5,9]   (after disc10_names.py)
 import sys, pickle, subprocess, numpy as np, skia
 from multiprocessing import Pool
-import disc10 as D, disc10_film as f
+import csv
+import disc10 as D
 DATA, OUT = sys.argv[1:3]
+TWO = [r for r in (list(map(float, r)) for r in csv.reader(open(f'{DATA}/r10.pass'))) if 1.43e7 < r[0] < 1.697e7 and r[1] > 1.1 and r[2] > .2]
 GM=D.MU; GE=3.98600e14; au=1.495979e11; D2=86400.
 N=pickle.load(open(f'{DATA}/names.pkl','rb')); S=D.load(f'{DATA}/r10.bin')
 def el(r,v):
@@ -28,7 +30,7 @@ def run(r1,v1,r2,v2,g1,g2,T,sgn):
     return out,x,v*sgn
 def work():
     res={}
-    for m,row in enumerate(f.TWO):
+    for m,row in enumerate(TWO):
         y,m1,m2,vc,dc=row[:5]; n='m%d'%m; Su=1.335e7
         g1,g2=GE*m1,GE*m2; d=dc*Su; i=np.searchsorted(ys,y)-1; fr=[j for j,z in enumerate(S) if z[0]==ys[i]][0]
         nm=list(N['names'][fr]); A,B=[S[fr][1][nm.index(z)] for z in (1,39)]
@@ -50,7 +52,7 @@ def work():
         s=np.cos(np.radians(j*10))*u+np.sin(np.radians(j*10))*z; r1=xm-b[3]*d*m2/(m1+m2); r2=xm+b[3]*d*m1/(m1+m2); v1=com-b[2]*vc*m2/(m1+m2); v2=com+b[2]*vc*m1/(m1+m2)
         bk,xb,vb=run(r1,v1,r2,v2,g1,g2,(400 if m==1 else 40)*D2,-1); fw,xf,vf=run(r1,v1,r2,v2,g1,g2,(400 if m==1 else 40)*D2,1)
         b1,b2,a1,a2=el(xb[0],vb[0]),el(xb[1],vb[1]),el(xf[0],vf[0]),el(xf[1],vf[1])
-        print(n,int(y),'gap %.2f R'%dc,'v8 save %.0f rec %.0f'%(vi,vexp),'swing %.0f deg'%np.degrees(2*half),'dir',j*10,'| blue year %.0f>%.0f a %.3f>%.3f e %.2f>%.2f | rust year %.0f>%.0f a %.3f>%.3f e %.2f>%.2f'%(b1[4],a1[4],b1[0],a1[0],b1[1],a1[1],b2[4],a2[4],b2[0],a2[0],b2[1],a2[1]),'| saves', '%.3f %.3f > %.3f %.3f'%(T[ys[i]][0][0],T[ys[i]][1][0],nxt[0][0],nxt[1][0]), 'range over sides %.0f-%.0f'%(min(q[1][4] for q in best),max(q[1][4] for q in best)))
+        if __name__=='__main__': print(n,int(y),'gap %.2f R'%dc,'v8 save %.0f rec %.0f'%(vi,vexp),'swing %.0f deg'%np.degrees(2*half),'dir',j*10,'| blue year %.0f>%.0f a %.3f>%.3f e %.2f>%.2f | rust year %.0f>%.0f a %.3f>%.3f e %.2f>%.2f'%(b1[4],a1[4],b1[0],a1[0],b1[1],a1[1],b2[4],a2[4],b2[0],a2[0],b2[1],a2[1]),'| saves', '%.3f %.3f > %.3f %.3f'%(T[ys[i]][0][0],T[ys[i]][1][0],nxt[0][0],nxt[1][0]), 'range over sides %.0f-%.0f'%(min(q[1][4] for q in best),max(q[1][4] for q in best)))
         res[n]=dict(y=y,m=(m1,m2),bk=bk,fw=fw,back=(xb,vb),fore=(xf,vf),rad=[Su*z**(1/3)/(m1**(1/3)+m2**(1/3)) for z in (m1,m2)],plane=(e0,s),com=com,xm=xm,yr=(b1[4],a1[4],b2[4],a2[4]),d=d)
     return res
 
@@ -64,7 +66,7 @@ def tau(t):
     u=(t-12.4)/11.6; return .25+235*u**1.5
 def start():
     global P,TT,XX
-    f.start(); P=R['m1']; b=P['bk'][::-1]; w=P['fw'][1:]
+    P=work()['m1']; b=P['bk'][::-1]; w=P['fw'][1:]
     TT=np.array([-t for t,_ in b]+[t for t,_ in w])/D2; XX=np.array([x for _,x in b]+[x for _,x in w])
 def where(d): return np.stack([[np.interp(d,TT,XX[:,q,c]) for c in range(3)] for q in (0,1)])
 def see(x):
@@ -76,7 +78,9 @@ def line(cv,pts,col,w,al,dash=False):
     if dash: p.setPathEffect(skia.DashPathEffect.Make([12,12],0))
     g=skia.Path(); g.addPoly([skia.Point(float(a),float(b)) for a,b in pts],False); cv.drawPath(g,p)
 def frame(j):
-    t=j/FPS; d=tau(t); sf=skia.Surface(int(W*HIGH/1080),HIGH); cv=sf.getCanvas(); cv.scale(HIGH/1080,HIGH/1080); cv.clear(D.BG); sm=D.smooth
+    sf=skia.Surface(int(W*HIGH/1080),HIGH); cv=sf.getCanvas(); cv.scale(HIGH/1080,HIGH/1080); draw(cv,j/FPS); return sf.makeImageSnapshot()
+def draw(cv,t,say=True):
+    d=tau(t); cv.clear(D.BG); sm=D.smooth
     D.text(cv,'Re: Creation · worked out from real engine output',60,60,21,'m',D.DIM); D.text(cv,'false colours; worlds not to scale with their paths',60,88,21,'m',D.DIM)
     new=sm((t-12.4)/1.5); y=P['yr']
     for q,col in ((0,BLUE),(1,RUST)):
@@ -99,19 +103,17 @@ def frame(j):
     al=sm((t-14)/1.2)
     for q,col,nm,yy in ((0,BLUE,'1.11 Earths',330),(1,RUST,'0.22 Earths',560)):
         if al>.01: p=D.paint(col); p.setAlphaf(float(al)); cv.drawCircle(1380,yy,46 if q==0 else 27,p); D.text(cv,nm,1460,yy-12,34,'sb',alpha=al); D.text(cv,f'its year: {y[2*q]:.0f} days, now {y[2*q+1]:.0f}',1460,yy+30,28,'s',D.DIM,alpha=al)
-    for a,b,w in SAY:
+    for a,b,w in SAY if say else ():
         v=sm((t-a)/.4)*(1-sm((t-b+.4)/.4))
         if v>.01: D.text(cv,w%(y[2],y[3]) if '%' in w else w,960,1000,42,'sb',mid=True,alpha=v)
-    return sf.makeImageSnapshot()
 def piece(a):
-    start(); p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','bgra','-s',f'{int(W*HIGH/1080)}x{HIGH}','-r',str(FPS),'-i','-','-c:v','libx264','-crf','17','-pix_fmt','yuv420p',f'{OUT}.{a[0]}.mp4'],stdin=subprocess.PIPE)
+    D.start(f'{DATA}/r10.bin',f'{DATA}/r10.csv'); start(); p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','bgra','-s',f'{int(W*HIGH/1080)}x{HIGH}','-r',str(FPS),'-i','-','-c:v','libx264','-crf','17','-pix_fmt','yuv420p',f'{OUT}.{a[0]}.mp4'],stdin=subprocess.PIPE)
     for j in range(*a): p.stdin.write(frame(j).toarray(colorType=skia.kBGRA_8888_ColorType).tobytes())
     p.stdin.close(); p.wait(); return f'{OUT}.{a[0]}.mp4'
 HIGH=int(sys.argv[sys.argv.index('--high')+1]) if '--high' in sys.argv else 540
 if __name__=='__main__':
-    R=work()
     if '--still' in sys.argv:
-        start()
+        D.start(f'{DATA}/r10.bin',f'{DATA}/r10.csv'); start()
         for s in sys.argv[sys.argv.index('--still')+1].split(','): frame(int(float(s)*FPS)).save(f'{OUT}.{s}.png',skia.kPNG)
     else:
         n=LONG*FPS

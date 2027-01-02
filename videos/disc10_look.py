@@ -19,8 +19,11 @@ def start(data):
         h, s, v = KINDS[g.integers(len(KINDS))]; HUE[i] = colorsys.hsv_to_rgb((h + g.normal() * .012) % 1, min(.75, max(.03, s + g.normal() * .05)), min(.8, max(.25, v * 1.12 + g.normal() * .05)))
     last = D.F[-1][1][:, 6]; BIG, NEXT = (int(N['names'][-1][z]) for z in np.argsort(-last)[:2])
     HUE[BIG] = (.27, .43, .66); HUE[NEXT] = (.82, .62, .36); HUE[39] = (.66, .30, .20)  # the three the story is about, well apart
-    line = [argb(HUE[i] * .62 + np.array([.93, .90, .84]) * .38) for i in range(100)]; line[BIG], line[39], line[NEXT] = 0xff3987e5, 0xffe2714a, 0xffe9c27c
+    line = [argb(bright(c)) for c in HUE]; line[BIG], line[39], line[NEXT] = 0xff3987e5, 0xffe2714a, 0xffe9c27c
     D.LINES_IN = lambda i: [line[z] if z < 100 else 0xff8f8b82 for z in N['names'][i]]; D.K.clear()
+def bright(c):
+    """A rock's colour as a thin line or a dot shows it: the same hue, stronger and lighter."""
+    h, s, v = colorsys.rgb_to_hsv(*c); return np.array(colorsys.hsv_to_rgb(h, min(.72, s * 1.35), .62 + .38 * v))
 def argb(c): return 0xff000000 | int.from_bytes(bytes(int(min(1, max(0, v)) * 255) for v in c), 'big')
 def who(n):
     """The two of a clip, heavier first: their names, what they are made of, the way and the place."""

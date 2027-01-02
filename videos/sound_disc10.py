@@ -17,8 +17,8 @@ def knock(t, size, loud):
     side = s.rng.uniform(.35, .65); mix[:, i:i + L] += np.array([1 - side, side])[:, None] * 2 * (x + .8 * d / np.abs(d).max()) * loud
 def lay(notes, a, b, loud):
     a = max(0, a); i = int(a * RATE); q = Sound(min(b, F.LONG) - a, int(a * 10) + 1); mix[:, i:i + q.n] += q.chord(notes, 0, q.end, 4, 5, loud, .42)[:, :s.n - i]
-for (a, b), notes, loud in zip([T[n] for n in T], ([38, 45, 50], [45, 52, 57, 60], [41, 48, 53, 57], [43, 50, 55, 59], [45, 52, 57, 60], [41, 48, 55, 57], [38, 45, 53, 57], [36, 43, 52, 55], [38, 45, 50, 53], [34, 41, 50, 53], [41, 48, 53, 57], [36, 43, 52, 55, 60]),
-                               (.5, .4, .45, .45, .5, .55, .6, .6, .6, .7, .6, .6)):
+for (a, b), notes, loud in zip([T[n] for n in T], ([38, 45, 50], [45, 52, 57, 60], [41, 48, 53, 57], [43, 50, 55, 59], [45, 52, 57, 60], [41, 48, 55, 57], [38, 45, 53, 57], [36, 43, 52, 55], [38, 45, 50, 53], [34, 41, 50, 53], [41, 48, 53, 57], [36, 43, 52, 55, 60], [38, 45, 50, 57]),
+                               (.5, .4, .45, .45, .5, .55, .6, .6, .6, .7, .6, .6, .6)):
     # a second colour half way through each part, so that no chord sits still for long
     m = (a + b) / 2; up = [n + (2 if k == len(notes) - 1 else 0) for k, n in enumerate(notes)]
     lay(notes, a - 2, m + 3, loud * .5); lay(up, m - 2, b + 3, loud * .5)
@@ -32,5 +32,6 @@ for a, b, n, r, _ in F.SPOTS:
     elif n == 'h191': knock(at, .7, .8)
     elif n == 'm4': knock(at, .5, .45)
 i = int(T['open'][1] * RATE); mix[:, :i] *= np.clip((T['open'][1] - s.t[:i]) / 1.2, 0, 1)  # the opening fades as they touch
-knock(.93 * T['open'][1], 1, 1.1)
+knock(.93 * T['open'][1], 1, 1.1); knock(T['end'][0] + 20 * (.2175 - .1) / .9, 1, .5)
+i = int(T['end'][0] * RATE); mix[:, i:] *= np.clip((F.LONG - s.t[i:s.n]) / 5, 0, 1)
 s.write(mix, sys.argv[2])
