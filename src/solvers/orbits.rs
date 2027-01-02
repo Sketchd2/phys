@@ -121,6 +121,36 @@ pub trait Meetings {
     /// Two that touch and go on as they were pull each other as two balls
     /// overlapping, so there is no infinite pull at the middle.
     fn meet(&mut self, m: &Meeting) -> Option<Vec<Piece>>;
+    /// Told after each that was asked about what goes on from it, by name: the
+    /// two themselves where nothing came of it. For a record ([`Meeting::line`]).
+    fn after(&mut self, _m: &Meeting, _left: &[Moving]) {}
+}
+
+impl Meeting {
+    /// What [`Meeting::line`] writes. Then nine more for each body that goes on
+    /// (`left_...`), as for the two, the largest first.
+    pub const HEAD: &'static str = "seconds,touching,apart_m,\
+        a,a_mass_kg,a_radius_m,a_x,a_y,a_z,a_vx,a_vy,a_vz,\
+        b,b_mass_kg,b_radius_m,b_x,b_y,b_z,b_vx,b_vy,b_vz,left";
+
+    /// The whole of a meeting on a line, parted by commas: when, whether they
+    /// touched, how far apart their middles were; of each body its name, mass,
+    /// radius, place (from the heavy body) and velocity (from the middle of
+    /// all); how many go on, and the same of each. At the instant of touching or
+    /// of being closest. All else, the orbits and the side of the blow, follows.
+    pub fn line(&self, left: &[Moving]) -> String {
+        use std::fmt::Write;
+        let mut s = format!("{:.3},{},{:.3}", self.time, self.touching as u8, (self.b.pos - self.a.pos).norm());
+        let one = |s: &mut String, b: &Moving| {
+            let (p, v) = (b.pos, b.vel);
+            write!(s, ",{},{:.9e},{:.3},{:.3},{:.3},{:.3},{:.6},{:.6},{:.6}", b.id, b.mass, b.radius, p.x, p.y, p.z, v.x, v.y, v.z).unwrap();
+        };
+        one(&mut s, &self.a);
+        one(&mut s, &self.b);
+        write!(s, ",{}", left.len()).unwrap();
+        left.iter().for_each(|b| one(&mut s, b));
+        s
+    }
 }
 
 /// Bodies that go through each other. For points, and for a caller that looks
@@ -644,7 +674,9 @@ impl Orbits {
                     if !(touching || turned && r < meetings.within(&p, &q)) || self.is_quiet(&p, &q, r, fast) {
                         continue;
                     }
-                    let Some(pieces) = meetings.meet(&Meeting { time: began + done, a: p, b: q, touching }) else {
+                    let met = Meeting { time: began + done, a: p, b: q, touching };
+                    let Some(pieces) = meetings.meet(&met) else {
+                        meetings.after(&met, &[p, q]);
                         self.quiet.insert((p.id.min(q.id), p.id.max(q.id)), (r, fast));
                         continue;
                     };
@@ -656,12 +688,14 @@ impl Orbits {
                     );
                     self.bodies[g[x]].mass = 0.0;
                     self.bodies[g[y]].mass = 0.0;
+                    let mut left = Vec::with_capacity(pieces.len());
                     for (k, s) in pieces.iter().enumerate() {
                         let id = self.ids;
                         self.ids += 1;
                         let (pos, vel) = (mq + s.pos, mv + s.vel);
                         let (reach, core) = self.reach(s.mass, s.radius, mq, mv);
                         let new = Moving { pos, vel, mass: s.mass, radius: s.radius, id, reach, core, rank: p.rank.max(q.rank) };
+                        left.push(new);
                         match k {
                             0 => self.bodies[g[x]] = new,
                             1 => self.bodies[g[y]] = new,
@@ -671,6 +705,7 @@ impl Orbits {
                             }
                         }
                     }
+                    meetings.after(&met, &left);
                     self.booked += self.energy_of_whole() - was;
                     self.met += 1;
                     any = true;

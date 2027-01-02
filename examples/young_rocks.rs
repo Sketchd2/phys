@@ -43,7 +43,7 @@ fn main() {
         let mut c = Command::new(&me);
         for (k, v) in [("YOUNG_DISC", "1".into()), ("COUNT", "100".into()), ("EARTHS", d.0.to_string()), ("INNER", d.1.to_string()), ("OUTER", d.2.to_string()), ("SEED", d.3.to_string()),
             ("DAYS", "4".into()), ("YEARS", years.into()), ("FRAMES", frames.into()), ("BITS", "400".into()), ("HITHOURS", "8".into()), ("SAVE_EVERY", "10".into()), ("MINUTES", format!("{:.2}", job.left() * 60.0))] { c.env(k, v); }
-        c.env("SOLVER", &me).env("OUT", keep(".bin")).env("HITS", keep("-hits.csv")).env("PASSES", keep("-passes.csv")).env("SAVE", keep(".run"));
+        c.env("SOLVER", &me).env("OUT", keep(".bin")).env("HITS", keep("-hits.csv")).env("PASSES", keep("-passes.csv")).env("SAVE", keep(".run")).env("MEETINGS", keep("-meetings.csv"));
         let mut child = c.stdin(Stdio::null()).stdout(said.try_clone().unwrap()).stderr(said).spawn().expect("itself again");
         let show = || for e in [".txt", "-hits.csv"] { std::fs::copy(keep(e), job.out.join(format!("{n}{e}"))).ok(); };
         let mut shown = std::time::Instant::now();
@@ -51,6 +51,7 @@ fn main() {
             std::thread::sleep(std::time::Duration::from_secs(2));
             if let Ok(Some(s)) = child.try_wait() {
                 show();
+                std::fs::copy(keep("-meetings.csv"), job.out.join(format!("{n}-meetings.csv"))).ok();
                 if d.3 == 10 { std::fs::copy(keep(".bin"), job.out.join(format!("{n}.bin"))).ok(); }
                 // With the time up it kept itself and said where it was; that is not the end of it, its last year is.
                 let said = std::fs::read_to_string(keep(".txt")).unwrap_or_default();

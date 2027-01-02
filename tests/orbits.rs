@@ -415,3 +415,29 @@ fn every_pair_at_once_is_the_tree_with_nothing_left_out() {
     let (a, _) = direct::pulls(2, 0.0, |_| (Vec3::ZERO, 1e20, 0.0));
     assert_eq!(a, vec![Vec3::ZERO; 2]);
 }
+
+/// Who met, and what goes on from it by name, told for a record.
+#[test]
+fn a_meeting_is_told_whole() {
+    struct Told(Vec<(Meeting, Vec<Moving>)>);
+    impl Meetings for Told {
+        fn meet(&mut self, m: &Meeting) -> Option<Vec<Piece>> { Join.meet(m) }
+        fn after(&mut self, m: &Meeting, left: &[Moving]) { self.0.push((*m, left.to_vec())); }
+    }
+    let m = 0.025 * EARTH;
+    let v = v3(0.0, (G * STAR / AU).sqrt(), 0.0);
+    let b = vec![
+        body(STAR, 7e8, Vec3::ZERO, Vec3::ZERO),
+        body(m, ball(m), v3(AU, 0.0, 0.0), v),
+        body(m, ball(m), v3(AU + 10.0 * ball(m), 0.0, 0.0), v - v3(5e3, 0.0, 0.0)),
+    ];
+    let mut o = Orbits::of(&b, Some(4.0 * DAY)).unwrap();
+    let mut told = Told(vec![]);
+    o.step(&mut told);
+    let (met, left) = &told.0[0];
+    assert!(told.0.len() == 1 && met.touching && left.len() == 1 && left[0].id == o.bodies[0].id);
+    assert!(left[0].id != met.a.id && left[0].id != met.b.id);
+    assert!((met.a.mass + met.b.mass - left[0].mass).abs() < 1e-12 * m);
+    // Head and line go together: nine for each that goes on.
+    assert_eq!(met.line(left).split(',').count(), Meeting::HEAD.split(',').count() + 9);
+}
