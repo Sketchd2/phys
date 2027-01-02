@@ -1,4 +1,4 @@
-# The long film of disc 10, built around its voice-over: twelve parts, each as
+# The long film of disc 10, built around its voice-over: fourteen parts, each as
 # long as its words and its pictures need. Every one of the 261 hits is shown
 # close up in order, from examples/planet_hit.rs run again on each row of the
 # record (its masses, speed and angle), by the same rules and in more detail.
@@ -30,6 +30,7 @@ PARTS = [
  ('ahead', 44, ['Then one rock gets ahead. It’s the blue line.', 'The heavier it gets, the harder it pulls,\nand the more it hits.', 'After a million years, it weighs seven tenths of an Earth.', 2, 'But it isn’t all building. From here on,\nfewer than half of the hits end in one rock.', 'Some just graze.', 2.5, 'Others break into pieces.']),
  ('heavy', 54, [14, 'At six point four million years,\nit weighs as much as the Earth.', 'And it has made a mess of everyone else.', 'All those neat circles are now stretched,\ntilted and crossing each other.']),
  ('misses', 94, ['Now the blue one has company. It weighs more than the Earth.\nThis red one is a fifth of that.', 'Their paths cross, and for two and a half million years\nthey keep almost meeting.', 'While we watch these two, the rest of the disc carries on.\nIf anything else hits, it’ll show up on the right.']),
+ ('torn', 42, []),  # two rocks that break and pull themselves together: disc10_reform.py, with its words
  ('big', 36, ['And then, just before seventeen million years:', 3.4, 'They don’t miss.', 9.5, 'Nearly all of it melts.', 1.5, 'Where there were two worlds, there is one.']),
  ('second', 43, [3, 'Farther out, something else has been growing.', 15, 'Two rocks, about a third and a quarter of an Earth,\nend up on crossing paths.', 'They hit at nearly seven kilometres a second,', 2.5, 'and that’s our second world.']),
  ('made', 73, ['So, after thirty million years: a hundred rocks have become\ntwo worlds, and 92 small rocks that are still flying about.', 'One world is heavier than the Earth,\nand its year is 198 days.', 'The other is about half an Earth,\nand its year is 496.', 'We never told it how many planets to make.', 'This was a rehearsal for the final simulation, which will decide\nwhat our world’s solar system starts out with.', 'There’s no gas in it yet,\nand every rock is made of the same stuff.', 'But it was a great proof of concept: the engine can follow\na hundred rocks as they hit, melt and grow into worlds.', 'The next version is meant to begin from gas and dust,\nwith more than one kind of material.', 'And this disc doesn’t stop here. A longer run of it is coming\nas its own video, with no talking, just the disc.', 'Subscribe if you’d like to see it.']),
@@ -56,6 +57,8 @@ for (n, d), w in zip(VISITS, ('A miss.', 'Another miss.', '', 'Another miss.', '
     row = ROWS[191] if n == 'h191' else TWO[int(n[1])]
     SPOTS.append((t, t + d, n, row, '')); SAY.append((t + (.9 if n != 'm0' else 9.6), t + d - .4, w)); t += d
 assert abs(t - T['misses'][1]) < 2, t - T['misses'][1]
+import disc10_reform as RE
+SPOTS.append((*T['torn'], 'torn', None, '')); SAY += [(T['torn'][0] + a, T['torn'][0] + b, q) for a, b, q in RE.SAY]
 SPOTS += [(T['open'][0], T['open'][1], 'h203', None, ''), (T['big'][0] + 4.2, T['big'][1], 'h203', ROWS[203], ''), (T['second'][1] - 13, T['second'][1], 'h255', ROWS[255], '')]
 SHOW = [(T['ahead'][0] + 26, T['ahead'][0] + 30.4, 64, 'a graze'), (T['ahead'][0] + 30.6, T['ahead'][0] + 37, 81, 'in pieces')]  # held up larger
 
@@ -78,7 +81,7 @@ t = T['misses'][0] + 1; y = 1.42e7
 for a, b, n, r, _ in SPOTS[:9]:
     if n == 'swing': CT.append(b); CY.append(y); t = b; continue
     c = a + .45 * (b - a); leg(t, c, y, r[0] - 1, .85); CT.append(b - .5); CY.append(r[0] + 1); t, y = b - .5, r[0] + 1
-leg(t, T['big'][0] + 3.5, y, ROWS[203][0] - 100, .5)
+CT.append(T['big'][0]); CY.append(y); leg(T['big'][0], T['big'][0] + 3.5, y, ROWS[203][0] - 100, .5)
 CT += [T['big'][1] - .5]; CY += [ROWS[203][0] + 1]
 leg(CT[-1], T['second'][1] - 13.5, CY[-1], ROWS[255][0] - 1, .7); CT += [T['second'][1] - 1]; CY += [ROWS[255][0] + 1]
 leg(CT[-1], T['made'][0] + 9, CY[-1], 3e7, .6); CT += [LONG]; CY += [3e7]
@@ -131,7 +134,7 @@ def put(cv, a, x, y, w, h):
 
 def start():
     global LAST, SW; import disc10_swing as SW
-    D.start(f'{DATA}/r10.bin', f'{DATA}/r10.csv'); SW.start(); LAST = None; V.start(DATA)
+    D.start(f'{DATA}/r10.bin', f'{DATA}/r10.csv'); SW.start(); LAST = None; V.start(DATA); RE.HI = HIGH; RE.start(sys.modules[__name__])
 def last(i):
     """The planet short, as it was posted."""
     global LAST
@@ -222,7 +225,7 @@ def tiles(cv, t, seen, big=None, gone=0):
     """The hits, close up, as they come."""
     X = 1265
     for i in range(max(0, seen - 14), seen):
-        if f'h{i:03d}' in ('h191', 'h203', 'h255') and t > M0: continue  # these have the whole screen
+        if f'h{i:03d}' in ('h191', 'h201', 'h203', 'h255') and t > M0: continue  # these have the whole screen
         p, a = SEAT[i]
         if t >= min(NEXT[i], a + 6) or big and p < 4 or gone > 0: continue
         px, py = X + p % 2 * (TILE + 14), 196 + p // 2 * (TILE + 8); u = min(1, (t - a) / STAY); r = ROWS[i]; n = round(TILE * Z)
@@ -241,6 +244,7 @@ def frame(j):
         a, b = spot[:2]; SW.draw(cv, (t - a) / (b - a) * 24, False); v = smooth((t - a) / .5) * smooth((b - t) / .5)
         if v < 1: p = paint(BG); p.setAlphaf(1 - v); cv.drawRect(skia.Rect.MakeWH(W, H), p)
         words(cv, t, W / 2)
+    elif spot and spot[2] == 'torn': RE.draw(cv, t - spot[0], False); words(cv, t, W / 2)
     elif spot:
         a, b, n, row, _ = spot; u = (t - a) / (b - a)
         if part == 'open': u = .02 + .1975 * u / .93 if u < .93 else .2175 + .012 * (u - .93) / .07  # they touch, and it fades

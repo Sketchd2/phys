@@ -9,12 +9,12 @@
 # are what the disc itself makes of loose debris: gathered into a few by the way it flew, which
 # is a rule and not a law. Pull between pieces is left out once they are a day apart.
 #   python3 disc10_reform.py OUT [HIGH] [stills: 1,2,3]     from the folder with the data
-import sys; HI=int(sys.argv[2]) if len(sys.argv)>2 else 720; OUTF=sys.argv[1]; ST=sys.argv[3] if len(sys.argv)>3 else ''
-sys.argv=['x','.','x']
-import disc10_film as f, disc10 as D, closeup as C, disc10_look as V, numpy as np, skia, subprocess, os
+# disc10_film.py draws it as one of its parts: start(film), then draw(canvas, seconds, False).
+import sys, disc10 as D, closeup as C, disc10_look as V, numpy as np, skia, subprocess, os
 from multiprocessing import Pool
+HI=720
 K=201; RUN='q1600'; RATE=40; LONG=42; W,H=1920,1080; AU=D.AU; GM=D.MU; HR=3600.; sm=D.smooth; EARTH=5.972e24
-SAY=((.5,4.4,'Sometimes, two rocks become many.'),(5,8.8,'These two are about to meet.'),(10.2,13.6,'They tear each other open.'),(14.4,18.4,'But each one’s own gravity\npulls it back together.'),(19.2,23.2,'And what got away goes off on its own.'),(26.5,30.5,'Two paths have become seven.'),(31.2,36,'They all lead back near the place where they began.'),(36.6,41.2,'In the full run, three of the small ones\nwent on to hit the blue world.'))
+SAY=((.5,4.5,'Meanwhile, elsewhere:\nsometimes, two rocks become many.'),(5,8.8,'These two are about to meet.'),(10.2,13.6,'They tear each other open.'),(14.4,18.4,'But each one’s own gravity\npulls it back together.'),(19.2,23.2,'And what got away goes off on its own.'),(26.5,30.5,'Two paths have become seven.'),(30.9,35.3,'They all lead back near the place where they began.'),(35.6,41.4,'In the full run, three of the small ones\nwent on to hit the blue world.'))
 PAL=[0xffd9b65c,0xff9fc4b6,0xffe76f51,0xffffe08a,0xfff7b7a3,0xffd98fb0,0xffb8d080]
 KEY=np.array([(0,-3000,6.4e11,0),(4,-1150,6.4e11,0),(6.2,-90,2.4e10,0),(7.6,-10,5.5e8,0),(8.8,-1.1,6e7,0),(9.6,-.12,2.9e7,0),(9.9,0,2.9e7,0),(12.2,.8,4.5e7,0),(14.8,2.7,7e7,.1),(17.2,5.2,3.2e7,1),(21,11,3.1e7,1),(23.2,19,3.6e8,.3),(25.6,80,7e9,0),(28.6,800,6.4e11,0),(31,1900,6.4e11,0),(42,9300,6.4e11,0)])
 def cam(t):
@@ -31,15 +31,17 @@ class Path:
         return E
     def line(o,s):
         z=np.concatenate([-np.unique(np.r_[np.geomspace(1e-7,np.pi,120),np.linspace(.01,np.pi,240)])[::-1],[0],np.unique(np.r_[np.geomspace(1e-7,np.pi,120),np.linspace(.01,np.pi,240)])]); return o.at(o.ecc(s)+z)
-def start():
-    global F,LI,COL,CL,i,X,PRE,COM,POST,PM,TC,BAS,TR,BLUE,DUST,MV,REL0,ROT,PR
-    f.start(); F=C.read(f'long/{RUN}.bin').copy(); N=V.N; r=f.ROWS[K]; s=F[0,:,7]==1; i=int(np.searchsorted(D.Y,r[0])); a,b=(int(q) for q in N['hits'][K][1:3]); X=N['hits'][K][3]['x']*AU
+def start(film=None):
+    global F,LI,COL,CL,i,X,PRE,COM,POST,PM,TC,BAS,TR,BLUE,DUST,MV,REL0,ROT,PR,f
+    if film is None: import disc10_film as film; film.start()
+    f=film
+    F=C.read(f'{f.DATA}/long/{RUN}.bin').copy(); N=V.N; r=f.ROWS[K]; s=F[0,:,7]==1; i=int(np.searchsorted(D.Y,r[0])); a,b=(int(q) for q in N['hits'][K][1:3]); X=N['hits'][K][3]['x']*AU
     k0,k1=D.path(D.F[i-1][1]),D.path(D.F[i][1]); n0,n1=([int(z) for z in N['names'][j]] for j in (i-1,i))
     PRE=[]
     for q in (a,b):  # each on its own path, moved by the little it takes to put both in the one place
         j=n0.index(q); E=np.linspace(0,2*np.pi,40001); P=k0['a'] if 0 else D.at({z:v[j:j+1] for z,v in k0.items() if z!='col'},E[None])[0]*AU; m=np.argmin(np.linalg.norm(P-X,axis=1)); d=P[(m+1)%40000]-P[m-1]; PRE.append(Path(X,d/np.linalg.norm(d)*np.sqrt(GM*(2/np.linalg.norm(X)-1/(k0['A'][j]*AU)))))
     m1,m2=r[1],r[2]; com=(m1*PRE[0].v+m2*PRE[1].v)/(m1+m2); COM=Path(X,com)
-    rows=[list(map(float,l.split()[1:])) for l in open(f'long/{RUN}_24.txt') if l.startswith('PIECE')]; PM=np.array([z[0] for z in rows])/EARTH; pp=np.array([z[1:4] for z in rows]); pv=np.array([z[4:7] for z in rows]); w=PM/PM.sum(); pp-=w@pp; pv-=w@pv
+    rows=[list(map(float,l.split()[1:])) for l in open(f'{f.DATA}/long/{RUN}_24.txt') if l.startswith('PIECE')]; PM=np.array([z[0] for z in rows])/EARTH; pp=np.array([z[1:4] for z in rows]); pv=np.array([z[4:7] for z in rows]); w=PM/PM.sum(); pp-=w@pp; pv-=w@pv
     V.STEP=HR/RATE; V.MASS['h201']=m1+m2; best=None
     want=[k1['A'][n1.index(q)] for q in (a,b)]; wv=N['hits'][K][3]['v']; u=np.cross(wv,[0,0,1.])/np.linalg.norm(wv); u/=np.linalg.norm(u); z=np.cross(wv/np.linalg.norm(wv),u)
     out=X/np.linalg.norm(X); ac=np.cross(out,[0,0,1.]); ac/=np.linalg.norm(ac); up=np.cross(ac,out); BAS=(ac,up,out); B=np.stack([ac,up,-out])
@@ -55,11 +57,11 @@ def start():
     TR=np.stack(TR,1); sep=lambda j: np.linalg.norm(F[j,s,:3].mean(0)-F[j,~s,:3].mean(0)); touch=np.ptp(F[0,s,0])/2+np.ptp(F[0,~s,0])/2
     TC=next(j for j in range(80) if sep(j)<touch*1.01)/RATE
     end=(len(F)/RATE-TC)*HR; E=COM.ecc(end); o=COM.at(E); ov=(COM.at(COM.ecc(end+5))-COM.at(COM.ecc(end-5)))/10; POST=[Path(o+p,ov+v,end) for p,v in zip(PR,MV)]
-    print('big two in the run',[tuple(np.round(COL[q].mean(0),2)) for q in (s,~s)])
     REL0=[F[0,q,:3].mean(0) for q in (s,~s)]; CL=s
     DUST=[D.at({z:v[j:j+1] for z,v in k0.items() if z!='col'},D.RING[None])[0]*AU for j,q in enumerate(n0) if q not in (1,a,b)]; BLUE=[D.at({z:v[j:j+1] for z,v in k0.items() if z!='col'},np.linspace(0,2*np.pi,721)[None])[0]*AU for j,q in enumerate(n0) if q==1][0]
+    V.VIEW.clear()  # the film shows this hit from another run as well
     return dict(side=np.degrees(h),off=c,TC=TC,want=want,got=[(round(p.a/AU,3),round(p.e,2),round(float(m),4)) for p,m in zip(POST,PM)],save=[(round(float(k1['A'][n1.index(q)]),3),round(float(k1['e'][n1.index(q)]),2),round(float(k1['m'][n1.index(q)]),4)) for q in [a,b]+[q for q in n1 if q not in n0]],pre=[(round(p.a/AU,3),round(p.e,2)) for p in PRE])
-def draw(cv,t):
+def draw(cv,t,say=True):
     th,wide,go=cam(t); cv.clear(D.BG if 0 else 0xff07080b); ac,up,out=BAS; far=sm((np.log10(wide)-8.3)/2.6); ph=np.radians(64)*far
     U=up*np.cos(ph)+out*np.sin(ph); T=-out*np.cos(ph)+up*np.sin(ph); Rc=np.stack([ac,U,T]); sim=th+TC; s=th*HR
     o=COM.at(COM.ecc(s)); k=np.clip(sim*RATE,0,len(F)-1.001); j=int(k); g=k-j
@@ -100,7 +102,7 @@ def draw(cv,t):
     D.text(cv,'year 16,592,000',60,82,46,'mb',edge=8); D.text(cv,'collision 202: 0.05 and 0.05 Earths, 9.8 km/s',60,118,21,'m',D.DIM,edge=6); D.text(cv,'run again in more detail, false colours',60,148,21,'m',D.DIM,edge=6)
     if th>12: D.text(cv,'loose debris gathered into a few rocks',60,178,21,'m',D.DIM,edge=6,alpha=sm((th-12)/20))
     A=abs(th); q=f'{A/24:.0f} days' if A>=47 else f'{A:.0f} hours' if A>=1.5 else '1 hour' if A>=.7 else ''; D.text(cv,(q+(' before' if th<0 else ' later')) if q else 'they meet' if th<.05 else 'the first hour',1860,82,34,'mb',right=True,edge=8)
-    for a,e,w in SAY:
+    for a,e,w in SAY if say else ():
         v=sm((t-a)/.35)*sm((e-t)/.35)
         if v>.01:
             L=w.split('\n')
@@ -113,6 +115,7 @@ def piece(r):
     for j in range(*r): p.stdin.write(frame(j).toarray(colorType=skia.kBGRA_8888_ColorType).tobytes())
     p.stdin.close(); p.wait(); return o
 if __name__=='__main__':
+    HI=int(sys.argv[2]) if len(sys.argv)>2 else 720; OUTF=sys.argv[1]; ST=sys.argv[3] if len(sys.argv)>3 else ''; sys.argv=['x','.','x']
     if ST:
         for k,v in start().items(): print(k,v)
         L=ST.split(','); s=skia.Surface(3840,540*((len(L)+3)//4)); cv=s.getCanvas()
