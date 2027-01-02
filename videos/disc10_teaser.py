@@ -13,7 +13,7 @@ import disc10 as D, disc10_film as F
 from disc10 import BG, INK, DIM, COOL, text, smooth, paint, at
 
 MISS, DOTS, PATHS, RACE, KEEP, LAST, TOUCH, END, LONG = 0, 5.4, 10.6, 15.2, 27, 37.8, 45.6, 48, 53
-SAY = [(.6, 4.8, 'This is a near miss.'), (6, 10.2, 'It began with a hundred rocks\ngoing round a star.'), (11, 14.7, 'Each line is the path of one rock.'),
+SAY = [(-1, 4.8, 'This is a near miss.'), (6, 10.2, 'It began with a hundred rocks\ngoing round a star.'), (11, 14.7, 'Each line is the path of one rock.'),
        (15.9, 20.7, 'Nobody steers. Just gravity, and rules\nfor how rock breaks and melts.'), (21.5, 26.3, 'In thirty million years,\nthey hit 261 times.'),
        (27.5, 30.3, 'These two worlds\nkept missing each other.'), (31.1, 33.9, 'Once, they grazed.'), (34.7, 37.4, 'And missed again.'), (40.2, 44.6, 'Until they didn’t.')]
 CUTS = [(27, 30.6, 'm0', .08, .46), (30.6, 34.2, 'h191', .16, .56), (34.2, 37.8, 'm5', .08, .46)]
@@ -50,7 +50,7 @@ def frame(j):
         im = F.closeup(n, u, w, HIGH, 6.0 - 1.3 * smooth((t - LAST) / (END - LAST)) if n == 'h203' else 7.6); F.put(cv, im, 0, -130, W, H)
         r = F.ROWS[int(n[1:])] if n[0] == 'h' else F.TWO[int(n[1])]
         head(cv, 'year ' + F.years(r[0]), f'{r[1]:.2f} and {r[2]:.2f} Earths, {r[3] / 1000:.1f} km/s', 'this moment, run again in more detail')
-        v = smooth((t - a) / .45) * (smooth((b - .2 - t) / (b - .6 - TOUCH)) if n == 'h203' else smooth((b - t) / .35))
+        v = (smooth((t - a) / .45) if a else 1) * (smooth((b - .2 - t) / (b - .6 - TOUCH)) if n == 'h203' else smooth((b - t) / .35))
         if v < 1: p = paint(0xff000000); p.setAlphaf(1 - v); cv.drawRect(skia.Rect.MakeWH(W, H), p)
     elif t < KEEP:
         y = year(t); up = smooth((t - RACE) / .8); D.CX, D.CY = 540, 800 - 190 * up
