@@ -316,9 +316,10 @@ def frame(j):
 
 def piece(a):
     n, lo, hi = a; part = f'{OUT}.{n}.mp4'
-    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{round(W * Z)}x{HIGH}', '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-threads', '1', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p', part], stdin=subprocess.PIPE)
+    if os.path.exists(part): return part  # a run that was stopped goes on from its finished pieces
+    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{round(W * Z)}x{HIGH}', '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-threads', '1', '-preset', 'veryfast', '-crf', '22', '-pix_fmt', 'yuv420p', part + '.part.mp4'], stdin=subprocess.PIPE)
     for j in range(lo, hi): p.stdin.write(frame(j).toarray(colorType=skia.kBGRA_8888_ColorType).tobytes())
-    p.stdin.close(); assert p.wait() == 0; return part
+    p.stdin.close(); assert p.wait() == 0; os.rename(part + '.part.mp4', part); return part
 
 if __name__ == '__main__':
     if '--still' in args:

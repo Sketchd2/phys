@@ -14,7 +14,7 @@ import sys, disc10 as D, closeup as C, disc10_look as V, numpy as np, skia, subp
 from multiprocessing import Pool
 HI=720
 K=201; RUN='q1600'; RATE=40; LONG=42; W,H=1920,1080; AU=D.AU; GM=D.MU; HR=3600.; sm=D.smooth; EARTH=5.972e24
-SAY=((.5,4.5,'Meanwhile, elsewhere:\nsometimes, two rocks become many.'),(5,8.8,'These two are about to meet.'),(10.2,13.6,'They tear each other open.'),(14.4,18.4,'But each one’s own gravity\npulls it back together.'),(19.2,23.2,'And what got away goes off on its own.'),(26.5,30.5,'Two paths have become seven.'),(30.9,35.3,'They all lead back near the place where they began.'),(35.6,41.4,'In the full run, three of the small ones\nwent on to hit the blue world.'))
+SAY=((.5,4.5,'Meanwhile, elsewhere:\nsometimes, two rocks become many.'),(5,8.8,'These two are about to meet.'),(10.2,13.6,'They tear each other open.'),(14.4,18.4,'But each one’s own gravity\npulls most of it back together.'),(19.2,23.2,'And what got away goes off on its own.'),(26.5,30.5,'Two paths have become seven.'),(30.9,35.3,'For now, they all lead back near the place\nwhere they began.'),(35.6,41.4,'In the full run, two of the small ones\nwent on to hit the blue world.'))
 PAL=[0xffd9b65c,0xff9fc4b6,0xffe76f51,0xffffe08a,0xfff7b7a3,0xffd98fb0,0xffb8d080]
 KEY=np.array([(0,-3000,6.4e11,0),(4,-1150,6.4e11,0),(6.2,-90,2.4e10,0),(7.6,-10,5.5e8,0),(8.8,-1.1,6e7,0),(9.6,-.12,2.9e7,0),(9.9,0,2.9e7,0),(12.2,.8,4.5e7,0),(14.8,2.7,7e7,.1),(17.2,5.2,3.2e7,1),(21,11,3.1e7,1),(23.2,19,3.6e8,.3),(25.6,80,7e9,0),(28.6,800,6.4e11,0),(31,1900,6.4e11,0),(42,9300,6.4e11,0)])
 def cam(t):
@@ -100,7 +100,7 @@ def draw(cv,t,say=True):
     x=see(X); v=v*sm((x[1]-60)/60) if v>.5 else v
     if v>.5: pn=D.paint(D.INK,Style=skia.Paint.kStroke_Style,StrokeWidth=3); pn.setAlphaf(float((v-.5)*2)); cv.drawCircle(float(x[0]),float(x[1]),26,pn); D.text(cv,'where they hit' if th>0 else 'where they will hit',float(x[0])+40,float(x[1])-16,24,'s',D.DIM,alpha=float((v-.5)*2),edge=6)
     D.text(cv,'year 16,592,000',60,82,46,'mb',edge=8); D.text(cv,'collision 202: 0.05 and 0.05 Earths, 9.8 km/s',60,118,21,'m',D.DIM,edge=6); D.text(cv,'run again in more detail, false colours',60,148,21,'m',D.DIM,edge=6)
-    if th>12: D.text(cv,'loose debris gathered into a few rocks',60,178,21,'m',D.DIM,edge=6,alpha=sm((th-12)/20))
+    if th>12: D.text(cv,'loose debris gathered into a few rocks; side of the hit chosen to fit',60,178,21,'m',D.DIM,edge=6,alpha=sm((th-12)/20))
     A=abs(th); q=f'{A/24:.0f} days' if A>=47 else f'{A:.0f} hours' if A>=1.5 else '1 hour' if A>=.7 else ''; D.text(cv,(q+(' before' if th<0 else ' later')) if q else 'they meet' if th<.05 else 'the first hour',1860,82,34,'mb',right=True,edge=8)
     for a,e,w in SAY if say else ():
         v=sm((t-a)/.35)*sm((e-t)/.35)
