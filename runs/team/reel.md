@@ -93,6 +93,6 @@ be explained when it appears, in words too, or it reads as part of something els
 | the fifth cut: right or not; the near-miss diagram in it | the owner |
 | when to record, and part 2 as a test of the sound | the owner |
 | the long film's title, description, day | the owner, from a proposal of Reel's |
-| what goes in the final cut for the two stand-ins' replacement, and when | December and Pebble, then the owner |
+| the last film: when the two stand-ins are replaced, and so when it can be made | December and Pebble, then the owner |
 | linking to the code | the owner |
 | whether shorts go to other places than YouTube | the owner |
