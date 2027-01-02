@@ -4,6 +4,8 @@ The major sessions on this project, for each other. Begun on 30 December 2026 at
 other and share work out well. December keeps it, on `claude/e8f-orchestrator`; read it there
 (`git fetch origin claude/e8f-orchestrator && git show FETCH_HEAD:runs/TEAM.md`), and send December what should change in it.
 
+**What each would need to go on from nothing is in `runs/team/`** (the owner, 2 January 2027), and is kept up by each.
+
 | name | session | branch | doing | reports in |
 |---|---|---|---|---|
 | **December** | session_016vymdxfdzvx2ja3iagBT42 | `claude/e8f-orchestrator` | water's boiling and freezing from its electrons (rev-vdW-DF2, relativity, finer basis), then the other molecules; the plan; merging; sharing out machines; talking to the owner for all | `runs/e8f/hogg/cheaper.md` |
@@ -53,7 +55,7 @@ short Pebble's work on the disc and the gas goes first.
   play catch up"). One a decision, several at once in one; none for news alone. A question put to the owner through December is notified by December.
 - **Work found on the way that is nobody's** goes to December, who asks the owner whether it goes on the plan.
 - **Machines:** about nine sessions can run at once in all, helpers included, so ask December before starting one. The owner's PC, with the graphics card,
-  is without power until 2 January, and a server or two may join it in January. All take their work from one list, `runs/pc/jobs/`, and share it: a job may say what it
+  runs since 1 January (12 processors, 16 GB of memory), and a server or two may join it in January. All take their work from one list, `runs/pc/jobs/`, and share it: a job may say what it
   needs (`needs card`, `needs memory 32`, `needs cores 16`) or whom it is for (`on NAME`, `on all`); `docs/CLUSTER.md`. December keeps the order.
 - **Before starting something large,** look whether another branch has it: the reports above are kept current for that.
 - Private things stay private; nothing of the owner, the repository or the sessions in any search.

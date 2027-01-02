@@ -1,0 +1,23 @@
+import sys
+C=sys.argv[1]; D='runs/pc/jobs/'
+def w(n,why,lines): open(f'{D}0249{n}.job','w',newline='\n').write(f'# {why}\ncommit {C}\n'+'\n'.join(lines)+'\n')
+def young(n,name,prog,args,why): w(f'{n}-{name}',why,[f'program {prog}','arg OUT']+[f'arg {a}' for a in args])
+def ice(n,sub,why,more=(),name=None): w(f'{n}-{name or "ice-"+sub.replace("_","-")}',why,['crate gpu','program ice','env TOL 1e-6']+[f'env {e}' for e in more]+[f'arg runs/ices/{sub}.txt','arg OUT','arg partner/rev-df2','arg with/TURNS/faces','arg with/OTHERS/1','needs card 6','needs memory 16'])
+def star(n,name,env,why): w(f'{n}-{name}',why,['program crystal_rounds']+[f'env {e}' for e in env]+['arg OUT','needs memory 16'])
+open(D+'02497-runner.job','w',newline='\n').write(f"# The runner that knows the young star's programs and shares its list with other machines; this one is called pc from then on (docs/CLUSTER.md).\ncommit {C}\nrebuild runner\n")
+young(710,'young-clumps-first','young_clumps',[1,1],'The young star (docs/experiments/young/README.md): one round of hits between clumps of dust, half an hour. Shows that it runs here.')
+ice(711,'carbon_monoxide','The ice that goes first as a disc warms, and whether the program runs on the card (runs/ices/README.md). Some 4 hours.')
+young(712,'young-layer-first','young_layer',[1,64,20],'Layers of sunk grains, coarse: half an hour.')
+young(713,'young-rocks-first','young_rocks',['0.5'],'Discs of rock begin: half an hour.')
+ice(714,'water',"Water's ice: what holds it, what a face costs, its vapour. Some 16 hours.")
+young(715,'young-layer','young_layer',[10,128,60],'Do sunk grains gather into lumps that fall together into the first rocks? 10 hours.')
+young(716,'young-clumps','young_clumps',[14,40],'Which clumps of dust stick, bounce or break, and into what. 14 hours.')
+ice(717,'carbon_dioxide','Some 9 hours.')
+star(718,'star-rock',['UNITS 12,12,14,8,8,8,8;12,14,8,8,8;14,8,8;12,8','ROOM 45,140','LEAST 2.8','MOST 10','ROUNDS 20'],'What rock condenses as (runs/e8f/heavy/star/README.md): the crystals of two magnesium silicates, silica and magnesium oxide. 5 to 8 hours a round till nothing lower is found.')
+star(719,'star-iron',['UNITS 26','ROOM 55,190','LEAST 3.6','MOST 4','FIRST 32','APART 0.35','ROUNDS 8'],'Iron, its spins paired, for the solver has no magnet: the least it can hold. 20 to 30 hours.')
+ice(720,'ammonia','Some 10 hours.')
+ice(721,'methane','Some 10 hours.')
+young(722,'young-layer-finer','young_layer',[48,256,60],'The layers twice as fine. 48 hours.')
+young(723,'young-rocks','young_rocks',[36],'How often a disc of rocks makes a world, and how large. 36 hours.')
+for k,s in enumerate(['carbon_monoxide','carbon_dioxide','ammonia','methane']):
+    ice(724+k,s,'Did three starts miss a better way to lie? 8 to 14 hours.',['FROM 3','STARTS 9','WAVES 0'],'ice-again-'+s.replace('_','-'))
