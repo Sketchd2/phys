@@ -23,7 +23,7 @@ TWO = [r for r in (list(map(float, r)) for r in csv.reader(open(f'{DATA}/r10.pas
 PARTS = [
  ('open', 19, ['This is two worlds hitting each other,\nat nearly ten kilometres a second.', 'Over the two and a half million years before this,\nthey passed close to each other seven times, and grazed once.', 'This time, they don’t miss.']),
  ('what', 24.5, ['I’m building a world from physical laws.\nI’m a software engineer, not a physicist.', 'I set the goal and the rules, and AI writes the code.', 'Last time, I piled up the rocks by hand to make a planet.', 'This time I wanted to know:\nwould they gather by themselves?']),
- ('start', 26, ['So here is a star, and a hundred rocks going round it.', 'Each one weighs about as much as two of our Moons.\nTogether, they weigh two and a half Earths.', 'From here on, nobody steers. There is gravity,\nand there are rules for how rock breaks, heats up and melts.', 'That’s all.']),
+ ('start', 33, ['So here is a star, and a hundred rocks going round it.', 'The colours aren’t real. I gave each rock its own,\nso you can follow it.', 'Each one weighs about as much as two of our Moons.\nTogether, they weigh two and a half Earths.', 'From here on, nobody steers. There is gravity,\nand there are rules for how rock breaks, heats up and melts.', 'That’s all.']),
  ('line', 23.5, ['Keep your eye on this one rock.\nIt takes less than a year to go round the star.', 'Let’s have it draw a line behind it.', 'Once round, and that line is its path.', 'It will follow almost the same line next time,\nand the time after that.']),
  ('lines', 33, ['Now, this took millions of years, so I have to speed it up,\nto thousands of years every second.', 'The rocks would be going round too fast to see.\nSo I’ll take the rocks away, and leave the lines.', 'One line is one rock. A thicker line is a heavier rock.', 'And where two lines cross, two rocks can meet.']),
  ('first', 40, ['And they do meet. Every time two of them hit,\nyou’ll see it up close, over here.', 'Every one of them, all 261.', .8, 'The number at the top is which hit it is.\nThe ones at the bottom are what the two rocks weigh, in Earths.', 2, 'In the first two hundred thousand years there are 46,\nand most of them just stick together.']),
@@ -241,7 +241,7 @@ def frame(j):
             left = 950 if side else 60  # clear of the small one, which comes in at the left
             text(cv, 'year ' + years(row[0]), left, 82, 46, 'mb', edge=8)
             text(cv, (f'hit {int(n[1:]) + 1}: ' if n[0] == 'h' else 'a miss: ') + f'{row[1]:.2f} and {row[2]:.2f} Earths, {row[3] / 1000:.1f} km/s', left, 118, 21, 'm', DIM, edge=6)
-            text(cv, 'this moment, run again in more detail', left, 148, 21, 'm', DIM, edge=6)
+            text(cv, 'run again in more detail, false colours', left, 148, 21, 'm', DIM, edge=6)
         v = smooth((t - a) / .35) * smooth((b - t) / .35)
         if v < 1: p = paint(BG); p.setAlphaf(1 - v); cv.drawRect(skia.Rect.MakeWH(wide, H), p)
         if side:  # a panel of its own, so that these are not taken for part of the scene
@@ -262,9 +262,9 @@ def frame(j):
     else:
         k = disc(cv, t, y)
         if LENS: lens(cv, t, k, *LENS.pop())
-        if t >= T['first'][0]: text(cv, 'close-ups: each hit run again in more detail, seen from the star', 60, 88, 18, 's', DIM)
+        if t >= T['first'][0]: text(cv, 'close-ups: each hit run again in more detail, seen from the star', 60, 116, 18, 's', DIM)
         bar = D.eye(t)[2]; cv.drawLine(60, 868, 60 + bar, 868, paint(DIM, StrokeWidth=2)); text(cv, 'the Earth’s distance from the Sun', 60, 892, 19, 's', DIM)
-        text(cv, 'Re: Creation · real engine output', 60, 60, 21, 'm', DIM); X = 1265
+        text(cv, 'Re: Creation · real engine output', 60, 60, 21, 'm', DIM); text(cv, 'false colours', 60, 88, 21, 'm', DIM); X = 1265
         text(cv, 'year ' + years(y), X, 82, 46, 'mb'); q = pace(t)
         text(cv, 'stopped' if q < .01 else 'slowed down' if q < 1 else f'about {float(f"{q:.1g}"):,.0f} years a second', X, 116, 21, 'm', DIM)
         seen = int((WHEN <= t).sum())

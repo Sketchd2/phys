@@ -25,6 +25,8 @@ Ready to film whenever wanted: small things in orbit, a 3 kg satellite or a 5 m 
 
 Posted by the owner: the planet, both tries, 2026-12-31 UTC, https://youtube.com/shorts/LQjzKQUJ8pw
 
+Approved by the owner, to post on Monday 4 January: the disc 10 teaser (`videos/disc10_teaser.py`), with its title and description, 2027-01-02.
+
 Posted by the owner: the tree, 2027-01-02, https://youtu.be/o4TC9dYrF0U
 
 Sound (*the owner, 2026-12-31*): the planet short has music made here, with a rumble and ticks that follow the rocks (`videos/sound_planet.py --rocks`), and its description says the sound is made up. Some later videos
