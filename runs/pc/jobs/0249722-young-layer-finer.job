@@ -1,0 +1,7 @@
+# The layers twice as fine. 48 hours.
+commit 2c953af029e8f2407c8af61ea79b734029ccff1d
+program young_layer
+arg OUT
+arg 48
+arg 256
+arg 60

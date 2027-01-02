@@ -115,7 +115,7 @@ fn young(seed: u64) -> World {
     let laid = (0..rings).map(|k| {
         let place = Sector::ring(inner * q.powi(k), inner * q.powi(k + 1));
         let gas = thin / place.at() * (-place.at() / ends).exp();
-        let grains = sizes.map(|size| Grains { size, density, mass: dust * gas / sizes.len() as f64, inward: 0.0, around: 0.0 }).to_vec();
+        let grains = sizes.map(|size| Grains { size, density, mass: dust * gas / sizes.len() as f64, inward: 0.0, around: 0.0, settled: 1.0 }).to_vec();
         Ring { place, gas, temperature: 138.0 * (place.at() / AU).powf(-3.0 / 7.0), molecule: h2.1, width: 2.7e-10, inward: 0.0, around: 0.0, grains, layers: phys::disc::EVEN }
     }).collect();
     for c in w.lay_disc(root, laid, v3(0.0, 0.0, 1.0), of) {

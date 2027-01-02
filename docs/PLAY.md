@@ -5634,6 +5634,16 @@ the start of the phase, ahead of the renderer**. In order:
      the error stated beforehand holding the truth. One degree stays the aim. What
      comes after, a tenfold speed-up first of all, is decided on how methanol comes
      out. *Not in it:* metals, which have no molecules to take apart (E11, E12).
+     *Stage 1, counted 1 January 2027:* water 358.8 +- 16.7 K and ammonia 235.4 +-
+     18.8 (measured 373.1, 239.8), by a rule mended after its first count was seen to
+     be too high: the truth is in the stated error, and 3 K is not reached. *Next, the
+     owner's word the same day* ("Yes, coordinate with December, but the orbital sim is
+     the most importantly one at the moment"): some 100 hours more of four processors
+     with the programs there are, near pairs and threes with every orbital, more
+     functions (to some 11 and 14 K), **after what the young star's disc needs**, and from the 6th.
+     *Written up and not decided:* an exact solver past CCSD(T)
+     (`runs/e8f/hogg/exact-solver.md`), and the electrons' crease in the functions
+     (`crease.md` beside it).
    - **E13, which crystal a substance takes, found and not given.** *The owner,
      2026-12-31: "We should try to figure out the crystals structure ourselves."*
      (Numbered after E12 and put before E11, which stands on it.) *Why:* a crystal's

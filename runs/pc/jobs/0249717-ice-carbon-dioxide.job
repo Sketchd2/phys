@@ -1,0 +1,12 @@
+# Some 9 hours.
+commit cb79cd43d68120c6cc43afd2409950de63ee074d
+crate gpu
+program ice
+env TOL 1e-6
+arg runs/ices/carbon_dioxide.txt
+arg OUT
+arg partner/rev-df2
+arg with/TURNS/faces
+arg with/OTHERS/1
+needs card 6
+needs memory 16

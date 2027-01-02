@@ -1,0 +1,43 @@
+carbon_monoxide: by itself -113.1437445413 hartree, waves 3069 K, turned onto itself in 1 ways
+push0-0z: -452.5858611998 in 2 steps, 187 s
+push0-1z: -452.5846450956 in 2 steps, 165 s
+find0-00z: -452.5858611998 in 2 steps, 143 s
+find0-01z: -452.5868207012 in 2 steps, 138 s
+find01-00z: -452.5870130357 in 2 steps, 140 s
+find01-01z: -452.5887075609 in 2 steps, 148 s
+find01-02z: -452.5813926222 in 2 steps, 149 s
+find01-03z: -452.5889480756 in 2 steps, 147 s
+find01-04z: -452.5892119549 in 2 steps, 158 s
+find02-00z: -452.5889878590 in 2 steps, 170 s
+start 0: holds 2.233 kcal/mol a molecule in a cube of 10.974 bohr
+size0-00z: -452.5891964198 in 2 steps, 156 s
+size1-00z: -452.5885476625 in 2 steps, 148 s
+rest-00z: -452.5893056376 in 2 steps, 151 s
+at rest: holds 2.248 kcal/mol a molecule (1131 K); 0.9910 g/cm3, sides 10.821 10.821 10.821 bohr; stiffness 1.66 GPa; nearest atoms 6.36 bohr; hardest pull left 2.6e-4
+  by pbe-df1 at the same places: 5.912
+  by df1 at the same places: 3.918
+  by cx at the same places: 3.437
+  by df2 at the same places: 3.059
+  by rev-df2 at the same places: 2.248
+  by optb88 at the same places: 3.462
+  by optb86b at the same places: 3.566
+face16z: -905.1730576297 in 2 steps, 354 s
+a gap of 8.47 A: 0.0369 J/m2 of face, parted as it was
+  by pbe-df1: 0.0882
+  by df1: 0.0623
+  by cx: 0.0579
+  by df2: 0.0461
+  by rev-df2: 0.0369
+  by optb88: 0.0631
+  by optb86b: 0.0623
+face01z: -905.1774170272 in 2 steps, 369 s
+a gap of 0.53 A: 0.0079 J/m2 of face, parted as it was
+face02z: -905.1758701097 in 2 steps, 360 s
+a gap of 1.06 A: 0.0182 J/m2 of face, parted as it was
+face04z: -905.1740666825 in 2 steps, 363 s
+a gap of 2.12 A: 0.0302 J/m2 of face, parted as it was
+face08z: -905.1732352789 in 2 steps, 348 s
+a gap of 4.23 A: 0.0357 J/m2 of face, parted as it was
+the hardest pull as two faces part: 0.39 GPa
+bare-00z: -905.1730576297 in 2 steps, 333 s
+a face left to settle: 0.0369 J/m2

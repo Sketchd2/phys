@@ -1,8 +1,11 @@
 //! Finds a solid's crystals from its electrons and nothing else, round after round, by itself.
 //!
 //! ```sh
-//! OUT=dir UNITS="12,8 14,8,8 12,12,14,8,8,8,8" ROOM=45,140 LEAST=2.8 cargo run --profile fast --example crystal_rounds
+//! UNITS="12,8;14,8,8;12,12,14,8,8,8,8" ROOM=45,140 LEAST=2.8 cargo run --profile fast --example crystal_rounds -- OUT
 //! ```
+//! Each cell is solved by this program begun again for it alone, so that one that breaks (memory run out, or a fault, which ends a whole
+//! program built for release) is passed over and the rest goes on.
+//!
 //! `UNITS` are the formulas, each the element of every atom in it (MgO, SiO2, Mg2SiO4 above), taught to one law. Each round:
 //! 1. **the electrons** solve every cell asked for so far that has no answer (PBE, relativity on, energy and forces);
 //! 2. **a law** is taught them, `NETS=5` networks, each element's atom by itself counted as nothing (`learned::atoms`);
@@ -163,10 +166,11 @@ fn mean(nets: &[Large], x: &Arrangement) -> Answer {
 }
 
 fn main() {
-    let out = std::env::var("OUT").expect("OUT, the directory");
+    let asked_for: Vec<String> = std::env::args().skip(1).collect();
+    let out = asked_for.first().cloned().or_else(|| std::env::var("OUT").ok()).expect("OUT, the directory");
     std::fs::create_dir_all(&out).expect("the directory");
     std::env::set_var("RELATIVISTIC", "1");
-    let units: Vec<Vec<u32>> = std::env::var("UNITS").expect("UNITS").split_whitespace().map(|u| u.split(',').map(|z| z.parse().expect("an element's number")).collect()).collect();
+    let units: Vec<Vec<u32>> = std::env::var("UNITS").expect("UNITS").split([' ', ';']).filter(|u| !u.is_empty()).map(|u| u.split(',').map(|z| z.parse().expect("an element's number")).collect()).collect();
     let mut elements: Vec<u32> = units.iter().flatten().copied().collect();
     elements.sort_unstable();
     elements.dedup();
@@ -177,6 +181,13 @@ fn main() {
     let (most, starts, first) = (set("MOST", 10.0) as usize, set("STARTS", 12.0) as usize, set("FIRST", 8.0) as usize);
     let (low, odd, nets, steps) = (set("LOW", 3.0) as usize, set("ODD", 2.0) as usize, set("NETS", 5.0) as u64, set("STEPS", 6800.0) as usize);
     let (cells_in, solved_in) = (format!("{out}/cells.txt"), format!("{out}/solved.txt"));
+    // Begun again for one cell: its answer, into a file.
+    if let [_, name, into] = asked_for.as_slice() {
+        let cells = atoms::cells(&std::fs::read_to_string(&cells_in).expect("cells"), &elements).expect("cells");
+        let (_, x) = cells.iter().find(|c| c.0 == *name).expect("a cell that was asked");
+        elements.iter().for_each(|z| use_basis(common::basis_of(*z, TOLERANCE), Functional::Pbe));
+        return put(into, &electrons(name, x, &elements, name.starts_with('a')));
+    }
     let way = |seed: u64| Way { seed, room: [room[0], room[1]], least, pressure: 0.0, gentle: 1e-5, energy: 2e-6, share: 3e-3 };
     let largest = |u: &[usize]| (most / u.len()).max(1);
 
@@ -207,12 +218,13 @@ fn main() {
             (w[0].parse().expect("a round"), (w[1] == "formula").then(|| w[2].parse().expect("a formula")))
         }).collect();
         assert_eq!(asked.len(), cells.len(), "a remark for every cell");
-        for ((name, x), (of, _)) in cells.iter().zip(&asked) {
+        for ((name, _), (of, _)) in cells.iter().zip(&asked) {
             let have = std::fs::read_to_string(&solved_in).unwrap_or_default();
             if *of > round || have.lines().any(|l| l.starts_with(&format!("cell {name} |"))) { continue; }
-            elements.iter().for_each(|z| use_basis(common::basis_of(*z, TOLERANCE), Functional::Pbe));
-            let line = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| electrons(name, x, &elements, name.starts_with('a'))))
-                .unwrap_or_else(|_| format!("cell {name} | gave nothing\n"));
+            let answer = format!("{out}/answer.txt");
+            std::fs::remove_file(&answer).ok();
+            let ended = std::process::Command::new(std::env::current_exe().expect("this program")).args([&out, name, &answer]).status().expect("begun again");
+            let line = std::fs::read_to_string(&answer).ok().filter(|_| ended.success()).unwrap_or_else(|| format!("cell {name} | gave nothing\n"));
             print!("{}", line.lines().next().unwrap_or(""));
             println!();
             // Whole or not at all: a cut in the middle of a line would be read as an answer.

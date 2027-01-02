@@ -13,8 +13,10 @@
 //!    Each is pushed together till its energy rises, comes to rest, and is pushed on as it settles. The lowest is kept, and how far the others are above it is said.
 //!    What does not fit is not found: other packings, more molecules than four, a box that is no cube.
 //! 3. **How much room it takes**: it rests at boxes 3% apart till the lowest is between two others: the hold, the room, the stiffness.
+//!    There each atom is moved both ways for the crystal's waves (most of the time; `WAVES=0` for none). Where one grows, the crystal stands on a
+//!    ridge: it is pushed off both ways, let down, and this is done again, `ROUNDS` (3) times at most.
 //! 4. **A face**: the same, repeated, with a gap in it, at five gaps: the cost of a face (J/m^2), and the pull with which two faces part.
-//! 5. **Its waves** (`WAVES=0` for none): each atom moved both ways, which is most of the time. The vapour over it follows, with the gas
+//! 5. **The vapour over it**, from its waves, with the gas
 //!    an ideal one of turning, swinging molecules. The box is small, and the three waves that move it whole are given the middling
 //!    strength of the nine softest others. No molecule turns freely in it, which a methane or a carbon monoxide near melting does.
 //!
@@ -32,6 +34,8 @@ const BOHR: f64 = 0.529177210903e-10;
 const HARTREE: f64 = 4.3597447222e-18;
 /// How stiffly a molecule is taken to sit among others before anything is known, hartree a square bohr: only the first steps hang on it.
 const SEAT: f64 = 0.005;
+/// A wave that grows faster than this, kelvin, says that the crystal stands on a ridge and not in a valley.
+const GROWS: f64 = 20.0;
 /// How far an atom is moved to feel its pull, bohr.
 const NUDGE: f64 = 0.05;
 
@@ -205,11 +209,24 @@ fn carried(at: &[V], step: &[f64], atoms: usize) -> Vec<V> {
 
 /// The waves of a stiffness, kelvin, softest (by size) first; below nothing for one that grows.
 fn waves(h: &Matrix, mass: &[f64]) -> Vec<f64> {
+    shapes(h, mass).0
+}
+
+/// The same, and of those that grow the sum of how they move the atoms, the farthest by one; nothing where none does.
+fn shapes(h: &Matrix, mass: &[f64]) -> (Vec<f64>, Option<Vec<f64>>) {
     let (n, m) = (h.n, |i: usize| mass[i / 3 % mass.len()].sqrt());
     let w = Matrix { n, a: (0..n * n).map(|x| h.a[x] / (m(x / n) * m(x % n))).collect() };
-    let mut w: Vec<f64> = eigh(&w).0.iter().map(|x| x.signum() * x.abs().sqrt() / K_B).collect();
+    let (values, by) = eigh(&w);
+    let mut w: Vec<f64> = values.iter().map(|x| x.signum() * x.abs().sqrt() / K_B).collect();
+    let mut along = vec![0.0; n];
+    // Below this a wave is the three that move all, or too near to nothing to go by.
+    for q in (0..n).filter(|q| w[*q] < -GROWS) {
+        (0..n).for_each(|i| along[i] += by.a[i * n + q] / m(i));
+    }
+    let long = along.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+    along.iter_mut().for_each(|x| *x /= long);
     w.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
-    w
+    (w, (long > 0.0).then_some(along))
 }
 
 /// A wave's free energy, kelvin.
@@ -439,33 +456,54 @@ pub fn run(args: Vec<String>) {
         found.into_iter().next().expect("a start that came to rest")
     };
 
-    // 3. How much room.
-    let mut sizes: Vec<(Ice, Said, Matrix)> = vec![(ice.clone(), now.clone(), learned.clone())];
-    for k in 0..10 {
+    // 3. How much room, and is it a valley? A start whose molecules are turned alike stays so on its way down, and may come to rest on a ridge.
+    let (mut stiffness, mut all) = (f64::NAN, Vec::new());
+    for round in 0..=setting("ROUNDS", 3) {
+        let on = if round == 0 { String::new() } else { format!("{round}-") };
+        let mut sizes: Vec<(Ice, Said, Matrix)> = vec![(ice.clone(), now.clone(), learned.clone())];
+        for k in 0..10 {
+            sizes.sort_by(|a, b| a.0.room().total_cmp(&b.0.room()));
+            let low = (0..sizes.len()).min_by(|a, b| sizes[*a].1.energy.total_cmp(&sizes[*b].1.energy)).expect("a size");
+            let by = if low == 0 { 0.97 } else if low + 1 == sizes.len() { 1.0 / 0.97 } else { break };
+            let (from, _, h) = &sizes[low];
+            let to = from.sized(by);
+            let (x, s, h) = electrons.rest(&format!("size{on}{k}"), to.sides, &to.at, h.clone(), 15, 6e-4).expect("a box of another size");
+            sizes.push((Ice { at: x, ..to }, s, h));
+        }
         sizes.sort_by(|a, b| a.0.room().total_cmp(&b.0.room()));
         let low = (0..sizes.len()).min_by(|a, b| sizes[*a].1.energy.total_cmp(&sizes[*b].1.energy)).expect("a size");
-        let by = if low == 0 { 0.97 } else if low + 1 == sizes.len() { 1.0 / 0.97 } else { break };
-        let (from, _, h) = &sizes[low];
-        let to = from.sized(by);
-        let (x, s, h) = electrons.rest(&format!("size{k}"), to.sides, &to.at, h.clone(), 15, 6e-4).expect("a box of another size");
-        sizes.push((Ice { at: x, ..to }, s, h));
-    }
-    sizes.sort_by(|a, b| a.0.room().total_cmp(&b.0.room()));
-    let low = (0..sizes.len()).min_by(|a, b| sizes[*a].1.energy.total_cmp(&sizes[*b].1.energy)).expect("a size");
-    let mut stiffness = f64::NAN;
-    if low > 0 && low + 1 < sizes.len() {
-        let p: Vec<(f64, f64)> = (low - 1..=low + 1).map(|k| (sizes[k].0.room(), sizes[k].1.energy)).collect();
-        let (d0, d1) = ((p[1].1 - p[0].1) / (p[1].0 - p[0].0), (p[2].1 - p[1].1) / (p[2].0 - p[1].0));
-        let bend = 2.0 * (d1 - d0) / (p[2].0 - p[0].0);
-        let room = 0.5 * (p[0].0 + p[1].0) - d0 / bend;
-        stiffness = bend * room * HARTREE / BOHR.powi(3);
-        let to = sizes[low].0.sized((room / sizes[low].0.room()).cbrt());
-        let (x, s, h) = electrons.rest("rest", to.sides, &to.at, sizes[low].2.clone(), 40, 3e-4).expect("the crystal at rest");
-        (ice, now, learned) = (Ice { at: x, ..to }, s, h);
-    } else {
-        // What follows is then of no crystal at rest, and is said to be.
-        (ice, now, learned) = sizes.swap_remove(low);
-        say("NO SIZE FOUND between two that hold less: what follows is of the last one tried".into());
+        stiffness = f64::NAN;
+        if low > 0 && low + 1 < sizes.len() {
+            let p: Vec<(f64, f64)> = (low - 1..=low + 1).map(|k| (sizes[k].0.room(), sizes[k].1.energy)).collect();
+            let (d0, d1) = ((p[1].1 - p[0].1) / (p[1].0 - p[0].0), (p[2].1 - p[1].1) / (p[2].0 - p[1].0));
+            let bend = 2.0 * (d1 - d0) / (p[2].0 - p[0].0);
+            let room = 0.5 * (p[0].0 + p[1].0) - d0 / bend;
+            stiffness = bend * room * HARTREE / BOHR.powi(3);
+            let to = sizes[low].0.sized((room / sizes[low].0.room()).cbrt());
+            let (x, s, h) = electrons.rest(&format!("rest{on}"), to.sides, &to.at, sizes[low].2.clone(), 40, 3e-4).expect("the crystal at rest");
+            (ice, now, learned) = (Ice { at: x, ..to }, s, h);
+        } else {
+            // What follows is then of no crystal at rest, and is said to be.
+            (ice, now, learned) = sizes.swap_remove(low);
+            say("NO SIZE FOUND between two that hold less: what follows is of the last one tried".into());
+        }
+        if setting("WAVES", 1) == 0 {
+            break;
+        }
+        let h = electrons.stiffness(&format!("wave{on}"), ice.sides, &ice.at, &now, 6);
+        let (w, along) = shapes(&h, &mass);
+        let grow = w.iter().filter(|w| **w < -GROWS).count();
+        all = w;
+        let Some(along) = along.filter(|_| round < setting("ROUNDS", 3)) else { break };
+        say(format!("on a ridge, {:.3} kcal/mol: {grow} waves grow; pushed along them and let down again", hold(&now, &ice)));
+        // The wave's two ways off the ridge: each is followed to its rest, and the lower is gone on with.
+        let down: Vec<_> = [0.4, -0.4].iter().enumerate().filter_map(|(k, by)| {
+            let step: Vec<f64> = along.iter().map(|x| by * x).collect();
+            let (x, s, h) = electrons.rest(&format!("off{on}{k}"), ice.sides, &carried(&ice.at, &step, atoms), h.clone(), 30, 6e-4)?;
+            Some((Ice { at: x, ..ice.clone() }, s, h))
+        }).collect();
+        let Some(lower) = down.into_iter().min_by(|a, b| a.1.energy.total_cmp(&b.1.energy)).filter(|d| d.1.energy < now.energy) else { break };
+        (ice, now, learned) = lower;
     }
     let n = ice.molecules();
     let grams = mass.iter().sum::<f64>() / AMU * phys::units::AMU * 1e3 * n as f64 / (ice.room() * (BOHR * 100.0).powi(3));
@@ -522,8 +560,7 @@ pub fn run(args: Vec<String>) {
         return;
     }
     let _ = learned;
-    let all = waves(&electrons.stiffness("wave", ice.sides, &ice.at, &now, 6), &mass);
-    let soft = &all[3..12];
+        let soft = &all[3..12];
     let whole = (soft.iter().map(|w| w.abs().max(1.0).ln()).sum::<f64>() / 9.0).exp();
     let grows = all[3..].iter().filter(|w| **w < 0.0).count();
     say(format!("its waves: {} K; the softest besides the three that move it whole {:.0} to {:.0}; {grows} grow; those three taken as {whole:.0}", all.len(), all[3], all[11]));

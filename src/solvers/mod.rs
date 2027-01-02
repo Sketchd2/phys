@@ -26,6 +26,8 @@ pub mod md;
 pub mod nuclear;
 pub mod orbits;
 pub mod quantum;
+pub mod specks;
+pub mod sticking;
 pub mod structure;
 
 use crate::state::{Body, Conserved};
