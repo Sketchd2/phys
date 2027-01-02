@@ -2,7 +2,7 @@
 # through one miss, by gravity alone, from what the run recorded: the two paths in the save
 # before, how near they came and how fast they were going. Which side they went by on is not
 # recorded: of thirty-six sides the one is taken whose new paths are nearest to those in the
-# next save. The worlds touch at 13,350 km between centres, the one length that makes the
+# next save. The worlds touch at 13,350 km between centres (13,359 by the run’s own density), the one length that makes the
 # recorded speeds and distances agree with the speeds on the saved paths (to 10% in all seven).
 # python3 disc10_swing.py DATA OUT [--high 540] [--still 5,9]   (after disc10_names.py)
 import sys, pickle, subprocess, numpy as np, skia
@@ -56,7 +56,7 @@ def work():
 
 W,H,FPS,LONG=1920,1080,30,24
 BLUE,RUST=0xff3987e5,0xffe2714a
-CT=np.array([0,6.2,12.4,24]); SAY=[(.5,5.6,'Another miss. They never touch.'),(6.4,12.2,'But gravity swings each of them round as they pass.'),(13,18,'So both come out on new paths.'),(18.4,23.6,'The small one’s year drops from %.0f days to %.0f.')]
+CT=np.array([0,6.2,12.4,24]); SAY=[(.5,5.6,'Another miss. They never touch.'),(6.4,12.2,'But gravity swings each of them round as they pass.'),(13,18,'So both come out on new paths.'),(18.4,23.6,'The small one’s year drops from about %.0f days to %.0f.')]
 def tau(t):
     """Days from the nearest moment: quick, then slow while they pass, then quick."""
     if t<6.2: u=t/6.2; return -150*(1-u)**1.6-.25
