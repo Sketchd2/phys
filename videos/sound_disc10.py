@@ -24,11 +24,13 @@ for (a, b), notes, loud in zip([T[n] for n in T], ([38, 45, 50], [45, 52, 57, 60
     lay(notes, a - 2, m + 3, loud * .5); lay(up, m - 2, b + 3, loud * .5)
 for w, r in zip(F.WHEN, F.ROWS):
     if not any(a <= w < b for a, b, *_ in F.SPOTS): knock(w + .15, min(1, r[2] ** .5), .10 + .5 * r[2] ** .5)
+TOUCH = {'h203': .2175, 'h255': .2175, 'h191': .195, 'm4': .185}  # how far through each of these clips the first rock starts to glow
 for a, b, n, r, _ in F.SPOTS:
     if a < 1: continue
-    full = F.FULL.get(n, 1); at = a + .25 * (b - a) / full
+    full = F.FULL.get(n, 1); at = a + TOUCH.get(n, .25) * (b - a) / full
     if n in ('h203', 'h255'): knock(at, 1, 1.5); knock(at + .5, 1, .8)
     elif n == 'h191': knock(at, .7, .8)
     elif n == 'm4': knock(at, .5, .45)
-i = int(T['open'][1] * RATE); mix[:, :i] *= np.clip((T['open'][1] - .2 - s.t[:i]) / .25, 0, 1)  # the opening is cut off short
+i = int(T['open'][1] * RATE); mix[:, :i] *= np.clip((T['open'][1] - s.t[:i]) / 1.2, 0, 1)  # the opening fades as they touch
+knock(.93 * T['open'][1], 1, 1.1)
 s.write(mix, sys.argv[2])

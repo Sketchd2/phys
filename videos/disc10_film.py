@@ -230,7 +230,7 @@ def frame(j):
     spot = next((q for q in SPOTS if q[0] <= t < q[1]), None)
     if spot:
         a, b, n, row, _ = spot; u = (t - a) / (b - a)
-        if part == 'open': u = .02 + .222 * min(1, u / .97)
+        if part == 'open': u = .02 + .1975 * u / .93 if u < .93 else .2175 + .012 * (u - .93) / .07  # they touch, and it fades
         elif n[0] == 'm' and n != 'm4': u *= .55
         elif n in FULL: u *= FULL[n]
         side = part == 'misses'; wide = SIDE if side else W
@@ -242,7 +242,7 @@ def frame(j):
             text(cv, 'year ' + years(row[0]), left, 82, 46, 'mb', edge=8)
             text(cv, (f'hit {int(n[1:]) + 1}: ' if n[0] == 'h' else 'a miss: ') + f'{row[1]:.2f} and {row[2]:.2f} Earths, {row[3] / 1000:.1f} km/s', left, 118, 21, 'm', DIM, edge=6)
             text(cv, 'run again in more detail, false colours', left, 148, 21, 'm', DIM, edge=6)
-        v = smooth((t - a) / .35) * smooth((b - t) / .35)
+        v = smooth((t - a) / .35) * smooth((b - t) / (1.2 if part == 'open' else .35))
         if v < 1: p = paint(BG); p.setAlphaf(1 - v); cv.drawRect(skia.Rect.MakeWH(wide, H), p)
         if side:  # a panel of its own, so that these are not taken for part of the scene
             cv.drawRect(skia.Rect.MakeLTRB(SIDE, 0, W, H), paint(0xff191b22)); cv.drawLine(SIDE, 0, SIDE, H, paint(DIM, StrokeWidth=2))
