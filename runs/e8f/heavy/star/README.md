@@ -45,3 +45,14 @@ Tried here: the first cells of both, and the whole round (teaching, searching, a
 3. **Waves:** the lowest three cells again with twice as many (`metal_cell`, `apart:0.25@half`), for how far the energy moves. Magnesium oxide is the quick one, 2 atoms.
 4. **Stiffness:** `metal_search` with the last `law-NN-*.large` gives each crystal's waves and its free energy at any `KELVIN=`; the vapour's from the molecules' masses, lengths and their slopes in `vapour.txt`.
 5. **The curve:** at a pressure and a temperature, the solid is there if its free energy is under its vapour's, each molecule at its own share of the pressure. That is the rule to store, with the version the owner asked for.
+
+## The vapour, done (1 January, `vapour.txt`: cut 0, cold energies)
+
+| | length, A | wave, 1/cm | energy, hartree |
+|---|---|---|---|
+| H2 | 0.751 | 4347 | -1.166359 |
+| SiO | 1.526 | 1220 | -365.302784 |
+| H2O | O-H 0.972, angle 104.0 | not worked out: nine arrangements with forces are there for it | -76.450693 |
+
+Each is the least of a smooth curve through what was solved (a cubic in the length; for water a square in length and angle). **Box:** in one 24 bohr a side and not 18, SiO is 11.8 meV higher and water 4.0, since each
+feels its next ones' pull: so SiO by itself lies some 10 to 20 meV above the table. Against the several eV a silicate holds together by, that is small, and it can be taken off by a third, larger box.
