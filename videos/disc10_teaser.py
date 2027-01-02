@@ -62,10 +62,9 @@ def frame(j):
             for _ in range(12): E = E - (E - k['e'] * np.sin(E) - M) / (1 - k['e'] * np.cos(E))
             if drawn:
                 e = E[:, None] - np.linspace(2 * np.pi * drawn, 0, 120)[None]; P = D.flat(at(k, e), t)
-                for xy in P:
-                    p = paint(COOL, Style=skia.Paint.kStroke_Style, StrokeWidth=1.8); p.setAlphaf(.4); g = skia.Path(); g.addPoly([skia.Point(float(u), float(v)) for u, v in xy], False); cv.drawPath(g, p)
-            p = paint(COOL); p.setAlphaf(rocks)
-            for u, v in D.flat(at(k, E[:, None]), t)[:, 0]: cv.drawCircle(float(u), float(v), 7.5, p)
+                for xy, c in zip(P, k['col']):
+                    p = paint(c, Style=skia.Paint.kStroke_Style, StrokeWidth=1.8); p.setAlphaf(.5); g = skia.Path(); g.addPoly([skia.Point(float(u), float(v)) for u, v in xy], False); cv.drawPath(g, p)
+            for (u, v), c in zip(D.flat(at(k, E[:, None]), t)[:, 0], k['col']): p = paint(c); p.setAlphaf(rocks); cv.drawCircle(float(u), float(v), 8.5, p)
         else:
             back = sorted({max(0, bisect.bisect_right(Y, year(t - z / FPS)) - 1) for z in range(10)})
             for z, q in enumerate(back): D.ovals(cv, D.kept(q), t, 1 if len(back) == 1 else .12 + .3 * (z + 1) / len(back))

@@ -80,6 +80,7 @@ def path(a):
 def at(k, E):
     return (k['A'][:, None] * (np.cos(E) - k['e'][:, None]))[..., None] * k['P'][:, None] + (k['b'][:, None] * np.sin(E))[..., None] * k['Q'][:, None]
 
+LINES_IN = None  # the colour of every rock's path at a save, where they are told apart (disc10_look.py)
 def start(p, c):
     global F, Y, HITS, GREAT, BIG, TY, K
     F = load(p); Y = np.array([f[0] for f in F]); K = {}
@@ -92,6 +93,7 @@ def kept(i):
     if i not in K:
         if len(K) > 40: K.clear()
         K[i] = path(F[i][1])
+        if LINES_IN: K[i]['col'] = LINES_IN(i)
     return K[i]
 
 def paint(c, **k):
@@ -120,7 +122,7 @@ def ovals(cv, k, t, fade, faint=1):
     xy = flat(at(k, np.broadcast_to(RING, (len(k['m']), 97))), t); top = int(np.argmax(k['m']))
     for i in np.argsort(k['m']):
         m = k['m'][i]; big = i == top and m > .06
-        p = paint(HOT if big else COOL, Style=skia.Paint.kStroke_Style, StrokeWidth=float(1 + 4.2 * np.sqrt(m)))
+        p = paint(int(k['col'][i]) if 'col' in k else HOT if big else COOL, Style=skia.Paint.kStroke_Style, StrokeWidth=float(1 + 4.2 * np.sqrt(m)))
         p.setAlphaf(float(fade * faint * (1 if big else min(.85, .13 + 1.5 * np.sqrt(m) * .55))))
         g = skia.Path(); g.addPoly([skia.Point(float(a), float(b)) for a, b in xy[i][:-1]], True); cv.drawPath(g, p)
 

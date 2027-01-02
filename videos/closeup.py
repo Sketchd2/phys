@@ -20,10 +20,10 @@ def ball(r):
         STAMP[r] = (r, z2 > 0, np.sqrt(np.maximum(z2, 0)), np.stack([x, -y, np.sqrt(np.maximum(z2, 0))], -1))
     return STAMP[r]
 
-def draw(b, size, wide, lean=.45, fat=1.45, high=None):
+def draw(b, size, wide, lean=.45, fat=1.45, high=None, rock=None, light=None):
     """One moment, `wide` metres across, as high x size x 3 in 0..1."""
     high = high or size
-    c, s = np.cos(lean), np.sin(lean); p = b[:, :3]
+    c, s = np.cos(lean), np.sin(lean); p = b[:, :3]; L = LIGHT if light is None else light
     x, y, z = p[:, 0], p[:, 1] * c - p[:, 2] * s, p[:, 1] * s + p[:, 2] * c
     k = size / wide; X, Y = size / 2 + x * k, high / 2 - y * k; R = b[:, 3] * k * fat
     deep = np.full((high, size), -1e30, 'f4'); nor = np.zeros((high, size, 3), 'f4'); own = np.full((high, size), -1, 'i4')
@@ -43,10 +43,10 @@ def draw(b, size, wide, lean=.45, fat=1.45, high=None):
             o = np.roll(w, (dy, dx), (0, 1)); near = o & (np.abs(np.roll(deep, (dy, dx), (0, 1)) - deep) < 9 * size / 480)
             f += np.roll(m, (dy, dx), (0, 1)) * near[..., None]; t += near[..., None]
         m = f / np.maximum(t, 1)
-    lit = np.clip((m[w] / np.maximum(np.linalg.norm(m[w], axis=1, keepdims=True), 1e-6)) @ LIGHT, 0, 1)
+    lit = np.clip((m[w] / np.maximum(np.linalg.norm(m[w], axis=1, keepdims=True), 1e-6)) @ L, 0, 1)
     hot = b[i, 4]; glow = np.stack([np.interp(hot, GLOW[:, 0], GLOW[:, q]) for q in (1, 2, 3)], -1)
     whose = (b[i, 7] > b[:, 7].min()).astype(int)
-    out[w] = ROCK[whose] * (.05 + 1.05 * lit[:, None]) * (1 - .6 * b[i, 5:6]) + glow * (.55 + .45 * nor[w][:, 2:3])
+    out[w] = (ROCK[whose] if rock is None else rock[i]) * (.05 + 1.05 * lit[:, None]) * (1 - .6 * b[i, 5:6]) + glow * (.55 + .45 * nor[w][:, 2:3])
     return np.clip(out, 0, 1)
 
 def moment(F, u):

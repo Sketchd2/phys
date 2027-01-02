@@ -9,7 +9,7 @@
 import sys, os, csv, bisect, subprocess
 import numpy as np, skia
 from multiprocessing import Pool
-import disc10 as D, closeup as C
+import disc10 as D, closeup as C, disc10_look as V
 from disc10 import FPS, W, H, BG, INK, DIM, HOT, COOL, text, smooth, paint, path, at
 
 args = sys.argv[1:]; DATA, OUT = args[:2]
@@ -113,14 +113,16 @@ def closeup(n, u, w, h, wide, lean=.35):
     A, B = np.median(b[a, :3], 0), np.median(b[~a, :3], 0); k = smooth((u - .3) / .4); share = .5 * (1 - k)
     sep = np.linalg.norm(A - B); share = share if sep < 2.5 * size else share * 2.5 * size / sep
     b[:, :3] -= A * (1 - share) + B * share
-    return C.draw(b, w, size * wide * w / h, lean, high=h)
+    V.STEP = 3600 / rate; V.MASS[n] = sum((ROWS[int(n[1:])] if n[0] == 'h' else TWO[int(n[1:])])[1:3]); T, col, light = V.view(n, F, a)
+    b[:, :3] = b[:, :3] @ T.T
+    return C.draw(b, w, size * wide * w / h, 0, high=h, rock=col, light=light)
 def put(cv, a, x, y, w, h):
     a = (np.dstack([a, np.ones(a.shape[:2])]) * 255).astype('u1').copy()
     cv.drawImageRect(skia.Image.fromarray(a, colorType=skia.kRGBA_8888_ColorType), skia.Rect.MakeXYWH(x, y, w, h), skia.SamplingOptions(skia.FilterMode.kLinear))
 
 def start():
     D.start(f'{DATA}/r10.bin', f'{DATA}/r10.csv')
-    global LAST; LAST = None
+    global LAST; LAST = None; V.start(DATA)
 def last(i):
     """The planet short, as it was posted."""
     global LAST
@@ -151,14 +153,14 @@ def crossing():
     return best[1:]
 CROSS = None
 
-LENS = []; PAIR = 0xffffb44a
+LENS = []; PAIR, SAND = 0xffe2714a, 0xffe9c27c  # rocks 39 and 3, as disc10_look.py has them
 def lens(cv, t, k, pair, on):
     """Where the two lines cross, a good deal nearer."""
     X, Y, R, big = 1560, 560, 250, 9; c = D.flat(pair[2][None], t)[0]
     cv.save(); g = skia.Path(); g.addCircle(X, Y, R); cv.clipPath(g, True); cv.drawCircle(X, Y, R, paint(0xff15171d))
     for q in range(len(k['m'])):
         xy = (D.flat(at({z: k[z][q:q + 1] for z in ('A', 'e', 'P', 'Q', 'b')}, np.linspace(0, 2 * np.pi, 721)[None]), t)[0] - c) * big + (X, Y); two = q in pair[:2]
-        p = paint(INK if two else COOL, Style=skia.Paint.kStroke_Style, StrokeWidth=6 if two else 2); p.setAlphaf(float(on * (1 if two else .16))); h = skia.Path(); h.addPoly([skia.Point(float(u), float(v)) for u, v in xy], False); cv.drawPath(h, p)
+        p = paint(INK if two else k['col'][q], Style=skia.Paint.kStroke_Style, StrokeWidth=6 if two else 2); p.setAlphaf(float(on * (1 if two else .16))); h = skia.Path(); h.addPoly([skia.Point(float(u), float(v)) for u, v in xy], False); cv.drawPath(h, p)
     cv.restore(); p = paint(0xffffb44a, Style=skia.Paint.kStroke_Style, StrokeWidth=3.5); p.setAlphaf(float(on)); cv.drawCircle(X, Y, R, p)
     text(cv, 'the same place, closer', X, 270, 24, 's', DIM, mid=True, alpha=on); text(cv, 'two rocks can meet here', X, 870, 28, 's', INK, mid=True, alpha=on)
 
@@ -185,11 +187,11 @@ def disc(cv, t, y):
             long = min(2 * np.pi, back[q]) if q == one else 2 * np.pi * drawn
             if long <= 0: continue
             e = np.linspace(E[q] - long, E[q], max(3, int(97 * long / 6.28) + 1)); xy = D.flat(at({z: k[z][q:q + 1] for z in ('A', 'e', 'P', 'Q', 'b')}, e[None]), t)[0]
-            p = paint(INK if q == one and alone > .1 or pair and q in pair[:2] else COOL, Style=skia.Paint.kStroke_Style, StrokeWidth=2.6 if q == one and alone > .1 or pair and q in pair[:2] else 1.7)
+            p = paint(INK if q == one and alone > .1 or pair and q in pair[:2] else k['col'][q], Style=skia.Paint.kStroke_Style, StrokeWidth=2.6 if q == one and alone > .1 or pair and q in pair[:2] else 1.7)
             p.setAlphaf(float(1 if q == one and alone > .1 else .36 if not pair else 1 if q in pair[:2] else .36 - .26 * on)); g = skia.Path(); g.addPoly([skia.Point(float(u), float(v)) for u, v in xy], False); cv.drawPath(g, p)
         xy = D.flat(at(k, E[:, None]), t)[:, 0]
         for q in range(len(E)):
-            p = paint(INK if q == one and alone > .1 else COOL); p.setAlphaf(float(rocks * (1 if q == one else 1 - .86 * alone))); cv.drawCircle(float(xy[q, 0]), float(xy[q, 1]), 9 if q == one and alone > .1 else 6.7, p)
+            p = paint(INK if q == one and alone > .1 else k['col'][q]); p.setAlphaf(float(rocks * (1 if q == one else 1 - .86 * alone))); cv.drawCircle(float(xy[q, 0]), float(xy[q, 1]), 9 if q == one and alone > .1 else 6.7, p)
         if pair:
             c = D.flat(pair[2][None], t)[0]; p = paint(0xffffb44a, Style=skia.Paint.kStroke_Style, StrokeWidth=3.5); p.setAlphaf(float(on)); cv.drawCircle(float(c[0]), float(c[1]), 24 + 3 * np.sin(t * 4), p)
             LENS.append((pair, on))
@@ -260,7 +262,7 @@ def frame(j):
     else:
         k = disc(cv, t, y)
         if LENS: lens(cv, t, k, *LENS.pop())
-        if t >= T['first'][0]: text(cv, 'close-ups: each hit run again, in more detail', 60, 88, 18, 's', DIM)
+        if t >= T['first'][0]: text(cv, 'close-ups: each hit run again in more detail, seen from the star', 60, 88, 18, 's', DIM)
         bar = D.eye(t)[2]; cv.drawLine(60, 868, 60 + bar, 868, paint(DIM, StrokeWidth=2)); text(cv, 'the Earth’s distance from the Sun', 60, 892, 19, 's', DIM)
         text(cv, 'Re: Creation · real engine output', 60, 60, 21, 'm', DIM); X = 1265
         text(cv, 'year ' + years(y), X, 82, 46, 'mb'); q = pace(t)
@@ -275,7 +277,7 @@ def frame(j):
             a, b, i, what = big; n = round(582 * Z); im = closeup(f'h{i:03d}', .08 + .92 * (t - a) / (b - a), n, n, 3.2); put(cv, im, X, 196, 582, 582)
             text(cv, f'hit {i + 1}', X + 14, 234, 28, 'mb', edge=6); text(cv, what, X + 14, 760, 26, 's', edge=6)
         if gone > 0:
-            for z, (q, c, l1, l2) in enumerate(((1.43, 0xff3987e5, '1.43 Earths', 'its year: 198 days'), (.557, COOL, '0.56 Earths', 'its year: 496 days'))):
+            for z, (q, c, l1, l2) in enumerate(((1.43, 0xff3987e5, '1.43 Earths', 'its year: 198 days'), (.557, SAND, '0.56 Earths', 'its year: 496 days'))):
                 r = 92 * np.cbrt(q); p = paint(c); p.setAlphaf(gone); cv.drawCircle(1400, 400 + 290 * z, float(r), p)
                 text(cv, l1, 1540, 395 + 290 * z, 36, 'sb', alpha=gone); text(cv, l2, 1540, 438 + 290 * z, 28, 's', DIM, alpha=gone)
             text(cv, 'sizes true to each other', X, 880, 19, 's', DIM, alpha=gone)
